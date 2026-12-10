@@ -1,0 +1,19 @@
+{
+  "id": "/",
+  "name": "NIÚMI — Tu nuevo yo",
+  "short_name": "NIÚMI",
+  "lang": "es-MX",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#fbfaf6",
+  "theme_color": "#171817",
+  "icons": [
+    {
+      "src": "/assets/niumi-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
