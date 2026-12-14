@@ -25,7 +25,7 @@ async function loadFirebaseSDK(){
   ]);
   ({initializeApp}=appSDK);
   ({getAuth,onAuthStateChanged,createUserWithEmailAndPassword,signInWithEmailAndPassword,sendPasswordResetEmail,sendEmailVerification,reload,signOut}=authSDK);
-  ({getFirestore,collection,doc,getDocs,setDoc,deleteDoc,onSnapshot,runTransaction,serverTimestamp}=dbSDK);
+({getFirestore,collection,doc,getDoc,getDocs,setDoc,deleteDoc,onSnapshot,runTransaction,serverTimestamp}=dbSDK);
   firebaseReady=true;
   return true;
 }
