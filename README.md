@@ -1,3 +1,7 @@
+# NIÚMI 3.2.4 — Menús inteligentes y presupuesto
+
+NIÚMI ofrece 15 ideas cotidianas (cinco desayunos, cinco comidas y cinco cenas) que se ordenan según los objetivos nutricionales y el consumo registrado del día. El panel de Recetas muestra energía, proteína, carbohidratos, hidratación, presupuesto disponible y costos por porción editables. Puedes registrar una comida, guardarla en el plan semanal o mandar sus ingredientes a la lista de compras. Los valores de nutrientes y precios son estimaciones orientativas, no análisis de laboratorio ni cotizaciones en tiempo real.
+
 # NIÚMI 3.2.3 — Registro rápido universal
 
 NIÚMI incorpora un botón flotante «Registrar» disponible desde todos los módulos. Permite crear registros de comida, hidratación, ejercicio, sueño, hábitos, mediciones, suplementos y medicamentos sin abandonar la pantalla actual. Incluye favoritos por perfil y reutilización de los cinco registros recientes. Los formularios reutilizan los campos, validaciones y almacenamiento existentes.
