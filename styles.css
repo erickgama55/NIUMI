@@ -312,3 +312,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 }
 @media(min-width:701px) and (max-height:760px){.sidebar{padding-top:16px}.brand{padding-bottom:14px}.nav-label{padding-top:11px}.nav-item{padding-top:8px;padding-bottom:8px}}
 @media(prefers-reduced-motion:reduce){.nav-item,.quick-grid button,.tile,.btn{transition:none!important}}
+
+.quick-grid button .quick-icon{display:grid;place-items:center;width:26px;height:26px;margin:0}
+.quick-grid button .quick-svg{width:23px;height:23px}
+.fito-orb{display:grid;place-items:center}
+.fito-icon{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
