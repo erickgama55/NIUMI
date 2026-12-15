@@ -1,4 +1,15 @@
-# NIÚMI 3.2.2 — Centro de privacidad y seguridad
+# NIÚMI 3.2.3 — Registro rápido universal
+
+NIÚMI incorpora un botón flotante «Registrar» disponible desde todos los módulos. Permite crear registros de comida, hidratación, ejercicio, sueño, hábitos, mediciones, suplementos y medicamentos sin abandonar la pantalla actual. Incluye favoritos por perfil y reutilización de los cinco registros recientes. Los formularios reutilizan los campos, validaciones y almacenamiento existentes.
+
+## Uso del registro rápido
+
+1. Pulsa **Registrar** en cualquier pantalla.
+2. Elige una categoría o un favorito.
+3. Completa los campos y guarda.
+4. Para repetir una captura, selecciona uno de tus últimos registros y ajusta lo que cambió.
+
+# NIÚMI 3.2.3 — Registro rápido universal
 
 Aplicación web progresiva de bienestar personal con almacenamiento local, bóveda cifrada opcional, sincronización Firebase protegida y Fito individual. Sin bóveda, los datos locales permanecen en IndexedDB y dependen de la seguridad del dispositivo; si compartes el dispositivo, activa la bóveda local.
 
