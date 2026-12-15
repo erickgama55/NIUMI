@@ -67,7 +67,8 @@ assert.ok(app.indexOf('const snap=await getDoc(ref);') < app.indexOf('const loca
 assert.ok(app.includes('Acceso a la nube revocado o inactivo. Tus datos locales no se han eliminado.'));
 assert.ok(app.includes('currentMembership=null;syncAllowed=false;\n      if(cloudUnsub)cloudUnsub();'));
 assert.ok(app.includes('if (!user || !currentMembership || currentMembership.status !== \"active\")'));
-assert.ok(app.includes('El Worker obtiene contexto'));
+assert.ok(app.includes('el perfil se identifica explícitamente'));
+assert.ok(assessmentUi.includes('Recomposición corporal":"recomposition"'));
 assert.ok(!app.includes('if(!syncAllowed)throw new Error'));
 assert.ok(app.includes('async function getFitoRemotePreference(key)'));
 assert.ok(app.includes('async function setFitoRemotePreference(key,value)'));
