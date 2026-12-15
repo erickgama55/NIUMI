@@ -22,7 +22,7 @@ assert.ok(clear.includes('localStorage.removeItem("niumi_device_id")'),'Remove t
 assert.ok(!/deleteDoc\(|collection\(cloud/.test(clear),'Local clear must not delete Firestore documents');
 for(const cls of ['privacy-hero','privacy-section','privacy-callout','privacy-status-grid','privacy-facts'])assert.ok(css.includes('.'+cls),'Missing style: '+cls);
 assert.ok(css.includes('@media(max-width:600px)')&&css.includes('.privacy-actions .btn{width:100%;min-height:44px}'));
-assert.match(sw,/niumi-shell-v3\.2\.2-privacy-center/);
+assert.match(sw,/niumi-shell-v3\.2\.3-quick-actions/);
 assert.ok(sw.includes('"/styles.css"')&&sw.includes('"/app.js"'));
-assert.match(html,/versión 3\.2\.2/);
+assert.match(html,/versión 3\.2\.3/);
 console.log('PASS: privacy center controls, honest security states, responsive styles, PWA cache and full local IndexedDB wipe integrity.');
