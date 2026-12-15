@@ -1,4 +1,4 @@
-# NIÚMI 3.0.1 — Tu nuevo yo
+# NIÚMI 3.0.7 — Tu nuevo yo
 
 Aplicación web progresiva de bienestar personal con almacenamiento local, bóveda cifrada opcional, sincronización Firebase protegida y Fito individual. Sin bóveda, los datos locales permanecen en IndexedDB y dependen de la seguridad del dispositivo; si compartes el dispositivo, activa la bóveda local.
 
