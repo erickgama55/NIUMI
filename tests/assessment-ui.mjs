@@ -8,5 +8,5 @@ assert.match(html,/Alergias alimentarias/);
 assert.match(html,/Guardar y continuar después/);
 assert.match(html,/Evaluar mis respuestas/);
 assert.match(html,/id="assessmentResult"/);
-assert.match(html,/Tu respuestas pertenecen/);
+assert.match(html,/Tus respuestas pertenecen/);
 console.log("NIÚMI assessment UI markup: OK");
