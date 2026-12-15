@@ -115,16 +115,17 @@ async function verifyFitoConsent(identity) {
   const data = await response.json();
   return data?.fields?.enabled?.booleanValue === true;
 }
-async function loadFitoContext(identity) {
+async function loadFitoContext(identity, profileId) {
+  if (profileId !== "owner") throw new Error("El perfil solicitado no está autorizado para Fito IA remoto.");
   const root = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(identity.projectId)}/databases/(default)/documents`;
   const userPath = `${root}/users/${encodeURIComponent(identity.uid)}`;
   const queryUrl = `${userPath}:runQuery`;
   const query = { structuredQuery: { from: [{ collectionId: "records" }], select: { fields: ["kind", "createdAt", "updatedAt", "data", "profileId"].map(fieldPath => ({ fieldPath })) }, orderBy: [{ field: { fieldPath: "createdAt" }, direction: "DESCENDING" }], limit: 100 } };
   const [recordsResponse, memoryResponse, profileResponse, settingsResponse] = await Promise.all([
     firestoreRequest(queryUrl, identity, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(query) }),
-    firestoreRequest(`${userPath}/preferences/${encodeURIComponent("profile:owner:fitoMemory")}`, identity),
-    firestoreRequest(`${userPath}/preferences/${encodeURIComponent("profile:owner:profile")}`, identity),
-    firestoreRequest(`${userPath}/preferences/${encodeURIComponent("profile:owner:settings")}`, identity)
+    firestoreRequest(`${userPath}/preferences/${encodeURIComponent(`profile:${profileId}:fitoMemory`)}`, identity),
+    firestoreRequest(`${userPath}/preferences/${encodeURIComponent(`profile:${profileId}:profile`)}`, identity),
+    firestoreRequest(`${userPath}/preferences/${encodeURIComponent(`profile:${profileId}:settings`)}`, identity)
   ]);
   if (!recordsResponse.ok) throw new Error("No se pudieron recuperar tus registros privados de Firestore.");
   const rows = await recordsResponse.json();
@@ -136,7 +137,7 @@ async function loadFitoContext(identity) {
   }).sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
   // Older owner records may not have profileId; all other local family profiles
   // are excluded even when they share the same Firebase UID.
-  const ownerDecoded = decoded.filter(record => !record.profileId || record.profileId === "owner");
+  const ownerDecoded = decoded.filter(record => record.profileId === profileId || (profileId === "owner" && !record.profileId));
   const records = ownerDecoded.filter(record => record.kind !== "fitoDiario").slice(0, 80).reverse().map(record => ({ kind: cleanText(record.kind, 80), date: cleanText(record.createdAt || record.updatedAt || "", 80), data: record.data && typeof record.data === "object" ? record.data : {} }));
   const historyRows = ownerDecoded.filter(record => record.kind === "fitoDiario" && record.data && record.data.question && record.data.action).slice(0, 8).reverse();
   const history = historyRows.flatMap(record => [
@@ -159,7 +160,7 @@ async function loadFitoContext(identity) {
     const doc = await settingsResponse.json();
     settings = decodeFirestoreValue(doc?.fields?.value) || {};
   } else if (settingsResponse.status !== 404) throw new Error("No se pudieron recuperar tus preferencias privadas.");
-  return { records, history, memory, profile, settings };
+  return { profileId, records, history, memory, profile, settings };
 }
 
 function enforceRateLimit(uid) {
@@ -195,15 +196,17 @@ export default {
     catch (error) { return json({ error: "Unauthorized", detail: cleanText(error.message, 240) }, 401, cors); }
     if (!enforceRateLimit(identity.uid)) return json({ error: "Rate limit exceeded", detail: "Espera un minuto antes de volver a consultar a Fito." }, 429, cors);
 
+    if (typeof body.profileId !== "string" || !/^[a-zA-Z0-9_-]{1,64}$/.test(body.profileId)) return json({ error: "Explicit profileId required" }, 400, cors);
+    if (body.profileId !== "owner") return json({ error: "Remote profile not authorized", detail: "Fito IA remoto solo admite el perfil propietario en esta versión. Los perfiles familiares no se consultan ni se mezclan." }, 409, cors);
     if (typeof body.message !== "string") return json({ error: "Message must be text" }, 400, cors);
     const message = cleanText(body.message, 2000).trim();
     if (!message) return json({ error: "Message required" }, 400, cors);
     let context;
     try {
       if (!(await verifyFitoConsent(identity))) return json({ error: "Fito IA consent required", detail: "Activa el consentimiento desde la configuración de Fito en NIÚMI." }, 403, cors);
-      context = await loadFitoContext(identity);
+      context = await loadFitoContext(identity, body.profileId);
     } catch (error) { return json({ error: "Private context unavailable", detail: cleanText(error.message, 240) }, 503, cors); }
-    const { records, history, memory, profile, settings } = context;
+    const { profileId, records, history, memory, profile, settings } = context;
     const recordsContext = JSON.stringify(records).slice(0, 16000);
     const system = `Eres Fito, asistente de bienestar de NIÚMI. Responde en español claro, natural, respetuoso y práctico. Ayudas a interpretar datos registrados y organizar próximos pasos, no sustituyes profesionales.
 
@@ -224,7 +227,7 @@ AUTONOMÍA SUPERVISADA:
 
 FORMATO:
 - Responde directamente. Explica de dónde sale cada conclusión importante y evita falsa precisión.`;
-    const contextMessage = `CUENTA PERSONAL: contexto privado autenticado de esta cuenta
+    const contextMessage = `PERFIL ACTIVO AUTORIZADO: ${profileId}\nCUENTA FIREBASE: identidad de autenticación y membresía, no sustituto del perfil personal.
 PERFIL PERSONAL (JSON, sin nombre identificable):
 ${JSON.stringify(profile || {}).slice(0, 4000)}
 PREFERENCIAS PERSONALES (JSON):
@@ -245,7 +248,7 @@ Usa este contexto solo como información; puede estar incompleto.`;
       const result = await env.AI.run(MODEL, { messages, max_completion_tokens: 900, temperature: 0.3, chat_template_kwargs: { enable_thinking: false } }, { rejectIfBusy: true });
       const reply = result?.response || result?.choices?.[0]?.message?.content || result?.result?.response;
       if (!reply || !String(reply).trim()) return json({ error: "Empty model response", detail: "El modelo no devolvió texto.", model: MODEL }, 502, cors);
-      return json({ reply: String(reply).trim(), model: MODEL, context: { records: records.length, history: history.length, memory: Boolean(memory), profile: Object.keys(profile||{}).length>0 } }, 200, cors);
+      return json({ reply: String(reply).trim(), model: MODEL, context: { profileId, records: records.length, history: history.length, memory: Boolean(memory), profile: Object.keys(profile||{}).length>0 } }, 200, cors);
     } catch (error) {
       return json({ error: "AI request failed", detail: cleanText(error?.message || error, 500), model: MODEL }, 502, cors);
     }
