@@ -26,7 +26,7 @@ const FLUID_RESTRICTIONS = new Set(["kidney_disease","heart_failure","liver_dise
 
 export function evaluateAssessment(input = {}) {
   const a = input && typeof input === "object" ? input : {};
-  const health = a.health && typeof a.health === "object" ? a.health : {};
+  const health = a.health && typeof a.health === "object" ? a.health : {conditions:a.conditions,exerciseSymptoms:a.exerciseSymptoms,fluidRestriction:a.fluidRestriction,eatingDisorderHistory:a.eatingDisorderHistory};
   const conditions = Array.isArray(health.conditions) ? health.conditions : [];
   const symptoms = Array.isArray(health.exerciseSymptoms) ? health.exerciseSymptoms : [];
   const flags = [];
