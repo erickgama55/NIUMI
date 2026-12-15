@@ -87,7 +87,9 @@ assert.ok(!app.includes('Math.max(1200'));
 assert.ok(!app.includes('weight*(goal===\'loss\'?1.8'));
 assert.ok(worker.includes('body.profileId !== \"owner\"'));
 assert.ok(worker.includes('loadFitoContext(identity, body.profileId)'));
-assert.ok(worker.includes('profileId === \"owner\" && !record.profileId'));
+assert.ok(worker.includes('fieldPath: \"profileId\"'));
+assert.ok(worker.includes('value: { stringValue: profileId }'));
+assert.ok(worker.includes('const ownerDecoded = decoded.filter(record => record.profileId === profileId)'));
 
 assert.ok(app.includes('isAllowedFitoEndpoint(value)'));
 assert.ok(app.includes('./fito-endpoint-security.mjs'));
