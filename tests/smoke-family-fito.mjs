@@ -58,7 +58,7 @@ assert.ok(app.includes('membershipUnsub=onSnapshot(ref,memberSnap=>{'));
 assert.ok(app.includes('if(!currentUser.emailVerified||!next||next.status!=="active"||!["admin","member"].includes(next.role)){'));
 assert.ok(app.includes('if(vaultDescriptor&&!vaultRuntime){'));
 assert.ok(app.includes('Pausada · bóveda local activa; Firestore sin E2EE'));
-assert.ok(app.includes('Activa · membresía validada; sin E2EE en Firestore'));
+assert.ok(app.includes('Habilitada · membresía validada; Firestore sin E2EE'));
 assert.ok(app.indexOf('const snap=await getDoc(ref);') < app.indexOf('const localOwner=await getPref("_accountUid");'));
 
 assert.ok(app.includes('Acceso a la nube revocado o inactivo. Tus datos locales no se han eliminado.'));
