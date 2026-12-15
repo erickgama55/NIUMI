@@ -20,7 +20,7 @@ assert.ok(clear.includes('localDataBlocked=false'),'Clear must reset local owner
 assert.ok(clear.includes('currentUser.uid'),'Keep authenticated UID ownership marker');
 assert.ok(!/deleteDoc\(|collection\(cloud/.test(clear),'Local clear must not delete Firestore documents');
 for(const cls of ['privacy-hero','privacy-section','privacy-callout','privacy-status-grid','privacy-facts'])assert.ok(css.includes('.'+cls),'Missing style: '+cls);
-assert.ok(css.includes('@media(max-width:600px)')&&css.includes('.privacy-actions .btn{width:100%}'));
+assert.ok(css.includes('@media(max-width:600px)')&&css.includes('.privacy-actions .btn{width:100%;min-height:44px}'));
 assert.match(sw,/niumi-shell-v3\.2\.2-privacy-center/);
 assert.ok(sw.includes('"/styles.css"')&&sw.includes('"/app.js"'));
 assert.match(html,/versión 3\.2\.2/);
