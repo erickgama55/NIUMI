@@ -1,4 +1,4 @@
-# NIÚMI 3.2.1 — Corrección de migración de bóveda pendiente
+# NIÚMI 3.2.2 — Centro de privacidad y seguridad
 
 Aplicación web progresiva de bienestar personal con almacenamiento local, bóveda cifrada opcional, sincronización Firebase protegida y Fito individual. Sin bóveda, los datos locales permanecen en IndexedDB y dependen de la seguridad del dispositivo; si compartes el dispositivo, activa la bóveda local.
 
