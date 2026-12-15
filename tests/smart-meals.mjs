@@ -12,6 +12,8 @@ const withoutTuna=rankMealOptions("Desayuno",{},Infinity,"atún");
 assert.ok(withoutTuna.every(x=>!x.name.toLowerCase().includes("atún")&&!x.ingredients.join(" ").toLowerCase().includes("atún")));
 const override=rankMealOptions("Cena",{},25,"",{d01:12});
 assert.equal(override.find(x=>x.id==="d01").cost,12);
+const noBudget=rankMealOptions("Cena",{},0);
+assert.ok(noBudget.every(x=>!x.withinBudget),"A zero remaining budget must not be treated as unlimited.");
 const remaining=remainingTargets({calories:2000,protein:120,carbs:200,fat:60},{calories:900,protein:50,carbs:null,fat:20});
 assert.equal(remaining.calories,1100);
 assert.equal(remaining.protein,70);
