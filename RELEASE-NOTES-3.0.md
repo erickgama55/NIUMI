@@ -1,3 +1,18 @@
+# NIÚMI 3.2.1 — Corrección de propiedad en migración de bóveda
+
+## Corrección
+- La bóveda desbloqueada pero todavía no migrada ya no se clasifica automáticamente como datos pertenecientes a otra cuenta.
+- Antes de permitir la migración pendiente, NIÚMI compara el UID autenticado con el marcador local de propietario.
+- Si el UID no coincide, los datos permanecen bloqueados y no se migran.
+- Si no existe marcador, los datos heredados requieren confirmación explícita antes de vincularse; si no hay datos locales, el propietario autenticado puede registrarse directamente.
+- Se añade una prueba unitaria para propietario coincidente, propietario ajeno, datos sin reclamar y almacenamiento vacío.
+- Se renueva la caché PWA para servir el módulo de validación de propiedad.
+
+## Seguridad
+No se desactiva la comprobación de propietario ni se habilita sincronización en la nube con la bóveda pendiente. La migración cifrada sigue conservando los originales hasta que se complete la verificación.
+
+---
+
 # NIÚMI 3.2.0 — Renovación visual y consistencia de interfaz
 
 ## Cambios
