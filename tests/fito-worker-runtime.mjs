@@ -117,7 +117,7 @@ const oversized = await worker.fetch(new Request('https://fito.test/', {
 assert.equal(oversized.status, 413, 'Chunked/unknown-length oversized bodies must be rejected.');
 assert.equal(aiCalls, callsAfterSuccess);
 consentEnabled = false;
-const noConsent = await worker.fetch(new Request('https://fito.test/', { method: 'POST', headers: { Origin: 'https://app.test', Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ message: 'No debe ejecutarse sin consentimiento' }) }), env);
+const noConsent = await worker.fetch(new Request('https://fito.test/', { method: 'POST', headers: { Origin: 'https://app.test', Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ message: 'No debe ejecutarse sin consentimiento', profileId: 'owner' }) }), env);
 assert.equal(noConsent.status, 403);
 assert.equal(aiCalls, callsAfterSuccess);
 assert.equal(queryCalls, 1, 'Private records must not be read when consent is absent.');
