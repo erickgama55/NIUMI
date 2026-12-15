@@ -33,17 +33,27 @@ Con Firebase CLI instalado y autenticado:
 ```bash
 npm install -g firebase-tools
 firebase login
-firebase deploy --only firestore:rules --project niumioax
+firebase deploy --only firestore:rules,firestore:indexes --project niumioax
 ```
 
 También puedes pegar el contenido de `firebase/firestore.rules` en Firebase Console → Firestore Database → Rules y publicarlo. No habilites facturación.
 
-## 3. Desplegar el Worker de Fito
+## 3. Publicar reglas e índices de Firestore
+
+Antes de actualizar el Worker, publica las reglas y el índice compuesto desde la carpeta del proyecto:
+
+```bash
+firebase deploy --only firestore:rules,firestore:indexes --project niumioax
+```
+
+Espera a que el índice esté en estado **Enabled** en Firebase Console → Firestore → Indexes. No se eliminan registros históricos sin `profileId`; simplemente quedan fuera del contexto remoto de Fito hasta clasificarlos.
+
+## 4. Desplegar el Worker de Fito
 
 Este Worker es independiente del hosting de la aplicación. No reemplaces el Worker que sirve el sitio si ambos tienen funciones distintas.
 
 1. En Cloudflare abre el Worker que ya tienes desplegado (`niumi-fito2` o `niumi-fito3`) o crea uno llamado `niumi-fito`. La app acepta únicamente hosts `workers.dev` con nombre `niumi-fito` o `niumi-fito` seguido de números, por ejemplo `niumi-fito2.erickgm55.workers.dev`; no acepta dominios personalizados ni otros nombres.
-2. Copia el contenido de `fito-worker/worker.js` en el Worker elegido. No sustituyas el Worker que sirve la aplicación web.
+2. Copia el contenido actualizado de `fito-worker/worker.js` en el Worker elegido. La consulta a Firestore filtra `profileId == owner` antes de entregar registros al Worker; el índice compuesto se publica en el paso de Firebase. No sustituyas el Worker que sirve la aplicación web.
 3. Agrega el binding de Workers AI con nombre exacto `AI`.
 4. Agrega estas variables de entorno:
    - `FIREBASE_PROJECT_ID` = `niumioax`
@@ -52,7 +62,7 @@ Este Worker es independiente del hosting de la aplicación. No reemplaces el Wor
 6. En NIÚMI inicia sesión con una cuenta que tenga membresía activa, abre Fito, pega la URL HTTPS del Worker y acepta expresamente el aviso de privacidad.
 7. Prueba la conexión. Si no hay cuota Workers AI disponible, Fito debe regresar al modo local; no cambies a Workers Paid.
 
-## 4. Fito IA y datos locales bloqueados (3.0.3)
+## 5. Fito IA y datos locales bloqueados (3.0.3)
 
 La configuración del endpoint y la memoria privada de Fito se guardan en Firestore bajo el UID autenticado. Esto permite configurar Fito con una membresía activa sin reclamar ni desbloquear datos locales de otra cuenta. Fito Worker consulta únicamente los datos remotos del UID autenticado. No se leen ni se envían registros locales bloqueados.
 
