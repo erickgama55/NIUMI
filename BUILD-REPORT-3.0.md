@@ -1,3 +1,28 @@
+# NIÚMI 3.2.5 — Informe de validación
+
+## Alcance
+Se integró la calculadora de objetivos nutricionales con la evaluación personal guardada y confirmada. La energía procede de Mifflin–St Jeor y del nivel de actividad evaluado; se eliminó el mínimo fijo de 1,200 kcal. La proteína usa peso de referencia ajustado cuando corresponde, la grasa se calcula al 30% de la energía y los carbohidratos completan la distribución. Si la evaluación está incompleta, requiere revisión profesional o contiene indicadores de seguridad, no se genera una propuesta automática.
+
+Las respuestas de evaluación guardadas invalidan la confirmación previa, por lo que cualquier cambio debe revisarse y confirmarse de nuevo. Las metas nutricionales anteriores se archivan íntegramente en `nutritionTargetHistory` dentro del perfil activo.
+
+Fito IA ahora envía un `profileId` explícito. El Worker remoto solo autoriza `owner` en esta versión; un perfil familiar local recibe HTTP 409 antes de leer contexto o ejecutar el modelo. La cuenta Firebase autentica la sesión, pero no se convierte automáticamente en identidad de perfil. Para perfiles familiares, la memoria de Fito permanece local y aislada por perfil.
+
+## Pruebas
+**GitHub Actions run 159**, commit `d355cf16973bd67181dfd86f740ed13646d70cc5`, completó correctamente:
+- Comprobación de sintaxis de `app.js`, todos los módulos ES y el Worker.
+- Todas las pruebas automatizadas: importación Apple Salud y reintento, evaluación personal, seguridad del Worker Fito, calculadora nutricional, privacidad, aislamiento de perfiles, integridad del proyecto, planificador de comidas, consistencia de UI y bóveda cifrada.
+- Nueva prueba `tests/nutrition-engine.mjs`: requiere evaluación confirmada, respeta banderas de seguridad y calcula macros con peso de referencia ajustado.
+- `tests/fito-worker-runtime.mjs`: verifica perfil explícito, rechazo de perfiles familiares no autorizados sin lectura de datos ni inferencia, consentimiento, membresía, tokens y límites del Worker.
+- Manifiesto SHA-256 actualizado y módulo de nutrición añadido al caché del Service Worker.
+
+## Límites pendientes
+- El Worker actualizado todavía no se ha desplegado en Cloudflare; las pruebas usan un entorno simulado.
+- No se ha habilitado autorización remota independiente para subperfiles familiares; Fito IA remoto sigue limitado al perfil propietario.
+- No se ha validado el flujo completo en Safari iOS ni en un iPhone físico.
+- La propuesta nutricional es orientativa y no sustituye evaluación clínica ni una prescripción individual.
+
+---
+
 # NIÚMI 3.0.7 — Informe de validación
 
 ## Alcance de esta corrección
