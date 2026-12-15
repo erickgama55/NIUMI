@@ -51,3 +51,4 @@ acc6d67769dce5cbe7269cd6134c0f93ad813efaf23515af98ebc648baac6bb9  ./vault-pendin
 0cf5e33d6f774cebe640f0c030f47491575574817af96579a313d17ef16fcc49  ./vault-restore.mjs
 a833c58766aa3dec0f8cae6596e2cad4a5d0591ec4c7392b10219dc1b03d8690  ./vault-runtime.mjs
 4aa784758161a23ab7c0ad175ef14a7b34c3ba1f4dff28e69da29b6b27aaf7b5  ./vault-storage.mjs
+72024bb263baa92f3ae385c9ba0353899128f77976a1fb67167f8554fb3d646b  ./docs/PRODUCT-QUESTIONNAIRE-PERSONALIZATION.md
