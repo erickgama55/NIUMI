@@ -65,11 +65,12 @@ const expired = await worker.fetch(new Request('https://fito.test/', { method: '
 assert.equal(expired.status, 401);
 const post = await worker.fetch(new Request('https://fito.test/', {
   method: 'POST', headers: { 'Origin': 'https://app.test', 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-  body: JSON.stringify({ message: 'Analiza mi semana', profile: 'PERFIL FALSIFICADO DEL CLIENTE', memory: 'MEMORIA FALSIFICADA DEL CLIENTE', records: [{ kind: 'privado-ajeno', data: { secret: 'NO DEBE APARECER' } }], history: [{ role: 'user', content: 'HISTORIAL FALSIFICADO' }] })
+  body: JSON.stringify({ message: 'Analiza mi semana', profileId: 'owner', profile: 'PERFIL FALSIFICADO DEL CLIENTE', memory: 'MEMORIA FALSIFICADA DEL CLIENTE', records: [{ kind: 'privado-ajeno', data: { secret: 'NO DEBE APARECER' } }], history: [{ role: 'user', content: 'HISTORIAL FALSIFICADO' }] })
 }), env);
 assert.equal(post.status, 200);
 const result = await post.json();
 assert.equal(result.reply, 'Resumen de prueba.');
+assert.equal(result.context.profileId, 'owner');
 assert.equal(result.context.records, 1);
 assert.equal(result.context.history, 2);
 assert.ok(captured.args.messages.some(m => m.content.includes('Memoria de servidor')));
@@ -83,6 +84,21 @@ assert.ok(!captured.args.messages.some(m => m.content.includes('MEMORIA FALSIFIC
 assert.ok(!captured.args.messages.some(m => m.content.includes('NO DEBE APARECER')));
 assert.ok(!captured.args.messages.some(m => m.content.includes('DATO DE OTRO PERFIL')));
 assert.equal(result.context.records, 1, 'Records from other local family profiles must be excluded.');
+const callsBeforeFamilyProfile = aiCalls;
+const readsBeforeFamilyProfile = contextReads;
+const familyProfileDenied = await worker.fetch(new Request('https://fito.test/', {
+  method: 'POST', headers: { Origin: 'https://app.test', Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+  body: JSON.stringify({ message: 'No consultes otro perfil', profileId: 'family-paty' })
+}), env);
+assert.equal(familyProfileDenied.status, 409, 'A Firebase UID must not implicitly authorize a family profile.');
+assert.equal(aiCalls, callsBeforeFamilyProfile, 'No AI inference may run for an unauthorized local family profile.');
+assert.equal(contextReads, readsBeforeFamilyProfile, 'No profile data may be read for an unauthorized family profile.');
+const missingProfileId = await worker.fetch(new Request('https://fito.test/', {
+  method: 'POST', headers: { Origin: 'https://app.test', Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+  body: JSON.stringify({ message: 'Sin selector explícito' })
+}), env);
+assert.equal(missingProfileId.status, 400, 'The caller must explicitly identify the profile scope.');
+
 assert.ok(!captured.args.messages.some(m => m.content.includes('HISTORIAL FALSIFICADO')));
 assert.equal(captured.args.messages.at(-1).content, 'Analiza mi semana');
 const callsAfterSuccess = aiCalls;
