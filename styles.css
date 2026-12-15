@@ -317,3 +317,47 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .quick-grid button .quick-svg{width:23px;height:23px}
 .fito-orb{display:grid;place-items:center}
 .fito-icon{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+
+
+/* NIÚMI 3.2.2 · centro de privacidad: jerarquía, estados y acciones */
+.privacy-hero{display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;align-items:center;margin:0 0 16px;padding:22px;border:1px solid #d7e8dc;border-radius:22px;background:linear-gradient(125deg,#eaf8e8 0%,#f5fbf7 58%,#e9f4fa 100%)}
+.privacy-hero-icon{width:52px;height:52px;display:grid;place-items:center;border-radius:17px;background:#d1f59a;color:#24563e}
+.privacy-hero-icon .ui-icon{width:26px;height:26px}
+.privacy-hero h3{font:750 clamp(18px,3vw,24px) Manrope;margin:0;color:#193b37}
+.privacy-hero p:not(.eyebrow){margin:6px 0 0;color:#5d776c;font-size:12px;line-height:1.55}
+.privacy-state{grid-column:2;justify-self:start;padding:7px 11px;border-radius:30px;font-size:10px;font-weight:800}
+.privacy-state.is-good{background:#dcf5df;color:#276c48}.privacy-state.is-warn{background:#fff0dc;color:#94612b}.privacy-state.is-neutral{background:#e8eef0;color:#53676a}
+.privacy-section{margin:14px 0;padding:20px;border:1px solid #dce9e1;border-radius:20px;background:#fff;box-shadow:0 7px 24px #183b2b08}
+.privacy-section-head{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:14px}
+.privacy-section-head h3{font:750 17px Manrope;color:#1c3d39;margin:0 0 5px}
+.privacy-section-head p:not(.eyebrow){font-size:11px;color:#70847a;line-height:1.6;margin:0;max-width:760px}
+.privacy-section .eyebrow{color:#4f9668;margin:0 0 5px;font-size:9px}
+.privacy-callout{display:flex;flex-direction:column;gap:5px;padding:13px 15px;border-radius:14px;border:1px solid transparent;font-size:11px;line-height:1.6;margin:12px 0}
+.privacy-callout b{font-weight:800}.privacy-callout.is-good{background:#eff9ec;border-color:#d9edd2;color:#3f714c}.privacy-callout.is-info{background:#eef7fb;border-color:#d7eaf4;color:#426c80}.privacy-callout.is-warn{background:#fff3ef;border-color:#f5d9d1;color:#a75c50}
+.privacy-status-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:12px 0}
+.privacy-status-card{min-width:0;padding:12px;border:1px solid #e4eee7;border-radius:13px;background:#fbfefb}
+.privacy-status-card small{display:block;color:#7c9186;font-size:9px;margin-bottom:6px}
+.privacy-status-card b{display:block;color:#294c40;font-size:11px;line-height:1.45;overflow-wrap:anywhere}
+.privacy-actions{display:flex;flex-wrap:wrap;gap:9px;margin:13px 0 5px}
+.privacy-actions .btn{min-height:42px;padding:11px 15px;border-radius:12px;font-size:11px}
+.privacy-actions .btn:disabled{opacity:.42;cursor:not-allowed;filter:grayscale(.35)}
+.privacy-section .btn-gold{background:linear-gradient(110deg,#b5ed68,#d4f69d);color:#1e4735;box-shadow:0 5px 14px #9bd85b20}
+.privacy-section .btn-outline{border-color:#cfe3d5;color:#356b50;background:#fff}
+.privacy-section .btn-danger{border:1px solid #f0c9c1;background:#fff7f4;color:#b65449}
+.privacy-help,.privacy-footnote{font-size:10px;line-height:1.65;color:#72877c;margin:9px 0}
+.privacy-footnote{padding-top:10px;border-top:1px solid #edf2ee}
+.privacy-facts{display:grid;gap:0;border:1px solid #e3eee6;border-radius:14px;overflow:hidden}
+.privacy-facts>div{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:14px;padding:12px 14px;border-bottom:1px solid #eaf1ec;align-items:center}
+.privacy-facts>div:last-child{border-bottom:0}
+.privacy-facts span{font-size:10px;color:#61796d}
+.privacy-facts b{font-size:10px;color:#2f6249;line-height:1.5;text-align:right}
+.privacy-section .field{margin:12px 0}
+.privacy-section .field label{font-size:10px;color:#466758}
+.privacy-section .field input{border-color:#d8e7dd;border-radius:11px;padding:12px;font-size:12px}
+@media(max-width:600px){
+ .privacy-hero{padding:17px;gap:12px}.privacy-hero-icon{width:44px;height:44px}.privacy-hero p:not(.eyebrow){font-size:11px}
+ .privacy-section{padding:16px;border-radius:17px}.privacy-section-head h3{font-size:16px}
+ .privacy-status-grid{grid-template-columns:1fr}.privacy-status-card{padding:11px}
+ .privacy-actions{display:grid;grid-template-columns:1fr}.privacy-actions .btn{width:100%;min-height:44px}
+ .privacy-facts>div{grid-template-columns:1fr;gap:5px}.privacy-facts b{text-align:left}
+}
