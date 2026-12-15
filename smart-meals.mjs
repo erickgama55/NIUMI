@@ -27,7 +27,7 @@ export function rankMealOptions(mealType, remaining={}, budgetPerMeal=Infinity, 
   const scored=pool.map(m=>{
     let score=0;
     if(known){
-      for(const key of MACROS){const r=Number(remaining[key]);if(Number.isFinite(r)&&r>=0){const value=key==="calories"?m.kcal:m[key];const diff=value-r;score+=diff>0?Math.min(100,diff/Math.max(1,r)*42):Math.min(45,Math.abs(diff)/Math.max(1,r)*9)}}
+      for(const key of MACROS){const r=Number(remaining[key]);if(remaining[key]!==null&&remaining[key]!==undefined&&remaining[key]!==""&&Number.isFinite(r)&&r>=0){const value=key==="calories"?m.kcal:m[key];const diff=value-r;score+=diff>0?Math.min(100,diff/Math.max(1,r)*42):Math.min(45,Math.abs(diff)/Math.max(1,r)*9)}}
       if(Number.isFinite(Number(remaining.protein))&&remaining.protein>0)score-=Math.min(24,m.protein/remaining.protein*12);
     }
     if(Number.isFinite(budgetPerMeal)&&budgetPerMeal>0&&m.cost>budgetPerMeal)score+=(m.cost-budgetPerMeal)*1.4;
