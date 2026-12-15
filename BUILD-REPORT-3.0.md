@@ -8,7 +8,7 @@ Las respuestas de evaluación guardadas invalidan la confirmación previa, por l
 Fito IA ahora envía un `profileId` explícito. El Worker remoto solo autoriza `owner` en esta versión; un perfil familiar local recibe HTTP 409 antes de leer contexto o ejecutar el modelo. La cuenta Firebase autentica la sesión, pero no se convierte automáticamente en identidad de perfil. Para perfiles familiares, la memoria de Fito permanece local y aislada por perfil.
 
 ## Pruebas
-**GitHub Actions run 159**, commit `d355cf16973bd67181dfd86f740ed13646d70cc5`, completó correctamente:
+**GitHub Actions run 163**, commit `86fd78e22611bb0f0eec7f346ed206f40028238e`, completó correctamente:
 - Comprobación de sintaxis de `app.js`, todos los módulos ES y el Worker.
 - Todas las pruebas automatizadas: importación Apple Salud y reintento, evaluación personal, seguridad del Worker Fito, calculadora nutricional, privacidad, aislamiento de perfiles, integridad del proyecto, planificador de comidas, consistencia de UI y bóveda cifrada.
 - Nueva prueba `tests/nutrition-engine.mjs`: requiere evaluación confirmada, respeta banderas de seguridad y calcula macros con peso de referencia ajustado.
