@@ -30,7 +30,19 @@ bootstrap  boolean   true
 
 `joinedAt` debe ser un Timestamp real de Firestore, no una cadena. El valor `email` debe coincidir con el correo verificado de Firebase Authentication.
 
-## Publicar las reglas
+## Publicar reglas e índices
+
+El Worker de Fito consulta registros mediante el par `profileId` + `createdAt`; el índice compuesto correspondiente está definido en `firestore.indexes.json`.
+
+Con Firebase CLI:
+
+```bash
+firebase deploy --only firestore:rules,firestore:indexes --project niumioax
+```
+
+La creación del índice puede tardar unos minutos. No actives facturación.
+
+## Publicar solo las reglas
 
 Con Firebase CLI instalado y autenticado:
 
