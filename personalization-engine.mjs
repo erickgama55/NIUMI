@@ -30,6 +30,7 @@ export function evaluateAssessment(input = {}) {
   const conditions = Array.isArray(health.conditions) ? health.conditions : [];
   const symptoms = Array.isArray(health.exerciseSymptoms) ? health.exerciseSymptoms : [];
   const flags = [];
+  if (conditions.includes("No sé / prefiero no responder") || symptoms.includes("No sé / prefiero no responder")) flags.push("health_screening_unknown");
   if (conditions.some(x => SAFETY_CONDITIONS.has(x))) flags.push("professional_review");
   if (symptoms.some(x => ALARM_SYMPTOMS.has(x))) flags.push("exercise_safety_review");
   if (health.pregnancy === true || health.lactation === true) flags.push("special_population_review");
