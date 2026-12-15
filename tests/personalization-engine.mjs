@@ -30,7 +30,7 @@ const meal={name:"Tazón de cacahuate",ingredients:["cacahuate","avena"],minutes
 assert.equal(filterMealByAssessment(meal,{allergies:["cacahuate"]}),false);
 assert.equal(filterMealByAssessment(meal,{maxCookingMinutes:5}),false);
 assert.equal(filterMealByAssessment(meal,{foodPattern:"vegan"}),true);
-assert.equal(filterMealByAssessment(meal,{foodPattern:"vegetarian"}),false);
+assert.equal(filterMealByAssessment(meal,{foodPattern:"vegetarian"}),true);
 assert.equal(filterMealByAssessment(meal,{budgetMXN:15}),false);
 const context=buildPersonalizationContext(result,{profileId:"p1",confirmed:false,remoteFitoConsent:false});
 assert.deepEqual(context.goals,{});
