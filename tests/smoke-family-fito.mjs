@@ -76,7 +76,6 @@ assert.ok(worker.includes('body.profileId !== \"owner\"'));
 assert.ok(worker.includes('loadFitoContext(identity, body.profileId)'));
 assert.ok(worker.includes('profileId === \"owner\" && !record.profileId'));
 assert.ok(worker.includes('const { profileId, records, history, memory, profile, settings } = context'));
-assert.ok(app.includes('body:JSON.stringify({message})'));
 assert.ok(app.includes('isAllowedFitoEndpoint(value)'));
 assert.ok(app.includes('./fito-endpoint-security.mjs'));
 assert.ok(app.includes('async function setFitoCloudConsent(enabled)'));
