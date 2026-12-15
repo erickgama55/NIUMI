@@ -30,12 +30,10 @@
 8069f8515f303eadfe6f7c8e9b37ac33456e46243fa90f58d288dcaadf3bd96b  ./.github/workflows/niumi-validation.yml
 83acf25775f3cc30a5068aed55a9c0bc5824ccac5a8a7c466875ca7ffade2b82  ./firebase/firestore.rules
 91a73539c6b027b4bd3818ce88a387fa135d4763853bc874560eb31d1dc923dd  ./tests/smart-meals.mjs
-07a02c7a1225dbfae20cd921b2fb6e14332515ff091fe8ba3cff3f1c83b842f4  ./personalization-engine.mjs
 8abd867b78869da1704cf6759d796ca1419d20e4c1d7a764d29deaf8637141f2  ./assets/niumi-icon.svg
 8b200a662f71868da76463ba008172ec3264f7a9a6f9e696c0de268a3c305730  ./DEPLOYMENT.md
 9973f672ee71c6f1bf08629ad8ed8918ccc6892436572b296a3fa0e2ea5343b0  ./vault-restore-transaction.mjs
 a26129da12fc44d59310d458b2c5e0d8c17734cf934316459ca359fde1c2a652  ./fito-endpoint-security.mjs
-4ba900200e5f0150162373539474bfc248df7e8cb6a6a7c712f4c02aec998565  ./tests/personalization-engine.mjs
 a833c58766aa3dec0f8cae6596e2cad4a5d0591ec4c7392b10219dc1b03d8690  ./vault-runtime.mjs
 a8f8c16b3fe65185dd6f958a28403a76aaf932948e0c582e22970784d7df7fb2  ./tests/fito-endpoint-security.mjs
 acc6d67769dce5cbe7269cd6134c0f93ad813efaf23515af98ebc648baac6bb9  ./vault-pending-ownership.mjs
@@ -56,3 +54,6 @@ eb8b3077286953211dcfcdc3bf3b0f72aee863e34c91d226ec21d9a43a69d67a  ./profile-isol
 6a17b21d9078f8fcc0b40a81911484798b237d06429e6c1cf03396743aa19c8f  ./smart-meals.mjs
 f0b203b54dd7b22e68bfdfebbcc8a570529ced16d8e08499ccfab176b5b7797b  ./tests/vault-device-unlock.mjs
 f1331f85ba1ef9427a48352ece2244fc107843bb7fa396bb68160b3430c07a6e  ./sync-core.mjs
+
+11b2d5cfd74f6eed1ba1cc59bf5d623379afe9298bc2a509add9e94b85cca9c9  ./personalization-engine.mjs
+425c2704662bb4c84c1e66fea3535a1c03d46f1c5534a29f35fdaa4cc22d8ac7  ./tests/personalization-engine.mjs
