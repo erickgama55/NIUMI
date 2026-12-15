@@ -31,12 +31,12 @@ assert.match(css, /prefers-reduced-motion:reduce/, 'Reduced-motion accessibility
 assert.match(sw, /niumi-shell-v3\.2\.4-smart-meals/, 'Service-worker cache must be versioned for this UI release');
 assert.match(sw, /"\/styles\.css"/, 'Service worker must cache the updated stylesheet');
 assert.match(html, /Versión 3\.2\.4 · acceso privado/, 'Sidebar version label must match the UI release');
-assert.match(app, /function smartMealPlannerPanel\\(\\)/, 'Smart meal suggestions must appear in Recipes');
+assert.match(app, /function smartMealPlannerPanel\(\)/, 'Smart meal suggestions must appear in Recipes');
 assert.match(app, /rankMealOptions/, 'Meal suggestions must use the macro-aware ranking engine');
 assert.match(app, /mealWeeklyBudget/, 'Meal planning must persist the weekly food budget');
 assert.match(app, /data-smart-eat/, 'Meal cards must allow explicit meal registration');
-assert.match(sw, /"\\/smart-meals\\.mjs"/, 'Service worker must cache the smart meal catalog');
-assert.match(css, /\\.smart-meal-card/, 'Smart meal cards must have responsive styles');
+assert.match(sw, /"\/smart-meals\.mjs"/, 'Service worker must cache the smart meal catalog');
+assert.match(css, /\.smart-meal-card/, 'Smart meal cards must have responsive styles');
 assert.match(app, /function initQuickActions\(\)/, 'Universal quick registration must initialize');
 assert.match(app, /await initQuickActions\(\)/, 'Quick registration must be initialized during app startup');
 assert.match(app, /quickActionRecent/, 'Quick registration must expose recent records for reuse');
