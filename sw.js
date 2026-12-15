@@ -1,4 +1,4 @@
-const CACHE="niumi-shell-v3.1-youthful-ui";
+const CACHE="niumi-shell-v3.2-consistent-icons";
 const FILES=["/","/index.html","/styles.css","/app.js","/apple-health-import.mjs","/sync-core.mjs","/profile-isolation.mjs","/fito-endpoint-security.mjs","/backup-crypto.mjs","/vault-restore.mjs","/vault-restore-transaction.mjs","/vault-crypto.mjs","/vault-migration.mjs","/vault-repository.mjs",
   "/vault-storage.mjs","/vault-runtime.mjs","/vault-lifecycle.mjs","/vault-access-policy.mjs","/vault-app-router.mjs","/vault-app-bridge.mjs","/indexeddb-vault-adapter.mjs","/manifest.json","/assets/niumi-icon.svg"];
 self.addEventListener("install",event=>{event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(FILES)));self.skipWaiting()});

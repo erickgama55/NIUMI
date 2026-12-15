@@ -1,3 +1,23 @@
+# NIÚMI 3.2.0 — Renovación visual y consistencia de interfaz
+
+## Cambios
+- Se reemplazan los caracteres tipográficos y emojis mezclados del menú lateral por una familia unificada de iconos SVG lineales.
+- Se armonizan los iconos de navegación inferior, accesos rápidos, indicadores del panel y acceso a Fito.
+- Se conservan acentos cromáticos por función: lima/verde para movimiento y progreso, coral para nutrición, azul para tecnología e índigo para descanso.
+- Se mejora el espaciado táctil del menú, el desplazamiento del panel lateral y la adaptación en móviles.
+- Se mantiene el soporte para movimiento reducido del sistema operativo.
+- Se actualiza la etiqueta visible de versión y la caché del Service Worker.
+
+## Alcance de revisión
+Se revisaron los puntos de entrada principales (menú lateral, barra inferior, accesos rápidos, indicadores del inicio), jerarquía de color, consistencia de iconos y reglas responsive. No se modificaron los flujos de datos, autenticación, perfiles, bóveda ni lógica de Fito.
+
+## Validación pendiente
+- Ejecutar la suite completa de pruebas.
+- Revisar la compilación/despliegue de Cloudflare.
+- Comprobar visualmente Safari iOS y escritorio, incluidos paneles largos del menú, formularios, gráficas, Fito, bóveda y perfiles familiares.
+
+---
+
 # NIÚMI 3.0.7 — Reintento seguro de importación Apple Salud
 
 ## Cambios
