@@ -6,7 +6,6 @@
 074d45c0fc494c740bfa46d2f1f96f59a6e9369d228776df79c00e3e534b3722  ./vault-app-bridge.mjs
 0a7c0278bb8fe370a8005b03fbc59b56103817d3dd4d94400be1cbd9cb616d18  ./assessment-ui.mjs
 0cf5e33d6f774cebe640f0c030f47491575574817af96579a313d17ef16fcc49  ./vault-restore.mjs
-0d975d8a286d7461bf891a6bbc95881c279b342e49b28b70c3844ac943dbfb32  ./tests/personalization-engine.mjs
 17320b3ce9eb59b9cbe44b3084c7de0b67429b6dcd5bd66cc6b4e8b0b86f196b  ./firebase/RULES-TEST-MATRIX.md
 1e58ebbbe2b72c730cde3e17adaa51eb25e52e0687a3dd44f8ed7c7cc7874d5a  ./tests/fito-worker-runtime.mjs
 286bc8037b8db0a752e0a0768cfa0c4e097f2304804757b9897bd1b90b546d52  ./vault-repository.mjs
@@ -31,10 +30,12 @@
 8069f8515f303eadfe6f7c8e9b37ac33456e46243fa90f58d288dcaadf3bd96b  ./.github/workflows/niumi-validation.yml
 83acf25775f3cc30a5068aed55a9c0bc5824ccac5a8a7c466875ca7ffade2b82  ./firebase/firestore.rules
 873a6e47d9e3c8c66a5e4a944ec8df32d68fe5411230b4f2c8d8efc29eafc866  ./tests/smart-meals.mjs
+8901de85cd901b92acae9986538b1157eae0bc91087676b3ad4e500c5bf172f8  ./personalization-engine.mjs
 8abd867b78869da1704cf6759d796ca1419d20e4c1d7a764d29deaf8637141f2  ./assets/niumi-icon.svg
 8b200a662f71868da76463ba008172ec3264f7a9a6f9e696c0de268a3c305730  ./DEPLOYMENT.md
 9973f672ee71c6f1bf08629ad8ed8918ccc6892436572b296a3fa0e2ea5343b0  ./vault-restore-transaction.mjs
 a26129da12fc44d59310d458b2c5e0d8c17734cf934316459ca359fde1c2a652  ./fito-endpoint-security.mjs
+a64bd2ee7d1c63f3f10b40b3ef6dc53cac930d2472e979b3614f24927607c478  ./tests/personalization-engine.mjs
 a833c58766aa3dec0f8cae6596e2cad4a5d0591ec4c7392b10219dc1b03d8690  ./vault-runtime.mjs
 a8f8c16b3fe65185dd6f958a28403a76aaf932948e0c582e22970784d7df7fb2  ./tests/fito-endpoint-security.mjs
 acc6d67769dce5cbe7269cd6134c0f93ad813efaf23515af98ebc648baac6bb9  ./vault-pending-ownership.mjs
@@ -43,7 +44,6 @@ b237fbaf853bc9bc74c63b641eb7d73f8761a28166f2c7aca288419456d9382c  ./tests/assess
 b7f96370c5673a19f4ba01aed8619344318b555b76570502c31b783a74c7b082  ./vault-lifecycle.mjs
 be621406ffb672ba1c0d483ab1b9d516962a396bf3715651a7d0082251efcdc1  ./index.html
 c13c8f94fd2378e27030997ba9c68cd0ab75ec82ec9312555310d34630bb8853  ./tests/smoke-family-fito.mjs
-cd0018911e6b20d32eadfe3f394513ef250c6194b37b30a1b08b7a9889557e42  ./personalization-engine.mjs
 cf282388810d04ed2ee017abc049f3d4ace4b188f60df17e134451457939d943  ./docs/archive/README-2.5.md
 d053afb507855dd01eb057796457a468ad197ed2fad8bb40784c913e27ad46b3  ./styles.css
 d11663e117bfb63335add88ef146402a016b5f8e4da39b365cc07c372eb441e1  ./firebase/README.md
