@@ -1,0 +1,12 @@
+import assert from "node:assert/strict";
+import {assessmentPanelMarkup} from "../assessment-ui.mjs";
+const html=assessmentPanelMarkup();
+assert.match(html,/id="assessmentForm"/);
+assert.match(html,/Datos personales y medidas/);
+assert.match(html,/Salud y seguridad/);
+assert.match(html,/Alergias alimentarias/);
+assert.match(html,/Guardar y continuar después/);
+assert.match(html,/Evaluar mis respuestas/);
+assert.match(html,/id="assessmentResult"/);
+assert.match(html,/Tu respuestas pertenecen/);
+console.log("NIÚMI assessment UI markup: OK");
