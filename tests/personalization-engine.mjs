@@ -10,6 +10,10 @@ assert.equal(result.hydration.status,"pending");
 assert.equal(result.protein.status,"pending");
 assert.equal(result.exercise.level,"beginner");
 assert.equal(result.exercise.impact,"low");
+assert.ok(result.exercise.recommendations.length>=3);
+const limited=evaluateAssessment({...base,limitations:"dolor de rodilla"});
+assert.equal(limited.exercise.status,"review_required");
+assert.deepEqual(limited.exercise.recommendations,[]);
 
 const unknown=evaluateAssessment({...base,age:null});
 assert.equal(unknown.energy.status,"pending");
