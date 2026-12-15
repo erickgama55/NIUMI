@@ -28,7 +28,7 @@ assert.equal((html.match(/class="quick-svg"/g) || []).length, 6, 'Quick actions 
 assert.match(css, /\.nav-item \.nav-icon\{[^}]*width:19px[^}]*height:19px/s, 'Sidebar SVG icons must share dimensions');
 assert.match(css, /@media\(max-width:700px\)/, 'Mobile layout rules must remain present');
 assert.match(css, /prefers-reduced-motion:reduce/, 'Reduced-motion accessibility must remain supported');
-assert.match(sw, /niumi-shell-v3\.2\.3-quick-actions/, 'Service-worker cache must be versioned for this UI release');
+assert.match(sw, /niumi-shell-v3\.2\.4-smart-meals/, 'Service-worker cache must be versioned for this UI release');
 assert.match(sw, /"\/styles\.css"/, 'Service worker must cache the updated stylesheet');
 assert.match(html, /Versión 3\.2\.3 · acceso privado/, 'Sidebar version label must match the UI release');
 assert.match(app, /function initQuickActions\(\)/, 'Universal quick registration must initialize');
