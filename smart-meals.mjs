@@ -29,11 +29,26 @@ export function rankMealOptions(mealType, remaining={}, budgetPerMeal=Infinity, 
   const known=MACROS.some(k=>remaining[k]!==null&&remaining[k]!==undefined&&remaining[k]!==""&&Number.isFinite(Number(remaining[k]))&&Number(remaining[k])>=0);
   const normalize=s=>String(s??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("es-MX");
   const matches=(haystack,term)=>{const h=normalize(haystack),t=normalize(term).trim();return !!t&&h.includes(t)};
+  const allergenAliases=[
+    [["leche","lacteos","lactosa","milk","dairy"],["leche","lactosa","yogur","queso","panela","oaxaca","mantequilla","crema"]],
+    [["huevo","huevos","egg"],["huevo","huevos"]],
+    [["cacahuate","mani","peanut"],["cacahuate","cacahuates","mani"]],
+    [["nuez","nueces","almendra","almendras","avellana","pistache","nuez de la india","tree nut"],["nuez","almendra","avellana","pistache","nuez de la india","cacahuate"]],
+    [["pescado","fish"],["atun","pescado"]],
+    [["mariscos","camarones","crustaceos","shellfish"],["camaron","mariscos","crustaceos"]],
+    [["soya","soja","soy"],["soya","soja"]],
+    [["trigo","gluten","wheat"],["trigo","harina de trigo","pan","bolillo"]]
+  ];
+  const allergyBlocked=(text,term)=>{
+    const t=normalize(term);
+    const group=allergenAliases.find(([keys])=>keys.some(k=>t===normalize(k)||t.includes(normalize(k))));
+    return group?group[1].some(alias=>matches(text,alias)):matches(text,term);
+  };
   const pool=SMART_MEALS.filter(m=>{
     if(m.meal!==mealType)return false;
     const text=m.name+" "+m.ingredients.join(" ");
     if(excluded.some(x=>matches(text,x)))return false;
-    if([...(constraints.allergies||[]),...(constraints.intolerances||[])].some(x=>matches(text,x)))return false;
+    if([...(constraints.allergies||[]),...(constraints.intolerances||[])].some(x=>allergyBlocked(text,x)))return false;
     if((constraints.dislikedFoods||[]).some(x=>matches(text,x)))return false;
     if(Number.isFinite(constraints.maxCookingMinutes)&&m.minutes>constraints.maxCookingMinutes)return false;
     if(constraints.foodPattern==="vegan"&&!m.tags.includes("vegano"))return false;
