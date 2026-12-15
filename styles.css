@@ -267,3 +267,48 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 @media(prefers-reduced-motion:reduce){
  *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
+
+
+/* NIÚMI 3.2 — sistema de iconografía y pulido transversal */
+.icon-sprite{position:absolute;width:0;height:0;overflow:hidden}
+.nav-item{min-height:43px;gap:13px;letter-spacing:.005em}
+.nav-item .nav-icon{width:19px;height:19px;flex:0 0 19px;display:block;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;color:#a8d87a}
+.nav-item[data-page="ejercicio"] .nav-icon{color:#b9ef69}
+.nav-item[data-page="nutricion"] .nav-icon{color:#ffad8e}
+.nav-item[data-page="sueno"] .nav-icon{color:#b3a9f5}
+.nav-item[data-page="hidratacion"] .nav-icon{color:#82c7f3}
+.nav-item[data-page="fito"] .nav-icon{color:#83c9f5}
+.nav-item.active .nav-icon{color:#28563b}
+.nav-item:hover .nav-icon{color:#d5f4a2}
+.nav-item.active:hover .nav-icon{color:#28563b}
+.side-scroll{scrollbar-width:thin;scrollbar-color:#54736a transparent;overscroll-behavior:contain}
+.sidebar-foot{min-height:58px}
+.sidebar-foot b{font-size:10px;letter-spacing:.01em}
+.sidebar-foot small{font-size:9px;line-height:1.5}
+.icon-btn{display:grid;place-items:center;width:38px;height:38px;border-radius:11px;color:#315f4a}
+.icon-btn:hover{background:#e8f4eb}
+.ui-icon{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.quick-grid button{display:flex;flex-direction:column;align-items:flex-start;gap:8px;min-height:84px;font-weight:600}
+.quick-grid button .quick-svg{width:23px;height:23px;display:block;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.quick-grid button[data-open="ejercicio"] .quick-svg{color:#4d9b58}
+.quick-grid button[data-open="nutricion"] .quick-svg{color:#df805e}
+.quick-grid button[data-open="hidratacion"] .quick-svg{color:#4a9ed5}
+.quick-grid button[data-open="sueno"] .quick-svg{color:#897dd2}
+.mobile-bar button{min-height:48px;justify-content:center;gap:4px}
+.mobile-bar button .mobile-icon{width:21px;height:21px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.mobile-bar button.active .mobile-icon{stroke-width:2.2}
+.stat-top{display:flex;align-items:center;gap:8px}
+.stat-top .stat-icon{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.stat-card:nth-child(1) .stat-icon{color:#58a9ed}
+.stat-card:nth-child(2) .stat-icon{color:#ff927b}
+.stat-card:nth-child(3) .stat-icon{color:#62a84e}
+.stat-card:nth-child(4) .stat-icon{color:#9b8bea}
+@media(max-width:700px){
+ .sidebar{width:min(310px,86vw);padding:19px 15px max(14px,env(safe-area-inset-bottom))}
+ .brand{padding-bottom:19px}
+ .nav-item{min-height:45px;font-size:12px}
+ .quick-grid button{min-height:78px;padding:11px 10px}
+ .mobile-bar button{min-width:0;flex:1}
+}
+@media(min-width:701px) and (max-height:760px){.sidebar{padding-top:16px}.brand{padding-bottom:14px}.nav-label{padding-top:11px}.nav-item{padding-top:8px;padding-bottom:8px}}
+@media(prefers-reduced-motion:reduce){.nav-item,.quick-grid button,.tile,.btn{transition:none!important}}
