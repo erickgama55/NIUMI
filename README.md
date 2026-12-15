@@ -42,7 +42,8 @@ Los datos de instalaciones anteriores permanecen en el dispositivo. No se mezcla
 - `node tests/smoke-family-fito.mjs`: comprobaciones estáticas de invitaciones, reglas, identidad, aislamiento UID y bloqueos de Fito.
 - `node tests/profile-isolation.mjs`: prueba unitaria de separación de registros, preferencias y cola de sincronización entre perfiles heredados.
 - `node tests/fito-endpoint-security.mjs`: prueba de validación de URL para impedir enviar tokens Firebase a endpoints arbitrarios.
-- `node tests/fito-worker-runtime.mjs`: token RS256 simulado, consulta de membresía Firestore simulada, CORS, rechazo sin autenticación y llamada a modelo mock.
+- `node tests/fito-worker-runtime.mjs`: token RS256 simulado, consulta de membresía Firestore simulada, CORS, rechazo sin autenticación, selección explícita de perfil y llamada a modelo mock.
+- `node tests/nutrition-engine.mjs`: cálculo energético adaptativo, macros sobre peso de referencia ajustado y bloqueos de seguridad.
 
 **No se han ejecutado pruebas contra el proyecto Firebase real, Firebase Emulator Suite, Cloudflare Workers AI real, ni Safari iOS.** Por eso esta entrega no debe etiquetarse como producción verificada hasta publicar las reglas y completar esos ensayos.
 
