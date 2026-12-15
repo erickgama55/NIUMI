@@ -4,7 +4,7 @@
 056526a3fecb3d435a2be15c9521cf8e69f94456bb7aacc8ae5a5ed96ac54190  ./vault-app-router.mjs
 06dd790d03b971bfab6028afeaaebb1569fbf482a255d55de7be2e525bec813b  ./apple-health-import.mjs
 074d45c0fc494c740bfa46d2f1f96f59a6e9369d228776df79c00e3e534b3722  ./vault-app-bridge.mjs
-0a7c0278bb8fe370a8005b03fbc59b56103817d3dd4d94400be1cbd9cb616d18  ./assessment-ui.mjs
+3db6c5852bc563d2a9c22308087cad2f00bef0d4284cc5acb39d9813cbcea7a9  ./assessment-ui.mjs
 0cf5e33d6f774cebe640f0c030f47491575574817af96579a313d17ef16fcc49  ./vault-restore.mjs
 17320b3ce9eb59b9cbe44b3084c7de0b67429b6dcd5bd66cc6b4e8b0b86f196b  ./firebase/RULES-TEST-MATRIX.md
 1e58ebbbe2b72c730cde3e17adaa51eb25e52e0687a3dd44f8ed7c7cc7874d5a  ./tests/fito-worker-runtime.mjs
@@ -30,12 +30,12 @@
 8069f8515f303eadfe6f7c8e9b37ac33456e46243fa90f58d288dcaadf3bd96b  ./.github/workflows/niumi-validation.yml
 83acf25775f3cc30a5068aed55a9c0bc5824ccac5a8a7c466875ca7ffade2b82  ./firebase/firestore.rules
 ca336236c2228496c4f2fc6e3cee2d37792f5f0018f3f2c62ae20c3e228e0f88  ./tests/smart-meals.mjs
-07c1919627c87ed6bd080ed5df5a3eabd4ebd469df557d2550500e984bf96b42  ./personalization-engine.mjs
+07a02c7a1225dbfae20cd921b2fb6e14332515ff091fe8ba3cff3f1c83b842f4  ./personalization-engine.mjs
 8abd867b78869da1704cf6759d796ca1419d20e4c1d7a764d29deaf8637141f2  ./assets/niumi-icon.svg
 8b200a662f71868da76463ba008172ec3264f7a9a6f9e696c0de268a3c305730  ./DEPLOYMENT.md
 9973f672ee71c6f1bf08629ad8ed8918ccc6892436572b296a3fa0e2ea5343b0  ./vault-restore-transaction.mjs
 a26129da12fc44d59310d458b2c5e0d8c17734cf934316459ca359fde1c2a652  ./fito-endpoint-security.mjs
-1e5204345123ff11904b9a2492b824123c95fc88dbd78c9045e64cbfa553b82e  ./tests/personalization-engine.mjs
+4ba900200e5f0150162373539474bfc248df7e8cb6a6a7c712f4c02aec998565  ./tests/personalization-engine.mjs
 a833c58766aa3dec0f8cae6596e2cad4a5d0591ec4c7392b10219dc1b03d8690  ./vault-runtime.mjs
 a8f8c16b3fe65185dd6f958a28403a76aaf932948e0c582e22970784d7df7fb2  ./tests/fito-endpoint-security.mjs
 acc6d67769dce5cbe7269cd6134c0f93ad813efaf23515af98ebc648baac6bb9  ./vault-pending-ownership.mjs
