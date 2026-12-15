@@ -17,7 +17,7 @@ d11663e117bfb63335add88ef146402a016b5f8e4da39b365cc07c372eb441e1  ./firebase/REA
 a26129da12fc44d59310d458b2c5e0d8c17734cf934316459ca359fde1c2a652  ./fito-endpoint-security.mjs
 cc80efc11abc1d1a0ad9f2f60c7ffab8541f9ff8acc10aa7bfa7e5bed1e98e25  ./fito-worker/README.md
 8d5ca5bcd955fa413fd64a0a7f2dbcde167c59dffbe9eb77697ea7f013616692  ./fito-worker/worker.js
-d76d2a486a38c626df1d57224de862e33e28f341a55c56bcec5f1495d24b54ad  ./index.html
+69fcdb28d881780771aa9873454ae27fecbd7f32c36ed996362ef4b446bb22f1  ./index.html
 37e2de90b62167d9c4c0e1588222871ee94907452ca589366cf89d5cc6660609  ./indexeddb-vault-adapter.mjs
 62a184f75fe8d04020c9765e18ac15a26fef023e9704efca10b5541047b67345  ./manifest.json
 eb7fa49ff5ba84af88aaf000f223dcc09b952b73e627b244434e88c5edc478a1  ./nutrition-engine.mjs
@@ -41,7 +41,7 @@ a8f8c16b3fe65185dd6f958a28403a76aaf932948e0c582e22970784d7df7fb2  ./tests/fito-e
 d15781a09d62937021fe633eb697f0b5d20a95e3ed59908950fd488aeb4d670c  ./tests/project-integrity.mjs
 91a73539c6b027b4bd3818ce88a387fa135d4763853bc874560eb31d1dc923dd  ./tests/smart-meals.mjs
 2de1749378e2c0c0b345875af503c40ce853764ed9a37fe8ca9a871ceceedfb4  ./tests/smoke-family-fito.mjs
-4e495e00ef0488dd2f71b06c3bf880a74fb79b4c4cc5ed8b576610b34e14ff37  ./tests/ui-consistency.mjs
+d7e50ca3a4e6be257a82944807702818bfe3f9c7684cde7aabbad8996947e3e3  ./tests/ui-consistency.mjs
 f0b203b54dd7b22e68bfdfebbcc8a570529ced16d8e08499ccfab176b5b7797b  ./tests/vault-device-unlock.mjs
 7f9adf36d9a654796bd6d93650c1d2d26ed13e348dca2e4667544337b0927217  ./tests/vault-integrity.mjs
 5e9dfb0c9182e3bd90c1f78e4da175f3c0ebf17e5145ff252351987d5e0881d0  ./tests/vault-lifecycle.mjs
