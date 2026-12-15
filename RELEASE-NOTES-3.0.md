@@ -1,3 +1,25 @@
+# NIÚMI 3.2.2 — Centro de privacidad y seguridad
+
+## Cambios
+- Se reorganiza Privacidad y seguridad en cinco áreas: bóveda local, migración, respaldos, estado de seguridad y control de cuenta/datos.
+- Los estados distinguen credencial creada, bóveda desbloqueada, migración verificada y almacenamiento cifrado activo.
+- Se elimina la afirmación de que la revocación remota está activa solo por existir reglas en el repositorio. La publicación en Firebase queda explícitamente como no verificada desde el cliente.
+- Se aclara que Firestore no usa cifrado de extremo a extremo en esta versión y que la bóveda protege únicamente el almacenamiento local.
+- Se simplifican los avisos, se agrupan las acciones y se mejora la presentación móvil con estados visuales coherentes.
+- «Borrar todos los datos de este dispositivo» ahora limpia todos los almacenes IndexedDB existentes, incluidas las copias cifradas y credenciales de bóveda. Si hay una sesión Firebase, conserva únicamente el marcador técnico de UID local para evitar atribuir datos nuevos a otra cuenta.
+- El borrado local no elimina la cuenta ni los datos en Firestore; estos podrían volver a sincronizarse después.
+
+## Seguridad y límites
+- El borrado requiere escribir una frase de confirmación y se bloquea si la sesión detecta datos locales protegidos para otra cuenta.
+- No se habilita E2EE en Firestore ni se afirma que las reglas hayan sido publicadas.
+- La verificación real de reglas, sincronización y despliegue debe hacerse en Firebase/Cloudflare; el estado de configuración del cliente no puede demostrarlo.
+
+## Validación
+- Se añade tests/privacy-center-integrity.mjs para verificar la presencia de controles, etiquetas de estado, límites de seguridad, estilos responsive y borrado de todos los almacenes.
+- La suite se ejecuta automáticamente en el workflow de GitHub Actions. La validación en Safari iOS y Firebase real sigue siendo necesaria.
+
+---
+
 # NIÚMI 3.2.1 — Corrección de propiedad en migración de bóveda
 
 ## Corrección
