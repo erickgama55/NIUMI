@@ -38,7 +38,7 @@ const GROUPS = [
 ];
 
 const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const keyMap = {"Femenino":"female","Masculino":"male","Perder grasa":"fat_loss","Ganar masa muscular":"muscle_gain","Mantener peso y mejorar hábitos":"maintenance","Principalmente sentado/a":"sedentary","Ligera":"light","Moderada":"moderate","Físicamente activa":"high"};
+const keyMap = {"Femenino":"female","Masculino":"male","Perder grasa":"fat_loss","Ganar masa muscular":"muscle_gain","Recomposición corporal":"recomposition","Mantener peso y mejorar hábitos":"maintenance","Principalmente sentado/a":"sedentary","Ligera":"light","Moderada":"moderate","Físicamente activa":"high"};
 const reverseMap = Object.fromEntries(Object.entries(keyMap).map(([a,b])=>[b,a]));
 function control(field, values={}) {
  const [name,label,type,options]=field, value=values[name] ?? "";
