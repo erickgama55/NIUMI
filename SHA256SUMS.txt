@@ -15,8 +15,8 @@ cf282388810d04ed2ee017abc049f3d4ace4b188f60df17e134451457939d943  ./docs/archive
 d11663e117bfb63335add88ef146402a016b5f8e4da39b365cc07c372eb441e1  ./firebase/README.md
 17320b3ce9eb59b9cbe44b3084c7de0b67429b6dcd5bd66cc6b4e8b0b86f196b  ./firebase/RULES-TEST-MATRIX.md
 a26129da12fc44d59310d458b2c5e0d8c17734cf934316459ca359fde1c2a652  ./fito-endpoint-security.mjs
-cc80efc11abc1d1a0ad9f2f60c7ffab8541f9ff8acc10aa7bfa7e5bed1e98e25  ./fito-worker/README.md
-8d5ca5bcd955fa413fd64a0a7f2dbcde167c59dffbe9eb77697ea7f013616692  ./fito-worker/worker.js
+0ff0a2e71a834dd860624536de912934fa93305db0259f64a4226245662e9484  ./fito-worker/README.md
+87ce2ede892c1f4b06c57ad4b05be58dba50108410c363175d3feee1dfdfcc6b  ./fito-worker/worker.js
 69fcdb28d881780771aa9873454ae27fecbd7f32c36ed996362ef4b446bb22f1  ./index.html
 37e2de90b62167d9c4c0e1588222871ee94907452ca589366cf89d5cc6660609  ./indexeddb-vault-adapter.mjs
 62a184f75fe8d04020c9765e18ac15a26fef023e9704efca10b5541047b67345  ./manifest.json
@@ -33,7 +33,7 @@ dd5e47260e331304485a5debc6418f7b84739af0856d3869bdb13fb5784569ba  ./tests/apple-
 7a61653278ff7f39a81a0d91279e11a539507c277b4a531cb37cb18f6d5ed7c8  ./tests/apple-health-ui-integration.mjs
 b237fbaf853bc9bc74c63b641eb7d73f8761a28166f2c7aca288419456d9382c  ./tests/assessment-ui.mjs
 a8f8c16b3fe65185dd6f958a28403a76aaf932948e0c582e22970784d7df7fb2  ./tests/fito-endpoint-security.mjs
-4e29f1be27c20b26adf2185c9bb3a5ef9e62bbba973ccb62696b03e95a740dec  ./tests/fito-worker-runtime.mjs
+fc90859168859086b7c094361ec2c7a0b317d5c2e44d106da42f3f09e6f433af  ./tests/fito-worker-runtime.mjs
 4960485b09bfb9d6daea9fe721d818d980e58a94dff511c8f2178441766afad8  ./tests/nutrition-engine.mjs
 425c2704662bb4c84c1e66fea3535a1c03d46f1c5534a29f35fdaa4cc22d8ac7  ./tests/personalization-engine.mjs
 490b493007333135e0af199bfc12c57b8adcb73b71e04772a66554c469e6c8b8  ./tests/privacy-center-integrity.mjs
