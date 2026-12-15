@@ -7,7 +7,7 @@ const GROUPS = [
  {id:"goals",title:"2. Objetivos y prioridades",fields:[
   ["primaryGoal","Objetivo principal","select",["","Perder grasa","Ganar masa muscular","Recomposición corporal","Mantener peso y mejorar hábitos","Mejorar fuerza","Mejorar resistencia","Movilidad y bienestar","Otro"]],
   ["readiness","¿Qué tan listo/a te sientes para hacer cambios?","select",["","Aún estoy explorando","Quiero empezar poco a poco","Estoy listo/a para comenzar","Ya tengo una rutina estable"]],
-  ["preferredCoaching","¿Cómo prefieres que te acompañe NIÚMI?","select",["","Pasos pequeños y sencillos","Explicaciones detalladas","Retos y seguimiento","Flexible, sin presión"]]}]},
+  ["preferredCoaching","¿Cómo prefieres que te acompañe NIÚMI?","select",["","Pasos pequeños y sencillos","Explicaciones detalladas","Retos y seguimiento","Flexible, sin presión"]]]},
  {id:"health",title:"3. Salud y seguridad",fields:[
   ["conditions","¿Tienes alguna condición relevante? (selección múltiple)","checks",["Cardiovascular","Hipertensión no controlada","Diabetes no controlada","Enfermedad renal","Enfermedad hepática","Embarazo","Lactancia","Antecedentes de trastorno alimentario","Cirugía reciente","Otra condición compleja","Ninguna","No sé / prefiero no responder"]],
   ["exerciseSymptoms","¿Has presentado síntomas durante la actividad?","checks",["Dolor de pecho","Desmayo","Falta de aire intensa","Palpitaciones con síntomas","Ninguno","No sé / prefiero no responder"]],
