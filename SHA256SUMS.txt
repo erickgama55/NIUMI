@@ -14,7 +14,7 @@
 46b63daf646d0b75eb053f9594e6bb59af49d053aeaced24b89c42e367dbd2cf  ./fito-worker/worker.js
 498fef25eb600779a1e8e86bec9f16436f6546b4547f8d35ee227152eefd0cae  ./README.md
 4aa784758161a23ab7c0ad175ef14a7b34c3ba1f4dff28e69da29b6b27aaf7b5  ./vault-storage.mjs
-4b41af37f66ee3ae797529ef7de74cc73e3c9d8a26811a1d18e562eac33cc1e1  ./app.js
+022beae72284f6cd929fcf18ae41c542c5be6b75ef17128d3a46a5917e324a84  ./app.js
 4e495e00ef0488dd2f71b06c3bf880a74fb79b4c4cc5ed8b576610b34e14ff37  ./tests/ui-consistency.mjs
 4eb1afb96acf863318219710f30ab377b1ddec5c15902e1f5995135dc7db2f2e  ./vault-migration.mjs
 56cec5924a6243a49a4b2a0fac7887d4ffbb281a4e6564ea2e8dcbff00e5b192  ./docs/archive/README-2.6.0.md
@@ -29,13 +29,13 @@
 7f9adf36d9a654796bd6d93650c1d2d26ed13e348dca2e4667544337b0927217  ./tests/vault-integrity.mjs
 8069f8515f303eadfe6f7c8e9b37ac33456e46243fa90f58d288dcaadf3bd96b  ./.github/workflows/niumi-validation.yml
 83acf25775f3cc30a5068aed55a9c0bc5824ccac5a8a7c466875ca7ffade2b82  ./firebase/firestore.rules
-873a6e47d9e3c8c66a5e4a944ec8df32d68fe5411230b4f2c8d8efc29eafc866  ./tests/smart-meals.mjs
-8901de85cd901b92acae9986538b1157eae0bc91087676b3ad4e500c5bf172f8  ./personalization-engine.mjs
+ca336236c2228496c4f2fc6e3cee2d37792f5f0018f3f2c62ae20c3e228e0f88  ./tests/smart-meals.mjs
+07c1919627c87ed6bd080ed5df5a3eabd4ebd469df557d2550500e984bf96b42  ./personalization-engine.mjs
 8abd867b78869da1704cf6759d796ca1419d20e4c1d7a764d29deaf8637141f2  ./assets/niumi-icon.svg
 8b200a662f71868da76463ba008172ec3264f7a9a6f9e696c0de268a3c305730  ./DEPLOYMENT.md
 9973f672ee71c6f1bf08629ad8ed8918ccc6892436572b296a3fa0e2ea5343b0  ./vault-restore-transaction.mjs
 a26129da12fc44d59310d458b2c5e0d8c17734cf934316459ca359fde1c2a652  ./fito-endpoint-security.mjs
-a64bd2ee7d1c63f3f10b40b3ef6dc53cac930d2472e979b3614f24927607c478  ./tests/personalization-engine.mjs
+1e5204345123ff11904b9a2492b824123c95fc88dbd78c9045e64cbfa553b82e  ./tests/personalization-engine.mjs
 a833c58766aa3dec0f8cae6596e2cad4a5d0591ec4c7392b10219dc1b03d8690  ./vault-runtime.mjs
 a8f8c16b3fe65185dd6f958a28403a76aaf932948e0c582e22970784d7df7fb2  ./tests/fito-endpoint-security.mjs
 acc6d67769dce5cbe7269cd6134c0f93ad813efaf23515af98ebc648baac6bb9  ./vault-pending-ownership.mjs
@@ -53,6 +53,6 @@ db82c7b7c4aaa856ab0c1b0bdfea6f64edab5dc922c21ae3d3ac67a6e5f30e89  ./vault-access
 dd5e47260e331304485a5debc6418f7b84739af0856d3869bdb13fb5784569ba  ./tests/apple-health-import.mjs
 e3fdad4b96a5bda914b07ab616b9aed7394e156b714c58bd8436cf10a7cf63e9  ./vault-crypto.mjs
 eb8b3077286953211dcfcdc3bf3b0f72aee863e34c91d226ec21d9a43a69d67a  ./profile-isolation.mjs
-eff8eba0e110582ed1656a1f9293b84aad1a6892e78a8276425311d7d7a31609  ./smart-meals.mjs
+56bda79eb925973e863384c049a2765007b9101c9330e72aaedc05ffb93b8710  ./smart-meals.mjs
 f0b203b54dd7b22e68bfdfebbcc8a570529ced16d8e08499ccfab176b5b7797b  ./tests/vault-device-unlock.mjs
 f1331f85ba1ef9427a48352ece2244fc107843bb7fa396bb68160b3430c07a6e  ./sync-core.mjs
