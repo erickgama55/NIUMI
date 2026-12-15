@@ -44,3 +44,12 @@ assert.deepEqual(context.goals,{});
 assert.equal(context.remoteFitoConsent,false);
 assert.throws(()=>buildPersonalizationContext(result,{}),/profileId/);
 console.log("NIÚMI personalization engine: OK");
+
+import {buildNutritionTargetProposal} from "../personalization-engine.mjs";
+assert.equal(buildNutritionTargetProposal(result).status,"requires_confirmation");
+const proposal=buildNutritionTargetProposal(result,{confirmed:true});
+assert.equal(proposal.status,"proposal_only");
+assert.equal(proposal.targets.calories,result.energy.value);
+assert.ok(proposal.missing.includes("protein"));
+assert.equal(buildNutritionTargetProposal(clinical,{confirmed:true}).status,"not_available");
+assert.equal(evaluateAssessment({...base,heightCm:0}).bmi.value,null);
