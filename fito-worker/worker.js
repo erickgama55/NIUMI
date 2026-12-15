@@ -120,7 +120,7 @@ async function loadFitoContext(identity, profileId) {
   const root = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(identity.projectId)}/databases/(default)/documents`;
   const userPath = `${root}/users/${encodeURIComponent(identity.uid)}`;
   const queryUrl = `${userPath}:runQuery`;
-  const query = { structuredQuery: { from: [{ collectionId: "records" }], select: { fields: ["kind", "createdAt", "updatedAt", "data", "profileId"].map(fieldPath => ({ fieldPath })) }, orderBy: [{ field: { fieldPath: "createdAt" }, direction: "DESCENDING" }], limit: 100 } };
+  const query = { structuredQuery: { from: [{ collectionId: "records" }], where: { fieldFilter: { field: { fieldPath: "profileId" }, op: "EQUAL", value: { stringValue: profileId } } }, select: { fields: ["kind", "createdAt", "updatedAt", "data", "profileId"].map(fieldPath => ({ fieldPath })) }, orderBy: [{ field: { fieldPath: "createdAt" }, direction: "DESCENDING" }], limit: 100 } };
   const [recordsResponse, memoryResponse, profileResponse, settingsResponse] = await Promise.all([
     firestoreRequest(queryUrl, identity, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(query) }),
     firestoreRequest(`${userPath}/preferences/${encodeURIComponent(`profile:${profileId}:fitoMemory`)}`, identity),
@@ -135,9 +135,9 @@ async function loadFitoContext(identity, profileId) {
     const id = String(row.document.name || "").split("/").pop() || "";
     return { id, ...fields };
   }).sort((a, b) => String(b.createdAt || "").localeCompare(String(a.createdAt || "")));
-  // Older owner records may not have profileId; all other local family profiles
-  // are excluded even when they share the same Firebase UID.
-  const ownerDecoded = decoded.filter(record => record.profileId === profileId || (profileId === "owner" && !record.profileId));
+  // Firestore itself filters by the explicit profileId. Legacy records without
+  // profileId remain stored but are deliberately excluded from remote context.
+  const ownerDecoded = decoded.filter(record => record.profileId === profileId);
   const records = ownerDecoded.filter(record => record.kind !== "fitoDiario").slice(0, 80).reverse().map(record => ({ kind: cleanText(record.kind, 80), date: cleanText(record.createdAt || record.updatedAt || "", 80), data: record.data && typeof record.data === "object" ? record.data : {} }));
   const historyRows = ownerDecoded.filter(record => record.kind === "fitoDiario" && record.data && record.data.question && record.data.action).slice(0, 8).reverse();
   const history = historyRows.flatMap(record => [
