@@ -19,7 +19,7 @@ export const SMART_MEALS = [
   {id:"d05",meal:"Cena",name:"Yogur con avena, fruta y cacahuate",kcal:340,protein:21,carbs:43,fat:10,cost:29,minutes:5,ingredients:["1 taza de yogur natural alto en proteína","1/3 taza de avena","1/2 manzana o plátano","1 cucharada de cacahuates"],steps:"Mezcla todo en un tazón. Ajusta la fruta a lo que tengas disponible.",tags:["sin cocinar","rápido"]}
 ];
 
-const MACROS = ["kcal","protein","carbs"];
+const MACROS = ["calories","protein","carbs"];
 export function rankMealOptions(mealType, remaining={}, budgetPerMeal=Infinity, excludedText="") {
   const excluded=String(excludedText||"").toLocaleLowerCase("es-MX").split(",").map(x=>x.trim()).filter(Boolean);
   const known=MACROS.some(k=>Number.isFinite(Number(remaining[k]))&&remaining[k]>=0);
@@ -27,7 +27,7 @@ export function rankMealOptions(mealType, remaining={}, budgetPerMeal=Infinity, 
   const scored=pool.map(m=>{
     let score=0;
     if(known){
-      for(const key of MACROS){const r=Number(remaining[key]);if(Number.isFinite(r)&&r>=0){const diff=m[key]-r;score+=diff>0?Math.min(100,diff/Math.max(1,r)*42):Math.min(45,Math.abs(diff)/Math.max(1,r)*9)}}
+      for(const key of MACROS){const r=Number(remaining[key]);if(Number.isFinite(r)&&r>=0){const value=key==="calories"?m.kcal:m[key];const diff=value-r;score+=diff>0?Math.min(100,diff/Math.max(1,r)*42):Math.min(45,Math.abs(diff)/Math.max(1,r)*9)}}
       if(Number.isFinite(Number(remaining.protein))&&remaining.protein>0)score-=Math.min(24,m.protein/remaining.protein*12);
     }
     if(Number.isFinite(budgetPerMeal)&&budgetPerMeal>0&&m.cost>budgetPerMeal)score+=(m.cost-budgetPerMeal)*1.4;
