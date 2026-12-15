@@ -31,6 +31,7 @@ const makeFirestoreDoc = (id, kind, createdAt, data) => ({
     name: `projects/${projectId}/databases/(default)/documents/users/test-user-uid/records/${id}`,
     fields: {
       kind: { stringValue: kind },
+      profileId: { stringValue: 'owner' },
       createdAt: { stringValue: createdAt },
       data: { mapValue: { fields: Object.fromEntries(Object.entries(data).map(([k,v]) => [k, typeof v === 'number' ? { integerValue: String(v) } : { stringValue: String(v) }])) } }
     }
