@@ -33,7 +33,7 @@ dd5e47260e331304485a5debc6418f7b84739af0856d3869bdb13fb5784569ba  ./tests/apple-
 7a61653278ff7f39a81a0d91279e11a539507c277b4a531cb37cb18f6d5ed7c8  ./tests/apple-health-ui-integration.mjs
 b237fbaf853bc9bc74c63b641eb7d73f8761a28166f2c7aca288419456d9382c  ./tests/assessment-ui.mjs
 a8f8c16b3fe65185dd6f958a28403a76aaf932948e0c582e22970784d7df7fb2  ./tests/fito-endpoint-security.mjs
-73873353dafa8f31e835fb7118cbc7d8913a679c3860d78a5f56a29e68657844  ./tests/fito-worker-runtime.mjs
+4e29f1be27c20b26adf2185c9bb3a5ef9e62bbba973ccb62696b03e95a740dec  ./tests/fito-worker-runtime.mjs
 4960485b09bfb9d6daea9fe721d818d980e58a94dff511c8f2178441766afad8  ./tests/nutrition-engine.mjs
 425c2704662bb4c84c1e66fea3535a1c03d46f1c5534a29f35fdaa4cc22d8ac7  ./tests/personalization-engine.mjs
 d8ce83f3b79875e51d69e470f2ad8e510999f3979e6d38cf3f0bdc0cf3c976a7  ./tests/privacy-center-integrity.mjs
