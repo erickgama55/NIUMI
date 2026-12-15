@@ -382,3 +382,24 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .smart-meal-context{display:grid;gap:8px;padding:13px 15px;border:1px solid #dcebdc;border-radius:15px;background:#f4f9ef;color:#506d5b;font-size:12px}.smart-meal-context>div{display:grid;gap:3px}.smart-meal-context b{color:#28543b}.smart-meal-context span{line-height:1.45}.smart-meal-warning{color:#a45c37;line-height:1.5}.smart-meal-water{color:#37745c;line-height:1.5}
 .smart-meal-results{display:grid;gap:12px;margin-top:14px}.smart-meal-card{padding:15px;border:1px solid #e1ebdf;border-radius:17px;background:#fff;box-shadow:0 5px 16px #193b3010}.smart-meal-card-top{display:flex;align-items:center;justify-content:space-between;gap:10px}.smart-meal-number{display:grid;place-items:center;width:28px;height:28px;border-radius:9px;background:#e7f8cf;color:#356b40;font-size:11px;font-weight:900}.smart-meal-cost{display:flex;align-items:center;gap:4px;color:#617a68;font-size:11px}.smart-meal-cost input{width:60px;padding:5px;border:1px solid #d9e8d9;border-radius:8px;color:#28543b;font-weight:800}.smart-meal-card h4{margin:10px 0;color:#1c3b32;font-size:15px}.smart-meal-macros{display:flex;flex-wrap:wrap;gap:6px}.smart-meal-macros span{padding:6px 8px;border-radius:8px;background:#f1f7ed;color:#41664b;font-size:11px;font-weight:800}.smart-meal-meta{display:flex;justify-content:space-between;gap:8px;margin:9px 0;color:#77897e;font-size:10px}.smart-meal-card details{padding:9px 0;border-top:1px solid #edf1eb;color:#667d6e;font-size:12px}.smart-meal-card summary{color:#37684b;font-weight:800;cursor:pointer}.smart-meal-card details p{line-height:1.5}.smart-meal-actions{display:flex;flex-wrap:wrap;gap:7px;margin-top:9px}.smart-meal-actions .btn{min-height:38px;padding:8px 11px;font-size:11px}.smart-meal-actions .mini-btn{padding:7px 9px;border:1px solid #d8e7d8;border-radius:9px;background:#fff;color:#3c6b4a;font-size:11px;font-weight:800;cursor:pointer}
 @media(max-width:700px){.smart-meal-card{padding:13px}.smart-meal-actions{display:grid;grid-template-columns:1fr}.smart-meal-actions .btn{width:100%}.smart-meal-meta{flex-direction:column}}
+
+
+/* NIÚMI · evaluación personal */
+.assessment-panel{display:grid;gap:18px}
+.assessment-top{display:flex;align-items:flex-start;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.assessment-top h3{margin:4px 0 8px}
+.assessment-section{border:1px solid var(--line,#dedbd3);border-radius:14px;padding:14px 16px;background:var(--surface,#fff);margin:10px 0}
+.assessment-section summary{cursor:pointer;font-weight:700;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.assessment-section summary::-webkit-details-marker{display:none}
+.assessment-section summary:after{content:"＋";font-size:1.15rem;opacity:.7}
+.assessment-section[open] summary:after{content:"−"}
+.assessment-section .form-grid{margin-top:16px}
+.assessment-checks{border:0;padding:0;margin:0}
+.assessment-checks legend{font-weight:600;margin-bottom:10px}
+.assessment-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:9px}
+.assessment-options label{display:flex;align-items:flex-start;gap:9px;padding:9px 11px;border:1px solid var(--line,#dedbd3);border-radius:10px;font-size:.92rem}
+.assessment-options input{margin-top:3px;accent-color:var(--accent,#a88750)}
+.assessment-result{margin-top:8px}
+.assessment-result .notice{display:grid;gap:8px}
+.assessment-result h3,.assessment-result p{margin:0}
+@media(max-width:600px){.assessment-section{padding:12px}.assessment-options{grid-template-columns:1fr}.assessment-top{display:block}.assessment-top .pill{display:inline-block;margin-top:8px}}
