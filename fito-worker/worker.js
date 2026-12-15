@@ -123,9 +123,9 @@ async function loadFitoContext(identity, profileId) {
   const query = { structuredQuery: { from: [{ collectionId: "records" }], select: { fields: ["kind", "createdAt", "updatedAt", "data", "profileId"].map(fieldPath => ({ fieldPath })) }, orderBy: [{ field: { fieldPath: "createdAt" }, direction: "DESCENDING" }], limit: 100 } };
   const [recordsResponse, memoryResponse, profileResponse, settingsResponse] = await Promise.all([
     firestoreRequest(queryUrl, identity, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(query) }),
-    firestoreRequest(`${userPath}/preferences/${encodeURIComponent("profile:owner:fitoMemory")}`, identity),
-    firestoreRequest(`${userPath}/preferences/${encodeURIComponent("profile:owner:profile")}`, identity),
-    firestoreRequest(`${userPath}/preferences/${encodeURIComponent("profile:owner:settings")}`, identity)
+    firestoreRequest(`${userPath}/preferences/${encodeURIComponent(`profile:${profileId}:fitoMemory`)}`, identity),
+    firestoreRequest(`${userPath}/preferences/${encodeURIComponent(`profile:${profileId}:profile`)}`, identity),
+    firestoreRequest(`${userPath}/preferences/${encodeURIComponent(`profile:${profileId}:settings`)}`, identity)
   ]);
   if (!recordsResponse.ok) throw new Error("No se pudieron recuperar tus registros privados de Firestore.");
   const rows = await recordsResponse.json();
