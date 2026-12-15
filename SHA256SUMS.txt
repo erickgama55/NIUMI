@@ -6,16 +6,16 @@ d9d44816a740714782ec09483e979b6c3beee8518f9e242fe3c4ffcd0ce81971  ./assessment-u
 8abd867b78869da1704cf6759d796ca1419d20e4c1d7a764d29deaf8637141f2  ./assets/niumi-icon.svg
 6b6a93d426a544077cf9ab1f1ae4d62e149b7aa4ffbe7f095109de9ab3f4742c  ./backup-crypto.mjs
 7b90e61230cf8843b5a45a29441e3dad74112abc42cfd1231df422281470b731  ./BUILD-REPORT-3.0.md
-8b200a662f71868da76463ba008172ec3264f7a9a6f9e696c0de268a3c305730  ./DEPLOYMENT.md
+c03c05ed1860a6209dc1f72c3df2125ea5bd9cebb34ab8919edfc0f26430a3af  ./DEPLOYMENT.md
 cf282388810d04ed2ee017abc049f3d4ace4b188f60df17e134451457939d943  ./docs/archive/README-2.5.md
 56cec5924a6243a49a4b2a0fac7887d4ffbb281a4e6564ea2e8dcbff00e5b192  ./docs/archive/README-2.6.0.md
 72024bb263baa92f3ae385c9ba0353899128f77976a1fb67167f8554fb3d646b  ./docs/PRODUCT-QUESTIONNAIRE-PERSONALIZATION.md
-01da8c95cb33726586fd33e9484c7fb06ef66a1d82fc6a935a63669ccfe8aa67  ./firebase.json
+21a7ab6867f82a32c09e7401b31d680b6ba67f45d4e4cc6eaa897bf04e6d05d1  ./firebase.json
 83acf25775f3cc30a5068aed55a9c0bc5824ccac5a8a7c466875ca7ffade2b82  ./firebase/firestore.rules
-d11663e117bfb63335add88ef146402a016b5f8e4da39b365cc07c372eb441e1  ./firebase/README.md
+76dab86f2013ea9bc9fe42419ca01d3066b5fb003d3d1c9934c9cda28510dfae  ./firebase/README.md
 17320b3ce9eb59b9cbe44b3084c7de0b67429b6dcd5bd66cc6b4e8b0b86f196b  ./firebase/RULES-TEST-MATRIX.md
 a26129da12fc44d59310d458b2c5e0d8c17734cf934316459ca359fde1c2a652  ./fito-endpoint-security.mjs
-0ff0a2e71a834dd860624536de912934fa93305db0259f64a4226245662e9484  ./fito-worker/README.md
+8f190ae039998f9c5b2f696b580ed7210337c501dcc49f44457b1ef4e9b6c270  ./fito-worker/README.md
 87ce2ede892c1f4b06c57ad4b05be58dba50108410c363175d3feee1dfdfcc6b  ./fito-worker/worker.js
 69fcdb28d881780771aa9873454ae27fecbd7f32c36ed996362ef4b446bb22f1  ./index.html
 37e2de90b62167d9c4c0e1588222871ee94907452ca589366cf89d5cc6660609  ./indexeddb-vault-adapter.mjs
@@ -38,7 +38,7 @@ e650d94becf60139f5f5fff15bcef1565e941df9374712fd7afeba8e12d1d9c9  ./tests/fito-w
 425c2704662bb4c84c1e66fea3535a1c03d46f1c5534a29f35fdaa4cc22d8ac7  ./tests/personalization-engine.mjs
 490b493007333135e0af199bfc12c57b8adcb73b71e04772a66554c469e6c8b8  ./tests/privacy-center-integrity.mjs
 03d2bf682ed0cb5ad5d7c6d3a0391af1a898e34cb3d83238b7dad7edc083a111  ./tests/profile-isolation.mjs
-d15781a09d62937021fe633eb697f0b5d20a95e3ed59908950fd488aeb4d670c  ./tests/project-integrity.mjs
+d462cbc9af1512eaf87582d4da617323543882245ecbfb83022cc7a2add6241e  ./tests/project-integrity.mjs
 91a73539c6b027b4bd3818ce88a387fa135d4763853bc874560eb31d1dc923dd  ./tests/smart-meals.mjs
 57b86c4b252650a85d42fe0a7c4a690ac62c2d72818834278ce12cb813096bb7  ./tests/smoke-family-fito.mjs
 d7e50ca3a4e6be257a82944807702818bfe3f9c7684cde7aabbad8996947e3e3  ./tests/ui-consistency.mjs
@@ -58,3 +58,4 @@ acc6d67769dce5cbe7269cd6134c0f93ad813efaf23515af98ebc648baac6bb9  ./vault-pendin
 0cf5e33d6f774cebe640f0c030f47491575574817af96579a313d17ef16fcc49  ./vault-restore.mjs
 a833c58766aa3dec0f8cae6596e2cad4a5d0591ec4c7392b10219dc1b03d8690  ./vault-runtime.mjs
 4aa784758161a23ab7c0ad175ef14a7b34c3ba1f4dff28e69da29b6b27aaf7b5  ./vault-storage.mjs
+6f77c3003c551e3b2d2c808715974695fb72d443d7c8b6cbf3cda236ada1067d  ./firebase/firestore.indexes.json
