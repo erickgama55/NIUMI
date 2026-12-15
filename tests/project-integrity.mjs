@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
 const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+const vaultOwnership = fs.readFileSync(path.join(root, 'vault-pending-ownership.mjs'), 'utf8');
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const rules = JSON.parse(fs.readFileSync(path.join(root, 'firebase.json'), 'utf8'));
 
@@ -24,6 +25,8 @@ assert.equal(rules.firestore.rules, 'firebase/firestore.rules');
 assert.ok(fs.existsSync(path.join(root, rules.firestore.rules)));
 assert.ok(fs.existsSync(path.join(root, '.firebaserc')), 'Missing Firebase project alias');
 assert.equal(JSON.parse(fs.readFileSync(path.join(root, '.firebaserc'), 'utf8')).projects.default, 'niumioax');
+assert.ok(sw.includes('/vault-pending-ownership.mjs'), 'Service worker must cache pending-vault ownership module');
+assert.ok(vaultOwnership.includes('resolvePendingVaultOwnership'), 'Pending-vault ownership gate must be present');
 assert.ok(fs.existsSync(path.join(root, 'fito-worker/worker.js')));
 assert.ok(fs.existsSync(path.join(root, 'firebase/RULES-TEST-MATRIX.md')));
 console.log('PASS: all local ES module imports, service-worker cache assets, HTML references, Firebase Rules path and deployment artifacts exist.');
