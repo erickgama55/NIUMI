@@ -95,3 +95,175 @@
 #fitoChatStatus,#fitoMemoryStatus{display:block;min-height:1.3em}
 
 .btn-outline.danger{border-color:#ead8d4;color:#9b5b52}
+
+
+/* NIÚMI 3.1 — identidad joven: energía, claridad y bienestar */
+:root{
+  color-scheme:light;
+  --ink:#14272d;--ink2:#20383d;
+  --gold:#a7e65c;--gold2:#c7f58a;
+  --ivory:#eaf4ed;--paper:#f3f8f5;--stone:#81938a;--muted:#687d74;
+  --line:#dce9e1;--white:#fff;--green:#26835d;--red:#d96d61;
+  --radius:20px;
+  --accent-lime:#b9ef69;--accent-blue:#58a9ed;--accent-coral:#ff927b;
+  --surface-soft:#edf6f0;
+}
+html{scroll-behavior:smooth}
+body{background:var(--paper);color:var(--ink)}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--accent-blue);outline-offset:3px}
+.sidebar{background:linear-gradient(180deg,#12272e 0%,#18383b 100%);color:#f4fbf5;padding-top:24px}
+.brand-mark{border:0;border-radius:14px;background:var(--accent-lime);color:#19342e;font-family:Manrope, sans-serif;font-weight:800;box-shadow:0 7px 22px #b9ef6940}
+.brand b{letter-spacing:.17em}
+.brand small{color:#b7d0c3}
+.nav-label{color:#8eb3a2;letter-spacing:.16em}
+.nav-item{color:#c5d9cf;border-radius:12px;padding:11px 12px;font-size:12px;transition:background .18s ease,color .18s ease,transform .18s ease}
+.nav-item span{color:#a8d87a}
+.nav-item:hover{background:#244b48;color:#fff;transform:translateX(2px)}
+.nav-item.active{background:linear-gradient(100deg,#b9ef69 0%,#d3f6a4 100%);color:#17352d;font-weight:700;box-shadow:0 5px 18px #9bd85b26}
+.nav-item.active span{color:#28563b}
+.nav-group{border-color:#31534e}
+.sidebar-foot{border-color:#31534e}.sidebar-foot small{color:#a7c2b4}.live-dot{background:#b9ef69;box-shadow:0 0 0 4px #b9ef6922}
+.main{background:var(--paper)}
+.topbar{background:#f7fbf8ed;border-color:var(--line);box-shadow:0 4px 18px #173a2b08}
+.crumb{color:#81958a}.crumb span{color:#75ae50}.crumb b{color:var(--ink)}
+.avatar{border:0;background:#e2f1e5;color:#2a694a;font-weight:800}
+.content{padding-top:40px}
+.hero{position:relative;overflow:hidden;isolation:isolate;background:linear-gradient(112deg,#e4f4e7 0%,#eff8f1 54%,#e4f1fa 100%);border:1px solid #d7eadd;border-radius:28px;padding:30px 32px;margin-bottom:30px;min-height:190px}
+.hero:after{content:"";position:absolute;z-index:-1;width:260px;height:260px;right:7%;top:-145px;border-radius:50%;background:radial-gradient(circle,#b9ef69a8 0%,#b9ef6920 62%,transparent 70%)}
+.hero .eyebrow{color:#43845b}
+.hero h1{font-weight:800;letter-spacing:-.065em;color:#173238}
+.hero h1 em{font-family:Manrope,sans-serif;font-style:normal;font-weight:800;color:#32835c}
+.hero-copy{font-size:13px;line-height:1.65;color:#587269;max-width:500px}
+.hero-seal{width:88px;height:88px;border:1px solid #b6d7bf;background:#ffffff8a;color:#397b57}
+.hero-seal span{font-family:Manrope;font-weight:800}
+.eyebrow{color:#43845b}
+.section-head h2,.page-head h2{color:#18343a;font-weight:800}
+.date-pill{background:#fff;border-color:var(--line);color:#547066;border-radius:30px}
+.stat-grid{gap:13px}
+.stat-card,.panel-card,.module-card,.settings-card,.trend-panel,.release-panel{background:#fff;border:1px solid var(--line);border-radius:20px;box-shadow:0 7px 24px #1a49320a}
+.stat-card{padding:19px;position:relative;overflow:hidden}
+.stat-card:before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px;background:var(--accent-blue)}
+.stat-card:nth-child(1):before{background:var(--accent-blue)}
+.stat-card:nth-child(2):before{background:var(--accent-coral)}
+.stat-card:nth-child(3):before{background:#8bcf4c}
+.stat-card:nth-child(4):before{background:#9b8bea}
+.stat-top{color:#637b70}
+.stat-top span{color:#3f9668}
+.stat-card strong{color:#19363a;font-weight:800}
+.stat-card strong small,.stat-card p{color:#82948b}
+.progress,.mini-progress{background:#e8f0ea}
+.progress i,.mini-progress i{background:linear-gradient(90deg,#83cf54,#b9ef69)}
+.dashboard-grid{gap:15px}
+.panel-card{padding:21px}
+.panel-head h3,.module-card h3,.settings-card h3{color:#1b373a;font-weight:800}
+.quick-grid button{border:1px solid #e0ece4;background:#f6faf7;border-radius:14px;color:#45645a;transition:transform .18s,border-color .18s,background .18s}
+.quick-grid button:hover,.tile:hover{transform:translateY(-2px);border-color:#a9d8a7;background:#f0f8ef}
+.quick-grid button span,.quick-grid button .quick-icon{color:#398b5f}
+.dark-card{background:linear-gradient(135deg,#17363a 0%,#23534a 100%);border:1px solid #2f6658;border-radius:22px;box-shadow:0 12px 30px #173b2c24}
+.dark-card .eyebrow{color:var(--accent-lime)}
+.fito-orb{background:#b9ef69;color:#173b32;border:0;font-weight:800}
+.dark-card h3{font-weight:800}
+.gold-link{color:#c7f58a}
+.page{animation:fade .22s ease}
+.page-head p:not(.eyebrow){color:#6d8278}
+.module-card p,.settings-card p{color:#63796e}
+.form-grid{gap:13px}
+.field label{color:#49655a;font-size:10px}
+.field input,.field select,.field textarea,.chat-input,.history-tools input,.account-card input{
+  border:1px solid #dce9e1;background:#fbfdfb;color:#18343a;border-radius:12px;padding:12px 13px;min-height:42px;transition:border-color .18s,box-shadow .18s
+}
+.field input:focus,.field select:focus,.field textarea:focus,.chat-input:focus{border-color:#70b5e4;box-shadow:0 0 0 3px #58a9ed20;outline:0}
+.field input::placeholder,.field textarea::placeholder{color:#9aaba2}
+.btn{border-radius:12px;padding:11px 16px;font-size:11px;transition:transform .16s,filter .16s,box-shadow .16s}
+.btn:hover{transform:translateY(-1px);filter:saturate(1.08)}
+.btn-gold{background:linear-gradient(100deg,#b9ef69,#d0f69b);color:#1b392f;box-shadow:0 5px 14px #9bd85b30}
+.btn-dark{background:#18363a;color:#fff}
+.btn-outline{background:#fff;border-color:#cfe1d5;color:#35694f}
+.pill{background:#e9f5e9;color:#34734f;border-radius:30px;font-weight:700}
+.notice{background:#edf6e8;color:#416d4c;border:1px solid #dcebd7;border-radius:13px;font-size:10px}
+.notice.warn{background:#fff1ec;color:#a8564e;border-color:#f5d9d1}
+.notice.ok{background:#eaf7ed;color:#31734d;border-color:#d5ebd9}
+.list-item{background:#fff;border-color:#e1ece4;border-radius:13px}
+.list-item small,.metric-caption{color:#81958a}
+.metric-big{color:#1b393c;font-weight:800}
+.chart-placeholder{border-color:#cfe1d5;background:linear-gradient(180deg,#fff,#f2f8f3);color:#81958a;border-radius:14px}
+.module-icon,.tile span{color:#398d62}
+.tile{border-color:#dce9e1;background:#fff;border-radius:15px;transition:transform .18s,border-color .18s,background .18s}
+.tile b{color:#25453f}
+.tile small{color:#809389}
+.toggle-row{border-color:#e7efe9;color:#456358}
+.toggle-row input{accent-color:#5aa45f}
+.toast{background:#173a37;border:1px solid #32685a;border-radius:13px;box-shadow:0 10px 30px #12372b33;font-size:11px}
+.recent-row{border-color:#e8f0ea;color:#35564a}
+.recent-row small,.empty-inline,.medical-note{color:#82948b}
+.trend-panel{background:#fff}
+.trend-head,.trend-foot{color:#72877d}
+.trend-head strong{color:#24443d}
+.trend-point{color:#789086}
+.trend-point i{background:linear-gradient(180deg,#b9ef69,#55aa73)}
+.trend-foot{border-color:#e7efe9}
+.mini-btn{border-color:#d4e5d9;background:#fff;color:#35694f;border-radius:9px}
+.mini-btn.danger,.btn-outline.danger{color:#b65b53;border-color:#f0d3cd}
+.insight-card{background:linear-gradient(120deg,#eaf7e8,#eff7fb);border-color:#dcebe1}
+.insight-value{color:#388b5d}
+.report-chart{border-color:#dce9e1;background:#f7fbf8}
+.report-bar-col i{background:linear-gradient(180deg,#b9ef69,#4b9d71)}
+.mobile-bar{background:#f8fcf9f5;border-color:#dce9e1;box-shadow:0 -8px 28px #183b2b0a}
+.mobile-bar button{color:#7c9287;font-weight:600}
+.mobile-bar button.active{color:#318257}
+.mobile-bar button.active span{color:#62a84e}
+.account-card{background:#fbfefb;border-color:#d6e8dc;border-radius:22px}
+.account-card h2{color:#19383b}
+.account-copy,.account-foot{color:#687f74}
+.account-status{background:#edf6ef;color:#456b55;border-radius:12px}
+.account-card label{color:#49675a}
+.account-link{color:#347b54}
+#fitoMemory{background:#f8fcf9;color:#18343a;border-color:#dce9e1}
+#fitoMemory:focus{outline-color:#58a9ed}
+#fitoSend:disabled{opacity:.55}
+#page-ejercicio .module-card,#page-ejercicio .panel-card,#page-ejercicio .settings-card{border-top:3px solid #9bd85b}
+#page-ejercicio .module-icon,#page-ejercicio .eyebrow{color:#368653}
+#page-ejercicio .btn-gold{background:linear-gradient(100deg,#aee85f,#d1f59a)}
+#page-nutricion .module-card,#page-nutricion .panel-card{border-top:3px solid #ffad83}
+#page-nutricion .module-icon{color:#df805e}
+#page-sueno .module-card,#page-sueno .panel-card{border-top:3px solid #9c91e8}
+#page-dispositivos .module-card,#page-dispositivos .panel-card{border-top:3px solid #65afe8}
+.nav-item[data-page="ejercicio"].active{background:linear-gradient(100deg,#b9ef69,#d6f6a8)}
+.nav-item[data-page="nutricion"].active{background:linear-gradient(100deg,#ffc09e,#ffe0c9)}
+.nav-item[data-page="fito"].active{background:linear-gradient(100deg,#8fc8f3,#c6e6ff)}
+.vault-privacy-shield{background:rgba(14,29,30,.98)}
+.vault-shield-card{border-color:#47765c;background:#19363a}
+.vault-shield-mark{border-color:#b9ef69;color:#b9ef69}
+.vault-shield-card .primary-btn{background:#b9ef69;color:#17352e}
+.family-gate{background:rgba(10,27,30,.97)}
+.family-gate-card{background:#173238;border-color:#47765c}
+.family-mark{background:#b9ef69;color:#17352e}
+.family-profile{border-color:#42635c;background:#21423e}
+.family-profile.selected{border-color:#b9ef69;background:#334f3d}
+.family-pin-form input{border-color:#52766b;background:#10292d}
+@media(max-width:700px){
+ .content{padding:22px 14px 108px}
+ .hero{padding:23px 20px;border-radius:23px;min-height:165px;gap:12px}
+ .hero h1{font-size:clamp(31px,8vw,39px)}
+ .hero-copy{font-size:12px;max-width:330px}
+ .hero-seal{width:66px;height:66px;flex:0 0 66px}
+ .hero-seal span{font-size:21px}
+ .stat-grid{gap:9px}
+ .stat-card{padding:14px 13px;border-radius:16px}
+ .stat-card strong{font-size:21px}
+ .dashboard-grid{gap:11px}
+ .panel-card,.module-card,.settings-card{border-radius:17px;padding:16px}
+ .mobile-bar{padding-top:9px}
+ .mobile-bar button{min-width:54px;font-size:8px}
+ .mobile-bar button span{font-size:19px}
+ .toast{bottom:88px}
+}
+@media(max-width:390px){
+ .hero{padding:19px 16px}
+ .hero-seal{display:none}
+ .stat-top{font-size:7px}
+ .stat-card strong{font-size:19px}
+}
+@media(prefers-reduced-motion:reduce){
+ *,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
