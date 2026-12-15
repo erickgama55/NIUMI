@@ -29,7 +29,7 @@
 7f9adf36d9a654796bd6d93650c1d2d26ed13e348dca2e4667544337b0927217  ./tests/vault-integrity.mjs
 8069f8515f303eadfe6f7c8e9b37ac33456e46243fa90f58d288dcaadf3bd96b  ./.github/workflows/niumi-validation.yml
 83acf25775f3cc30a5068aed55a9c0bc5824ccac5a8a7c466875ca7ffade2b82  ./firebase/firestore.rules
-ca336236c2228496c4f2fc6e3cee2d37792f5f0018f3f2c62ae20c3e228e0f88  ./tests/smart-meals.mjs
+91a73539c6b027b4bd3818ce88a387fa135d4763853bc874560eb31d1dc923dd  ./tests/smart-meals.mjs
 07a02c7a1225dbfae20cd921b2fb6e14332515ff091fe8ba3cff3f1c83b842f4  ./personalization-engine.mjs
 8abd867b78869da1704cf6759d796ca1419d20e4c1d7a764d29deaf8637141f2  ./assets/niumi-icon.svg
 8b200a662f71868da76463ba008172ec3264f7a9a6f9e696c0de268a3c305730  ./DEPLOYMENT.md
@@ -53,6 +53,6 @@ db82c7b7c4aaa856ab0c1b0bdfea6f64edab5dc922c21ae3d3ac67a6e5f30e89  ./vault-access
 dd5e47260e331304485a5debc6418f7b84739af0856d3869bdb13fb5784569ba  ./tests/apple-health-import.mjs
 e3fdad4b96a5bda914b07ab616b9aed7394e156b714c58bd8436cf10a7cf63e9  ./vault-crypto.mjs
 eb8b3077286953211dcfcdc3bf3b0f72aee863e34c91d226ec21d9a43a69d67a  ./profile-isolation.mjs
-56bda79eb925973e863384c049a2765007b9101c9330e72aaedc05ffb93b8710  ./smart-meals.mjs
+6a17b21d9078f8fcc0b40a81911484798b237d06429e6c1cf03396743aa19c8f  ./smart-meals.mjs
 f0b203b54dd7b22e68bfdfebbcc8a570529ced16d8e08499ccfab176b5b7797b  ./tests/vault-device-unlock.mjs
 f1331f85ba1ef9427a48352ece2244fc107843bb7fa396bb68160b3430c07a6e  ./sync-core.mjs
