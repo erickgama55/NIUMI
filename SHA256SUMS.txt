@@ -49,3 +49,4 @@ acc6d67769dce5cbe7269cd6134c0f93ad813efaf23515af98ebc648baac6bb9  ./vault-pendin
 acc8318911fa093bc8e4fa1cbb921d1e063d2e8c8d2e2ab381522caa52b58b1b  ./tests/vault-pending-ownership.mjs
 
 f652048b8d08e53adf0d3436cf023e25f96d4675f34e9dbb467e29215467eb69  ./tests/privacy-center-integrity.mjs
+9b38c68384fc7f50299c3bcefd20e136dba45566f000961c814de549b16c929c  ./tests/ui-consistency.mjs
