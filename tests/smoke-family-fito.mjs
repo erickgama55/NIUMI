@@ -79,6 +79,8 @@ assert.ok(app.includes('activeProfileId!==\"owner\"'));
 assert.ok(app.includes('body:JSON.stringify({message,profileId:activeProfileId})'));
 assert.ok(app.includes('buildAdaptiveNutritionTargets'));
 assert.ok(app.includes('nutritionTargetHistory'));
+assert.ok(app.includes('setPref(\"nutritionTargetHistory\",history)'));
+assert.ok(!app.includes('history.slice(-30)'));
 assert.ok(app.includes('assessmentResponses'));
 assert.ok(app.includes('No hay un mínimo calórico universal'));
 assert.ok(!app.includes('Math.max(1200'));
