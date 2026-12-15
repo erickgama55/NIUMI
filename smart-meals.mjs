@@ -30,8 +30,9 @@ export function rankMealOptions(mealType, remaining={}, budgetPerMeal=Infinity, 
       for(const key of MACROS){const r=Number(remaining[key]);if(remaining[key]!==null&&remaining[key]!==undefined&&remaining[key]!==""&&Number.isFinite(r)&&r>=0){const value=key==="calories"?m.kcal:m[key];const diff=value-r;score+=diff>0?Math.min(100,diff/Math.max(1,r)*42):Math.min(45,Math.abs(diff)/Math.max(1,r)*9)}}
       if(Number.isFinite(Number(remaining.protein))&&remaining.protein>0)score-=Math.min(24,m.protein/remaining.protein*12);
     }
-    if(Number.isFinite(budgetPerMeal)&&budgetPerMeal>0&&m.cost>budgetPerMeal)score+=(m.cost-budgetPerMeal)*1.4;
-    return {...m,score:Math.round(score*10)/10,withinBudget:!Number.isFinite(budgetPerMeal)||m.cost<=budgetPerMeal};
+    const cost=Number(costOverrides?.[m.id]??m.cost);
+    if(Number.isFinite(budgetPerMeal)&&budgetPerMeal>0&&cost>budgetPerMeal)score+=(cost-budgetPerMeal)*1.4;
+    return {...m,cost,score:Math.round(score*10)/10,withinBudget:!Number.isFinite(budgetPerMeal)||cost<=budgetPerMeal};
   }).sort((a,b)=>a.score-b.score);
   return scored.slice(0,5);
 }
@@ -39,7 +40,7 @@ export function remainingTargets(target={},consumed={}) {
   const out={};
   for(const key of ["calories","protein","carbs","fat"]){
     const t=Number(target[key]),c=Number(consumed[key]);
-    out[key]=Number.isFinite(t)&&t>0&&Number.isFinite(c)?Math.max(0,t-c):null;
+    out[key]=target[key]!==null&&target[key]!==undefined&&target[key]!==""&&consumed[key]!==null&&consumed[key]!==undefined&&consumed[key]!==""&&Number.isFinite(t)&&t>0&&Number.isFinite(c)?Math.max(0,t-c):null;
   }
   return out;
 }
