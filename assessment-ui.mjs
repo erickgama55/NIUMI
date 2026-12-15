@@ -92,7 +92,7 @@ export async function bindAssessmentPanel({getPref,setPref,toast=()=>{}}){
  hydrate(form,responses);
  const progress=()=>{const filled=GROUPS.filter(g=>g.fields.some(([name,,type])=>type==="checks"?form.querySelectorAll(`input[name="${name}"]:checked`).length>0:String(form.elements.namedItem(name)?.value||"").trim()!=="")).length;const el=document.querySelector("#assessmentProgress");if(el)el.textContent=`${filled} de 7 secciones`;};
  form.addEventListener("input",progress);form.addEventListener("change",progress);progress();
- const save=async()=>{const value=readForm(form);await setPref("assessmentDraft",value);await setPref("assessmentResponses",value);return value;};
+ const save=async()=>{const value=readForm(form);await setPref("assessmentDraft",value);await setPref("assessmentResponses",value);const current=await getPref("personalizationConfig")||{};if(current.confirmed===true)await setPref("personalizationConfig",{...current,status:"pending",confirmed:false,invalidatedAt:new Date().toISOString(),invalidationReason:"La evaluación cambió; requiere nueva revisión y confirmación."});return value;};
  document.querySelector("#assessmentSave").addEventListener("click",async()=>{await save();toast("Evaluación guardada en este perfil. Puedes continuar después.");});
  form.addEventListener("submit",async event=>{
   event.preventDefault();const value=await save();const evaluation=evaluateAssessment(value);
