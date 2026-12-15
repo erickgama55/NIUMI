@@ -4,7 +4,7 @@ const app=fs.readFileSync(new URL('../app.js',import.meta.url),'utf8');
 const css=fs.readFileSync(new URL('../styles.css',import.meta.url),'utf8');
 const sw=fs.readFileSync(new URL('../sw.js',import.meta.url),'utf8');
 const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
-assert.match(app,/APP_VERSION="3\.2\.2-privacy-center"/);
+assert.match(app,/APP_VERSION="3\.2\.3-quick-actions"/);
 for(const id of ['vaultCreate','vaultUnlock','vaultRecover','vaultLock','vaultRemember','vaultForgetDevice','vaultRotateRecovery','vaultStageMigration','vaultPurgePlaintext','vaultRestoreFile','vaultRestorePreview','vaultRestoreApply','privacyExport','privacyExportEncrypted','privacyClear','privacySignout','privacyVerifyEmail'])assert.ok(app.includes('id="'+id+'"'),'Missing privacy control: '+id);
 assert.ok(app.includes('Reglas en el repositorio · publicación en Firebase no verificada aquí'));
 assert.ok(app.includes('No disponible en esta versión'));
