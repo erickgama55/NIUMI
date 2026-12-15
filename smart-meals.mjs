@@ -20,7 +20,7 @@ export const SMART_MEALS = [
 ];
 
 const MACROS = ["calories","protein","carbs"];
-export function rankMealOptions(mealType, remaining={}, budgetPerMeal=Infinity, excludedText="") {
+export function rankMealOptions(mealType, remaining={}, budgetPerMeal=Infinity, excludedText="", costOverrides={}) {
   const excluded=String(excludedText||"").toLocaleLowerCase("es-MX").split(",").map(x=>x.trim()).filter(Boolean);
   const known=MACROS.some(k=>Number.isFinite(Number(remaining[k]))&&remaining[k]>=0);
   const pool=SMART_MEALS.filter(m=>m.meal===mealType&&!excluded.some(x=>(m.name+" "+m.ingredients.join(" ")).toLocaleLowerCase("es-MX").includes(x)));
