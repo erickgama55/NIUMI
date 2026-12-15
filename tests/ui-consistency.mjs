@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
 const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
 
@@ -27,7 +28,14 @@ assert.equal((html.match(/class="quick-svg"/g) || []).length, 6, 'Quick actions 
 assert.match(css, /\.nav-item \.nav-icon\{[^}]*width:19px[^}]*height:19px/s, 'Sidebar SVG icons must share dimensions');
 assert.match(css, /@media\(max-width:700px\)/, 'Mobile layout rules must remain present');
 assert.match(css, /prefers-reduced-motion:reduce/, 'Reduced-motion accessibility must remain supported');
-assert.match(sw, /niumi-shell-v3\.2\.2-privacy-center/, 'Service-worker cache must be versioned for this UI release');
+assert.match(sw, /niumi-shell-v3\.2\.3-quick-actions/, 'Service-worker cache must be versioned for this UI release');
 assert.match(sw, /"\/styles\.css"/, 'Service worker must cache the updated stylesheet');
-assert.match(html, /Versión 3\.2\.2 · acceso privado/, 'Sidebar version label must match the UI release');
+assert.match(html, /Versión 3\.2\.3 · acceso privado/, 'Sidebar version label must match the UI release');
+assert.match(app, /function initQuickActions\(\)/, 'Universal quick registration must initialize');
+assert.match(app, /await initQuickActions\(\)/, 'Quick registration must be initialized during app startup');
+assert.match(app, /quickActionRecent/, 'Quick registration must expose recent records for reuse');
+assert.match(app, /quickFavorites/, 'Quick registration favorites must be saved per active profile');
+assert.match(app, /data-quick-repeat/, 'Recent records must be reusable from quick registration');
+assert.match(css, /\.quick-action-fab/, 'Quick registration button must be styled');
+assert.match(css, /\.quick-action-sheet/, 'Quick registration sheet must be styled responsively');
 console.log('PASS: NIÚMI navigation, dashboard, shortcuts, mobile icons, responsive styles and cache version are consistent.');
