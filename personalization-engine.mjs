@@ -57,7 +57,7 @@ export function evaluateAssessment(input = {}) {
       energy = {value:kcal,unit:"kcal/day",status:ASSESSMENT_STATUS.ESTIMATED,method:"Mifflin–St Jeor × factor de actividad; ajuste inicial conservador",inputsUsed:["age","physiologicalSex","heightCm","weightKg","activityLevel","primaryGoal"],reason:"Estimación inicial para revisión; no es una medición ni una prescripción clínica."};
     }
   }
-  const bmi = height && weight ? weight / ((height/100) ** 2) : null;
+  const bmi = height !== null && weight !== null && height > 0 && weight > 0 ? weight / ((height/100) ** 2) : null;
   const bmiResult = bmi && Number.isFinite(bmi) ? {value:round(bmi*10)/10,unit:"kg/m²",status:ASSESSMENT_STATUS.ESTIMATED,reason:"Indicador de cribado poblacional; no determina por sí solo salud ni capacidad física."} : {value:null,unit:"kg/m²",status:ASSESSMENT_STATUS.PENDING};
   const hydrationRestricted = conditions.some(x => FLUID_RESTRICTIONS.has(x)) || health.fluidRestriction === true;
   const hydration = hydrationRestricted
@@ -122,5 +122,25 @@ export function buildPersonalizationContext(result, {profileId, confirmed=false,
     goals:confirmed ? {energy:result?.energy?.value ?? null} : {},
     safetyFlags:result?.flags || [],
     remoteFitoConsent:Boolean(remoteFitoConsent && result?.remoteFitoConsent)
+  };
+}
+
+
+/**
+ * Convierte la evaluación en una propuesta limitada para la calculadora existente.
+ * Nunca guarda objetivos ni inventa macros: la interfaz debe pedir confirmación explícita.
+ */
+export function buildNutritionTargetProposal(result, {confirmed=false} = {}) {
+  const energy = result?.energy;
+  if (!confirmed) return {status:"requires_confirmation",targets:null,reason:"Confirma primero la evaluación personal."};
+  if (!energy || energy.status !== ASSESSMENT_STATUS.ESTIMATED || !Number.isFinite(energy.value) || energy.value <= 0) {
+    return {status:"not_available",targets:null,reason:energy?.reason || "No hay una estimación energética utilizable."};
+  }
+  return {
+    status:"proposal_only",
+    targets:{calories:energy.value},
+    missing:["protein","carbs","fat","bmr","maintenance"],
+    method:energy.method,
+    reason:"Solo se propone energía. Los macronutrientes y demás campos requieren evaluación independiente; no se guardan automáticamente."
   };
 }
