@@ -1,4 +1,19 @@
-# NIÚMI 3.0.7 — Reintento seguro de importación Apple Salud
+# NIÚMI 3.0.8 — Nutrición adaptativa y seguridad de Fito
+
+## Cambios
+- Se elimina el mínimo fijo de 1,200 kcal y los ajustes energéticos absolutos heredados. La referencia inicial utiliza Mifflin–St Jeor, actividad declarada y ajustes porcentuales moderados por objetivo.
+- Los macronutrientes dejan de multiplicar directamente el peso total; cuando el IMC supera 25, se utiliza un peso de referencia ajustado y factores diferenciados por objetivo.
+- Se conservan las metas anteriores en `nutritionTargetHistory` por perfil antes de guardar una nueva estimación.
+- La calculadora valida edad adulta, antropometría y actividad, y puede detener el cálculo ante banderas de seguridad disponibles en la evaluación del perfil.
+- Fito IA ahora exige `profileId` explícito. El Worker solo permite `owner` en esta versión; perfiles familiares locales permanecen en modo Fito local, sin leer ni enviar datos de otro perfil.
+- Se amplían pruebas de cálculo nutricional y autorización de perfil en el Worker.
+
+## Límites y validación pendiente
+- Los perfiles familiares locales todavía no tienen identidad/autorización remota por perfil; no se habilita Fito IA remoto para ellos.
+- El cuestionario de evaluación debe poblar las banderas de seguridad nutricional (`nutritionAssessment`) para que el motor pueda detener recomendaciones cuando corresponda.
+- Se requiere ejecutar la suite completa de Node y validar el Worker desplegado y el perfil activo en iPhone antes de producción.
+
+---
 
 ## Cambios
 - Se corrige el estado del botón de importación: si un guardado falla, el botón vuelve a habilitarse mientras queden registros pendientes.
