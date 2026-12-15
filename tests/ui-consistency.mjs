@@ -30,7 +30,7 @@ assert.match(css, /@media\(max-width:700px\)/, 'Mobile layout rules must remain 
 assert.match(css, /prefers-reduced-motion:reduce/, 'Reduced-motion accessibility must remain supported');
 assert.match(sw, /niumi-shell-v3\.2\.4-smart-meals/, 'Service-worker cache must be versioned for this UI release');
 assert.match(sw, /"\/styles\.css"/, 'Service worker must cache the updated stylesheet');
-assert.match(html, /Versión 3\.2\.3 · acceso privado/, 'Sidebar version label must match the UI release');
+assert.match(html, /Versión 3\.2\.4 · acceso privado/, 'Sidebar version label must match the UI release');
 assert.match(app, /function initQuickActions\(\)/, 'Universal quick registration must initialize');
 assert.match(app, /await initQuickActions\(\)/, 'Quick registration must be initialized during app startup');
 assert.match(app, /quickActionRecent/, 'Quick registration must expose recent records for reuse');
