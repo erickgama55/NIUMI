@@ -1,6 +1,6 @@
 6b6254f26ca0584f90c2b0fe9bc2297a908006af4d7290e484139bd1d9136f47  ./.firebaserc
 8069f8515f303eadfe6f7c8e9b37ac33456e46243fa90f58d288dcaadf3bd96b  ./.github/workflows/niumi-validation.yml
-aa8f7461b49c6626c16a3798d7c926c619198132ae9212e516177efc5952f7c9  ./app.js
+d653cad5dfd6b6521ce8156f60cbf520a9fd37966252f3f35cd5585cf6c4360c  ./app.js
 06dd790d03b971bfab6028afeaaebb1569fbf482a255d55de7be2e525bec813b  ./apple-health-import.mjs
 8abd867b78869da1704cf6759d796ca1419d20e4c1d7a764d29deaf8637141f2  ./assets/niumi-icon.svg
 6b6a93d426a544077cf9ab1f1ae4d62e149b7aa4ffbe7f095109de9ab3f4742c  ./backup-crypto.mjs
