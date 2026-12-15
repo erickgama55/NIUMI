@@ -42,11 +42,17 @@ globalThis.fetch = async (url, options = {}) => {
   assert.equal(options.headers.Authorization, `Bearer ${token}`);
   if (target.includes('/documents/groups/niumioax-main/members/test-user-uid')) return new Response(JSON.stringify({ fields: { status: { stringValue: membershipStatus }, role: { stringValue: 'member' } } }), { status: 200, headers: { 'Content-Type': 'application/json' } });
   if (target.includes('/documents/users/test-user-uid/consents/fitoIA')) return new Response(JSON.stringify({ fields: { enabled: { booleanValue: consentEnabled } } }), { status: 200, headers: { 'Content-Type': 'application/json' } });
-  if (target.includes('/documents/users/test-user-uid:runQuery')) { queryCalls++; contextReads++; const otherProfile = makeFirestoreDoc('meal-other-profile', 'nutricion', '2026-12-12T14:00:00.000Z', { food: 'DATO DE OTRO PERFIL', calories: 9999 }); otherProfile.document.fields.profileId = { stringValue: 'family-paty' }; return new Response(JSON.stringify([
-    makeFirestoreDoc('meal-1', 'nutricion', '2026-12-12T12:00:00.000Z', { food: 'Comida guardada', calories: 1800 }),
-    makeFirestoreDoc('chat-1', 'fitoDiario', '2026-12-12T13:00:00.000Z', { question: 'Pregunta guardada', action: 'Respuesta guardada' }),
-    otherProfile
-  ]), { status: 200, headers: { 'Content-Type': 'application/json' } }); }
+  if (target.includes('/documents/users/test-user-uid:runQuery')) {
+    queryCalls++; contextReads++;
+    const query = JSON.parse(options.body);
+    assert.equal(query.structuredQuery.where.fieldFilter.field.fieldPath, 'profileId', 'Firestore must filter records by profile before returning them to the Worker.');
+    assert.equal(query.structuredQuery.where.fieldFilter.op, 'EQUAL');
+    assert.equal(query.structuredQuery.where.fieldFilter.value.stringValue, 'owner');
+    return new Response(JSON.stringify([
+      makeFirestoreDoc('meal-1', 'nutricion', '2026-12-12T12:00:00.000Z', { food: 'Comida guardada', calories: 1800 }),
+      makeFirestoreDoc('chat-1', 'fitoDiario', '2026-12-12T13:00:00.000Z', { question: 'Pregunta guardada', action: 'Respuesta guardada' })
+    ]), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  }
   if (target.includes('/preferences/profile%3Aowner%3AfitoMemory')) { contextReads++; return new Response(JSON.stringify({ fields: { value: { stringValue: 'Memoria de servidor' } } }), { status: 200, headers: { 'Content-Type': 'application/json' } }); }
   if (target.includes('/preferences/profile%3Aowner%3Aprofile')) { contextReads++; return new Response(JSON.stringify({ fields: { value: { mapValue: { fields: { age: { integerValue: '33' }, height: { integerValue: '170' }, goal: { stringValue: 'Perder grasa conservando músculo' }, displayName: { stringValue: 'Nombre que no debe enviarse' } } } } } }), { status: 200, headers: { 'Content-Type': 'application/json' } }); }
   if (target.includes('/preferences/profile%3Aowner%3Asettings')) { contextReads++; return new Response(JSON.stringify({ fields: { value: { mapValue: { fields: { units: { stringValue: 'metric' } } } } } }), { status: 200, headers: { 'Content-Type': 'application/json' } }); }
@@ -147,4 +153,4 @@ for (let i = 0; i < 18; i++) {
 }
 assert.equal(rateLimited.status, 429);
 globalThis.fetch = originalFetch;
-console.log('PASS: Worker readiness, valid and invalid Firebase RS256 token handling, active Firestore membership, UID- and owner-profile-scoped server profile/preferences/records/history context, server-side consent enforcement, rejection of client-forged memory/records/history, revoked-member denial, unverified-email denial, origin allowlist, 90 KB body limit, string-only input, and HTTP 429 rate limiting.');
+console.log('PASS: Worker readiness, valid and invalid Firebase RS256 token handling, active Firestore membership, UID- and owner-profile-scoped server profile/preferences/records/history context; Firestore filters records by explicit profileId before returning them to the Worker, server-side consent enforcement, rejection of client-forged memory/records/history, revoked-member denial, unverified-email denial, origin allowlist, 90 KB body limit, string-only input, and HTTP 429 rate limiting.');
