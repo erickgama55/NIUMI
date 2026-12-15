@@ -1,3 +1,18 @@
+# NIÚMI 3.0.7 — Reintento seguro de importación Apple Salud
+
+## Cambios
+- Se corrige el estado del botón de importación: si un guardado falla, el botón vuelve a habilitarse mientras queden registros pendientes.
+- Se conserva el lote pendiente cuando una importación se interrumpe. Al reintentar, los registros ya guardados se detectan por su ID determinista y se omiten como duplicados.
+- La vista previa informa cuántos registros nuevos se guardaron antes del fallo y cómo continuar.
+- Se agrega una prueba estática de integración de la interfaz para comprobar controles, eventos y comportamiento de reintento.
+- Se unifican los identificadores visibles de versión y se renueva la caché del Service Worker.
+
+## Validación pendiente
+- Ejecutar la suite completa de pruebas en Node.js y validar la importación con un export.xml real en Safari iOS.
+- La agregación diaria todavía debe probarse con datos de varias fuentes para descartar solapamientos entre dispositivos.
+
+---
+
 # NIÚMI 3.0.6 — Corrección de importación Apple Salud
 
 ## Cambios
