@@ -34,7 +34,7 @@ const GROUPS = [
  {id:"resources",title:"7. Tiempo, recursos y adherencia",fields:[
   ["timeAvailable","Tiempo diario que puedes dedicar a tu bienestar","select",["","Menos de 15 min","15–30 min","30–60 min","Más de una hora"]],
   ["mainBarrier","¿Qué suele dificultar más mantener tus hábitos?","select",["","Falta de tiempo","Presupuesto","Cansancio","Organización","Motivación","Acceso a alimentos/equipo","Otro"]],
-  ["reminderPreference","¿Quieres recordatorios?","select",["","No","Sí, discretos","Solo recordatorios importantes"]]}]}
+  ["reminderPreference","¿Quieres recordatorios?","select",["","No","Sí, discretos","Solo recordatorios importantes"]]]}]
 ];
 
 const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
