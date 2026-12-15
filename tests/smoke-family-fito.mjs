@@ -120,6 +120,8 @@ assert.ok(app.includes('isCurrentProfilePreferenceKey(x.key,activeProfileId)'));
 assert.ok(app.includes('Se detectaron perfiles locales heredados'));
 assert.ok(app.includes('fitoConversationHistory'));
 assert.ok(app.includes('fitoSaveMemory'));
+assert.ok(app.includes('Memoria local guardada para este perfil.'));
+assert.ok(app.includes('La nota que guardaste para este perfil es:'));
 assert.ok(worker.includes('verifyFirebaseToken'));
 assert.ok(worker.includes('verifyActiveMembership'));
 assert.ok(worker.includes('loadFitoContext(identity, body.profileId)'));
