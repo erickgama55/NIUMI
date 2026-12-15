@@ -36,7 +36,7 @@ a8f8c16b3fe65185dd6f958a28403a76aaf932948e0c582e22970784d7df7fb2  ./tests/fito-e
 4e29f1be27c20b26adf2185c9bb3a5ef9e62bbba973ccb62696b03e95a740dec  ./tests/fito-worker-runtime.mjs
 4960485b09bfb9d6daea9fe721d818d980e58a94dff511c8f2178441766afad8  ./tests/nutrition-engine.mjs
 425c2704662bb4c84c1e66fea3535a1c03d46f1c5534a29f35fdaa4cc22d8ac7  ./tests/personalization-engine.mjs
-d8ce83f3b79875e51d69e470f2ad8e510999f3979e6d38cf3f0bdc0cf3c976a7  ./tests/privacy-center-integrity.mjs
+5efdabc6c6b3a602a39c7824fff5a8afbf2c0ecd29c317c977687922b12efb81  ./tests/privacy-center-integrity.mjs
 03d2bf682ed0cb5ad5d7c6d3a0391af1a898e34cb3d83238b7dad7edc083a111  ./tests/profile-isolation.mjs
 d15781a09d62937021fe633eb697f0b5d20a95e3ed59908950fd488aeb4d670c  ./tests/project-integrity.mjs
 91a73539c6b027b4bd3818ce88a387fa135d4763853bc874560eb31d1dc923dd  ./tests/smart-meals.mjs
