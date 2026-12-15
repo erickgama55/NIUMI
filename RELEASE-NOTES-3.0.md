@@ -1,3 +1,12 @@
+# NIÚMI 3.2.4 — Menús inteligentes y presupuesto
+
+- Se agregan 15 propuestas prácticas: cinco desayunos, cinco comidas y cinco cenas con ingredientes cotidianos.
+- Las opciones se ordenan usando objetivos y consumos nutricionales registrados, sin tratar datos faltantes como cero.
+- Presupuesto semanal con accesos de $50, $100 y $150 diarios; costos orientativos por porción editables.
+- Cada propuesta puede registrarse como consumida, añadirse al plan o generar una lista de compras.
+- Se muestra el avance de hidratación y se sugiere una toma moderada, sin recomendar compensar grandes volúmenes de golpe.
+- Se aclara que los valores nutricionales y precios son aproximados y deben ajustarse a porciones y precios reales.
+
 # NIÚMI 3.2.3 — Registro rápido universal
 
 - Añadido botón flotante global «Registrar», disponible en todos los módulos.
