@@ -14,7 +14,6 @@
 46b63daf646d0b75eb053f9594e6bb59af49d053aeaced24b89c42e367dbd2cf  ./fito-worker/worker.js
 498fef25eb600779a1e8e86bec9f16436f6546b4547f8d35ee227152eefd0cae  ./README.md
 4aa784758161a23ab7c0ad175ef14a7b34c3ba1f4dff28e69da29b6b27aaf7b5  ./vault-storage.mjs
-022beae72284f6cd929fcf18ae41c542c5be6b75ef17128d3a46a5917e324a84  ./app.js
 4e495e00ef0488dd2f71b06c3bf880a74fb79b4c4cc5ed8b576610b34e14ff37  ./tests/ui-consistency.mjs
 4eb1afb96acf863318219710f30ab377b1ddec5c15902e1f5995135dc7db2f2e  ./vault-migration.mjs
 56cec5924a6243a49a4b2a0fac7887d4ffbb281a4e6564ea2e8dcbff00e5b192  ./docs/archive/README-2.6.0.md
@@ -57,3 +56,4 @@ f1331f85ba1ef9427a48352ece2244fc107843bb7fa396bb68160b3430c07a6e  ./sync-core.mj
 
 11b2d5cfd74f6eed1ba1cc59bf5d623379afe9298bc2a509add9e94b85cca9c9  ./personalization-engine.mjs
 425c2704662bb4c84c1e66fea3535a1c03d46f1c5534a29f35fdaa4cc22d8ac7  ./tests/personalization-engine.mjs
+88d77fcb75d3ed6ddaf1b38edea370ea32aef8e161056cc228068b1f735a0578  ./app.js
