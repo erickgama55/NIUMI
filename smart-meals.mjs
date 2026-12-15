@@ -31,7 +31,7 @@ export function rankMealOptions(mealType, remaining={}, budgetPerMeal=Infinity, 
       if(Number.isFinite(Number(remaining.protein))&&remaining.protein>0)score-=Math.min(24,m.protein/remaining.protein*12);
     }
     const cost=Number(costOverrides?.[m.id]??m.cost);
-    if(Number.isFinite(budgetPerMeal)&&budgetPerMeal>0&&cost>budgetPerMeal)score+=(cost-budgetPerMeal)*1.4;
+    if(Number.isFinite(budgetPerMeal)&&cost>budgetPerMeal)score+=(cost-budgetPerMeal)*1.4;
     return {...m,cost,score:Math.round(score*10)/10,withinBudget:!Number.isFinite(budgetPerMeal)||cost<=budgetPerMeal};
   }).sort((a,b)=>a.score-b.score);
   return scored.slice(0,5);
