@@ -3,7 +3,7 @@ import { SMART_MEALS, rankMealOptions, remainingTargets } from "../smart-meals.m
 
 for (const meal of ["Desayuno","Comida","Cena"]) {
   const all=SMART_MEALS.filter(x=>x.meal===meal);
-  assert.equal(all.length,5,`Debe haber cinco opciones de ${meal.toLowerCase()}.`);
+  assert.equal(all.length,6,`Debe haber seis opciones de ${meal.toLowerCase()}.`);
   const ranked=rankMealOptions(meal,{calories:650,protein:45,carbs:60},100);
   assert.equal(ranked.length,5);
   assert.ok(ranked.every(x=>x.kcal>0&&x.protein>0&&x.cost>0));
@@ -28,4 +28,4 @@ assert.equal(remaining.protein,70);
 assert.equal(remaining.carbs,null,"Un macro desconocido no debe tratarse como cero.");
 assert.equal(remaining.fat,40);
 assert.equal(remainingTargets({},{}).calories,null);
-console.log("Smart meals: 15 opciones, cinco por tiempo de comida, filtros, presupuesto, precios editables y macros desconocidos verificados.");
+console.log("Smart meals: 18 opciones, seis por tiempo de comida, filtros, presupuesto, precios editables y macros desconocidos verificados.");
