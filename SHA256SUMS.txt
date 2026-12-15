@@ -1,5 +1,5 @@
 6b6254f26ca0584f90c2b0fe9bc2297a908006af4d7290e484139bd1d9136f47  ./.firebaserc
-eba37c55a27338c2e9bfc37ab50a6214f9b7bcda493c765b39e5b910b11c158d  ./.github/workflows/niumi-validation.yml
+8069f8515f303eadfe6f7c8e9b37ac33456e46243fa90f58d288dcaadf3bd96b  ./.github/workflows/niumi-validation.yml
 ca67374e96c33bedf2a9fbfca4f815df4faa33781c57a8d1829a8d7f473f2419  ./app.js
 06dd790d03b971bfab6028afeaaebb1569fbf482a255d55de7be2e525bec813b  ./apple-health-import.mjs
 8abd867b78869da1704cf6759d796ca1419d20e4c1d7a764d29deaf8637141f2  ./assets/niumi-icon.svg
