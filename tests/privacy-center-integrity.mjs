@@ -24,5 +24,5 @@ for(const cls of ['privacy-hero','privacy-section','privacy-callout','privacy-st
 assert.ok(css.includes('@media(max-width:600px)')&&css.includes('.privacy-actions .btn{width:100%;min-height:44px}'));
 assert.match(sw,/niumi-shell-v3\.2\.5-nutrition-fito/);
 assert.ok(sw.includes('"/styles.css"')&&sw.includes('"/app.js"'));
-assert.match(html,/versión 3\.2\.4/);
+assert.match(html,/versión 3\.2\.5/);
 console.log('PASS: privacy center controls, honest security states, responsive styles, PWA cache and full local IndexedDB wipe integrity.');
