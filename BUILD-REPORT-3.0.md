@@ -28,3 +28,14 @@ Se incluyen pruebas automatizadas con XML sintético para pasos, distancia, ener
 
 ## Límites de validación
 No se ha ejecutado la app en un iPhone físico ni se ha probado una exportación privada real del usuario. La importación manual no equivale a integración automática de HealthKit.
+
+
+## NIÚMI 3.2.4 — Menús inteligentes y presupuesto
+
+Se incorporó una biblioteca local de 15 comidas cotidianas (cinco desayunos, cinco comidas y cinco cenas), con ingredientes y pasos sencillos. Las opciones se ordenan según los objetivos nutricionales disponibles y los registros completos del día. Los datos nutricionales faltantes se mantienen como desconocidos y no se convierten en cero.
+
+El planificador permite guardar un presupuesto semanal, usar accesos equivalentes a $50, $100 o $150 diarios, editar el costo orientativo por porción, registrar una comida consumida, añadirla al plan semanal o generar una lista de compras. Muestra el avance de hidratación y propone una toma pequeña y gradual; no recomienda recuperar grandes cantidades de líquido de golpe.
+
+**Limitaciones explícitas:** las cifras de nutrientes y costos de las 15 recetas son estimaciones orientativas por porción, no análisis de laboratorio ni precios en tiempo real. Deben ajustarse a marcas, cantidades, preparación y precios locales. La versión actual no crea automáticamente un plan clínico ni sustituye orientación nutricional individual.
+
+**Validación:** GitHub Actions run 85, commit `79bca5ccb703f76adf671b80ac74620d08dd3ae6`, completó correctamente las comprobaciones de sintaxis y todas las pruebas automatizadas, incluida `tests/smart-meals.mjs`.
