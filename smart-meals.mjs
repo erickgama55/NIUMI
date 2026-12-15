@@ -17,6 +17,10 @@ export const SMART_MEALS = [
   {id:"d03",meal:"Cena",name:"Quesadillas de champiñones y panela",kcal:390,protein:23,carbs:42,fat:14,cost:20,minutes:12,ingredients:["2 tortillas","70 g de queso panela","1 taza de champiñones rebanados (70 g)","2 cucharadas de cebolla","salsa al gusto"],steps:"Saltea champiñones con cebolla. Rellena tortillas con queso y champiñones.",tags:["vegetariano","rápido"]},
   {id:"d04",meal:"Cena",name:"Sopa de pollo con verduras",kcal:330,protein:31,carbs:29,fat:8,cost:25,minutes:20,ingredients:["100 g de pollo cocido","1/2 zanahoria","1/2 calabacita","1/2 chayote","1 tortilla"],steps:"Hierve las verduras en caldo y agrega pollo deshebrado. Acompaña con tortilla.",tags:["calientito","ligero"]},
   {id:"d05",meal:"Cena",name:"Yogur con avena, fruta y cacahuate",kcal:340,protein:21,carbs:43,fat:10,cost:18,minutes:5,ingredients:["1 taza de yogur natural alto en proteína (200 g)","1/3 taza de avena (30 g)","1/2 manzana o plátano","1 cucharada de cacahuates (10 g)"],steps:"Mezcla todo en un tazón. Ajusta la fruta a lo que tengas disponible.",tags:["sin cocinar","rápido"]}
+  ,
+  {id:"b06",meal:"Desayuno",name:"Avena con manzana y canela (sin lácteos)",kcal:310,protein:8,carbs:59,fat:6,cost:10,minutes:10,ingredients:["1/2 taza de avena","1 manzana chica","canela","agua"],steps:"Cuece la avena en agua y sirve con manzana picada y canela.",tags:["vegano","económico","sin lácteos"]},
+  {id:"l06",meal:"Comida",name:"Tazón de frijoles con arroz y nopales",kcal:480,protein:19,carbs:82,fat:8,cost:19,minutes:20,ingredients:["3/4 taza de frijoles cocidos","1/2 taza de arroz cocido","1 taza de nopales cocidos","jitomate","cilantro"],steps:"Sirve los frijoles y el arroz con nopales, jitomate y cilantro.",tags:["vegano","económico","fibra"]},
+  {id:"d06",meal:"Cena",name:"Tostadas de frijol con champiñones",kcal:360,protein:16,carbs:57,fat:8,cost:18,minutes:15,ingredients:["2 tostadas horneadas","1/2 taza de frijoles","1 taza de champiñones","lechuga","salsa"],steps:"Saltea los champiñones, unta frijoles en las tostadas y agrega verduras.",tags:["vegano","rápido","económico"]}
 ];
 
 const MACROS = ["calories","protein","carbs"];
