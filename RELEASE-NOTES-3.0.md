@@ -1,3 +1,13 @@
+# NIÚMI 3.2.3 — Registro rápido universal
+
+- Añadido botón flotante global «Registrar», disponible en todos los módulos.
+- Acceso directo a comida, hidratación, ejercicio, sueño, hábitos, mediciones, suplementos y medicamentos.
+- Formularios rápidos basados en los esquemas y validaciones existentes, sin duplicar la lógica de almacenamiento.
+- Favoritos persistentes en preferencias del perfil activo.
+- Reutilización de los cinco registros recientes, creando una nueva captura editable.
+- Panel emergente adaptable a móviles, con cierre por botón, fondo y tecla Escape.
+- Caché PWA renovada para forzar la descarga de la interfaz actualizada.
+
 # NIÚMI 3.2.2 — Centro de privacidad y seguridad
 
 ## Cambios
