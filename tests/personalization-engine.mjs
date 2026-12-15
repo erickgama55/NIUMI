@@ -21,7 +21,7 @@ const clinical=evaluateAssessment({...base,health:{conditions:["kidney_disease"]
 assert.equal(clinical.energy.status,"restricted");
 assert.equal(clinical.hydration.status,"restricted");
 assert.equal(clinical.status,"professional_review_required");
-const alarm=evaluateAssessment({...base,health:{exerciseSymptoms:["chest_pain"]}});
+const alarm=evaluateAssessment({...base,exerciseSymptoms:["chest_pain"]});
 assert.equal(alarm.exercise.status,"review_required");
 assert.equal(canRecommendExercise(alarm),false);
 assert.equal(canRecommendExercise(result),true);
