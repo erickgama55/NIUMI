@@ -17,7 +17,7 @@ assert.ok(clear.includes('Array.from(db.objectStoreNames)'),'Clear must cover ev
 assert.ok(clear.includes('for(const name of stores)tx.objectStore(name).clear()'),'Clear must empty every store');
 assert.ok(clear.includes('vaultDescriptor=null')&&clear.includes('vaultSessionKey=null'),'Clear must reset local vault credentials');
 assert.ok(clear.includes('localDataBlocked=false'),'Clear must reset local ownership UI state');
-assert.ok(clear.includes('currentUser.uid'),'Keep authenticated UID ownership marker');
+assert.ok(clear.includes('currentUser.uid'),'Keep authenticated UID ownership marker');\nassert.ok(clear.includes('localStorage.removeItem("niumi_device_id")'),'Remove the local device identifier too');
 assert.ok(!/deleteDoc\(|collection\(cloud/.test(clear),'Local clear must not delete Firestore documents');
 for(const cls of ['privacy-hero','privacy-section','privacy-callout','privacy-status-grid','privacy-facts'])assert.ok(css.includes('.'+cls),'Missing style: '+cls);
 assert.ok(css.includes('@media(max-width:600px)')&&css.includes('.privacy-actions .btn{width:100%;min-height:44px}'));
