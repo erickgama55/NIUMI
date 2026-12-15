@@ -1,0 +1,29 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
+const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
+const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
+const rules = JSON.parse(fs.readFileSync(path.join(root, 'firebase.json'), 'utf8'));
+
+for (const match of app.matchAll(/from\s+["'](\.\/[.\w-]+)["']/g)) {
+  const relative = match[1];
+  assert.ok(fs.existsSync(path.join(root, relative)), `Missing app module: ${relative}`);
+}
+for (const match of sw.matchAll(/"(\/[a-zA-Z0-9_./-]+)"/g)) {
+  const relative = match[1].replace(/^\//, '');
+  assert.ok(fs.existsSync(path.join(root, relative)), `Missing service-worker asset: ${match[1]}`);
+}
+for (const asset of ['/app.js', '/styles.css', '/manifest.json']) {
+  assert.ok(html.includes(asset), `index.html does not reference ${asset}`);
+}
+assert.equal(rules.firestore.rules, 'firebase/firestore.rules');
+assert.ok(fs.existsSync(path.join(root, rules.firestore.rules)));
+assert.ok(fs.existsSync(path.join(root, '.firebaserc')), 'Missing Firebase project alias');
+assert.equal(JSON.parse(fs.readFileSync(path.join(root, '.firebaserc'), 'utf8')).projects.default, 'niumioax');
+assert.ok(fs.existsSync(path.join(root, 'fito-worker/worker.js')));
+assert.ok(fs.existsSync(path.join(root, 'firebase/RULES-TEST-MATRIX.md')));
+console.log('PASS: all local ES module imports, service-worker cache assets, HTML references, Firebase Rules path and deployment artifacts exist.');
