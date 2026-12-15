@@ -1,0 +1,45 @@
+// NIÚMI · Biblioteca inicial de comidas cotidianas mexicanas.
+// Nutrientes y costos son estimaciones orientativas por porción; varían con marcas,
+// tamaño real, preparación y precios locales. No sustituye una base analítica validada.
+export const SMART_MEALS = [
+  {id:"b01",meal:"Desayuno",name:"Huevos a la mexicana con frijoles y tortillas",kcal:430,protein:27,carbs:43,fat:16,cost:28,minutes:12,ingredients:["2 huevos","1/2 taza de frijoles de olla","2 tortillas","jitomate","cebolla","chile al gusto"],steps:"Revuelve los huevos con jitomate y cebolla. Acompaña con frijoles calientes y tortillas.",tags:["económico","alto en proteína"]},
+  {id:"b02",meal:"Desayuno",name:"Avena con leche, plátano y yogur natural",kcal:390,protein:20,carbs:61,fat:8,cost:24,minutes:5,ingredients:["1/2 taza de avena","1 taza de leche","1/2 plátano","1/2 taza de yogur natural"],steps:"Cocina la avena con leche y sirve con plátano y yogur.",tags:["sin cocinar mucho","económico"]},
+  {id:"b03",meal:"Desayuno",name:"Quesadillas de panela con pico de gallo",kcal:410,protein:25,carbs:42,fat:15,cost:32,minutes:10,ingredients:["3 tortillas de maíz","90 g de queso panela","jitomate","cilantro","limón"],steps:"Rellena las tortillas con panela y calienta en comal. Añade jitomate y cilantro.",tags:["rápido","vegetariano"]},
+  {id:"b04",meal:"Desayuno",name:"Tostadas de atún con jitomate",kcal:360,protein:30,carbs:38,fat:8,cost:35,minutes:8,ingredients:["1 lata de atún en agua escurrida","3 tostadas horneadas","jitomate","limón","repollo"],steps:"Mezcla el atún con jitomate y limón. Sirve sobre tostadas con repollo.",tags:["alto en proteína","rápido"]},
+  {id:"b05",meal:"Desayuno",name:"Molletes sencillos con frijol y queso",kcal:450,protein:23,carbs:58,fat:14,cost:26,minutes:12,ingredients:["1 bolillo chico","1/2 taza de frijoles","50 g de queso Oaxaca o panela","jitomate"],steps:"Parte el bolillo, unta frijoles, agrega queso y calienta hasta fundir. Acompaña con jitomate.",tags:["económico","familiar"]},
+  {id:"l01",meal:"Comida",name:"Pollo a la plancha con arroz y calabacitas",kcal:520,protein:42,carbs:55,fat:12,cost:48,minutes:25,ingredients:["140 g de pechuga de pollo","3/4 taza de arroz cocido","1 taza de calabacitas","jitomate","1 cucharadita de aceite"],steps:"Asa el pollo. Saltea calabacitas con jitomate y sirve con arroz.",tags:["alto en proteína","comida completa"]},
+  {id:"l02",meal:"Comida",name:"Tazón de lentejas con huevo y verduras",kcal:470,protein:27,carbs:62,fat:11,cost:25,minutes:25,ingredients:["3/4 taza de lentejas cocidas","2 huevos","zanahoria","jitomate","cebolla"],steps:"Cuece las lentejas con verduras. Sirve con dos huevos cocidos o estrellados.",tags:["muy económico","fibra"]},
+  {id:"l03",meal:"Comida",name:"Tacos de pollo con frijoles y nopales",kcal:490,protein:39,carbs:48,fat:13,cost:42,minutes:20,ingredients:["120 g de pollo cocido","3 tortillas","1/3 taza de frijoles","nopales","salsa"],steps:"Deshebra el pollo, calienta los nopales y arma tacos. Acompaña con frijoles.",tags:["alto en proteína","antojito casero"]},
+  {id:"l04",meal:"Comida",name:"Atún con papa, verduras y tostadas",kcal:460,protein:32,carbs:58,fat:9,cost:39,minutes:18,ingredients:["1 lata de atún en agua","1 papa mediana","zanahoria","chícharos","2 tostadas horneadas","limón"],steps:"Cuece la papa y zanahoria. Mezcla con atún y verduras; acompaña con tostadas.",tags:["práctico","sin carne fresca"]},
+  {id:"l05",meal:"Comida",name:"Picadillo de res con verduras y tortillas",kcal:540,protein:34,carbs:48,fat:22,cost:55,minutes:25,ingredients:["120 g de carne molida magra","papa","zanahoria","jitomate","2 tortillas"],steps:"Cocina la carne con jitomate y verduras picadas. Sirve con tortillas.",tags:["comida casera","rendidor"]},
+  {id:"d01",meal:"Cena",name:"Ensalada de pollo con tostadas",kcal:350,protein:35,carbs:31,fat:8,cost:38,minutes:10,ingredients:["110 g de pollo cocido","repollo o lechuga","jitomate","2 tostadas horneadas","limón"],steps:"Deshebra el pollo y mezcla con verduras. Acompaña con tostadas.",tags:["ligero","alto en proteína"]},
+  {id:"d02",meal:"Cena",name:"Huevos con nopales y frijoles",kcal:370,protein:25,carbs:32,fat:15,cost:24,minutes:12,ingredients:["2 huevos","1 taza de nopales","1/3 taza de frijoles","1 tortilla","jitomate"],steps:"Saltea nopales con jitomate, agrega huevos y sirve con frijoles y tortilla.",tags:["económico","rápido"]},
+  {id:"d03",meal:"Cena",name:"Quesadillas de champiñones y panela",kcal:390,protein:23,carbs:42,fat:14,cost:33,minutes:12,ingredients:["2 tortillas","70 g de queso panela","1 taza de champiñones","cebolla","salsa"],steps:"Saltea champiñones con cebolla. Rellena tortillas con queso y champiñones.",tags:["vegetariano","rápido"]},
+  {id:"d04",meal:"Cena",name:"Sopa de pollo con verduras",kcal:330,protein:31,carbs:29,fat:8,cost:36,minutes:20,ingredients:["100 g de pollo cocido","zanahoria","calabacita","chayote","1 tortilla"],steps:"Hierve las verduras en caldo y agrega pollo deshebrado. Acompaña con tortilla.",tags:["calientito","ligero"]},
+  {id:"d05",meal:"Cena",name:"Yogur con avena, fruta y cacahuate",kcal:340,protein:21,carbs:43,fat:10,cost:29,minutes:5,ingredients:["1 taza de yogur natural alto en proteína","1/3 taza de avena","1/2 manzana o plátano","1 cucharada de cacahuates"],steps:"Mezcla todo en un tazón. Ajusta la fruta a lo que tengas disponible.",tags:["sin cocinar","rápido"]}
+];
+
+const MACROS = ["kcal","protein","carbs"];
+export function rankMealOptions(mealType, remaining={}, budgetPerMeal=Infinity, excludedText="") {
+  const excluded=String(excludedText||"").toLocaleLowerCase("es-MX").split(",").map(x=>x.trim()).filter(Boolean);
+  const known=MACROS.some(k=>Number.isFinite(Number(remaining[k]))&&remaining[k]>=0);
+  const pool=SMART_MEALS.filter(m=>m.meal===mealType&&!excluded.some(x=>(m.name+" "+m.ingredients.join(" ")).toLocaleLowerCase("es-MX").includes(x)));
+  const scored=pool.map(m=>{
+    let score=0;
+    if(known){
+      for(const key of MACROS){const r=Number(remaining[key]);if(Number.isFinite(r)&&r>=0){const diff=m[key]-r;score+=diff>0?Math.min(100,diff/Math.max(1,r)*42):Math.min(45,Math.abs(diff)/Math.max(1,r)*9)}}
+      if(Number.isFinite(Number(remaining.protein))&&remaining.protein>0)score-=Math.min(24,m.protein/remaining.protein*12);
+    }
+    if(Number.isFinite(budgetPerMeal)&&budgetPerMeal>0&&m.cost>budgetPerMeal)score+=(m.cost-budgetPerMeal)*1.4;
+    return {...m,score:Math.round(score*10)/10,withinBudget:!Number.isFinite(budgetPerMeal)||m.cost<=budgetPerMeal};
+  }).sort((a,b)=>a.score-b.score);
+  return scored.slice(0,5);
+}
+export function remainingTargets(target={},consumed={}) {
+  const out={};
+  for(const key of ["calories","protein","carbs","fat"]){
+    const t=Number(target[key]),c=Number(consumed[key]);
+    out[key]=Number.isFinite(t)&&t>0&&Number.isFinite(c)?Math.max(0,t-c):null;
+  }
+  return out;
+}
