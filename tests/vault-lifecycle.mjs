@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import { createVaultLifecycle } from '../vault-lifecycle.mjs';
+let locks=0,shields=0,remembered=true;
+const life=createVaultLifecycle({lock:()=>locks++,onLock:()=>shields++,isRemembered:()=>remembered});
+assert.equal(life.visibilityChange('hidden'),false);
+assert.equal(life.pageHide(),false);
+assert.equal(locks,0);
+remembered=false;
+assert.equal(life.pageHide(),true);
+assert.equal(locks,1);
+assert.equal(shields,1);
+life.reset();
+assert.equal(life.accountChanged('uid-a','uid-b'),true);
+assert.equal(locks,2);
+life.dispose();
+assert.equal(life.pageHide(),false);
+console.log('PASS: remembered devices survive tab hide/pagehide; disabling remembrance restores lifecycle lock; account changes still lock.');

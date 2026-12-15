@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import { createVault, createDeviceUnlock, unlockVaultWithDeviceRecord, encryptVaultValue, decryptVaultValue } from '../vault-crypto.mjs';
+const {vault,key}=await createVault('Prueba-segura-30-dias');
+const record=await createDeviceUnlock(vault,'Prueba-segura-30-dias',30);
+assert.equal(record.id,'deviceUnlock');
+assert.equal(record.vaultCreatedAt,vault.createdAt);
+assert.ok(Date.parse(record.expiresAt)>Date.now());
+assert.ok(Date.parse(record.expiresAt)<=Date.now()+30*86400000+1000);
+assert.ok(record.deviceKey && record.deviceKey.extractable===false);
+const restored=await unlockVaultWithDeviceRecord(vault,record);
+const envelope=await encryptVaultValue(key,{ok:true},'remember-test');
+assert.deepEqual(await decryptVaultValue(restored,envelope,'remember-test'),{ok:true});
+await assert.rejects(()=>unlockVaultWithDeviceRecord({...vault,createdAt:'other'},record));
+await assert.rejects(()=>unlockVaultWithDeviceRecord(vault,{...record,expiresAt:new Date(Date.now()-1000).toISOString()}));
+console.log('PASS: device-local 30-day unlock uses a non-extractable CryptoKey, is bound to the vault descriptor, restores the same DEK, and rejects expired or mismatched records.');
