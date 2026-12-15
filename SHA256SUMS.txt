@@ -48,5 +48,5 @@ a833c58766aa3dec0f8cae6596e2cad4a5d0591ec4c7392b10219dc1b03d8690  ./vault-runtim
 acc6d67769dce5cbe7269cd6134c0f93ad813efaf23515af98ebc648baac6bb9  ./vault-pending-ownership.mjs
 acc8318911fa093bc8e4fa1cbb921d1e063d2e8c8d2e2ab381522caa52b58b1b  ./tests/vault-pending-ownership.mjs
 
-52b8054a46e6db1161be370756ddef19701218fde297b0f8289f62cbe2d285ec  ./tests/privacy-center-integrity.mjs
+6057f777498b34172f8e575194b516c65d3ec3325ec087f160398758989e1f56  ./tests/privacy-center-integrity.mjs
 9b38c68384fc7f50299c3bcefd20e136dba45566f000961c814de549b16c929c  ./tests/ui-consistency.mjs
