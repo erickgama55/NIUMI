@@ -63,11 +63,16 @@ export function evaluateAssessment(input = {}) {
   const hydration = hydrationRestricted
     ? {value:null,unit:"ml/day",status:ASSESSMENT_STATUS.RESTRICTED,reason:"No se calcula una meta automática por posible restricción de líquidos."}
     : {value:null,unit:"ml/day",status:ASSESSMENT_STATUS.PENDING,reason:"Se requiere más contexto; no se impone una meta universal."};
+  const exerciseNeedsReview = symptoms.some(x => ALARM_SYMPTOMS.has(x)) || hasMajorFlag || Boolean(String(a.limitations || "").trim());
+  const beginner = a.experience === "none" || a.dailyActivity === "sedentary";
   const exercise = {
-    level: a.experience === "none" || a.dailyActivity === "sedentary" ? "beginner" : "adapt_to_reported_experience",
-    impact: a.experience === "none" || a.dailyActivity === "sedentary" ? "low" : "individual",
-    status: symptoms.some(x => ALARM_SYMPTOMS.has(x)) || hasMajorFlag ? "review_required" : "general_guidance_only",
-    reason: "La evaluación no diagnostica capacidad funcional ni autoriza progresiones clínicas."
+    level: beginner ? "beginner" : "adapt_to_reported_experience",
+    impact: beginner ? "low" : "individual",
+    status: exerciseNeedsReview ? "review_required" : "general_guidance_only",
+    recommendations: exerciseNeedsReview ? [] : beginner
+      ? ["Comienza con caminatas cómodas de 5–10 minutos, 2–3 días por semana, si puedes realizarlas sin síntomas.", "Añade pausas breves para levantarte y moverte durante el día.", "Aumenta primero la duración poco a poco; no subas duración e intensidad al mismo tiempo.", "Detén la actividad si aparece dolor de pecho, desmayo, falta de aire intensa o palpitaciones con síntomas."]
+      : ["Mantén inicialmente una carga que puedas completar con buena técnica y recuperación.", "Registra duración, esfuerzo percibido y molestias para ajustar progresivamente."],
+    reason: exerciseNeedsReview ? "Se requiere aclarar síntomas, restricciones o limitaciones antes de proponer actividad." : "Orientación general, no una prescripción ni valoración de capacidad funcional."
   };
   return {
     version:ASSESSMENT_VERSION,
