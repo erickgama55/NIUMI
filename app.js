@@ -489,7 +489,8 @@ async function clearLocalData(){
     tx.onerror=()=>reject(tx.error||new Error("No se pudieron eliminar todos los datos locales."));
     tx.onabort=()=>reject(tx.error||new Error("El borrado local fue cancelado."));
   });
-  try{localStorage.removeItem("niumi_device_id")}catch{}\n  vaultLifecycle?.dispose();vaultLifecycle=null;
+  try{localStorage.removeItem("niumi_device_id")}catch{}
+  vaultLifecycle?.dispose();vaultLifecycle=null;
   vaultRuntime?.lock();vaultRuntime=null;vaultSessionKey=null;vaultDescriptor=null;
   vaultRememberDeviceUntil=null;vaultPlaintextPurged=false;vaultRestorePlan=null;
   familyProfiles=[];legacyProfilesArchive=[];activeProfileId="owner";
