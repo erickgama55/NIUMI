@@ -20,10 +20,22 @@ export const SMART_MEALS = [
 ];
 
 const MACROS = ["calories","protein","carbs"];
-export function rankMealOptions(mealType, remaining={}, budgetPerMeal=Infinity, excludedText="", costOverrides={}) {
+export function rankMealOptions(mealType, remaining={}, budgetPerMeal=Infinity, excludedText="", costOverrides={}, constraints={}) {
   const excluded=String(excludedText||"").toLocaleLowerCase("es-MX").split(",").map(x=>x.trim()).filter(Boolean);
   const known=MACROS.some(k=>remaining[k]!==null&&remaining[k]!==undefined&&remaining[k]!==""&&Number.isFinite(Number(remaining[k]))&&Number(remaining[k])>=0);
-  const pool=SMART_MEALS.filter(m=>m.meal===mealType&&!excluded.some(x=>(m.name+" "+m.ingredients.join(" ")).toLocaleLowerCase("es-MX").includes(x)));
+  const normalize=s=>String(s??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("es-MX");
+  const matches=(haystack,term)=>{const h=normalize(haystack),t=normalize(term).trim();return !!t&&h.includes(t)};
+  const pool=SMART_MEALS.filter(m=>{
+    if(m.meal!==mealType)return false;
+    const text=m.name+" "+m.ingredients.join(" ");
+    if(excluded.some(x=>matches(text,x)))return false;
+    if([...(constraints.allergies||[]),...(constraints.intolerances||[])].some(x=>matches(text,x)))return false;
+    if((constraints.dislikedFoods||[]).some(x=>matches(text,x)))return false;
+    if(Number.isFinite(constraints.maxCookingMinutes)&&m.minutes>constraints.maxCookingMinutes)return false;
+    if(constraints.foodPattern==="vegan"&&!m.tags.includes("vegano"))return false;
+    if(constraints.foodPattern==="vegetarian"&&!m.tags.some(t=>t==="vegetariano"||t==="vegano"))return false;
+    return true;
+  });
   const scored=pool.map(m=>{
     let score=0;
     if(known){
