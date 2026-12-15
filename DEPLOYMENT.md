@@ -1,4 +1,4 @@
-# Despliegue de NIÚMI 3.0.6
+# Despliegue y actualización de NIÚMI 3.2.5
 
 Esta entrega contiene tres piezas independientes: la aplicación web, las reglas Firestore y el Worker de Fito. Publicar el sitio no publica automáticamente las reglas ni el Worker.
 
@@ -10,16 +10,16 @@ No subas únicamente `index.html` o `app.js`: la aplicación importa módulos `.
 2. Abre el repositorio GitHub donde mantienes NIÚMI.
 3. Reemplaza los archivos de la versión anterior por el contenido completo de esta carpeta. Conserva la estructura, incluidas `assets/`, `firebase/`, `fito-worker/` y `tests/`.
 4. Comprueba que también se hayan agregado `profile-isolation.mjs`, `fito-endpoint-security.mjs`, `firebase.json` y `.firebaserc`.
-5. Si usas GitHub desde el navegador, entra en **Add file → Upload files**, arrastra el contenido completo conservando las carpetas, y confirma el commit. Si trabajas con Git local, haz commit y push a la rama conectada con tu hosting:
+5. Si usas GitHub desde el navegador, entra en **Add file → Upload files**, arrastra el contenido completo conservando las carpetas, y confirma el commit en la rama de trabajo y abre un Pull Request hacia `main`. Si trabajas con Git local, haz commit y push a la rama de trabajo:
 
 ```bash
 git add .
-git commit -m "NIÚMI 3.0.6: importación Apple Salud corregida"
-git push origin main
+git commit -m "NIÚMI 3.2.5: nutrición adaptativa y aislamiento de Fito"
+git push origin fix/niumi-3.2.5-nutrition-fito-profile
 ```
 
 6. Espera el despliegue del hosting estático que ya tengas conectado al repositorio. No se asume Netlify ni se debe publicar solo un archivo suelto.
-7. Abre la URL HTTPS de la app y confirma que aparece la versión 3.0.6.
+7. Abre la URL HTTPS de la app y confirma que aparece la versión 3.2.5.
 
 ## 2. Configurar Firebase
 
