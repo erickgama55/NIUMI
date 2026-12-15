@@ -23,20 +23,9 @@ git push origin fix/niumi-3.2.5-nutrition-fito-profile
 
 ## 2. Configurar Firebase
 
-1. En Firebase Authentication crea la cuenta que será administradora inicial y verifica su correo.
-2. Copia el UID de esa cuenta.
-3. En Firestore crea manualmente `groups/niumioax-main/members/{UID}` con `uid`, `email`, `role: "admin"`, `status: "active"`, `joinedAt` y `bootstrap: true`.
-4. Publica las reglas de `firebase/firestore.rules`.
-
-Con Firebase CLI instalado y autenticado:
-
-```bash
-npm install -g firebase-tools
-firebase login
-firebase deploy --only firestore:rules,firestore:indexes --project niumioax
-```
-
-También puedes pegar el contenido de `firebase/firestore.rules` en Firebase Console → Firestore Database → Rules y publicarlo. No habilites facturación.
+1. En Firebase Authentication verifica la cuenta administradora.
+2. Comprueba que exista su documento activo en `groups/niumioax-main/members/{UID}`.
+3. No publiques todavía reglas ni índices; hazlo en el paso siguiente para que queden coordinados con el Worker.
 
 ## 3. Publicar reglas e índices de Firestore
 
