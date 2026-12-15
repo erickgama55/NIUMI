@@ -10,6 +10,7 @@ import { migrateLocalDataToVault } from "./vault-migration.mjs";
 import { createIndexedDbVaultMigrationAdapter, createIndexedDbVaultRepositoryAdapter } from "./indexeddb-vault-adapter.mjs";
 import { VaultRuntime } from "./vault-runtime.mjs";
 import { createVaultLifecycle } from "./vault-lifecycle.mjs";
+import { resolvePendingVaultOwnership } from "./vault-pending-ownership.mjs";
 
 // Firebase se carga de forma diferida: si el CDN falla o el dispositivo está
 // desconectado, la interfaz local debe seguir funcionando.
@@ -34,7 +35,7 @@ async function loadFirebaseSDK(){
 const firebaseConfig={apiKey:"AIzaSyCyhdz3UvD5nB3L0pYiVuBQW65Vyhw3G_w",authDomain:"niumioax.firebaseapp.com",projectId:"niumioax",storageBucket:"niumioax.firebasestorage.app",messagingSenderId:"1003692894925",appId:"1:1003692894925:web:076d341a28df6e3e359784"};
 let firebaseApp=null,auth=null,cloud=null,currentUser=null,currentMembership=null,localDataBlocked=false,localDataForeign=false,localDataUnclaimed=false,authBooting=true,cloudUnsub=null,prefsUnsub=null,membershipUnsub=null,syncBusy=false,syncRequested=false,syncAllowed=false,onlineHandler=null,visibilityHandler=null;
 const NIUMI_GROUP_ID="niumioax-main";
-const APP_VERSION="3.0.7-apple-health-retry",DB="niumi_integral_10",VER=5,STORE="records",PREF="prefs",OUTBOX="outbox",VAULT="vaultMeta";
+const APP_VERSION="3.2.1-vault-pending-ownership-fix",DB="niumi_integral_10",VER=5,STORE="records",PREF="prefs",OUTBOX="outbox",VAULT="vaultMeta";
 let vaultDescriptor=null,vaultSessionKey=null,vaultRuntime=null,vaultRememberDeviceUntil=null,vaultPlaintextPurged=false,vaultLifecycle=null,vaultVisibilityHandler=null,vaultPageHideHandler=null,vaultShield=null,vaultRestorePlan=null;
 function encryptedStorage(){if(!vaultDescriptor)return null;if(!vaultRuntime)throw new Error("La bóveda está configurada pero no está disponible. Se bloqueó el acceso sin usar datos en texto claro.");return vaultRuntime.getStorage();}
 function assertLegacyCloudSyncAllowed(operation="sincronización"){if(vaultDescriptor)throw new Error(`Se bloqueó ${operation}: la bóveda está configurada y Firestore aún no usa cifrado de extremo a extremo.`)}
@@ -430,6 +431,21 @@ async function clearLocalData(){
   navigate("inicio");
 }
 function vaultMetaGet(){return new Promise((resolve,reject)=>{const req=db.transaction(VAULT,"readonly").objectStore(VAULT).get("descriptor");req.onsuccess=()=>resolve(req.result?.value||null);req.onerror=()=>reject(req.error)})}
+async function verifyPendingVaultOwnership(user){
+  const readOwner=()=>new Promise((resolve,reject)=>{const req=txStore(PREF).get("_accountUid");req.onsuccess=()=>resolve(req.result?.value||null);req.onerror=()=>reject(req.error)});
+  const readLegacyData=async()=>{
+    const [records,prefs]=await Promise.all([
+      new Promise((resolve,reject)=>{const req=txStore(STORE).getAll();req.onsuccess=()=>resolve(req.result||[]);req.onerror=()=>reject(req.error)}),
+      new Promise((resolve,reject)=>{const req=txStore(PREF).getAll();req.onsuccess=()=>resolve(req.result||[]);req.onerror=()=>reject(req.error)})
+    ]);
+    return [...records,...prefs.filter(item=>item.key!=="_accountUid"&&item.key!=="pendingDeletes")];
+  };
+  const writeOwner=uid=>new Promise((resolve,reject)=>{const tx=db.transaction(PREF,"readwrite");tx.objectStore(PREF).put({key:"_accountUid",value:uid,updatedAt:new Date().toISOString()});tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error||new Error("No se pudo vincular el propietario local."))});
+  return resolvePendingVaultOwnership({
+    userUid:user.uid,readOwner,readLegacyData,writeOwner,
+    confirmUnclaimed:()=>confirm("La bóveda está pendiente de migración y este dispositivo no tiene un propietario local registrado. ¿Confirmas que los datos heredados de este dispositivo son tuyos y deseas vincularlos a esta cuenta?")
+  });
+}
 function vaultMetaPut(value){return new Promise((resolve,reject)=>{const tx=db.transaction(VAULT,"readwrite");tx.objectStore(VAULT).put({id:"descriptor",value});tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error)})}
 function vaultDeviceUnlockGet(){return new Promise((resolve,reject)=>{const req=db.transaction(VAULT,"readonly").objectStore(VAULT).get("deviceUnlock");req.onsuccess=()=>resolve(req.result?.value||null);req.onerror=()=>reject(req.error)})}
 function vaultDeviceUnlockPut(value){return new Promise((resolve,reject)=>{const tx=db.transaction(VAULT,"readwrite");tx.objectStore(VAULT).put({id:"deviceUnlock",value});tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error)})}
@@ -1081,8 +1097,21 @@ async function refreshMembershipAndSync(){
     // remota. Si todavía no hay runtime, se habilita la administración del
     // grupo sin abrir ni migrar los datos locales.
     if(vaultDescriptor&&!vaultRuntime){
-      localDataBlocked=true;
-      setCloudStatus("Membresía verificada. Bóveda local pendiente de desbloqueo o activación; sincronización privada pausada.");
+      const ownership=await verifyPendingVaultOwnership(currentUser);
+      localDataBlocked=!ownership.allowed;
+      localDataForeign=ownership.foreign;
+      localDataUnclaimed=ownership.unclaimed;
+      if(!ownership.allowed){
+        syncAllowed=false;
+        await refreshDashboard();
+        refreshCurrentPage();
+        setCloudStatus(ownership.foreign
+          ?"Esta bóveda conserva datos vinculados a otra cuenta. Se mantienen protegidos."
+          :"Hay datos locales sin vincular. Confirma su propiedad antes de migrarlos.");
+        return;
+      }
+      syncAllowed=false;
+      setCloudStatus("Membresía verificada. Bóveda local pendiente de migración; puedes preparar y verificar la copia cifrada. La sincronización privada permanece pausada.");
       refreshCurrentPage();
       return;
     }
