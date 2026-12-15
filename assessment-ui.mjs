@@ -1,0 +1,105 @@
+import { evaluateAssessment } from "./personalization-engine.mjs";
+
+const GROUPS = [
+ {id:"personal",title:"1. Datos personales y medidas",fields:[
+  ["age","Edad","number"],["physiologicalSex","Variable fisiológica para estimaciones","select",["","Femenino","Masculino","Prefiero no responder"]],
+  ["heightCm","Estatura (cm)","number"],["weightKg","Peso actual (kg)","number"],["targetWeightKg","Peso objetivo (kg, opcional)","number"],["waistCm","Cintura (cm, opcional)","number"]]},
+ {id:"goals",title:"2. Objetivos y prioridades",fields:[
+  ["primaryGoal","Objetivo principal","select",["","Perder grasa","Ganar masa muscular","Recomposición corporal","Mantener peso y mejorar hábitos","Mejorar fuerza","Mejorar resistencia","Movilidad y bienestar","Otro"]],
+  ["readiness","¿Qué tan listo/a te sientes para hacer cambios?","select",["","Aún estoy explorando","Quiero empezar poco a poco","Estoy listo/a para comenzar","Ya tengo una rutina estable"]],
+  ["preferredCoaching","¿Cómo prefieres que te acompañe NIÚMI?","select",["","Pasos pequeños y sencillos","Explicaciones detalladas","Retos y seguimiento","Flexible, sin presión"]]}]},
+ {id:"health",title:"3. Salud y seguridad",fields:[
+  ["conditions","¿Tienes alguna condición relevante? (selección múltiple)","checks",["Cardiovascular","Hipertensión no controlada","Diabetes no controlada","Enfermedad renal","Enfermedad hepática","Embarazo","Lactancia","Antecedentes de trastorno alimentario","Cirugía reciente","Otra condición compleja","Ninguna","No sé / prefiero no responder"]],
+  ["exerciseSymptoms","¿Has presentado síntomas durante la actividad?","checks",["Dolor de pecho","Desmayo","Falta de aire intensa","Palpitaciones con síntomas","Ninguno","No sé / prefiero no responder"]],
+  ["medications","Medicamentos relevantes (opcional)","textarea"],["professionalRestrictions","Restricciones o indicaciones profesionales (opcional)","textarea"],
+  ["allergies","Alergias alimentarias (separa con comas)","text"],["intolerances","Intolerancias alimentarias (separa con comas)","text"]]},
+ {id:"food",title:"4. Alimentación y preferencias",fields:[
+  ["foodPattern","Patrón alimentario","select",["","Omnívoro","Vegetariano","Vegano","Pescetariano","Otro"]],
+  ["dislikes","Alimentos que no te gustan (separa con comas)","text"],["mealCount","¿Cuántas comidas sueles hacer al día?","select",["","1–2","3","4","5 o más","Varía mucho"]],
+  ["cookingTime","Tiempo máximo habitual para cocinar (min)","number"],["budgetMXN","Presupuesto aproximado para comida (MXN por día)","number"],
+  ["kitchenEquipment","Equipo disponible en cocina","text"],["refrigeration","¿Tienes refrigerador donde comes?","select",["","Sí","No","A veces"]],
+  ["transport","¿Sueles llevar comida contigo?","select",["","Sí","No","A veces"]]]},
+ {id:"activity",title:"5. Actividad física y experiencia",fields:[
+  ["dailyActivity","Actividad habitual del día","select",["","Principalmente sentado/a","Ligera","Moderada","Físicamente activa"]],
+  ["activityLevel","Nivel general de actividad","select",["","sedentary","light","moderate","high"]],
+  ["experience","Experiencia con ejercicio","select",["","none","beginner","intermediate","advanced"]],
+  ["exerciseDays","Días disponibles por semana","number"],["exerciseMinutes","Minutos disponibles por sesión","number"],
+  ["exerciseLocation","¿Dónde prefieres entrenar?","select",["","Casa","Gimnasio","Exterior","Combinado"]],
+  ["equipment","Equipo disponible","text"],["likedActivities","Actividades que disfrutas","text"],["dislikedActivities","Actividades que prefieres evitar","text"],["limitations","Molestias o limitaciones de movimiento (opcional)","textarea"]]},
+ {id:"wellbeing",title:"6. Sueño e hidratación",fields:[
+  ["sleepHours","Horas habituales de sueño","number"],["sleepQuality","Calidad del sueño","select",["","Buena","Regular","Mala","Variable"]],
+  ["stress","Nivel de estrés habitual","select",["","Bajo","Moderado","Alto","Variable"]],
+  ["fatigue","¿Sueles sentir fatiga durante el día?","select",["","No","A veces","Frecuentemente"]],
+  ["hydrationContext","Contexto de hidratación (calor, sudoración, actividad)","textarea"]]},
+ {id:"resources",title:"7. Tiempo, recursos y adherencia",fields:[
+  ["timeAvailable","Tiempo diario que puedes dedicar a tu bienestar","select",["","Menos de 15 min","15–30 min","30–60 min","Más de una hora"]],
+  ["mainBarrier","¿Qué suele dificultar más mantener tus hábitos?","select",["","Falta de tiempo","Presupuesto","Cansancio","Organización","Motivación","Acceso a alimentos/equipo","Otro"]],
+  ["reminderPreference","¿Quieres recordatorios?","select",["","No","Sí, discretos","Solo recordatorios importantes"]]}]}
+];
+
+const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const keyMap = {"Femenino":"female","Masculino":"male","Perder grasa":"fat_loss","Ganar masa muscular":"muscle_gain","Mantener peso y mejorar hábitos":"maintenance","Principalmente sentado/a":"sedentary","Ligera":"light","Moderada":"moderate","Físicamente activa":"high"};
+const reverseMap = Object.fromEntries(Object.entries(keyMap).map(([a,b])=>[b,a]));
+function control(field, values={}) {
+ const [name,label,type,options]=field, value=values[name] ?? "";
+ if(type==="checks"){
+  const selected=Array.isArray(value)?value:[];
+  return `<fieldset class="field full assessment-checks"><legend>${esc(label)}</legend><div class="assessment-options">${options.map(x=>`<label><input type="checkbox" name="${name}" value="${esc(x)}" ${selected.includes(x)?"checked":""}> ${esc(x)}</label>`).join("")}</div></fieldset>`;
+ }
+ if(type==="select")return `<div class="field"><label for="assess-${name}">${esc(label)}</label><select id="assess-${name}" name="${name}">${options.map((x,i)=>`<option value="${esc(x)}" ${String(value)===x?"selected":""}>${esc(x||"Selecciona…")}</option>`).join("")}</select></div>`;
+ if(type==="textarea")return `<div class="field full"><label for="assess-${name}">${esc(label)}</label><textarea id="assess-${name}" name="${name}" rows="3">${esc(value)}</textarea></div>`;
+ return `<div class="field"><label for="assess-${name}">${esc(label)}</label><input id="assess-${name}" name="${name}" type="${type}" ${type==="number"?'min="0" step="any"':''} value="${esc(value)}"></div>`;
+}
+export function assessmentPanelMarkup(){
+ return `<article class="module-card assessment-panel"><div class="assessment-top"><div><p class="eyebrow">EVALUACIÓN PERSONAL · NIÚMI</p><h3>Configura tu punto de partida</h3><p class="muted">Responde a tu ritmo. Puedes guardar y continuar después; las preguntas opcionales no bloquean el uso de la aplicación.</p></div><span class="pill" id="assessmentProgress">0 de 7 secciones</span></div>
+ <div class="notice">Tus respuestas pertenecen al perfil activo. NIÚMI las utiliza para preparar propuestas, no para diagnosticar. Las alergias y restricciones se tratarán como límites estrictos.</div>
+ <form id="assessmentForm">${GROUPS.map((g,i)=>`<details class="assessment-section" ${i===0?"open":""}><summary>${g.title}</summary><div class="form-grid">${g.fields.map(f=>control(f)).join("")}</div><p class="field-hint">Si no conoces una respuesta, déjala vacía. No se interpretará como “no”.</p></details>`).join("")}
+ <div class="btn-row"><button class="btn btn-outline" type="button" id="assessmentSave">Guardar y continuar después</button><button class="btn btn-gold" type="submit">Evaluar mis respuestas</button></div></form>
+ <div id="assessmentResult" class="assessment-result" aria-live="polite"><p class="muted">Cuando termines, NIÚMI mostrará qué datos pudo utilizar y qué falta revisar.</p></div>
+ </article>`;
+}
+function readForm(form){
+ const data={};
+ for(const g of GROUPS)for(const [name,,type] of g.fields){
+  if(type==="checks")data[name]=[...form.querySelectorAll(`input[name="${name}"]:checked`)].map(x=>x.value);
+  else {const el=form.elements.namedItem(name);if(el)data[name]=el.value;}
+ }
+ data.age=data.age===""?null:Number(data.age);
+ for(const k of ["heightCm","weightKg","targetWeightKg","waistCm","cookingTime","budgetMXN","exerciseDays","exerciseMinutes","sleepHours"])data[k]=data[k]===""?null:Number(data[k]);
+ data.physiologicalSex=keyMap[data.physiologicalSex]||data.physiologicalSex;
+ data.activityLevel=data.activityLevel||"";
+ data.primaryGoal=keyMap[data.primaryGoal]||data.primaryGoal;
+ data.conditions=(data.conditions||[]).map(x=>({"Enfermedad renal":"kidney_disease","Enfermedad hepática":"liver_disease","Cardiovascular":"cardiovascular","Hipertensión no controlada":"hypertension_uncontrolled","Diabetes no controlada":"diabetes_uncontrolled","Embarazo":"pregnancy","Lactancia":"lactation","Antecedentes de trastorno alimentario":"eating_disorder","Cirugía reciente":"recent_surgery","Otra condición compleja":"complex_condition"}[x]||x));
+ data.exerciseSymptoms=(data.exerciseSymptoms||[]).map(x=>({"Dolor de pecho":"chest_pain","Desmayo":"fainting","Falta de aire intensa":"severe_breathlessness","Palpitaciones con síntomas":"symptomatic_palpitations"}[x]||x));
+ data.allergies=String(data.allergies||"").split(",").map(x=>x.trim()).filter(Boolean);
+ data.intolerances=String(data.intolerances||"").split(",").map(x=>x.trim()).filter(Boolean);
+ data.dislikes=String(data.dislikes||"").split(",").map(x=>x.trim()).filter(Boolean);
+ data.foodPattern=({"Omnívoro":"omnivore","Vegetariano":"vegetarian","Vegano":"vegan","Pescetariano":"pescatarian"}[data.foodPattern]||data.foodPattern);
+ return data;
+}
+function hydrate(form,data={}){
+ for(const [key,value] of Object.entries(data)){
+  const nodes=form.querySelectorAll(`[name="${key}"]`);
+  if(!nodes.length)continue;
+  if(nodes[0].type==="checkbox")nodes.forEach(n=>n.checked=Array.isArray(value)&&value.includes(n.value));
+  else if(nodes.length===1)nodes[0].value=reverseMap[value]||value??"";
+ }
+}
+export async function bindAssessmentPanel({getPref,setPref,toast=()=>{}}){
+ const form=document.querySelector("#assessmentForm");if(!form||form.dataset.bound==="1")return;
+ form.dataset.bound="1";
+ const draft=await getPref("assessmentDraft")||{},responses=await getPref("assessmentResponses")||draft;
+ hydrate(form,responses);
+ const progress=()=>{const filled=GROUPS.filter(g=>g.fields.some(([name,,type])=>type==="checks"?form.querySelectorAll(`input[name="${name}"]:checked`).length>0:String(form.elements.namedItem(name)?.value||"").trim()!=="")).length;const el=document.querySelector("#assessmentProgress");if(el)el.textContent=`${filled} de 7 secciones`;};
+ form.addEventListener("input",progress);form.addEventListener("change",progress);progress();
+ const save=async()=>{const value=readForm(form);await setPref("assessmentDraft",value);await setPref("assessmentResponses",value);return value;};
+ document.querySelector("#assessmentSave").addEventListener("click",async()=>{await save();toast("Evaluación guardada en este perfil. Puedes continuar después.");});
+ form.addEventListener("submit",async event=>{
+  event.preventDefault();const value=await save();const evaluation=evaluateAssessment(value);
+  await setPref("personalizationConfig",{status:evaluation.status,confirmed:false,evaluation,updatedAt:new Date().toISOString()});
+  const host=document.querySelector("#assessmentResult");
+  const energy=evaluation.energy.value===null?"Pendiente":`${evaluation.energy.value.toLocaleString("es-MX")} kcal/día (estimación)`;
+  host.innerHTML=`<div class="notice ${evaluation.flags.length?"warn":""}"><h3>Resultado preliminar</h3><p><b>Estado:</b> ${esc(evaluation.status==="professional_review_required"?"Requiere revisión profesional":"Listo para revisar")}</p><p><b>Energía:</b> ${esc(energy)}</p><p><b>Proteína:</b> Pendiente de contexto suficiente.</p><p><b>Hidratación:</b> ${esc(evaluation.hydration.reason)}</p><p><b>Actividad:</b> ${esc(evaluation.exercise.level==="beginner"?"Enfoque inicial de bajo impacto":"Adaptar a la experiencia reportada")} · ${esc(evaluation.exercise.status)}</p>${evaluation.flags.length?`<p><b>Precauciones:</b> ${esc(evaluation.flags.join(", "))}</p>`:""}<p>Esta propuesta no modifica metas de otros módulos hasta que la revises y confirmes.</p><button type="button" class="btn btn-gold" id="assessmentConfirm" ${evaluation.status==="professional_review_required"?"disabled":""}>Confirmar esta configuración</button></div>`;
+  document.querySelector("#assessmentConfirm")?.addEventListener("click",async()=>{await setPref("personalizationConfig",{status:"confirmed",confirmed:true,evaluation,updatedAt:new Date().toISOString()});await setPref("assessmentDraft",value);toast("Configuración confirmada para este perfil.");host.insertAdjacentHTML("afterbegin",'<div class="notice">Configuración confirmada. Los módulos se integrarán progresivamente con estas preferencias.</div>');document.querySelector("#assessmentConfirm")?.remove();});
+ });
+}
