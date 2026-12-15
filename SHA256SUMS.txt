@@ -30,7 +30,7 @@ a8f8c16b3fe65185dd6f958a28403a76aaf932948e0c582e22970784d7df7fb2  ./tests/fito-e
 1e58ebbbe2b72c730cde3e17adaa51eb25e52e0687a3dd44f8ed7c7cc7874d5a  ./tests/fito-worker-runtime.mjs
 03d2bf682ed0cb5ad5d7c6d3a0391af1a898e34cb3d83238b7dad7edc083a111  ./tests/profile-isolation.mjs
 d15781a09d62937021fe633eb697f0b5d20a95e3ed59908950fd488aeb4d670c  ./tests/project-integrity.mjs
-fbeb1472b741aecbba9f0aa05f47b5c12aef8887f433e26aff85ebd2f230c581  ./tests/smoke-family-fito.mjs
+ec1f847794d23e0050eb00958b714624e5c27d7569c9b23da322049e34ee936d  ./tests/smoke-family-fito.mjs
 f0b203b54dd7b22e68bfdfebbcc8a570529ced16d8e08499ccfab176b5b7797b  ./tests/vault-device-unlock.mjs
 7f9adf36d9a654796bd6d93650c1d2d26ed13e348dca2e4667544337b0927217  ./tests/vault-integrity.mjs
 5e9dfb0c9182e3bd90c1f78e4da175f3c0ebf17e5145ff252351987d5e0881d0  ./tests/vault-lifecycle.mjs
