@@ -82,7 +82,7 @@ function hydrate(form,data={}){
   const nodes=form.querySelectorAll(`[name="${key}"]`);
   if(!nodes.length)continue;
   if(nodes[0].type==="checkbox")nodes.forEach(n=>n.checked=Array.isArray(value)&&value.includes(n.value));
-  else if(nodes.length===1)nodes[0].value=reverseMap[value]||value??"";
+  else if(nodes.length===1)nodes[0].value=(reverseMap[value]||value||"");
  }
 }
 export async function bindAssessmentPanel({getPref,setPref,toast=()=>{}}){
