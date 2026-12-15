@@ -3,7 +3,7 @@ name: NIÚMI validation
 on:
   push:
     branches:
-      - fix/niumi-3.0.7-apple-health-retry
+      - main
   pull_request:
     branches:
       - main
