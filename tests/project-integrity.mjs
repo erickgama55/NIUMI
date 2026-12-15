@@ -22,6 +22,10 @@ for (const asset of ['/app.js', '/styles.css', '/manifest.json']) {
   assert.ok(html.includes(asset), `index.html does not reference ${asset}`);
 }
 assert.equal(rules.firestore.rules, 'firebase/firestore.rules');
+assert.equal(rules.firestore.indexes, 'firebase/firestore.indexes.json');
+assert.ok(fs.existsSync(path.join(root, rules.firestore.indexes)));
+const firestoreIndexes = JSON.parse(fs.readFileSync(path.join(root, rules.firestore.indexes), 'utf8'));
+assert.ok(firestoreIndexes.indexes.some(index => index.collectionGroup === 'records' && index.fields.some(field => field.fieldPath === 'profileId' && field.order === 'ASCENDING') && index.fields.some(field => field.fieldPath === 'createdAt' && field.order === 'DESCENDING')));
 assert.ok(fs.existsSync(path.join(root, rules.firestore.rules)));
 assert.ok(fs.existsSync(path.join(root, '.firebaserc')), 'Missing Firebase project alias');
 assert.equal(JSON.parse(fs.readFileSync(path.join(root, '.firebaserc'), 'utf8')).projects.default, 'niumioax');
