@@ -113,7 +113,12 @@ export class ProfileEncryptedStorage {
     const cryptoKey = await this.#key(profileId);
     return decryptFamilyProfileValue(profileId,"preferences",key,stored.packet,cryptoKey);
   }
-  getPreferenceMeta(key) { return this.base.getPreferenceMeta(key); }
+  getPreferenceMeta(key) {
+    if (!key.startsWith("_") && parseProfilePreferenceKey(key) !== this.activeProfileId()) {
+      throw new Error("No puedes consultar metadatos de otro perfil.");
+    }
+    return this.base.getPreferenceMeta(key);
+  }
   async setPreference(key,value,updatedAt) {
     if (key.startsWith("_")) return this.base.setPreference(key,value,updatedAt);
     const profileId = parseProfilePreferenceKey(key);
@@ -147,9 +152,10 @@ export class ProfileEncryptedStorage {
     for (const op of rows) {
       if (op?.entity === "record" && op.action === "upsert") {
         const payload = op.payload;
+        if (op.profileId !== payload?.profileId) throw new Error("La cola contiene una identidad de perfil inconsistente.");
         if (!payload?.familyEncrypted || payload.profileId !== active ||
             payload.data?.[PREF_MARKER]?.application !== "NIUMI-FAMILY-DATA") {
-          if ((payload?.profileId || active) === active) throw new Error("La cola contiene un registro sin cifrado independiente.");
+          if ((payload?.profileId || active) === active || op.profileId === active) throw new Error("La cola contiene un registro sin cifrado independiente.");
           continue;
         }
         if (payload.profileId === active) result.push(op);
@@ -167,7 +173,11 @@ export class ProfileEncryptedStorage {
     }
     return result;
   }
-  removeOutbox(opId) { return this.base.removeOutbox(opId); }
+  async removeOutbox(opId) {
+    const owned = await this.allOutbox();
+    if (!owned.some(op => op.opId === opId)) throw new Error("La operación no pertenece a la cola del perfil activo.");
+    return this.base.removeOutbox(opId);
+  }
 }
 export const PROFILE_ENCRYPTED_STORAGE_INFO = Object.freeze({
   version: 1,
