@@ -3,6 +3,7 @@
  * them until a separately reviewed atomic cutover is implemented.
  */
 const SOURCES=Object.freeze({records:"records",prefs:"prefs",outbox:"outbox"});
+const TARGET_NAMES=Object.freeze(Object.fromEntries(["familyVaultRecords","familyVaultPreferences","familyVaultOutbox"].map(name=>[name,name])));
 const STORES=Object.freeze({
   records:"familyVaultRecords",
   prefs:"familyVaultPreferences",
@@ -36,12 +37,12 @@ export function createIndexedDbFamilyVaultMigrationAdapter(db){
       return rows||[];
     },
     async clear(name){
-      const store=assertName(name,STORES),tx=db.transaction(store,"readwrite"),done=transactionDone(tx);
+      const store=assertName(name,{...STORES,...TARGET_NAMES}),tx=db.transaction(store,"readwrite"),done=transactionDone(tx);
       tx.objectStore(store).clear();
       await done;
     },
     async put(name,row){
-      const store=assertName(name,STORES);
+      const store=assertName(name,{...STORES,...TARGET_NAMES});
       if(!row||row.familyEncrypted!==true||!row.id||!row.profileId) throw new Error("Solo se aceptan filas cifradas con perfil explícito.");
       const tx=db.transaction(store,"readwrite"),done=transactionDone(tx);
       tx.objectStore(store).put(row);
