@@ -166,7 +166,9 @@ export class FamilyVaultRuntime {
       const counts={records:prepared.records.length,preferences:prepared.preferences.length,outbox:prepared.outbox.length};
       if(stable(counts)!==stable(status.counts)) throw new Error("Los conteos del namespace familiar no coinciden con el staging verificado.");
       const admin=await authenticateFamilyAdmin(prepared.familyAccessState,masterPin);
-      if(!admin.authenticated) throw new Error("PIN maestro incorrecto; la activación familiar fue rechazada.");
+      await prepared.base.setPreference("_familyAccessState",admin.state);
+      if(!admin.authenticated) throw new Error(admin.reason==="locked"?"Administrador bloqueado temporalmente.":"PIN maestro incorrecto; la activación familiar fue rechazada.");
+      prepared.familyAccessState=admin.state;
       await prepared.keyring.unlockAllForAdministrator();
       // Authenticate every profile envelope before the marker can be committed.
       for(const id of prepared.profileIds) {
@@ -176,8 +178,12 @@ export class FamilyVaultRuntime {
       prepared.keyring.lock();
       const marker=await commitActivation(this.db,status);
       if(marker?.status!=="active"||marker.sourceFingerprint!==status.sourceFingerprint) throw new Error("No se pudo confirmar el marcador de activación.");
-      const access=await authenticateFamilyProfile(prepared.familyAccessState,profileId,pin);
-      if(!access.authenticated) throw new Error("El PIN del perfil es incorrecto.");
+      const access=profileId==="owner"
+        ? await authenticateFamilyAdmin(prepared.familyAccessState,pin)
+        : await authenticateFamilyProfile(prepared.familyAccessState,profileId,pin);
+      await prepared.base.setPreference("_familyAccessState",access.state);
+      if(!access.authenticated) throw new Error(access.reason==="locked"?"Acceso temporalmente bloqueado.":"PIN del perfil incorrecto.");
+      prepared.familyAccessState=access.state;
       await prepared.keyring.unlockProfile(profileId);
       this.#install(prepared,profileId);
       return {state:this.state,profileId,counts};
@@ -196,8 +202,12 @@ export class FamilyVaultRuntime {
     try {
       if(stable(prepared.profileIds)!==stable([...marker.profileIds].sort())) throw new Error("El manifiesto activo no coincide con las claves disponibles.");
       if(!prepared.profileIds.includes(profileId)) throw new Error("El perfil solicitado no existe en la bóveda familiar.");
-      const access=await authenticateFamilyProfile(prepared.familyAccessState,profileId,pin);
-      if(!access.authenticated) throw new Error("PIN incorrecto o acceso temporalmente bloqueado.");
+      const access=profileId==="owner"
+        ? await authenticateFamilyAdmin(prepared.familyAccessState,pin)
+        : await authenticateFamilyProfile(prepared.familyAccessState,profileId,pin);
+      await prepared.base.setPreference("_familyAccessState",access.state);
+      if(!access.authenticated) throw new Error(access.reason==="locked"?"Acceso temporalmente bloqueado.":"PIN incorrecto.");
+      prepared.familyAccessState=access.state;
       await prepared.keyring.unlockProfile(profileId);
       this.#install(prepared,profileId);
       return {state:this.state,profileId};
