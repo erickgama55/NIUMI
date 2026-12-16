@@ -23,6 +23,7 @@ NIÚMI utiliza una cuenta familiar principal con perfiles individuales. Cada per
 - El cutover termina en verified-not-activated. No elimina datos originales ni activa perfiles durante la preparación.
 - `family-vault-runtime.mjs` abre el namespace aislado `profileVault*`, autentica todos los sobres externos con la DEK familiar y valida cada registro, preferencia y outbox con la clave individual de su perfil.
 - La activación escribe `familyVaultActive` y cambia `familyVaultCutover` a active dentro de una sola transacción IndexedDB `vaultMeta`. La activación se rechaza si fingerprint, perfiles o conteos no coinciden.
+- `FamilyVaultRuntime.rollbackActivation()` revierte el marcador a `rolled-back` y devuelve el cutover a `verified-not-activated` en una sola transacción. Conserva intactos los datos y staging; la aplicación vuelve a exigir activación autenticada y nunca cae automáticamente al almacenamiento legacy.
 - Tras activar, `ProfileEncryptedStorage` se monta sobre `VaultStorageService` y `EncryptedVaultRepository` usando exclusivamente `profileVault*`. El runtime exige PIN de perfil; el perfil owner utiliza la credencial maestra porque no tiene PIN individual separado en el esquema actual.
 - `app.js` selecciona el runtime familiar cuando existe metadata de cutover; si esa metadata está en un estado intermedio, no cae silenciosamente al runtime legacy. La limpieza irreversible de datos originales permanece deshabilitada para el runtime familiar.
 
