@@ -1,107 +1,147 @@
-# NIÚMI — Plan de migración a bóveda cifrada por perfil
+import assert from "node:assert/strict";
+import { webcrypto } from "node:crypto";
+globalThis.crypto ||= webcrypto;
+import { createVault } from "../vault-crypto.mjs";
+import { createFamilyProfileDataKey } from "../family-profile-crypto.mjs";
+import { migrateLegacyDataToFamilyVault } from "../family-vault-migration.mjs";
+import { buildFamilyVaultCutoverPlan } from "../family-vault-cutover.mjs";
+import { ProfileEncryptedStorage } from "../profile-encrypted-storage.mjs";
+import { EncryptedVaultRepository } from "../vault-repository.mjs";
+import { persistFamilyVaultCutoverPlan } from "../family-vault-cutover-persistence.mjs";
 
-Estado: motor de staging y adaptador IndexedDB implementados en la rama; aún no conectados al runtime ni activados.
+class Adapter {
+  constructor(source) {
+    this.source=structuredClone(source);
+    this.targets={familyVaultRecords:new Map(),familyVaultPreferences:new Map(),familyVaultOutbox:new Map()};
+    this.meta=new Map();
+  }
+  async readAll(name) {
+    if(name in this.source) return structuredClone(this.source[name]);
+    if(name in this.targets) return [...this.targets[name].values()].map(v=>structuredClone(v));
+    throw new Error("unknown store "+name);
+  }
+  async put(name,row){this.targets[name].set(row.id,structuredClone(row));}
+  async clear(name){this.targets[name].clear();}
+  async writeMeta(key,value){this.meta.set(key,structuredClone(value));}
+  async readMeta(key){return structuredClone(this.meta.get(key));}
+}
+class FacadeBase {
+  constructor(plan) {
+    this.records=new Map(plan.records.map(row=>[row.id,structuredClone(row)]));
+    this.preferences=new Map(plan.preferences.map(row=>[row.key,structuredClone(row)]));
+    this.outbox=new Map(plan.outbox.map(row=>[row.opId,structuredClone(row)]));
+  }
+  async saveRecord(row){this.records.set(row.id,structuredClone(row));}
+  async getRecord(id){return structuredClone(this.records.get(id));}
+  async allRecords(){return [...this.records.values()].map(v=>structuredClone(v));}
+  async deleteRecord(id){this.records.delete(id);}
+  async getPreference(key){return structuredClone(this.preferences.get(key)?.value??"");}
+  async getPreferenceMeta(key){return this.preferences.get(key)?.updatedAt||"";}
+  async setPreference(key,value,updatedAt){this.preferences.set(key,{key,value:structuredClone(value),updatedAt});}
+  async allPreferences(){return [...this.preferences.values()].map(v=>structuredClone(v));}
+  async allOutbox(){return [...this.outbox.values()].map(v=>structuredClone(v));}
+  async putOutbox(row){this.outbox.set(row.opId,structuredClone(row));}
+  async removeOutbox(id){this.outbox.delete(id);}
+}
+const {key:familyVaultKey}=await createVault("cutover-plan-family-vault-passphrase");
+const owner=await createFamilyProfileDataKey("owner",familyVaultKey);
+const paty=await createFamilyProfileDataKey("paty",familyVaultKey);
+const keys={owner:owner.key,paty:paty.key};
+const keyResolver=id=>keys[id];
+const source={
+  records:[
+    {id:"shared",profileId:"owner",kind:"nutricion",data:{food:"avena",protein:12},createdAt:"2026-12-16T00:00:00.000Z"},
+    {id:"shared",profileId:"paty",kind:"nutricion",data:{food:"yogur",protein:8},createdAt:"2026-12-16T00:01:00.000Z"}
+  ],
+  prefs:[
+    {key:"profile:owner:settings",value:{theme:"dark"},updatedAt:"2026-12-16T00:00:00.000Z"},
+    {key:"profile:paty:settings",value:{theme:"light"},updatedAt:"2026-12-16T00:00:00.000Z"},
+    {key:"_familyAccessState",value:{version:1,profiles:[]},updatedAt:"2026-12-16T00:00:00.000Z"}
+  ],
+  outbox:[
+    {opId:"record:shared",entity:"record",action:"upsert",id:"shared",profileId:"owner",payload:{id:"shared",profileId:"owner",kind:"nutricion",data:{food:"avena",protein:12}}},
+    {opId:"record:shared",entity:"record",action:"upsert",id:"shared",profileId:"paty",payload:{id:"shared",profileId:"paty",kind:"nutricion",data:{food:"yogur",protein:8}}},
+    {opId:"record:deleted",entity:"record",action:"delete",id:"deleted",profileId:"paty",updatedAt:"2026-12-16T00:02:00.000Z"},
+    {opId:"preference:profile:owner:settings",entity:"preference",action:"upsert",id:"profile:owner:settings",profileId:"owner",payload:{key:"profile:owner:settings",value:{theme:"dark"},updatedAt:"2026-12-16T00:00:00.000Z"}}
+  ]
+};
+const adapter=new Adapter(source);
+const profiles=[{id:"owner"},{id:"paty"}];
+const staged=await migrateLegacyDataToFamilyVault({adapter,profiles,keyResolver,familyVaultKey});
+assert.equal(staged.status,"verified-not-activated");
+const plan=await buildFamilyVaultCutoverPlan({adapter,profiles,keyResolver,familyVaultKey});
+assert.equal(plan.format,"NIUMI-PROFILE-VAULT-REPOSITORY-V1");
+assert.equal(plan.writesNothing,true);
+assert.equal(plan.activatesNothing,true);
+assert.deepEqual(plan.counts,{records:2,preferences:3,outbox:4});
+assert.equal(new Set(plan.records.map(x=>x.id)).size,2);
+assert.ok(plan.records.every(x=>x.familyEncrypted===true&&x.data.__niumiFamilyEncryptedV1.application==="NIUMI-FAMILY-DATA"));
+assert.equal(plan.preferences.find(x=>x.key==="profile:owner:settings").value.__niumiFamilyEncryptedV1,true);
+assert.deepEqual(plan.preferences.find(x=>x.key==="_familyAccessState").value,{version:1,profiles:[]});
+assert.equal(new Set(plan.outbox.map(x=>x.opId)).size,4);
+assert.ok(plan.outbox.every(x=>x.profileId&&x.familyEncrypted===true&&x.kind==="family-outbox-v1"&&x.packet));
+assert.ok(plan.outbox.every(x=>!Object.hasOwn(x,"entity")&&!Object.hasOwn(x,"action")&&!Object.hasOwn(x,"payload")));
+assert.ok(plan.outbox.every(x=>!JSON.stringify(x).includes("avena")&&!JSON.stringify(x).includes("yogur")));
 
-## Decisión de seguridad
+const base=new FacadeBase(plan);
+let active="owner";
+const facade=new ProfileEncryptedStorage({base,activeProfileId:()=>active,keyResolver});
+assert.deepEqual((await facade.getRecord("shared")).data,{food:"avena",protein:12});
+assert.deepEqual(await facade.getPreference("profile:owner:settings"),{theme:"dark"});
+assert.equal((await facade.allOutbox()).length,2);
+active="paty";
+assert.deepEqual((await facade.getRecord("shared")).data,{food:"yogur",protein:8});
+assert.deepEqual(await facade.getPreference("profile:paty:settings"),{theme:"light"});
+const patyOps=await facade.allOutbox();
+assert.equal(patyOps.length,2);
+assert.ok(patyOps.some(x=>x.action==="delete"&&x.id==="deleted"));
+assert.ok(patyOps.some(x=>x.action==="upsert"&&x.payload.id==="shared"));
+await assert.rejects(()=>facade.getPreference("profile:owner:settings"),/otro perfil/);
 
-La migración actual `migrateLocalDataToVault` cifra registros, preferencias y outbox con la clave global de la bóveda. Su estado `verified-not-activated` y la activación de `VaultRuntime` solo demuestran cifrado de bóveda, no cifrado independiente por perfil. No debe usarse como criterio para habilitar el selector familiar.
+// No mutation is performed by plan construction, and changed staging is refused.
+const countBefore=(await adapter.readAll("familyVaultRecords")).length;
+await buildFamilyVaultCutoverPlan({adapter,profiles,keyResolver,familyVaultKey});
+assert.equal((await adapter.readAll("familyVaultRecords")).length,countBefore);
 
-## Hallazgos que bloquean la activación familiar
+// Persist the plan into a distinct encrypted repository namespace. Simulate
+// interruption after one row, then resume without clearing completed work.
+class OpaqueAdapter {
+  constructor(){this.stores={vaultRecords:new Map(),vaultPreferences:new Map(),vaultOutbox:new Map()};this.puts=0;this.failAfter=null;}
+  async put(store,row){this.puts++;if(this.failAfter===this.puts)throw new Error("simulated target interruption");this.stores[store].set(row.id,structuredClone(row));}
+  async get(store,id){return structuredClone(this.stores[store].get(id));}
+  async getAll(store){return [...this.stores[store].values()].map(v=>structuredClone(v));}
+  async delete(store,id){this.stores[store].delete(id);}
+  async clear(store){this.stores[store].clear();}
+}
+const opaque=new OpaqueAdapter(),repository=new EncryptedVaultRepository({adapter:opaque,key:familyVaultKey}),meta=new Map();
+const metaAdapter={async readMeta(key){return structuredClone(meta.get(key)||null);},async writeMeta(key,value){meta.set(key,structuredClone(value));}};
+opaque.failAfter=2;
+await assert.rejects(()=>persistFamilyVaultCutoverPlan({plan,repository,metaAdapter,batchSize:1}),/simulated target interruption/);
+assert.equal(meta.get("familyVaultCutover").status,"staging");
+assert.ok([...opaque.stores.vaultRecords.values()].every(row=>row.encrypted===true&&row.envelope));
+assert.ok(!JSON.stringify([...opaque.stores.vaultRecords.values()]).includes("avena"));
+opaque.failAfter=null;
+const persisted=await persistFamilyVaultCutoverPlan({plan,repository,metaAdapter,batchSize:1});
+assert.equal(persisted.status,"verified-not-activated");
+assert.deepEqual(persisted.counts,{records:2,preferences:3,outbox:4});
+assert.deepEqual(await repository.getAll("records"),plan.records);
+assert.deepEqual(await repository.getAll("preferences"),plan.preferences);
+assert.deepEqual(await repository.getAll("outbox"),plan.outbox);
+assert.ok([...opaque.stores.vaultRecords.values(),...opaque.stores.vaultPreferences.values(),...opaque.stores.vaultOutbox.values()].every(row=>row.encrypted===true&&row.envelope));
+const changedPlan={...plan,sourceFingerprint:"different-source"};
+await assert.rejects(()=>persistFamilyVaultCutoverPlan({plan:changedPlan,repository,metaAdapter}),/origen del plan cambió/);
 
-1. `stageLocalVaultMigration` activa la bóveda global inmediatamente después de la verificación.
-2. Los almacenes actuales `vaultRecords`, `vaultPreferences` y `vaultOutbox` son los mismos que consume el runtime global; no permiten preparar un segundo formato en paralelo sin riesgo de sobrescribir el conjunto activo.
-3. La fachada `ProfileEncryptedStorage` ahora usa IDs físicos namespaced por perfil y conserva el ID lógico dentro del sobre cifrado. Esta corrección tiene pruebas de colisión entre perfiles; todavía requiere validación CI.
-4. La migración heredada usa valores por defecto como `profileId || "owner"`. Eso no es aceptable cuando existen perfiles familiares: un registro sin propietario verificable debe quedar en cuarentena hasta que se resuelva explícitamente.
-5. La cola outbox heredada puede contener borrados sin `profileId` y operaciones cuyo perfil no se puede deducir con certeza. No se deben reasignar silenciosamente.
-6. Las preferencias internas administrativas (`_`) pertenecen a la bóveda familiar global; las preferencias personales deben tener namespace y cifrado de perfil. `pendingDeletes` requiere tratamiento explícito, no debe pasar como preferencia ordinaria.
-7. La exportación heredada de cada perfil es un respaldo individual, no una migración integrada al espacio familiar ni prueba de que los datos ya estén cifrados con su clave individual.
+const changedProfiles=[{id:"owner"}];
+await assert.rejects(()=>buildFamilyVaultCutoverPlan({adapter,profiles:changedProfiles,keyResolver,familyVaultKey}),/no coinciden/);
+console.log("NIÚMI family vault cutover format compatibility: PASS");
 
-## Arquitectura requerida
 
-- Mantener los almacenes actuales como origen inmutable durante la migración.
-- Crear almacenes paralelos versionados para el nuevo formato; nunca limpiar ni reutilizar los almacenes activos como staging.
-- Registrar un manifiesto de migración con versión de esquema, ID de bóveda, perfiles incluidos, conteos por almacén, progreso por lote, checksum/identificadores y estado.
-- La migración debe ser reanudable: cada lote se escribe de forma idempotente; un reinicio vuelve a verificar lo escrito y continúa, sin borrar staging válido.
-- Cada registro se asigna por `profileId` explícito o por una resolución humana registrada. El fallback a owner solo se permite si el origen demuestra que nunca hubo más de un perfil y el usuario confirma la propiedad de esos datos.
-- Cada perfil usa su propia clave aleatoria AES-256-GCM. El PIN solo autoriza el desbloqueo en la aplicación; no deriva la clave de datos.
-- Las claves de perfil se envuelven con la clave de la bóveda familiar. El administrador puede recuperar todas las claves al desbloquear la bóveda principal.
-- El ID físico de registros y operaciones debe estar namespaced por perfil para evitar colisiones; el ID lógico se conserva dentro del sobre cifrado.
-- Las preferencias personales se normalizan a `profile:<id>:<clave>` antes de cifrarse. Las preferencias internas administrativas siguen bajo la clave global.
-- Las operaciones outbox se reconstruyen o migran con payloads cifrados por perfil. Borrados sin perfil y operaciones desconocidas bloquean la activación hasta resolución.
-- El cambio de lectores/escritores se realiza mediante un único marcador de activación escrito después de verificar descifrado, conteos, aislamiento y consistencia de outbox en todos los perfiles.
-- Si falla cualquier comprobación, la aplicación permanece en el formato anterior y los datos originales continúan disponibles.
-- La sincronización Firebase/Firestore y el contexto remoto de Fito permanecen deshabilitados para datos sensibles hasta contar con un diseño E2EE completo y reglas verificadas.
+## Cifrado integral de la cola outbox por perfil
 
-## Fases de implementación
+- La fachada ahora cifra la operación completa (acción, entidad, ID lógico, payload y marcas temporales) con la clave AES-256-GCM individual del perfil.
+- El almacenamiento base permite guardar/eliminar registros y preferencias sin generar una operación outbox automática en claro; la fachada escribe después el sobre cifrado mediante `putOutbox`.
+- El identificador físico de cada operación es un hash SHA-256 determinista de perfil + ID lógico. El ID lógico no queda expuesto como metadato de la fila.
+- El conversor de cutover reconstruye el mismo formato cifrado. La fachada solo devuelve operaciones descifradas del perfil activo y rechaza filas de ese perfil que no tengan el formato esperado.
+- Los sobres siguen recibiendo la capa exterior de cifrado de la bóveda familiar al persistirse en IndexedDB.
 
-1. Ampliar IndexedDB con stores de staging versionados y claves físicas namespaced.
-2. Corregir la fachada de almacenamiento para usar IDs físicos por perfil.
-3. Implementar planificador de migración con resoluciones explícitas, manifiesto, lotes idempotentes y verificación criptográfica de lectura posterior.
-4. Añadir migración de registros, preferencias, outbox y metadatos familiares; poner en cuarentena lo ambiguo.
-5. Adaptar respaldo/restauración para conservar descriptores de claves y sobres de todos los perfiles sin exportar texto claro.
-6. Integrar el keyring al runtime y solo entonces habilitar PIN individual, selector y acceso administrativo.
-7. Ejecutar pruebas de reinicio a mitad de lote, cuota/espacio insuficiente, corrupción, clave incorrecta, colisión de IDs, borrados ambiguos, restauración, offline y aislamiento cruzado.
-
-## Criterios de aceptación
-
-- Ningún dato fuente se elimina ni modifica durante preparación o verificación.
-- No se activa el nuevo formato si hay registros sin perfil resuelto, outbox ambiguo o payloads en claro.
-- Cada perfil puede descifrar sus propios datos y no puede descifrar los de otro.
-- El administrador puede recuperar los datos de todos los perfiles mediante la bóveda principal.
-- El reset del PIN no altera la clave ni los datos del perfil.
-- Una restauración en una instalación limpia recupera perfiles, descriptores, registros, preferencias y outbox.
-- El cambio de formato es atómico y reversible antes de la limpieza explícita de los datos originales.
-- La limpieza de copias en claro es una operación posterior, separada, opcional y con respaldo verificado.
-
-## Implementación añadida en la rama
-
-- `family-vault-migration.mjs`: motor de staging paralelo, con huella SHA-256 del origen, lotes idempotentes, manifiesto de progreso, reanudación tras interrupción, validación de pertenencia, cifrado independiente y lectura/descifrado de verificación.
-- `indexeddb-family-vault-adapter.mjs`: adaptador que lee los almacenes heredados y escribe exclusivamente en los nuevos almacenes `familyVaultRecords`, `familyVaultPreferences` y `familyVaultOutbox`.
-- `app.js` eleva IndexedDB de versión 5 a 6 y crea los tres almacenes paralelos. No cambia los lectores/escritores activos.
-- `profile-encrypted-storage.mjs` namespacia IDs físicos por perfil para impedir colisiones de IDs lógicos y descifra usando el ID lógico autenticado.
-- `vault-storage.mjs` incluye `profileId` explícito en upserts de outbox.
-- `tests/family-vault-migration.mjs` cubre filas ambiguas, borrados sin perfil, interrupción y reanudación, colisiones de IDs y cambio de origen.
-
-### Límites actuales de esta implementación
-
-- El motor todavía no se invoca desde `app.js` ni desde `VaultRuntime`; el selector familiar sigue deshabilitado.
-- No se ha integrado aún la restauración, exportación, sincronización E2EE ni los contextos de Fito con este formato.
-- El permiso `allowLegacyOwner` solo debe usarse cuando exista un único perfil propietario y la confirmación de propiedad esté explícita; nunca resuelve ambigüedad con varios perfiles.
-- Las preferencias `pendingDeletes`, los borrados sin `profileId` y las operaciones outbox desconocidas bloquean la migración hasta crear una resolución específica.
-- Los stores paralelos contienen datos cifrados de staging, no datos activos. No borrar el origen ni marcar el manifiesto como `active` desde esta fase.
-- GitHub Actions ejecutó correctamente la comprobación de sintaxis y todas las pruebas automatizadas en el commit `776b2d5` (run `49743621996`). La validación en navegador/iOS y la integración real con IndexedDB de Safari siguen pendientes.
-
-## Persistencia cifrada aislada del plan de cutover
-
-- La versión de IndexedDB sube a 7 y crea `profileVaultRecords`, `profileVaultPreferences` y `profileVaultOutbox`. Son destinos nuevos; los almacenes legacy, `vaultRecords` y el staging anterior permanecen separados.
-- `family-vault-cutover-persistence.mjs` permite persistir el plan convertido en esos destinos usando la DEK familiar como segunda capa de cifrado exterior. El repositorio solo escribe sobres cifrados.
-- La persistencia usa manifiesto `familyVaultCutover`, fingerprint de origen, IDs de perfiles, conteos y lotes reanudables. Si se interrumpe, puede repetir los lotes sin limpiar lo ya escrito. Si cambia el fingerprint o los perfiles, se detiene.
-- Al terminar, vuelve a leer y descifra cada fila, compara contenido y marca `verified-not-activated`. Nunca marca `active`, nunca cambia los lectores y nunca borra datos originales.
-- El adaptador IndexedDB tiene pruebas para exigir sobres cifrados y limitar las escrituras a los tres destinos dedicados.
-
-## Conversor de formato para el cutover (preparación, no activación)
-
-Se añadió `family-vault-cutover.mjs` con `buildFamilyVaultCutoverPlan()`. Lee exclusivamente el staging ya verificado, comprueba el manifiesto y los conteos, descifra cada fila con su clave correspondiente y vuelve a emitir las filas en el contrato exacto de `ProfileEncryptedStorage`:
-
-- Registros: ID físico namespaced, `logicalId`, `profileId`, `familyEncrypted`, `kind` y paquete bajo `data.__niumiFamilyEncryptedV1`.
-- Preferencias personales: clave canónica `profile:<id>:<clave>` y valor bajo `value.__niumiFamilyEncryptedV1`.
-- Preferencias administrativas: filas internas `_` recuperadas dentro de la bóveda familiar.
-- Outbox: IDs y operaciones namespaced por perfil; upserts de registros y preferencias vuelven a cifrarse en el formato que valida la fachada.
-
-La función realiza una segunda verificación autenticada de los registros y preferencias convertidos y devuelve un plan en memoria. No escribe IndexedDB, no modifica el staging, no activa el repositorio y no toca los almacenes legacy. El test `tests/family-vault-cutover.mjs` valida el round-trip del plan mediante `ProfileEncryptedStorage`, incluyendo IDs lógicos repetidos entre perfiles, preferencias, upserts y borrados.
-
-**Pendiente antes del cutover real:** persistencia en almacenes destino nuevos y separados, cifrado exterior por la DEK familiar, transacción/marker atómico, recuperación tras interrupción, respaldo y restauración de descriptores, y sincronización E2EE. El outbox activo conserva metadatos operativos bajo el cifrado exterior de la bóveda; todavía no se ha completado una envoltura adicional de todo el objeto outbox por clave de perfil. Por eso esta conversión no autoriza selector ni cambio de perfil.
-
-## Integración de llavero en la administración familiar
-
-- El primer alta de familia ahora crea el descriptor de clave de datos independiente del perfil propietario, envuelto por la clave de la bóveda familiar.
-- Cada nuevo perfil creado desde la UI recibe su propio descriptor AES-256-GCM.
-- Los estados familiares anteriores pueden recibir los descriptores que faltan después de autenticar el PIN maestro. Los PIN y sus verificadores se conservan.
-- Los descriptores se guardan dentro de `_familyAccessState`, una preferencia interna de la bóveda, y son recuperables al volver a desbloquear la bóveda.
-- Restablecer un PIN conserva el descriptor de clave de datos; no se vuelve a cifrar ni se pierde el historial.
-- El llavero se bloquea al terminar el alta de perfiles. No queda ninguna clave de perfil desbloqueada por el simple hecho de crearla.
-- Esta integración solo prepara claves: no migra registros, no activa un perfil y no habilita selector/cambio de perfil. La UI sigue indicando que los perfiles están inactivos hasta que almacenamiento, preferencias, outbox, respaldos y Fito estén conectados.
-
-## Estado de la rama
-
-El runtime actual y la migración global siguen siendo útiles para la bóveda individual, pero no satisfacen por sí solos los requisitos de aislamiento familiar. No habilitar cambio de perfil ni presentar la privacidad familiar como terminada hasta completar las fases y criterios anteriores.
+**Límite pendiente:** los cambios del registro/preferencia y su operación outbox se escriben en llamadas separadas. Un cierre abrupto entre ambas escrituras puede dejar una operación pendiente de reconstrucción (sin exponer contenido en claro). Antes de activar perfiles debe añadirse una escritura atómica de ambas filas en una sola transacción IndexedDB y una reparación/reconciliación verificable al reiniciar. La sincronización remota permanece bloqueada.
