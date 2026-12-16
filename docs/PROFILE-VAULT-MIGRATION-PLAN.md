@@ -71,6 +71,19 @@ La migración actual `migrateLocalDataToVault` cifra registros, preferencias y o
 - Los stores paralelos contienen datos cifrados de staging, no datos activos. No borrar el origen ni marcar el manifiesto como `active` desde esta fase.
 - GitHub Actions ejecutó correctamente la comprobación de sintaxis y todas las pruebas automatizadas en el commit `776b2d5` (run `49743621996`). La validación en navegador/iOS y la integración real con IndexedDB de Safari siguen pendientes.
 
+## Conversor de formato para el cutover (preparación, no activación)
+
+Se añadió `family-vault-cutover.mjs` con `buildFamilyVaultCutoverPlan()`. Lee exclusivamente el staging ya verificado, comprueba el manifiesto y los conteos, descifra cada fila con su clave correspondiente y vuelve a emitir las filas en el contrato exacto de `ProfileEncryptedStorage`:
+
+- Registros: ID físico namespaced, `logicalId`, `profileId`, `familyEncrypted`, `kind` y paquete bajo `data.__niumiFamilyEncryptedV1`.
+- Preferencias personales: clave canónica `profile:<id>:<clave>` y valor bajo `value.__niumiFamilyEncryptedV1`.
+- Preferencias administrativas: filas internas `_` recuperadas dentro de la bóveda familiar.
+- Outbox: IDs y operaciones namespaced por perfil; upserts de registros y preferencias vuelven a cifrarse en el formato que valida la fachada.
+
+La función realiza una segunda verificación autenticada de los registros y preferencias convertidos y devuelve un plan en memoria. No escribe IndexedDB, no modifica el staging, no activa el repositorio y no toca los almacenes legacy. El test `tests/family-vault-cutover.mjs` valida el round-trip del plan mediante `ProfileEncryptedStorage`, incluyendo IDs lógicos repetidos entre perfiles, preferencias, upserts y borrados.
+
+**Pendiente antes del cutover real:** persistencia en almacenes destino nuevos y separados, cifrado exterior por la DEK familiar, transacción/marker atómico, recuperación tras interrupción, respaldo y restauración de descriptores, y sincronización E2EE. El outbox activo conserva metadatos operativos bajo el cifrado exterior de la bóveda; todavía no se ha completado una envoltura adicional de todo el objeto outbox por clave de perfil. Por eso esta conversión no autoriza selector ni cambio de perfil.
+
 ## Integración de llavero en la administración familiar
 
 - El primer alta de familia ahora crea el descriptor de clave de datos independiente del perfil propietario, envuelto por la clave de la bóveda familiar.
