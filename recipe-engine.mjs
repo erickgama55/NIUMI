@@ -1,4 +1,5 @@
-import { toComparableMass } from "./inventory-units.mjs";\n// Motor local de sustituciones y menú de emergencia. Solo usa el catálogo del perfil.
+import { toComparableMass } from "./inventory-units.mjs";
+// Motor local de sustituciones y menú de emergencia. Solo usa el catálogo del perfil.
 const num=v=>v!==null&&v!==undefined&&v!==""&&Number.isFinite(Number(v))?Number(v):null;
 const nutrientKeys=["calories","protein","carbs","fat"];
 export function scaleFood(food,grams){
@@ -32,10 +33,15 @@ export function calculateRecipeTotals(ingredients=[],servings=1){
 
 const normalizeName=s=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase().replace(/\s+/g," ");
 function gramsFromStock(row){
- const q=num(row?.data?.quantity),u=String(row?.data?.unit||"").toLowerCase();
- if(q===null)return null;
- if(u==="g")return q;if(u==="kg")return q*1000;
- return null;
+ const data=row?.data||{};
+ const comparable=toComparableMass({
+  quantity:data.quantity,
+  unit:data.unit,
+  equivalenceValue:data.equivalenceValue,
+  equivalenceUnit:data.equivalenceUnit,
+  densityGPerMl:data.densityGPerMl
+ });
+ return comparable.unit==="g"&&comparable.quantity!==null?comparable.quantity:null;
 }
 export function auditWeeklyInventory({plans=[],recipes=[],inventory=[]}={}){
  const recipeMap=new Map(recipes.map(r=>[r.id,r])),needs=new Map();
