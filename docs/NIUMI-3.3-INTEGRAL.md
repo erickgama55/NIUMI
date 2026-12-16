@@ -78,3 +78,12 @@ La pantalla Familia ahora contiene una sección de administración local para co
 **Limitación de seguridad explícita:** esta fase no implementa todavía cambio de perfil, apertura de perfiles ni aislamiento criptográfico independiente. Todos los datos de la bóveda actual comparten una misma clave de cifrado; por ello, un PIN individual no se considera una frontera de seguridad. La interfaz presenta los perfiles como inactivos y no habilita el cambio de identidad. Antes de activarlo será necesario diseñar y probar claves de datos independientes por perfil, envolturas de credenciales y recuperación administrativa segura, además de aislar registros, preferencias, colas, respaldos y contexto de Fito.
 
 El administrador local no reemplaza el sistema de invitaciones Firebase. Las invitaciones actuales siguen representando cuentas Firebase separadas y no se deben describir como perfiles internos de una cuenta principal.
+
+
+## Claves criptográficas familiares · primitivas iniciales
+
+Se añadió `family-profile-crypto.mjs` con generación de una clave aleatoria AES-256-GCM independiente por perfil, envoltura autenticada de esa clave bajo la bóveda familiar principal y cifrado autenticado de cargas por perfil/almacén/registro. La clave del perfil se importa como no extraíble; el PIN de seis dígitos no se usa como clave criptográfica para evitar que un volcado de datos permita probar el espacio de PIN sin conexión. La recuperación administrativa depende de la bóveda principal y, por diseño, quien controle esa bóveda puede recuperar las claves de todos los perfiles.
+
+Las pruebas de estas primitivas están en `tests/family-profile-crypto.mjs` e incluyen clave incorrecta, descriptor de otro perfil, cruce de perfiles, cruce de almacenes y alteración de identificadores.
+
+**Estado: primitivas aisladas, no integración de almacenamiento.** El repositorio IndexedDB activo todavía cifra con la DEK global de la bóveda y no llama a este módulo. No se ha migrado ningún dato ni habilitado selector, desbloqueo individual o sincronización separada. Es obligatorio integrar las claves en registros, preferencias, colas, copias de seguridad y contexto Fito, además de probar migración y recuperación, antes de activar perfiles.
