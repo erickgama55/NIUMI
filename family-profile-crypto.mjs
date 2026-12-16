@@ -135,3 +135,49 @@ export const FAMILY_PROFILE_CRYPTO_INFO = Object.freeze({
   requiresUnlockedFamilyVault: true,
   administratorCanRecover: true
 });
+
+
+/**
+ * Export key material only for inclusion inside an already encrypted portable
+ * family-backup payload. Callers must never persist or log this value.
+ */
+export async function exportFamilyProfileDataKeyMaterial(profileId, descriptor, familyVaultKey) {
+  assertProfileId(profileId);
+  if (!familyVaultKey || !descriptor || descriptor.profileId !== profileId ||
+      descriptor.version !== VERSION || descriptor.cipher !== CIPHER || !descriptor.wrappedKey) {
+    throw new Error("No se puede exportar una clave de perfil incompatible.");
+  }
+  const encoded = await decryptVaultValue(familyVaultKey, descriptor.wrappedKey, keyContext(profileId));
+  const raw = base64ToBytes(encoded);
+  try {
+    return bytesToBase64(raw);
+  } finally {
+    raw.fill(0);
+  }
+}
+
+/**
+ * Re-wraps backup key material under the destination installation's family
+ * vault key. The raw key is never returned or persisted by this helper.
+ */
+export async function importFamilyProfileDataKeyMaterial(profileId, encodedRaw, familyVaultKey) {
+  assertProfileId(profileId);
+  if (!familyVaultKey) throw new TypeError("La bóveda familiar de destino debe estar desbloqueada.");
+  const raw = base64ToBytes(encodedRaw);
+  try {
+    const key = await importProfileKey(raw);
+    const wrappedKey = await encryptVaultValue(familyVaultKey, bytesToBase64(raw), keyContext(profileId));
+    return {
+      key,
+      descriptor: {
+        version: VERSION,
+        profileId,
+        cipher: CIPHER,
+        wrappedKey,
+        createdAt: new Date().toISOString()
+      }
+    };
+  } finally {
+    raw.fill(0);
+  }
+}
