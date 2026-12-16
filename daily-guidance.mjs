@@ -1,0 +1,75 @@
+// NIÚMI 3.3 · reglas locales y deterministas para el centro de control.
+// No modifica objetivos: solo consume metas previamente confirmadas por el usuario.
+// Los datos ausentes permanecen como null y nunca se convierten en cero.
+const n = value => value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value)) ? Number(value) : null;
+const dayKey = value => {
+  const d = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(d.getTime()) ? null : `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+};
+const sum = (rows, key) => rows.reduce((total, row) => total + (n(row?.data?.[key]) ?? 0), 0);
+export function buildDailySnapshot({records=[], nutritionTargets=null, waterGoal=null, now=new Date()}={}) {
+  const today=dayKey(now), todays=records.filter(r=>dayKey(r.createdAt)===today);
+  const meals=todays.filter(r=>r.kind==="nutricion");
+  const targets=nutritionTargets?.confirmed===true || nutritionTargets?.status==="confirmed" ? (nutritionTargets.target||nutritionTargets.targets||nutritionTargets) : null;
+  const caloriesTarget=n(targets?.calories), proteinTarget=n(targets?.protein);
+  const caloriesLogged=meals.some(r=>n(r.data?.calories)!==null)?sum(meals,"calories"):null;
+  const proteinLogged=meals.some(r=>n(r.data?.protein)!==null)?sum(meals,"protein"):null;
+  const waterLogged=todays.filter(r=>r.kind==="hidratacion").reduce((s,r)=>s+(n(r.data?.amount)||0),0);
+  const sleepRows=records.filter(r=>r.kind==="sueno").sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)));
+  const lastSleep=sleepRows[0], sleepHours=n(lastSleep?.data?.hours);
+  const exerciseRows=records.filter(r=>r.kind==="ejercicio").sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)));
+  const lastExercise=exerciseRows[0]||null;
+  const remaining={
+    calories:caloriesTarget!==null&&caloriesLogged!==null?Math.max(0,caloriesTarget-caloriesLogged):null,
+    protein:proteinTarget!==null&&proteinLogged!==null?Math.max(0,proteinTarget-proteinLogged):null
+  };
+  return {
+    date:today, calories:{consumed:caloriesLogged,target:caloriesTarget,remaining:remaining.calories},
+    protein:{consumed:proteinLogged,target:proteinTarget,remaining:remaining.protein},
+    water:{consumed:waterLogged,target:n(waterGoal)},
+    sleep:{hours:sleepHours,recordedAt:lastSleep?.createdAt||null},
+    exercise:{lastAt:lastExercise?.createdAt||null,daysSince:lastExercise?Math.max(0,Math.floor((new Date(now).setHours(0,0,0,0)-new Date(lastExercise.createdAt).setHours(0,0,0,0))/86400000)):null},
+    mealsLogged:meals.length
+  };
+}
+export function chooseNextAction(snapshot, {assessment=null, recovery=null}={}) {
+  const flags=assessment?.flags||[];
+  if(flags.includes("exercise_symptoms")||assessment?.exercise?.status==="review_required")
+    return {type:"safety",title:"Prioriza tu seguridad",message:"Tu evaluación indica que la actividad requiere revisión. Evita una recomendación automática y sigue la orientación profesional.",action:"review"};
+  const fatigue=n(recovery?.fatigue), soreness=n(recovery?.soreness), sleep=snapshot?.sleep?.hours;
+  if((sleep!==null&&sleep!==undefined&&sleep<6)||(fatigue!==null&&fatigue>=8)||(soreness!==null&&soreness>=8))
+    return {type:"recovery",title:"Hoy conviene priorizar recuperación",message:"Los datos recientes sugieren bajar la exigencia. Puedes elegir descanso o movilidad suave si te resulta cómoda.",action:"recovery"};
+  if(snapshot?.protein?.remaining!==null&&snapshot?.protein?.remaining>=25)
+    return {type:"nutrition",title:`Te faltan ${Math.round(snapshot.protein.remaining)} g de proteína`,message:"Puedes completar tu objetivo con una comida o colación que encaje con tus preferencias y lo que tienes disponible.",action:"meal"};
+  if(snapshot?.exercise?.daysSince!==null&&snapshot?.exercise?.daysSince>=2)
+    return {type:"activity",title:"Retoma el movimiento a tu ritmo",message:"Si te sientes bien y tu evaluación permite ejercicio, una sesión breve de 10–20 minutos puede ser suficiente.",action:"exercise"};
+  if(snapshot?.exercise?.daysSince===0)
+    return {type:"rest",title:"Ya registraste actividad hoy",message:"Puedes descansar; la recuperación también forma parte del progreso.",action:"rest"};
+  return {type:"neutral",title:"¿Qué puedes hacer ahora?",message:"Registra cómo te sientes o elige una acción pequeña. No hay que completar todo para que el día cuente.",action:"checkin"};
+}
+export function buildProgressSummary(records=[], {windowDays=28, now=new Date()}={}) {
+  const cut=new Date(now).getTime()-windowDays*86400000;
+  const weights=records.filter(r=>r.kind==="progreso"&&/peso/i.test(String(r.data?.measure||""))&&n(r.data?.value)!==null&&Date.parse(r.createdAt)>=cut)
+    .map(r=>({date:r.createdAt,value:n(r.data.value)})).sort((a,b)=>Date.parse(a.date)-Date.parse(b.date));
+  if(weights.length<2)return {status:"insufficient_data",count:weights.length,first:null,last:null,change:null,trend:null};
+  const first=weights[0],last=weights[weights.length-1],change=last.value-first.value;
+  return {status:"estimated_trend",count:weights.length,first,last,change,trend:change<0?"down":change>0?"up":"stable",windowDays};
+}
+export function buildConsistencySummary(records=[], {windowDays=7, now=new Date()}={}) {
+  const days=new Set();
+  for(const r of records){const t=Date.parse(r.createdAt);if(Number.isFinite(t)&&t>=new Date(now).getTime()-windowDays*86400000)days.add(dayKey(r.createdAt));}
+  return {activeDays:days.size,windowDays,rate:Math.round(days.size/windowDays*100),message:days.size===0?"Puedes empezar con una acción pequeña.":`${days.size} días con al menos un registro en los últimos ${windowDays} días.`};
+}
+export function buildRoutineDraft({equipment="none",minutes=20,experience="beginner",goal="general",assessment=null}={}) {
+  const allowed=[10,20,30,45,60],duration=allowed.includes(Number(minutes))?Number(minutes):20;
+  if(assessment?.exercise?.status==="review_required"||assessment?.exercise?.status==="restricted")
+    return {status:"review_required",duration,items:[],message:"La evaluación requiere revisión antes de generar una rutina."};
+  const catalog={
+    none:[["Marcha en sitio","2","45 s","30 s"],["Sentarse y levantarse de una silla","2","8–10","45 s"],["Empuje a pared","2","8–10","45 s"],["Movilidad de cadera y hombros","2","45 s","30 s"]],
+    bands:[["Remo con banda","2","10–12","60 s"],["Sentadilla a silla","2","8–10","60 s"],["Press de pecho con banda","2","10–12","60 s"],["Bisagra de cadera con banda","2","10","60 s"]],
+    dumbbells:[["Sentadilla goblet ligera","2","8–10","60 s"],["Remo con mancuerna","2","10 por lado","60 s"],["Press de pecho en suelo","2","8–10","60 s"],["Peso muerto rumano ligero","2","10","60 s"]],
+    gym:[["Prensa ligera","2","10–12","75 s"],["Remo sentado","2","10–12","75 s"],["Press de pecho en máquina","2","10","75 s"],["Bisagra de cadera guiada","2","10","75 s"]]
+  };
+  const items=(catalog[equipment]||catalog.none).slice(0,Math.max(2,Math.min(4,Math.floor(duration/8)))).map(([name,sets,reps,rest])=>({name,sets:experience==="advanced"?3:sets,reps,rest}));
+  return {status:"draft",duration,equipment,goal,items,message:"Borrador general de baja complejidad. Ajusta el esfuerzo, detente si aparece dolor o síntomas y no lo uses si tu evaluación requiere revisión."};
+}
