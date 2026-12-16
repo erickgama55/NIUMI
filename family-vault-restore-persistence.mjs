@@ -50,7 +50,7 @@ function withFamilyStatePreference(plan) {
   }
   return [...plan.preferences, {
     key, value: structuredClone(plan.familyAccessState),
-    updatedAt: new Date().toISOString()
+    updatedAt: plan.createdAt || "portable-family-restore"
   }];
 }
 function assertRepository(repository, metaAdapter) {
