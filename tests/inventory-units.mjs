@@ -24,3 +24,4 @@ assert.equal(gaps.length,2);
 const appleGap=gaps.find(x=>x.name==="Manzana"),riceGap=gaps.find(x=>x.name==="Arroz");
 assert.equal(appleGap.available,500); assert.equal(appleGap.missing,100); assert.equal(appleGap.costEstimate,8);
 assert.equal(riceGap.available,500); assert.equal(riceGap.missing,200); assert.equal(riceGap.costEstimate,12);
+console.log("NIÚMI inventory units: PASS");
