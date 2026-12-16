@@ -1,13 +1,15 @@
 import assert from "node:assert/strict";
 import { createIndexedDbFamilyVaultMigrationAdapter } from "../indexeddb-family-vault-adapter.mjs";
 import { createIndexedDbFamilyVaultCutoverAdapter } from "../family-vault-cutover-persistence.mjs";
+import { createIndexedDbFamilyVaultRestoreRepository } from "../family-vault-restore-persistence.mjs";
+import { createVault } from "../vault-crypto.mjs";
 
 class FakeRequest {}
 class FakeDB {
   constructor(){
     this.stores=new Map();
     this.transactions=[];
-    for(const name of ["records","prefs","outbox","familyVaultRecords","familyVaultPreferences","familyVaultOutbox","profileVaultRecords","profileVaultPreferences","profileVaultOutbox","vaultRecords","vaultPreferences","vaultOutbox","vaultMeta"]) this.stores.set(name,new Map());
+    for(const name of ["records","prefs","outbox","familyVaultRecords","familyVaultPreferences","familyVaultOutbox","profileVaultRecords","profileVaultPreferences","profileVaultOutbox","familyRestoreVaultRecords","familyRestoreVaultPreferences","familyRestoreVaultOutbox","vaultRecords","vaultPreferences","vaultOutbox","vaultMeta"]) this.stores.set(name,new Map());
   }
   transaction(names,mode){
     const list=Array.isArray(names)?names:[names];
@@ -63,4 +65,15 @@ await cutover.metaAdapter.writeMeta("familyVaultCutover",{status:"staging"});
 assert.deepEqual(await cutover.metaAdapter.readMeta("familyVaultCutover"),{status:"staging"});
 await assert.rejects(()=>cutover.adapter.put("records",{id:"plain",value:"plaintext"}),/solo acepta sobres cifrados/);
 await assert.rejects(()=>cutover.metaAdapter.writeMeta("vaultMigration",{status:"active"}),/no permitido/);
+const destinationVault=await createVault("indexeddb-family-restore-adapter-passphrase");
+const restore=createIndexedDbFamilyVaultRestoreRepository(db,destinationVault.key);
+const restoreRow={id:"owner::restore-row",kind:"family-encrypted-v1",profileId:"owner",logicalId:"restore-row",familyEncrypted:true,data:{secret:"test"}};
+await restore.repository.put("records",restoreRow);
+assert.deepEqual(await restore.repository.get("records","owner::restore-row"),restoreRow);
+assert.equal(db.stores.get("familyRestoreVaultRecords").get("owner::restore-row").encrypted,true);
+assert.equal(db.stores.get("vaultRecords").size,0,"Family restore staging must not write active vault records.");
+await restore.metaAdapter.writeMeta("familyVaultRestore",{status:"staging"});
+assert.deepEqual(await restore.metaAdapter.readMeta("familyVaultRestore"),{status:"staging"});
+await assert.rejects(()=>restore.metaAdapter.writeMeta("familyVaultCutover",{status:"active"}),/no permitido/);
+
 console.log("NIÚMI IndexedDB family vault adapter: PASS");
