@@ -92,6 +92,7 @@ assert.equal((await metaAdapter.readMeta("familyVaultCutover")).status,"verified
 const activated=await runtime.activate({familyVaultKey:family.key,masterPin:"135790",profileId:"owner",pin:"135790"});
 assert.equal(activated.state,"ready");
 assert.equal(activated.profileId,"owner");
+assert.deepEqual(runtime.listProfiles().map(profile=>profile.id),["owner",state.profiles[0].id]);
 assert.equal(activated.counts.records,2);
 assert.deepEqual((await runtime.getStorage().allRecords()).map(x=>x.data.privateFor),["owner"]);
 assert.ok(await runtime.getStorage().getPreference("_familyAccessState"),"Owner admin must read family access metadata.");
@@ -108,6 +109,7 @@ assert.throws(()=>runtime.getStorage(),/bloqueada/);
 await assert.rejects(()=>runtime.unlockProfile({familyVaultKey:family.key,profileId:state.profiles[0].id,pin:"000000"}),/PIN incorrecto/);
 const paty=await runtime.unlockProfile({familyVaultKey:family.key,profileId:state.profiles[0].id,pin:"246810"});
 assert.equal(paty.profileId,state.profiles[0].id);
+assert.equal(runtime.activeProfileId,state.profiles[0].id);
 assert.deepEqual((await runtime.getStorage().allRecords()).map(x=>x.data.privateFor),[state.profiles[0].id]);
 await assert.rejects(()=>runtime.getStorage().getPreference("_familyAccessState"),/reservada al perfil propietario/);
 assert.equal(db.stores.get("profileVaultRecords").size,2,"Activation and unlock must not move or rewrite staged rows.");
