@@ -67,3 +67,14 @@
 - Se añadieron pruebas de regresión para claves ajenas, registros ajenos, prefijos repetidos y colas de sincronización.
 - Esta corrección endurece las fronteras de acceso del código; no implementa todavía el selector familiar, el PIN individual ni el PIN maestro que requiere el modelo familiar acordado. La inicialización actual sigue abriendo el perfil propietario y el módulo de invitaciones Firebase representa cuentas separadas, no perfiles locales bajo una cuenta principal.
 - No declarar completa la privacidad familiar hasta implementar y probar el flujo de perfiles, bloqueo y recuperación, y confirmar que la bóveda cifra los datos de cada perfil con el modelo de acceso acordado.
+
+
+## Perfiles familiares locales · fase de administración
+
+Se incorporó el módulo `family-profiles.mjs` con credenciales PIN derivadas mediante PBKDF2-SHA256 (310,000 iteraciones), sal aleatoria individual, verificación del PIN maestro, restablecimiento de PIN y bloqueo temporal progresivo después de cinco intentos fallidos. Las pruebas del módulo están en `tests/family-profiles.mjs`.
+
+La pantalla Familia ahora contiene una sección de administración local para configurar el PIN maestro, agregar perfiles y restablecer PIN individuales. La escritura de estas credenciales se bloquea hasta que la bóveda cifrada esté activa y la migración local haya sido verificada.
+
+**Limitación de seguridad explícita:** esta fase no implementa todavía cambio de perfil, apertura de perfiles ni aislamiento criptográfico independiente. Todos los datos de la bóveda actual comparten una misma clave de cifrado; por ello, un PIN individual no se considera una frontera de seguridad. La interfaz presenta los perfiles como inactivos y no habilita el cambio de identidad. Antes de activarlo será necesario diseñar y probar claves de datos independientes por perfil, envolturas de credenciales y recuperación administrativa segura, además de aislar registros, preferencias, colas, respaldos y contexto de Fito.
+
+El administrador local no reemplaza el sistema de invitaciones Firebase. Las invitaciones actuales siguen representando cuentas Firebase separadas y no se deben describir como perfiles internos de una cuenta principal.
