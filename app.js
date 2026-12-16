@@ -423,7 +423,7 @@ async function fitoLocalReply(message){
   }
   if(/memoria|qué recuerdas|que recuerdas|qué sabes de mí|que sabes de mi|mi perfil/.test(q)){
     const memory=String(await getPref("fitoMemory")||"").trim(),profile=await getPref("profile")||{},responses=await getPref("assessmentResponses")||{},config=await getPref("personalizationConfig")||{},assessment=config.confirmed===true?config.evaluation:null,parts=[];
-    if(memory)parts.push("Nota personal: "+memory);
+    if(memory)parts.push("La nota que guardaste para este perfil es: "+memory);
     if(responses.primaryGoal||profile.goal)parts.push("Objetivo declarado: "+(responses.primaryGoal||profile.goal));
     if(responses.experience)parts.push("Experiencia con ejercicio: "+responses.experience);
     if(responses.dailyActivity)parts.push("Actividad habitual: "+responses.dailyActivity);
