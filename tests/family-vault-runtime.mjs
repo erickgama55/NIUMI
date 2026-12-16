@@ -141,9 +141,9 @@ await assert.rejects(
   /PIN maestro incorrecto/
 );
 assert.equal(runtime.state,"ready","A rejected restore must leave the active vault usable.");
-assert.equal((await runtime.getStorage().allRecords()).length,2);
+assert.equal((await runtime.getStorage().allRecords()).length,1);
 const restored=await runtime.activateRestore({
-  familyVaultKey:family.key,masterPin:"135790",profileId:"owner",pin:"135790"
+  familyVaultKey:family.key,authorizationPin:"135790",masterPin:"135790",profileId:"owner",pin:"135790"
 });
 assert.equal(restored.restored,true);
 assert.equal(runtime.listProfiles().length,3);
