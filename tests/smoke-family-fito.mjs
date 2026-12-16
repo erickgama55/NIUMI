@@ -94,6 +94,11 @@ assert.ok(worker.includes('const ownerDecoded = decoded.filter(record => record.
 assert.ok(app.includes('isAllowedFitoEndpoint(value)'));
 assert.ok(app.includes('./fito-endpoint-security.mjs'));
 assert.ok(app.includes('async function setFitoCloudConsent(enabled)'));
+assert.ok(app.includes('if(vaultDescriptor||activeProfileId!=="owner"||!currentUser'), 'Remote Fito preferences must be blocked while the encrypted vault is active.');
+assert.ok(app.includes('if(vaultDescriptor)return fitoLocalReply(message);'), 'Fito must remain local while E2EE sync is unavailable.');
+assert.ok(app.includes('if(vaultDescriptor)throw new Error("El consentimiento remoto de Fito está pausado'), 'Remote Fito consent must not be enabled while the encrypted vault is active.');
+assert.ok(app.includes('La conexión remota está pausada mientras la bóveda cifrada está activa'), 'The UI must disclose why remote Fito is paused.');
+
 assert.ok(!app.includes('getPref("_fitoConsentUid")'));
 assert.ok(app.includes('Consentimiento registrado en Firestore para esta cuenta.'));
 assert.ok(app.includes('fitoRevokeConsent'));
