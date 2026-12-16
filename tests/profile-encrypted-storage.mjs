@@ -35,7 +35,7 @@ await storage.setPreference("profile:erick:settings",{theme:"dark"});
 assert.deepEqual(await storage.getPreference("profile:erick:settings"),{theme:"dark"});
 await assert.rejects(()=>storage.getPreference("profile:paty:settings"),/otro perfil/);
 await assert.rejects(()=>storage.setPreference("profile:paty:settings",{theme:"light"}),/otro perfil/);
-await assert.rejects(()=>storage.getPreferenceMeta("profile:paty:settings"),/otro perfil/);
+assert.throws(()=>storage.getPreferenceMeta("profile:paty:settings"),/otro perfil/);
 await assert.rejects(()=>storage.saveRecord({...original,id:"bad",profileId:"paty"}),/otro perfil/);
 const outbox=await storage.allOutbox();
 assert.equal(outbox.length,2);
