@@ -421,7 +421,16 @@ async function fitoLocalReply(message){
     const recent=history.slice(-6).map(item=>(item.role==="user"?"Tú: ":"Fito: ")+item.content).join("\n");
     return "Estas son las últimas partes de nuestra conversación guardada en este perfil:\n"+recent+"\n\nPuedo continuar desde aquí. Si te refieres a otro tema, dime una palabra clave.";
   }
-  if(/memoria|qué recuerdas|que recuerdas|qué sabes de mí|que sabes de mi/.test(q)){const memory=String(await getPref("fitoMemory")||"").trim();return memory?`La nota que guardaste para este perfil es: ${memory}`:"Aún no hay una nota guardada para este perfil.";}
+  if(/memoria|qué recuerdas|que recuerdas|qué sabes de mí|que sabes de mi|mi perfil/.test(q)){
+    const memory=String(await getPref("fitoMemory")||"").trim(),profile=await getPref("profile")||{},responses=await getPref("assessmentResponses")||{},config=await getPref("personalizationConfig")||{},assessment=config.confirmed===true?config.evaluation:null,parts=[];
+    if(memory)parts.push("Nota personal: "+memory);
+    if(responses.primaryGoal||profile.goal)parts.push("Objetivo declarado: "+(responses.primaryGoal||profile.goal));
+    if(responses.experience)parts.push("Experiencia con ejercicio: "+responses.experience);
+    if(responses.dailyActivity)parts.push("Actividad habitual: "+responses.dailyActivity);
+    if(Array.isArray(responses.dislikes)&&responses.dislikes.length)parts.push("Alimentos que prefieres evitar: "+responses.dislikes.join(", "));
+    if(assessment?.exercise?.status)parts.push("Orientación de actividad confirmada: "+(assessment.exercise.status==="review_required"?"requiere revisión antes de sugerir ejercicio":assessment.exercise.level==="beginner"?"nivel inicial y bajo impacto":"adaptada a la experiencia reportada"));
+    return parts.length?"Esto es lo que tengo guardado en el perfil activo:\n"+parts.join("\n")+"\n\nPuedes corregir o actualizar estos datos en Perfil y evaluación o en Memoria de Fito.":"Aún no hay una nota personal ni respuestas de evaluación disponibles para este perfil.";
+  }
  if(/semana|resumen|progreso general/.test(q)){const meals=week.filter(r=>r.kind==="nutricion").length,ex=week.filter(r=>r.kind==="ejercicio").length,water=week.filter(r=>r.kind==="hidratacion").reduce((n,r)=>n+(Number(r.data.amount)||0),0),sleep=week.filter(r=>r.kind==="sueno"&&Number(r.data.hours)>0),avg=sleep.length?sleep.reduce((n,r)=>n+Number(r.data.hours),0)/sleep.length:null;return `En los últimos 7 días encuentro: ${meals} registros de comidas, ${ex} sesiones de ejercicio y ${fmt(water)} ml de líquidos anotados. ${avg!==null?`En ${sleep.length} registros de sueño, el promedio fue ${fmt(avg)} horas.`:"No hay suficientes registros de sueño para calcular un promedio."} Esto describe lo que capturaste, no necesariamente todo lo que hiciste. ¿Quieres revisar un módulo en particular?`;}
  if(/prote[ií]na|comida|calor[ií]a|nutrici/.test(q)){const meals=records.filter(r=>r.kind==="nutricion"&&localDateKey(r.createdAt)===today),known=meals.filter(r=>r.data.protein!==""&&r.data.protein!==undefined&&Number.isFinite(Number(r.data.protein))),protein=known.reduce((n,r)=>n+Number(r.data.protein),0);return `Hoy tienes ${meals.length} registros de comida. En ${known.length} de ellos anotaste proteína; la suma capturada es ${fmt(protein)} g. Los registros sin dato nutricional no se cuentan como cero. Puedes completar etiquetas o fuentes confiables en Base de alimentos.`;}
   if(/ejercicio|entrenamiento|rutina|fuerza|carga|qué actividad|que actividad/.test(q)){
