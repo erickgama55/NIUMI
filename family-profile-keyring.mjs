@@ -87,6 +87,7 @@ export async function addFamilyProfileWithDataKey(state,{name,pin},keyring) {
   const next=await addFamilyProfile(state,{name,pin});
   const profile=next.profiles[next.profiles.length-1];
   const dataKey=await keyring.create(profile.id);
+  keyring.lock();
   const profiles=next.profiles.map(item=>item.id===profile.id?{...item,dataKey}:item);
   return {...next,profiles};
 }
