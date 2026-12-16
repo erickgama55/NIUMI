@@ -75,6 +75,17 @@
           <article class="stat-card"><div class="stat-top">MOVIMIENTO <svg class="stat-icon" aria-hidden="true"><use href="#i-dumbbell"/></svg></div><strong id="dashExercise">0 <small>sesiones</small></strong><p>Actividad registrada hoy</p><div class="progress"><i id="exerciseBar"></i></div></article>
           <article class="stat-card"><div class="stat-top">SUEÑO <svg class="stat-icon" aria-hidden="true"><use href="#i-moon"/></svg></div><strong id="dashSleep">— <small>horas</small></strong><p>Último registro</p><div class="progress"><i id="sleepBar"></i></div></article>
         </div>
+        <section class="daily-control panel-card" aria-labelledby="dailyControlTitle">
+          <div class="daily-control-head"><div><p class="eyebrow">CENTRO DE CONTROL</p><h2 id="dailyControlTitle">¿Qué puedes hacer ahora?</h2><p>Una guía breve basada en tus registros y objetivos confirmados.</p></div><span class="daily-control-mark">✦</span></div>
+          <div class="daily-metrics">
+            <article><span>Calorías restantes</span><strong id="dashCaloriesRemaining">—</strong><small id="dashCaloriesDetail">Meta pendiente de confirmar</small></article>
+            <article><span>Proteína restante</span><strong id="dashProteinRemaining">—</strong><small id="dashProteinDetail">Meta pendiente de confirmar</small></article>
+            <article><span>Hidratación</span><strong id="dashWaterProgress">—</strong><small id="dashWaterDetail">Sin referencia personal</small></article>
+            <article><span>Descanso</span><strong id="dashSleepStatus">—</strong><small id="dashSleepDetail">Sin registro reciente</small></article>
+          </div>
+          <div class="daily-next-action" id="dailyNextAction" aria-live="polite"><b>Preparando tu siguiente paso…</b><p>Los datos faltantes no se estiman automáticamente.</p></div>
+          <div class="daily-control-foot"><span id="dashConsistency">Tu constancia aparecerá aquí.</span><button class="link-btn" data-open="progreso">Ver mi evolución →</button></div>
+        </section>
         <div class="dashboard-grid">
           <article class="panel-card">
             <div class="panel-head"><div><p class="eyebrow">ACCESOS RÁPIDOS</p><h3>¿Qué quieres registrar?</h3></div></div>
