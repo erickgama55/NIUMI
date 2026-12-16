@@ -158,7 +158,6 @@ export async function migrateLegacyDataToFamilyVault({
     }
     return next;
   });
-  const seenTargets = new Map();
   for (const entry of SOURCES) {
     const seen = new Set();
     for (const row of snapshot[entry.source]) {
@@ -169,18 +168,18 @@ export async function migrateLegacyDataToFamilyVault({
       if (seen.has(id)) throw new Error(`Colisión de identificador en ${entry.target}: ${id}`);
       seen.add(id);
     }
-    seenTargets.set(entry.target,seen.size);
   }
-  const previous = await adapter.readMeta("familyVaultMigration");
+  let previous = await adapter.readMeta("familyVaultMigration");
   if (previous?.profileIds && stable(previous.profileIds) !== stable([...ids].sort())) {
     throw new Error("La lista de perfiles cambió desde que comenzó el staging.");
   }
   if (previous?.sourceFingerprint && previous.sourceFingerprint !== sourceFingerprint) {
     throw new Error("Los datos de origen cambiaron desde que comenzó el staging. Conserva el staging y solicita un reinicio explícito.");
   }
-  if (previous?.status === "verified-not-activated" || previous?.status === "active") {
-    if (previous.sourceFingerprint !== sourceFingerprint) throw new Error("El manifiesto verificado no coincide con el origen actual.");
-    return previous;
+  if (previous?.status === "active") throw new Error("El formato ya fue activado; no se permite volver a ejecutar el migrador de staging.");
+  if (previous?.status === "verified-not-activated") {
+    previous = {...previous,status:"staging",revalidating:true,updatedAt:new Date().toISOString()};
+    await adapter.writeMeta("familyVaultMigration",previous);
   }
   if (!previous) {
     for (const entry of SOURCES) await adapter.clear(entry.target);
