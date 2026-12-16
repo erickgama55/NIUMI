@@ -16,6 +16,7 @@ import { createIndexedDbVaultMigrationAdapter, createIndexedDbVaultRepositoryAda
 import { VaultRuntime } from "./vault-runtime.mjs";
 import { createVaultLifecycle } from "./vault-lifecycle.mjs";
 import { resolvePendingVaultOwnership } from "./vault-pending-ownership.mjs";
+import { createFamilyAccessState, addFamilyProfile, authenticateFamilyAdmin, resetFamilyProfilePin } from "./family-profiles.mjs";
 
 // Firebase se carga de forma diferida: si el CDN falla o el dispositivo está
 // desconectado, la interfaz local debe seguir funcionando.
@@ -149,9 +150,63 @@ function legacyMigrationPanel(){
   if(localDataForeign||(localDataBlocked&&!localDataUnclaimed))return '<div class="notice warn">La migración de perfiles locales está bloqueada hasta verificar la identidad y confirmar que los datos pertenecen a esta cuenta.</div>';
   return `<article class="module-card"><h3>Migrar perfiles locales anteriores</h3><p class="module-desc">Cada persona puede exportar sus propios datos anteriores validando su PIN individual. El PIN maestro ya no permite abrir los datos de otros perfiles. El archivo se cifra con una contraseña nueva.</p><div class="form-grid"><div class="field"><label for="legacyProfileSelect">Perfil que realizará la exportación</label><select id="legacyProfileSelect">${legacyMigrationProfiles().filter(p=>p.pin).map(p=>`<option value="${esc(p.id)}">${esc(p.name||p.id)}${p.migrationExportedAt?" · exportado":""}</option>`).join("")}</select></div><div class="field"><label for="legacyProfilePin">PIN individual de 6 dígitos</label><input id="legacyProfilePin" type="password" inputmode="numeric" maxlength="6" autocomplete="off"></div></div><button class="btn btn-outline" id="exportLegacyProfile" type="button" ${legacyMigrationProfiles().some(p=>p.pin)?"":"disabled"}>Exportar mis datos en archivo cifrado</button><p id="legacyMigrationStatus" class="field-hint">${legacyMigrationProfiles().some(p=>p.pin)?"La exportación incluye únicamente los registros y preferencias del perfil seleccionado.":"No se detectaron perfiles locales exportables en este dispositivo."}</p><button class="btn btn-outline" id="finalizeLegacyMigration" type="button" ${(!legacyMigrationProfiles().some(p=>p.id!=="owner")||legacyMigrationProfiles().some(p=>p.id!=="owner"&&!p.migrationExportedAt))?"disabled":""}>Finalizar migración de perfiles antiguos</button><p class="field-hint">Finalizar no borra registros antiguos: retira la lista de perfiles heredados para permitir que la cuenta propietaria sincronice solo su propio espacio. Hazlo únicamente después de exportar cada perfil integrante.</p></article>`;
 }
-function familyAdminPanel(){return `<article class="module-card"><p class="eyebrow">ACCESO PRIVADO</p><h3>Miembros e invitaciones</h3><p class="module-desc">Cada integrante entra con su propia cuenta Firebase. El administrador gestiona invitaciones y estados de acceso, pero no puede abrir los registros, la memoria ni las conversaciones privadas de otros miembros.</p><div class="notice warn">La primera cuenta administradora debe inicializarse manualmente en Firebase Console. Hasta entonces, las cuentas sin membresía activa no sincronizan datos ni pueden usar Fito IA.</div><div id="membershipStatus" class="notice">Consultando permisos…</div><form id="inviteCreateForm" class="module-card family-add"><h3>Invitar a una persona</h3><div class="form-grid"><div class="field"><label>Correo electrónico</label><input name="email" type="email" autocomplete="email" required></div><div class="field"><label>Vigencia</label><select name="days"><option value="1">24 horas</option><option value="3" selected>3 días</option><option value="7">7 días</option></select></div><div class="field"><label>Permiso</label><select name="role"><option value="member">Integrante</option></select></div></div><button class="btn btn-gold" type="submit">Crear invitación privada</button></form><div id="inviteList" class="family-admin-list"></div><h3>Miembros del grupo</h3><div id="memberList" class="family-admin-list"></div>${legacyMigrationPanel()}</article>`}
+async function bindLocalFamilyAccess(){
+  const host=$("#localFamilyProfiles"),create=$("#createLocalFamilyProfile"),reset=$("#resetLocalFamilyPin");
+  if(!host)return;
+  let state=await getPref("_familyAccessState");
+  const render=()=>{
+    const profiles=state?.profiles||[];
+    host.innerHTML=profiles.length
+      ? profiles.map(p=>`<div class="list-item"><div><b>${esc(p.name)}</b><small>Perfil local · acceso individual configurado</small></div><span class="pill">Inactivo</span></div>`).join("")
+      : '<p class="muted">Todavía no hay perfiles familiares locales.</p>';
+    const select=$("#familyResetProfile");
+    if(select)select.innerHTML=profiles.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("");
+    const configured=!!state;
+    $("#familyMasterSetup")?.toggleAttribute("hidden",configured);
+    $("#familyMasterExisting")?.toggleAttribute("hidden",!configured);
+    $("#familyProfileResetFields")?.toggleAttribute("hidden",!configured||!profiles.length);
+  };
+  render();
+  if(create&&!create.dataset.bound){
+    create.dataset.bound="1";
+    create.onsubmit=async event=>{
+      event.preventDefault();
+      const data=new FormData(create),name=String(data.get("profileName")||"").trim();
+      const pin=String(data.get("profilePin")||""),master=String(data.get(state?"masterPin":"newMasterPin")||"");
+      try{
+        if(!state){
+          state=await createFamilyAccessState(master);
+        }else{
+          const authResult=await authenticateFamilyAdmin(state,master);
+          state=authResult.state;
+          await setPref("_familyAccessState",state);
+          if(!authResult.authenticated)throw new Error(authResult.reason==="locked"?"Administrador bloqueado temporalmente.": "PIN maestro incorrecto.");
+        }
+        state=await addFamilyProfile(state,{name,pin});
+        await setPref("_familyAccessState",state);
+        create.reset();render();toast("Perfil familiar creado. El acceso entre perfiles sigue deshabilitado hasta completar el cifrado independiente.");
+      }catch(error){toast(error.message)}
+    };
+  }
+  if(reset&&!reset.dataset.bound){
+    reset.dataset.bound="1";
+    reset.onsubmit=async event=>{
+      event.preventDefault();
+      const data=new FormData(reset),profileId=String(data.get("profileId")||"");
+      try{
+        const result=await resetFamilyProfilePin(state,profileId,String(data.get("masterPin")||""),String(data.get("newPin")||""));
+        state=result.state;
+        await setPref("_familyAccessState",state);
+        if(!result.reset)throw new Error(result.reason==="locked"?"Administrador bloqueado temporalmente.":"PIN maestro incorrecto.");
+        reset.reset();render();toast("PIN restablecido. El cambio de perfil aún no está habilitado.");
+      }catch(error){toast(error.message)}
+    };
+  }
+}
+function familyAdminPanel(){return `<article class="module-card"><p class="eyebrow">PERFILES EN ESTE DISPOSITIVO</p><h3>Administración familiar local</h3><p class="module-desc">Configura el PIN maestro y los PIN individuales. Esta fase registra credenciales y perfiles, pero todavía no permite cambiar de perfil ni abrir datos ajenos.</p><div class="notice warn">El PIN de seis dígitos no cifra los datos. No habilitaremos el cambio de perfil hasta que cada perfil tenga una clave de cifrado independiente, recuperación segura y pruebas de aislamiento.</div><div id="localFamilyProfiles" class="family-admin-list"></div><form id="createLocalFamilyProfile" class="module-card family-add"><h3>Agregar perfil</h3><div id="familyMasterSetup"><div class="field"><label>Crear PIN maestro (6 dígitos)</label><input name="newMasterPin" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required></div></div><div id="familyMasterExisting" hidden><div class="field"><label>PIN maestro</label><input name="masterPin" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required></div></div><div class="field"><label>Nombre del integrante</label><input name="profileName" maxlength="50" required></div><div class="field"><label>PIN individual (6 dígitos)</label><input name="profilePin" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required></div><button class="btn btn-gold" type="submit">Guardar perfil local</button></form><form id="resetLocalFamilyPin" class="module-card family-add"><h3>Restablecer PIN individual</h3><div id="familyProfileResetFields" hidden><div class="field"><label>Perfil</label><select id="familyResetProfile" name="profileId"></select></div><div class="field"><label>PIN maestro</label><input name="masterPin" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required></div><div class="field"><label>Nuevo PIN individual</label><input name="newPin" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required></div><button class="btn btn-outline" type="submit">Restablecer PIN</button></div></form></article><article class="module-card"><p class="eyebrow">ACCESO PRIVADO</p><h3>Miembros e invitaciones</h3><p class="module-desc">Cada integrante entra con su propia cuenta Firebase. El administrador gestiona invitaciones y estados de acceso, pero no puede abrir los registros, la memoria ni las conversaciones privadas de otros miembros.</p><div class="notice warn">La primera cuenta administradora debe inicializarse manualmente en Firebase Console. Hasta entonces, las cuentas sin membresía activa no sincronizan datos ni pueden usar Fito IA.</div><div id="membershipStatus" class="notice">Consultando permisos…</div><form id="inviteCreateForm" class="module-card family-add"><h3>Invitar a una persona</h3><div class="form-grid"><div class="field"><label>Correo electrónico</label><input name="email" type="email" autocomplete="email" required></div><div class="field"><label>Vigencia</label><select name="days"><option value="1">24 horas</option><option value="3" selected>3 días</option><option value="7">7 días</option></select></div><div class="field"><label>Permiso</label><select name="role"><option value="member">Integrante</option></select></div></div><button class="btn btn-gold" type="submit">Crear invitación privada</button></form><div id="inviteList" class="family-admin-list"></div><h3>Miembros del grupo</h3><div id="memberList" class="family-admin-list"></div>${legacyMigrationPanel()}</article>`}
 async function bindFamilyAdmin(){
   bindLegacyMigration();
+  await bindLocalFamilyAccess();
   const status=$("#membershipStatus"),invites=$("#inviteList"),members=$("#memberList"),form=$("#inviteCreateForm");
   if(!currentUser||!currentMembership){form?.remove();if(status)status.textContent="Inicia sesión con una cuenta autorizada para administrar el grupo.";return}
   if(currentMembership.role!=="admin"){if(status)status.textContent="Tu cuenta no tiene permisos de administración.";form?.remove();return}
