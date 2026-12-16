@@ -31,7 +31,7 @@ class FacadeBase {
   }
   async saveRecord(row){this.records.set(row.id,structuredClone(row));}
   async getRecord(id){return structuredClone(this.records.get(id));}
-  async allRecords(){return [...this.records.values()].map(structuredClone);}
+  async allRecords(){return [...this.records.values()].map(v=>structuredClone(v));}
   async deleteRecord(id){this.records.delete(id);}
   async getPreference(key){return structuredClone(this.preferences.get(key)?.value??"");}
   async getPreferenceMeta(key){return this.preferences.get(key)?.updatedAt||"";}
