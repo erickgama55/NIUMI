@@ -273,7 +273,14 @@ export class FamilyVaultRuntime {
    * Atomically replace the active family namespace with a fully staged,
    * authenticated family restore. Restore staging remains intact for audit.
    */
-  async activateRestore({familyVaultKey,masterPin,profileId="owner",pin}) {
+  async activateRestore({familyVaultKey,authorizationPin,masterPin,profileId="owner",pin}) {
+    if(this.state!=="ready"||this.activeProfileId!=="owner") throw new Error("La restauración requiere la bóveda activa y autorización del perfil principal.");
+    const currentState=await this.base.getPreference("_familyAccessState");
+    const authorization=await authenticateFamilyAdmin(currentState,authorizationPin);
+    if(!authorization.authenticated) {
+      await this.base.setPreference("_familyAccessState",authorization.state);
+      throw new Error(authorization.reason==="locked"?"Administrador bloqueado temporalmente.":"El PIN maestro de la bóveda actual es incorrecto.");
+    }
     const txRead=this.db.transaction("vaultMeta","readonly");
     const readDone=transactionDone(txRead);
     const restoreRequest=txRead.objectStore("vaultMeta").get("familyVaultRestore");
