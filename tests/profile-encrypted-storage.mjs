@@ -9,13 +9,13 @@ class MemoryStorage {
   records=new Map(); preferences=new Map(); outbox=new Map();
   async saveRecord(row){this.records.set(row.id,structuredClone(row));this.outbox.set(`record:${row.id}`,{opId:`record:${row.id}`,entity:"record",action:"upsert",id:row.id,profileId:row.profileId,payload:structuredClone(row)});}
   async getRecord(id){return structuredClone(this.records.get(id));}
-  async allRecords(){return [...this.records.values()].map(structuredClone);}
+  async allRecords(){return [...this.records.values()].map(x=>structuredClone(x));}
   async deleteRecord(id){this.records.delete(id);this.outbox.set(`record:${id}`,{opId:`record:${id}`,entity:"record",action:"delete",id});}
   async getPreference(key){return structuredClone(this.preferences.get(key)?.value??"");}
   async getPreferenceMeta(key){return this.preferences.get(key)?.updatedAt||"";}
   async setPreference(key,value,updatedAt=new Date().toISOString()){const row={key,value:structuredClone(value),updatedAt};this.preferences.set(key,row);if(!key.startsWith("_"))this.outbox.set(`preference:${key}`,{opId:`preference:${key}`,entity:"preference",action:"upsert",id:key,payload:structuredClone(row)});return row;}
-  async allPreferences(){return [...this.preferences.values()].map(structuredClone);}
-  async allOutbox(){return [...this.outbox.values()].map(structuredClone);}
+  async allPreferences(){return [...this.preferences.values()].map(x=>structuredClone(x));}
+  async allOutbox(){return [...this.outbox.values()].map(x=>structuredClone(x));}
   async removeOutbox(id){this.outbox.delete(id);}
 }
 const {key:familyVaultKey}=await createVault("family-vault-passphrase-long");
