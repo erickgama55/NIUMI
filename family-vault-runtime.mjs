@@ -124,6 +124,28 @@ async function commitActivation(db,status) {
   return readMeta(db,META_ACTIVE);
 }
 
+async function commitRollback(db,expectedFingerprint) {
+  const tx=db.transaction("vaultMeta","readwrite"),done=transactionDone(tx),store=tx.objectStore("vaultMeta");
+  const currentRequest=store.get(META_CUTOVER);
+  currentRequest.onsuccess=()=>{
+    const current=currentRequest.result?.value;
+    const markerRequest=store.get(META_ACTIVE);
+    markerRequest.onsuccess=()=>{
+      const marker=markerRequest.result?.value;
+      if(current?.status!=="active"||marker?.status!=="active"||
+         current.sourceFingerprint!==expectedFingerprint||marker.sourceFingerprint!==expectedFingerprint) {
+        try { tx.abort(); } catch {}
+        return;
+      }
+      const rolledBackAt=new Date().toISOString();
+      store.put({id:META_CUTOVER,value:{...current,status:"verified-not-activated",rolledBackAt}});
+      store.put({id:META_ACTIVE,value:{...marker,status:"rolled-back",rolledBackAt}});
+    };
+  };
+  await done;
+  return {status:"rolled-back",sourceFingerprint:expectedFingerprint};
+}
+
 export class FamilyVaultRuntime {
   constructor({db}) {
     if(!db||typeof db.transaction!=="function") throw new TypeError("Se requiere IndexedDB abierta.");
@@ -219,6 +241,13 @@ export class FamilyVaultRuntime {
     this.storage=new ProfileEncryptedStorage({base:this.base,activeProfileId:()=>this.activeProfileId,
       keyResolver:id=>this.keyring.getKey(id)});
     this.state="ready";
+  }
+  async rollbackActivation() {
+    const marker=await readMeta(this.db,META_ACTIVE);
+    if(marker?.status!=="active"||!marker.sourceFingerprint) throw new Error("No hay una activación familiar vigente que revertir.");
+    const result=await commitRollback(this.db,marker.sourceFingerprint);
+    this.lock();
+    return result;
   }
   lock() {
     this.keyring?.lock(); this.repository?.lock();
