@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import {
+  assertCurrentProfilePreferenceKey,
+  assertCurrentProfileRecord,
   isCurrentProfilePreferenceKey,
   isCurrentProfileOutbox,
   filterCurrentProfilePreferences,
@@ -11,6 +13,12 @@ assert.equal(isCurrentProfilePreferenceKey('waterGoal'), true);
 assert.equal(isCurrentProfilePreferenceKey('profile:member-2:fitoMemory'), false);
 assert.equal(isCurrentProfilePreferenceKey('_legacyProfilesArchive'), false);
 assert.equal(isCurrentProfilePreferenceKey('profile:owner:fitoCloudConsent'), false);
+assert.throws(() => assertCurrentProfilePreferenceKey('profile:member-2:profile', 'owner'), /otro perfil/);
+assert.throws(() => assertCurrentProfilePreferenceKey('profile:owner:profile', 'member-2'), /otro perfil/);
+assert.doesNotThrow(() => assertCurrentProfilePreferenceKey('profile:member-2:profile', 'member-2'));
+assert.throws(() => assertCurrentProfileRecord({id:'foreign',profileId:'member-2'}, 'owner'), /otro perfil/);
+assert.doesNotThrow(() => assertCurrentProfileRecord({id:'legacy-owner'}, 'owner'));
+assert.doesNotThrow(() => assertCurrentProfileRecord({id:'member',profileId:'member-2'}, 'member-2'));
 
 const records = [
   { id: 'owner-record', profileId: 'owner' },
