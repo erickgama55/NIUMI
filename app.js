@@ -187,7 +187,7 @@ async function bindLocalFamilyAccess(){
       const pin=String(data.get("profilePin")||""),master=String(data.get(state?"masterPin":"newMasterPin")||"");
       try{
         if(!vaultReady)throw new Error("Activa primero la bóveda cifrada. No guardaremos credenciales PIN en almacenamiento sin cifrar.");
-        if(familyRuntime)throw new Error("La bóveda familiar ya está activada. Para agregar integrantes se necesita un procedimiento de ampliación de manifiesto que preserve la verificación de todos los perfiles.");
+        if(vaultRuntime instanceof FamilyVaultRuntime)throw new Error("La bóveda familiar ya está activada. Para agregar integrantes se necesita un procedimiento de ampliación de manifiesto que preserve la verificación de todos los perfiles.");
         let keyring;
         if(!state){
           const setup=await createFamilyAccessWithOwner(master,vaultSessionKey);
