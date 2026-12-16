@@ -173,8 +173,9 @@ export class ProfileEncryptedStorage {
   }
   async #encodeOutbox(operation,profileId) {
     const key=await this.#key(profileId);
-    const packet=await encryptFamilyProfileValue(profileId,"outbox",operation.opId,operation,key);
-    return {opId:await outboxPhysicalId(profileId,operation.opId),profileId,
+    const opId=await outboxPhysicalId(profileId,operation.opId);
+    const packet=await encryptFamilyProfileValue(profileId,"outbox",opId,operation,key);
+    return {opId,profileId,
       kind:"family-outbox-v1",familyEncrypted:true,packet,createdAt:operation.createdAt||new Date().toISOString()};
   }
   async allOutbox() {
@@ -187,7 +188,7 @@ export class ProfileEncryptedStorage {
         throw new Error("La cola contiene una operación sin cifrado independiente de perfil.");
       }
       const key=await this.#key(active);
-      const operation=await decryptFamilyProfileValue(active,"outbox",row.logicalOpId,row.packet,key);
+      const operation=await decryptFamilyProfileValue(active,"outbox",row.opId,row.packet,key);
       if(!operation||operation.profileId!==active||await outboxPhysicalId(active,operation.opId)!==row.opId) {
         throw new Error("La operación descifrada no coincide con su identidad de perfil.");
       }
