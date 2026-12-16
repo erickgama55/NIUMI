@@ -1,0 +1,100 @@
+import assert from "node:assert/strict";
+import { webcrypto } from "node:crypto";
+globalThis.crypto ||= webcrypto;
+import { createVault } from "../vault-crypto.mjs";
+import { createFamilyAccessWithOwner, addFamilyProfileWithDataKey, familyProfileDescriptorsFromState } from "../family-profile-keyring.mjs";
+import { encryptFamilyProfileValue } from "../family-profile-crypto.mjs";
+import { EncryptedVaultRepository } from "../vault-repository.mjs";
+import { persistFamilyVaultCutoverPlan } from "../family-vault-cutover-persistence.mjs";
+import { createIndexedDbFamilyVaultCutoverAdapter } from "../family-vault-cutover-persistence.mjs";
+import { FamilyVaultRuntime } from "../family-vault-runtime.mjs";
+
+class FakeRequest {}
+class FakeDB {
+  constructor() {
+    this.stores=new Map();
+    for(const name of ["profileVaultRecords","profileVaultPreferences","profileVaultOutbox","vaultMeta"]) this.stores.set(name,new Map());
+    this.objectStoreNames={contains:name=>this.stores.has(name)};
+  }
+  transaction(names,mode) {
+    const list=Array.isArray(names)?names:[names];
+    let pending=0,scheduled=false,settled=false;
+    const tx={error:null,oncomplete:null,onabort:null,onerror:null};
+    const maybeComplete=()=>{
+      if(pending===0&&!scheduled&&!settled) {
+        scheduled=true;
+        queueMicrotask(()=>{if(pending===0&&!settled){settled=true;tx.oncomplete?.();}else scheduled=false;});
+      }
+    };
+    tx.objectStore=name=>{
+      if(!list.includes(name)) throw new Error("store not in transaction");
+      const map=this.stores.get(name); if(!map) throw new Error("unknown store");
+      const request=(work)=>{
+        const req=new FakeRequest();pending++;scheduled=false;
+        queueMicrotask(()=>{
+          try{req.result=work();req.onsuccess?.();}catch(error){req.error=error;req.onerror?.();tx.error=error;tx.onerror?.();}
+          pending--;maybeComplete();
+        });
+        return req;
+      };
+      return {
+        get:key=>request(()=>map.get(key)),
+        getAll:()=>request(()=>[...map.values()]),
+        put:value=>{pending++;scheduled=false;queueMicrotask(()=>{map.set(value.id??value.key,value);pending--;maybeComplete();});},
+        delete:key=>{pending++;scheduled=false;queueMicrotask(()=>{map.delete(key);pending--;maybeComplete();});},
+        clear:()=>{pending++;scheduled=false;queueMicrotask(()=>{map.clear();pending--;maybeComplete();});}
+      };
+    };
+    return tx;
+  }
+}
+
+const db=new FakeDB();
+const family=await createVault("family-runtime-test-long-passphrase");
+let {state,keyring}=await createFamilyAccessWithOwner("135790",family.key);
+state=await addFamilyProfileWithDataKey(state,{name:"Paty",pin:"246810"},keyring);
+keyring.lock();
+const descriptors=familyProfileDescriptorsFromState(state);
+const ids=Object.keys(descriptors).sort();
+const adminKeyring=(await import("../family-profile-keyring.mjs")).FamilyProfileKeyring;
+const accessKeyring=new adminKeyring({familyVaultKey:family.key,descriptors});
+await accessKeyring.unlockAllForAdministrator();
+const rows=[];
+for(const profileId of ids) {
+  const key=accessKeyring.getKey(profileId);
+  const logicalId="same-id";
+  const record={id:logicalId,profileId,kind:"nutrition",data:{privateFor:profileId}};
+  const packet=await encryptFamilyProfileValue(profileId,"records",logicalId,record,key);
+  rows.push({id:`${profileId}::${encodeURIComponent(logicalId)}`,logicalId,kind:"family-encrypted-v1",
+    profileId,familyEncrypted:true,data:{__niumiFamilyEncryptedV1:packet},createdAt:"2026-12-16",updatedAt:"2026-12-16",source:"profile-encrypted"});
+}
+accessKeyring.lock();
+const preferences=[{key:"_familyAccessState",value:state,updatedAt:"2026-12-16"}];
+const plan={format:"NIUMI-PROFILE-VAULT-REPOSITORY-V1",sourceFingerprint:"runtime-fixture-fingerprint",
+  profileIds:ids,counts:{records:rows.length,preferences:1,outbox:0},records:rows,preferences,outbox:[],
+  writesNothing:true,activatesNothing:true};
+const {adapter,metaAdapter}=createIndexedDbFamilyVaultCutoverAdapter(db);
+const repository=new EncryptedVaultRepository({adapter,key:family.key});
+const staged=await persistFamilyVaultCutoverPlan({plan,repository,metaAdapter,batchSize:1});
+assert.equal(staged.status,"verified-not-activated");
+const runtime=new FamilyVaultRuntime({db});
+await assert.rejects(()=>runtime.unlockProfile({familyVaultKey:family.key,profileId:"owner",pin:"135790"}),/activación íntegra/);
+await assert.rejects(()=>runtime.activate({familyVaultKey:family.key,masterPin:"000000",profileId:"owner",pin:"135790"}),/PIN maestro incorrecto/);
+assert.equal((await metaAdapter.readMeta("familyVaultCutover")).status,"verified-not-activated");
+const activated=await runtime.activate({familyVaultKey:family.key,masterPin:"135790",profileId:"owner",pin:"135790"});
+assert.equal(activated.state,"ready");
+assert.equal(activated.profileId,"owner");
+assert.equal(activated.counts.records,2);
+assert.deepEqual((await runtime.getStorage().allRecords()).map(x=>x.data.privateFor),["owner"]);
+assert.equal((await metaAdapter.readMeta("familyVaultCutover")).status,"active");
+const marker=await metaAdapter.readMeta("familyVaultActive");
+assert.equal(marker.status,"active");
+assert.equal(marker.namespace,"profileVault");
+runtime.lock();
+await assert.rejects(()=>runtime.getStorage(),/bloqueada/);
+await assert.rejects(()=>runtime.unlockProfile({familyVaultKey:family.key,profileId:"paty",pin:"000000"}),/PIN incorrecto/);
+const paty=await runtime.unlockProfile({familyVaultKey:family.key,profileId:state.profiles[0].id,pin:"246810"});
+assert.equal(paty.profileId,state.profiles[0].id);
+assert.deepEqual((await runtime.getStorage().allRecords()).map(x=>x.data.privateFor),[state.profiles[0].id]);
+assert.equal(db.stores.get("profileVaultRecords").size,2,"Activation and unlock must not move or rewrite staged rows.");
+console.log("NIÚMI family vault runtime activation and profile routing: PASS");
