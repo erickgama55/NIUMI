@@ -675,6 +675,7 @@ async function exportFamilyEncryptedBackup(){
   if(masterPin===null)return;
   const state=await vaultRuntime.base.getPreference("_familyAccessState");
   const admin=await authenticateFamilyAdmin(state,masterPin);
+  await vaultRuntime.base.setPreference("_familyAccessState",admin.state);
   if(!admin.authenticated)throw new Error(admin.reason==="locked"?"Administrador bloqueado temporalmente.":"PIN maestro incorrecto.");
   const pass=prompt("Crea una contraseña independiente para el archivo familiar. Usa al menos 12 caracteres.");
   if(pass===null)return;if(pass.length<12)throw new Error("La contraseña debe tener al menos 12 caracteres.");
