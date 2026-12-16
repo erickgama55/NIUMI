@@ -420,3 +420,13 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .daily-next-action .btn{border-color:#b8c8b8;color:#fff}
 .daily-control-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:14px;color:var(--muted);font-size:12px}
 @media(max-width:700px){.daily-control{padding:17px}.daily-control-head h2{font-size:19px}.daily-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.daily-metrics strong{font-size:17px}.daily-control-foot{align-items:flex-start;flex-direction:column}}
+
+/* NIÚMI 3.3 · navegación agrupada y herramientas adaptativas */
+.nav-more{margin-top:5px}.nav-more>summary{list-style:none;cursor:pointer}.nav-more>summary::-webkit-details-marker{display:none}.nav-more>summary::after{content:"⌄";margin-left:auto;color:var(--gold2)}.nav-more[open]>summary::after{content:"⌃"}.nav-more .nav-item{font-size:10px;padding-left:22px}.nav-more .nav-label{padding-top:12px}
+.stock-choice{display:flex;align-items:center;gap:8px;padding:9px 11px;border:1px solid var(--line);border-radius:9px;font-size:12px}.stock-choice input{width:auto}
+body[data-experience-mode="simple"] .module-insights,
+body[data-experience-mode="simple"] .history-tools,
+body[data-experience-mode="simple"] .page-grid>.module-card{display:none}
+body[data-experience-mode="simple"] .page-grid{display:block}
+body[data-experience-mode="simple"] .medical-note{display:block}
+@media(max-width:700px){.nav-more .nav-item{padding-left:16px}}
