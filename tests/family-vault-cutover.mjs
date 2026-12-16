@@ -40,6 +40,7 @@ class FacadeBase {
   async setPreference(key,value,updatedAt){this.preferences.set(key,{key,value:structuredClone(value),updatedAt});}
   async allPreferences(){return [...this.preferences.values()].map(v=>structuredClone(v));}
   async allOutbox(){return [...this.outbox.values()].map(v=>structuredClone(v));}
+  async putOutbox(row){this.outbox.set(row.opId,structuredClone(row));}
   async removeOutbox(id){this.outbox.delete(id);}
 }
 const {key:familyVaultKey}=await createVault("cutover-plan-family-vault-passphrase");
