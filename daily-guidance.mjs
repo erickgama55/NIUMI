@@ -41,7 +41,8 @@ export function chooseNextAction(snapshot, {assessment=null, recovery=null}={}) 
   const flags=assessment?.flags||[];
   if(flags.includes("exercise_symptoms")||assessment?.exercise?.status==="review_required")
     return {type:"safety",title:"Prioriza tu seguridad",message:"Tu evaluación indica que la actividad requiere revisión. Evita una recomendación automática y sigue la orientación profesional.",action:"review"};
-  const recoveryIsFresh=isRecordFresh({recordedAt:recovery?.recordedAt},{now:snapshot?.generatedAt||new Date(),maxAgeHours:36});\n  const fatigue=recoveryIsFresh?n(recovery?.fatigue):null, soreness=recoveryIsFresh?n(recovery?.soreness):null, sleep=snapshot?.sleep?.hours;
+  const recoveryIsFresh=isRecordFresh({recordedAt:recovery?.recordedAt},{now:snapshot?.generatedAt||new Date(),maxAgeHours:36});
+  const fatigue=recoveryIsFresh?n(recovery?.fatigue):null, soreness=recoveryIsFresh?n(recovery?.soreness):null, sleep=snapshot?.sleep?.hours;
   if((sleep!==null&&sleep!==undefined&&sleep<6)||(fatigue!==null&&fatigue>=8)||(soreness!==null&&soreness>=8))
     return {type:"recovery",title:"Hoy conviene priorizar recuperación",message:"Los datos recientes sugieren bajar la exigencia. Puedes elegir descanso o movilidad suave si te resulta cómoda.",action:"recovery"};
   if(snapshot?.protein?.remaining!==null&&snapshot?.protein?.remaining>=25)
@@ -70,7 +71,9 @@ export function buildRoutineDraft({equipment="none",minutes=20,experience="begin
   const allowed=[10,20,30,45,60],duration=allowed.includes(Number(minutes))?Number(minutes):20;
   if(assessment?.exercise?.status==="review_required"||assessment?.exercise?.status==="restricted")
     return {status:"review_required",duration,items:[],message:"La evaluación requiere revisión antes de generar una rutina."};
-  const recoveryFresh=isRecordFresh({recordedAt:recovery?.recordedAt},{now,maxAgeHours:36});\n  const sleepFresh=isRecordFresh({recordedAt:recovery?.sleepRecordedAt},{now,maxAgeHours:36});\n  const sleep=sleepFresh?n(recovery?.sleepHours):null,fatigue=recoveryFresh?n(recovery?.fatigue):null,soreness=recoveryFresh?n(recovery?.soreness):null;
+  const recoveryFresh=isRecordFresh({recordedAt:recovery?.recordedAt},{now,maxAgeHours:36});
+  const sleepFresh=isRecordFresh({recordedAt:recovery?.sleepRecordedAt},{now,maxAgeHours:36});
+  const sleep=sleepFresh?n(recovery?.sleepHours):null,fatigue=recoveryFresh?n(recovery?.fatigue):null,soreness=recoveryFresh?n(recovery?.soreness):null;
   const recoveryMode=(sleep!==null&&sleep<6)||(fatigue!==null&&fatigue>=7)||(soreness!==null&&soreness>=7);
   if(recoveryMode)return {status:"recovery",duration:Math.min(duration,20),equipment:"none",goal,items:[{name:"Respiración tranquila",sets:1,reps:"2–3 min",rest:"según comodidad"},{name:"Movilidad suave de hombros y cadera",sets:1,reps:"3–5 min",rest:"sin forzar"},{name:"Paseo cómodo o marcha suave (opcional)",sets:1,reps:"5–10 min",rest:"detener si hay molestias"}],message:"Hoy conviene reducir la exigencia por los datos de recuperación. Esto no es una obligación ni una prescripción; elige solo lo que resulte cómodo."};
   const catalog={
