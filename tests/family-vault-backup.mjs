@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
 globalThis.crypto ||= webcrypto;
 import { createVault } from "../vault-crypto.mjs";
+import { EncryptedVaultRepository } from "../vault-repository.mjs";
+import { persistFamilyVaultRestorePlan } from "../family-vault-restore-persistence.mjs";
 import { encryptFamilyProfileValue } from "../family-profile-crypto.mjs";
 import {
   createFamilyAccessWithOwner, addFamilyProfileWithDataKey,
