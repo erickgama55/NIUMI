@@ -102,7 +102,7 @@ export function createIndexedDbFamilyVaultCutoverAdapter(db) {
     async clear(store){const name=allowed(store),tx=db.transaction(name,"readwrite"),finished=done(tx);tx.objectStore(name).clear();await finished;}
   };
   const metaAdapter={
-    async readMeta(key){if(key!=="familyVaultCutover")throw new Error("Metadato no permitido.");const tx=db.transaction("vaultMeta","readonly"),finished=done(tx);const row=await request(tx.objectStore("vaultMeta").get(key));await finished;return row?.value||null;},
+    async readMeta(key){if(!["familyVaultCutover","familyVaultActive"].includes(key))throw new Error("Metadato no permitido.");const tx=db.transaction("vaultMeta","readonly"),finished=done(tx);const row=await request(tx.objectStore("vaultMeta").get(key));await finished;return row?.value||null;},
     async writeMeta(key,value){if(key!=="familyVaultCutover")throw new Error("Metadato no permitido.");const tx=db.transaction("vaultMeta","readwrite"),finished=done(tx);tx.objectStore("vaultMeta").put({id:key,value});await finished;}
   };
   return {adapter,metaAdapter};
