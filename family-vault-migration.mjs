@@ -158,7 +158,23 @@ export async function migrateLegacyDataToFamilyVault({
     }
     return next;
   });
+  const seenTargets = new Map();
+  for (const entry of SOURCES) {
+    const seen = new Set();
+    for (const row of snapshot[entry.source]) {
+      const profileId = entry.source === "records" ? resolveRecordProfile(row,ids,allowLegacyOwner)
+        : entry.source === "prefs" ? resolvePreferenceProfile(row,ids,allowLegacyOwner)
+        : resolveOutboxProfile(row,ids,allowLegacyOwner);
+      const id = expectedId(entry.source,row,profileId);
+      if (seen.has(id)) throw new Error(`Colisión de identificador en ${entry.target}: ${id}`);
+      seen.add(id);
+    }
+    seenTargets.set(entry.target,seen.size);
+  }
   const previous = await adapter.readMeta("familyVaultMigration");
+  if (previous?.profileIds && stable(previous.profileIds) !== stable([...ids].sort())) {
+    throw new Error("La lista de perfiles cambió desde que comenzó el staging.");
+  }
   if (previous?.sourceFingerprint && previous.sourceFingerprint !== sourceFingerprint) {
     throw new Error("Los datos de origen cambiaron desde que comenzó el staging. Conserva el staging y solicita un reinicio explícito.");
   }
