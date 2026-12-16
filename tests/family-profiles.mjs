@@ -37,5 +37,5 @@ assert.equal(attempt.authenticated, true);
 const denied = await resetFamilyProfilePin(state, paty.id, "999999", "112233", now);
 assert.equal(denied.reset, false);
 assert.equal(denied.reason, "invalid");
-assert.throws(() => addFamilyProfile(state, { name: "X", pin: "123" }));
+await assert.rejects(() => addFamilyProfile(state, { name: "X", pin: "123" }));
 console.log("PASS: family profile PIN and lockout checks");
