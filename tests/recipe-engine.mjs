@@ -10,6 +10,6 @@ const total=calculateRecipeTotals([scaleFood(chicken,150),scaleFood(egg,100)],2)
 
 const plans=[{data:{recipeId:"r",servings:2}}],recipes=[{id:"r",data:{servings:1,ingredients:[{name:"Pollo",grams:150},{name:"Frijoles",grams:80}]}}],inventory=[{data:{product:"Pollo",quantity:0.2,unit:"kg",cost:60,status:"Disponible"}},{data:{product:"Frijoles",quantity:50,unit:"g",cost:5,status:"Disponible"}}];
 const gaps=auditWeeklyInventory({plans,recipes,inventory});
-assert.equal(gaps.length,1);assert.equal(gaps[0].name,"Frijoles");assert.equal(gaps[0].needed,160);assert.equal(gaps[0].available,50);assert.equal(gaps[0].missing,110);
-assert.equal(auditWeeklyInventory({plans,recipes,inventory:[{data:{product:"Pollo",quantity:0.2,unit:"kg",cost:60,status:"Disponible"}},{data:{product:"Frijoles",quantity:200,unit:"g",status:"Agotado"}}]}).length,1);
+assert.equal(gaps.length,2);const beanGap=gaps.find(x=>x.name==="Frijoles"),chickenGap=gaps.find(x=>x.name==="Pollo");assert.equal(beanGap.needed,160);assert.equal(beanGap.available,50);assert.equal(beanGap.missing,110);assert.equal(chickenGap.missing,100);assert.equal(chickenGap.costEstimate,30);
+assert.equal(auditWeeklyInventory({plans,recipes,inventory:[{data:{product:"Pollo",quantity:0.2,unit:"kg",cost:60,status:"Disponible"}},{data:{product:"Frijoles",quantity:200,unit:"g",status:"Agotado"}}]}).length,2);
 console.log("NIÚMI recipe engine: PASS");
