@@ -98,6 +98,67 @@ await assert.rejects(
   /no pertenece|autenticar|descifrar/
 );
 
+// Persist the validated plan into an encrypted, isolated restore namespace.
+// Active stores are separate and must remain untouched.
+class RestoreAdapter {
+  constructor() {
+    this.stores = { vaultRecords: new Map(), vaultPreferences: new Map(), vaultOutbox: new Map(),
+      familyRestoreVaultRecords: new Map(), familyRestoreVaultPreferences: new Map(), familyRestoreVaultOutbox: new Map() };
+    this.failAt = null;
+    this.writes = 0;
+  }
+  async get(store, id) { return structuredClone(this.stores[store].get(id)); }
+  async getAll(store) { return [...this.stores[store].values()].map(value => structuredClone(value)); }
+  async put(store, row) {
+    this.writes++;
+    if (this.failAt === this.writes) throw new Error("restore staging interruption");
+    this.stores[store].set(row.id, structuredClone(row));
+  }
+  async delete(store, id) { this.stores[store].delete(id); }
+  async clear(store) { this.stores[store].clear(); }
+}
+const restoreAdapter = new RestoreAdapter();
+const restoreRepositoryAdapter = {
+  get: (store, id) => restoreAdapter.get(store === "vaultRecords" ? "familyRestoreVaultRecords" : store === "vaultPreferences" ? "familyRestoreVaultPreferences" : "familyRestoreVaultOutbox", id),
+  getAll: store => restoreAdapter.getAll(store === "vaultRecords" ? "familyRestoreVaultRecords" : store === "vaultPreferences" ? "familyRestoreVaultPreferences" : "familyRestoreVaultOutbox"),
+  put: (store, row) => restoreAdapter.put(store === "vaultRecords" ? "familyRestoreVaultRecords" : store === "vaultPreferences" ? "familyRestoreVaultPreferences" : "familyRestoreVaultOutbox", row),
+  delete: (store, id) => restoreAdapter.delete(store === "vaultRecords" ? "familyRestoreVaultRecords" : store === "vaultPreferences" ? "familyRestoreVaultPreferences" : "familyRestoreVaultOutbox", id),
+  clear: store => restoreAdapter.clear(store === "vaultRecords" ? "familyRestoreVaultRecords" : store === "vaultPreferences" ? "familyRestoreVaultPreferences" : "familyRestoreVaultOutbox")
+};
+const encryptedRestoreRepository = new EncryptedVaultRepository({ adapter: restoreRepositoryAdapter, key: destinationVault.key });
+const restoreMeta = new Map();
+const restoreMetaAdapter = {
+  async readMeta(key) { return structuredClone(restoreMeta.get(key) || null); },
+  async writeMeta(key, value) { restoreMeta.set(key, structuredClone(value)); }
+};
+restoreAdapter.failAt = 2;
+await assert.rejects(
+  () => persistFamilyVaultRestorePlan({ plan, repository: encryptedRestoreRepository, metaAdapter: restoreMetaAdapter, batchSize: 1 }),
+  /restore staging interruption/
+);
+assert.equal(restoreMeta.get("familyVaultRestore").status, "staging");
+assert.equal((await encryptedRestoreRepository.getAll("records")).length, 1);
+assert.equal((await encryptedRestoreRepository.getAll("preferences")).length, 0);
+assert.equal(restoreAdapter.stores.vaultRecords.size, 0, "Active record store must remain untouched.");
+assert.ok([...restoreAdapter.stores.familyRestoreVaultRecords.values()].every(row => row.encrypted && row.envelope));
+assert.ok(!JSON.stringify([...restoreAdapter.stores.familyRestoreVaultRecords.values()]).includes("private-owner-secret"));
+restoreAdapter.failAt = null;
+const persistedRestore = await persistFamilyVaultRestorePlan({
+  plan, repository: encryptedRestoreRepository, metaAdapter: restoreMetaAdapter, batchSize: 1
+});
+assert.equal(persistedRestore.status, "verified-not-activated");
+assert.equal(persistedRestore.activeStoresUntouched, true);
+assert.deepEqual(persistedRestore.counts, { records: 2, preferences: 3, outbox: 2 });
+const restoredAdminPreference = await encryptedRestoreRepository.getAll("preferences");
+assert.ok(restoredAdminPreference.some(row => row.key === "_familyAccessState"));
+assert.deepEqual(restoredAdminPreference.find(row => row.key === "_familyAccessState").value.profiles[0].id, patyId);
+assert.deepEqual(await encryptedRestoreRepository.getAll("records"), plan.records);
+assert.deepEqual(await encryptedRestoreRepository.getAll("outbox"), plan.outbox);
+await assert.rejects(
+  () => persistFamilyVaultRestorePlan({ plan: { ...plan, profileIds: ["owner"] }, repository: encryptedRestoreRepository, metaAdapter: restoreMetaAdapter }),
+  /plan de restauración familiar|perfiles del plan cambió/
+);
+
 const tampered = structuredClone(envelope);
 tampered.data = tampered.data.slice(0, -4) + "AAAA";
 await assert.rejects(
