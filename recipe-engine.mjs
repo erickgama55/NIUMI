@@ -1,4 +1,4 @@
-// Motor local de sustituciones y menú de emergencia. Solo usa el catálogo del perfil.
+import { toComparableMass } from "./inventory-units.mjs";\n// Motor local de sustituciones y menú de emergencia. Solo usa el catálogo del perfil.
 const num=v=>v!==null&&v!==undefined&&v!==""&&Number.isFinite(Number(v))?Number(v):null;
 const nutrientKeys=["calories","protein","carbs","fat"];
 export function scaleFood(food,grams){
