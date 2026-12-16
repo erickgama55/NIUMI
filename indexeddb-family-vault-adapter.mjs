@@ -30,7 +30,7 @@ export function createIndexedDbFamilyVaultMigrationAdapter(db){
   if(!db||typeof db.transaction!=="function") throw new TypeError("Se requiere una conexión IndexedDB abierta.");
   return {
     async readAll(name){
-      const store=assertName(name,{...SOURCES,...STORES,...Object.fromEntries(Object.values(STORES).map(x=>[x,x]))});
+      const store=Object.prototype.hasOwnProperty.call(SOURCES,name)?SOURCES[name]:assertName(name,TARGET_NAMES);
       const tx=db.transaction(store,"readonly"),done=transactionDone(tx);
       const rows=await requestResult(tx.objectStore(store).getAll());
       await done;
