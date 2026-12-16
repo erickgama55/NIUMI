@@ -187,6 +187,13 @@ export class ProfileEncryptedStorage {
       if(!operation||operation.profileId!==active||operation.opId!==row.logicalOpId) {
         throw new Error("La operación descifrada no coincide con su identidad de perfil.");
       }
+      if(operation.entity==="record"&&operation.action==="upsert") {
+        if(operation.payload?.profileId!==active||operation.payload?.familyEncrypted!==true||
+           operation.payload?.id!==physicalId(active,operation.payload?.logicalId)) {
+          throw new Error("El payload outbox no coincide con el perfil.");
+        }
+        operation.payload={...operation.payload,id:operation.payload.logicalId};
+      }
       result.push(operation);
     }
     return result;
