@@ -1,0 +1,9 @@
+# NIÚMI is served from the repository root. Publish only the browser app.
+*
+!*.html
+!*.css
+!*.js
+!*.mjs
+!manifest.json
+!assets/
+!assets/**
