@@ -156,7 +156,7 @@ assert.deepEqual(await encryptedRestoreRepository.getAll("records"), plan.record
 assert.deepEqual(await encryptedRestoreRepository.getAll("outbox"), plan.outbox);
 await assert.rejects(
   () => persistFamilyVaultRestorePlan({ plan: { ...plan, profileIds: ["owner"] }, repository: encryptedRestoreRepository, metaAdapter: restoreMetaAdapter }),
-  /plan de restauración familiar|perfiles del plan cambió/
+  /plan de restauración familiar|manifiesto de claves|perfiles del plan cambió/
 );
 
 const tampered = structuredClone(envelope);
