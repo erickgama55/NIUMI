@@ -74,7 +74,15 @@ const plan={format:"NIUMI-PROFILE-VAULT-REPOSITORY-V1",sourceFingerprint:"runtim
   profileIds:ids,counts:{records:rows.length,preferences:1,outbox:0},records:rows,preferences,outbox:[],
   writesNothing:true,activatesNothing:true};
 const {adapter,metaAdapter}=createIndexedDbFamilyVaultCutoverAdapter(db);
-const repository=new EncryptedVaultRepository({adapter,key:family.key});
+const storeNames={vaultRecords:"records",vaultPreferences:"preferences",vaultOutbox:"outbox"};
+const repositoryAdapter={
+  get:(store,id)=>adapter.get(storeNames[store],id),
+  getAll:store=>adapter.getAll(storeNames[store]),
+  put:(store,row)=>adapter.put(storeNames[store],row),
+  delete:(store,id)=>adapter.delete(storeNames[store],id),
+  clear:store=>adapter.clear(storeNames[store])
+};
+const repository=new EncryptedVaultRepository({adapter:repositoryAdapter,key:family.key});
 const staged=await persistFamilyVaultCutoverPlan({plan,repository,metaAdapter,batchSize:1});
 assert.equal(staged.status,"verified-not-activated");
 const runtime=new FamilyVaultRuntime({db});
