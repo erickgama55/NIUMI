@@ -45,6 +45,17 @@ assert.deepEqual(await storage.allRecords(),[]);
 assert.equal(await storage.getRecord("r1"),undefined);
 await storage.saveRecord({id:"r2",kind:"sueno",profileId:"paty",data:{hours:7}});
 assert.equal((await storage.allRecords()).length,1);
+// The same logical record ID is valid in two separate profile namespaces.
+await storage.saveRecord({id:"shared",kind:"nutricion",profileId:"paty",data:{food:"yogur"}});
+assert.deepEqual((await storage.getRecord("shared")).data,{food:"yogur"});
+assert.equal((await base.allRecords()).filter(row=>row.logicalId==="shared").length,1);
+active="erick";
+await storage.saveRecord({id:"shared",kind:"nutricion",profileId:"erick",data:{food:"avena"}});
+assert.deepEqual((await storage.getRecord("shared")).data,{food:"avena"});
+assert.equal((await base.allRecords()).filter(row=>row.logicalId==="shared").length,2);
+active="paty";
+assert.deepEqual((await storage.getRecord("shared")).data,{food:"yogur"});
+assert.equal((await storage.allRecords()).length,2);
 await assert.rejects(()=>storage.removeOutbox("record:r1"),/cola del perfil activo/);
 await storage.deleteRecord("r2");
 const patyOutbox=await storage.allOutbox();
