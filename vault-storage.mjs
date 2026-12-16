@@ -12,7 +12,7 @@ export class VaultStorageService {
   async saveRecord(record) {
     if (!record || typeof record.id !== 'string' || !record.id.trim() || typeof record.kind !== 'string' || !record.data || typeof record.data !== 'object' || Array.isArray(record.data)) throw new Error('Registro inválido.');
     const saved = { ...record, updatedAt: record.updatedAt || new Date().toISOString(), source: record.source || 'local' };
-    const op = { opId: `record:${saved.id}`, entity: 'record', action: 'upsert', id: saved.id, payload: saved, updatedAt: saved.updatedAt, createdAt: new Date().toISOString() };
+    const op = { opId: `record:${saved.id}`, entity: 'record', action: 'upsert', id: saved.id, profileId: saved.profileId || 'owner', payload: saved, updatedAt: saved.updatedAt, createdAt: new Date().toISOString() };
     await this.repository.put('records', saved);
     await this.repository.put('outbox', op);
     return saved;
