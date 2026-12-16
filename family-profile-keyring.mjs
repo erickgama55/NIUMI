@@ -1,0 +1,109 @@
+/**
+ * Family profile keyring and PIN-gated unlock orchestration.
+ *
+ * The PIN verifier is checked before a profile key is loaded into the
+ * application keyring. The administrator verifier unlocks all profile keys.
+ * This is an application access-control layer, not protection against an
+ * administrator/device owner who already controls the primary vault key.
+ */
+import {
+  createFamilyProfileDataKey,
+  unlockFamilyProfileDataKey
+} from "./family-profile-crypto.mjs";
+import {
+  createFamilyAccessState,
+  addFamilyProfile,
+  authenticateFamilyProfile,
+  authenticateFamilyAdmin,
+  resetFamilyProfilePin
+} from "./family-profiles.mjs";
+
+export class FamilyProfileKeyring {
+  constructor({ familyVaultKey, descriptors = {} }) {
+    if (!familyVaultKey) throw new TypeError("La bóveda familiar debe estar desbloqueada.");
+    this.familyVaultKey = familyVaultKey;
+    this.descriptors = new Map(Object.entries(descriptors));
+    this.keys = new Map();
+    this.activeProfileId = null;
+    this.adminAccess = false;
+  }
+  async create(profileId) {
+    if (this.descriptors.has(profileId)) throw new Error("El perfil ya tiene una clave independiente.");
+    const created = await createFamilyProfileDataKey(profileId,this.familyVaultKey);
+    this.descriptors.set(profileId,created.descriptor);
+    this.keys.set(profileId,created.key);
+    this.activeProfileId = profileId;
+    this.adminAccess = false;
+    return created.descriptor;
+  }
+  register(profileId,descriptor) {
+    if (!descriptor || descriptor.profileId !== profileId) throw new Error("Descriptor de clave incompatible.");
+    this.descriptors.set(profileId,descriptor);
+  }
+  async unlockProfile(profileId) {
+    const descriptor=this.descriptors.get(profileId);
+    if (!descriptor) throw new Error("Este perfil todavía no tiene una clave de datos.");
+    const key=await unlockFamilyProfileDataKey(profileId,descriptor,this.familyVaultKey);
+    this.keys.clear();
+    this.keys.set(profileId,key);
+    this.activeProfileId=profileId;
+    this.adminAccess=false;
+    return key;
+  }
+  async unlockAllForAdministrator() {
+    const unlocked=new Map();
+    for(const [profileId,descriptor] of this.descriptors) {
+      unlocked.set(profileId,await unlockFamilyProfileDataKey(profileId,descriptor,this.familyVaultKey));
+    }
+    this.keys=unlocked;
+    this.activeProfileId=null;
+    this.adminAccess=true;
+    return [...unlocked.keys()];
+  }
+  getKey(profileId) {
+    if(!this.keys.has(profileId)) throw new Error("La clave de este perfil no está desbloqueada.");
+    if(!this.adminAccess && this.activeProfileId!==profileId) throw new Error("La clave solicitada no pertenece al perfil activo.");
+    return this.keys.get(profileId);
+  }
+  getDescriptor(profileId) { return this.descriptors.get(profileId) || null; }
+  exportDescriptors() { return Object.fromEntries(this.descriptors.entries()); }
+  lock() {
+    this.keys.clear();
+    this.activeProfileId=null;
+    this.adminAccess=false;
+  }
+}
+
+export async function createFamilyAccessWithOwner(masterPin,familyVaultKey) {
+  const state=await createFamilyAccessState(masterPin);
+  const keyring=new FamilyProfileKeyring({familyVaultKey});
+  const ownerDataKey=await keyring.create("owner");
+  return {state:{...state,ownerDataKey},keyring};
+}
+
+export async function addFamilyProfileWithDataKey(state,{name,pin},keyring) {
+  if(!(keyring instanceof FamilyProfileKeyring)) throw new TypeError("Se requiere el llavero familiar.");
+  const next=await addFamilyProfile(state,{name,pin});
+  const profile=next.profiles[next.profiles.length-1];
+  const dataKey=await keyring.create(profile.id);
+  const profiles=next.profiles.map(item=>item.id===profile.id?{...item,dataKey}:item);
+  return {...next,profiles};
+}
+
+export async function authenticateAndUnlockFamilyProfile(state,profileId,pin,keyring,now=Date.now()) {
+  if(!(keyring instanceof FamilyProfileKeyring)) throw new TypeError("Se requiere el llavero familiar.");
+  const result=await authenticateFamilyProfile(state,profileId,pin,now);
+  if(result.authenticated) await keyring.unlockProfile(profileId);
+  return {...result,activeProfileId:result.authenticated?profileId:null};
+}
+
+export async function authenticateAdminAndUnlockAll(state,masterPin,keyring,now=Date.now()) {
+  if(!(keyring instanceof FamilyProfileKeyring)) throw new TypeError("Se requiere el llavero familiar.");
+  const result=await authenticateFamilyAdmin(state,masterPin,now);
+  if(result.authenticated) await keyring.unlockAllForAdministrator();
+  return {...result,activeProfileId:result.authenticated?"admin":null};
+}
+
+export async function resetFamilyPinAsAdministrator(state,profileId,masterPin,newPin,now=Date.now()) {
+  return resetFamilyProfilePin(state,profileId,masterPin,newPin,now);
+}
