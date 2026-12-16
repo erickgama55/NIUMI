@@ -824,7 +824,14 @@ async function previewEncryptedVaultRestore(){
   if(password===null){if(status)status.textContent="Validación cancelada.";return;}
   if(vaultRuntime instanceof FamilyVaultRuntime){
     if(activeProfileId!=="owner")throw new Error("Solo el perfil principal puede restaurar el respaldo familiar.");
-    const plan=await prepareFamilyVaultBackupRestore(envelope,password,vaultSessionKey);
+    let plan;
+    try{plan=await prepareFamilyVaultBackupRestore(envelope,password,vaultSessionKey);}
+    catch(error){
+      if(error.message==="El archivo no es un respaldo familiar NIÚMI compatible.") {
+        throw new Error("La restauración individual antigua no puede modificar la bóveda familiar. Selecciona un respaldo familiar cifrado.");
+      }
+      throw error;
+    }
     vaultRestorePlan={familyPlan:plan,fileName:file.name,fileSize:file.size};
     if(status)status.textContent=`Respaldo familiar válido: ${plan.profileIds.length} perfiles, ${plan.counts.records} registros, ${plan.counts.preferences} preferencias y ${plan.counts.outbox} operaciones. No se ha modificado la bóveda activa.`;
   }else{
