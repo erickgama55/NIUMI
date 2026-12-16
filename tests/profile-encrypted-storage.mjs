@@ -10,7 +10,7 @@ class MemoryStorage {
   async saveRecord(row){this.records.set(row.id,structuredClone(row));this.outbox.set(`record:${row.id}`,{opId:`record:${row.id}`,entity:"record",action:"upsert",id:row.id,profileId:row.profileId,payload:structuredClone(row)});}
   async getRecord(id){return structuredClone(this.records.get(id));}
   async allRecords(){return [...this.records.values()].map(x=>structuredClone(x));}
-  async deleteRecord(id){this.records.delete(id);this.outbox.set(`record:${id}`,{opId:`record:${id}`,entity:"record",action:"delete",id});}
+  async deleteRecord(id,updatedAt,profileId="owner"){this.records.delete(id);this.outbox.set(`record:${id}`,{opId:`record:${id}`,entity:"record",action:"delete",id,profileId,updatedAt});}
   async getPreference(key){return structuredClone(this.preferences.get(key)?.value??"");}
   async getPreferenceMeta(key){return this.preferences.get(key)?.updatedAt||"";}
   async setPreference(key,value,updatedAt=new Date().toISOString()){const row={key,value:structuredClone(value),updatedAt};this.preferences.set(key,row);if(!key.startsWith("_"))this.outbox.set(`preference:${key}`,{opId:`preference:${key}`,entity:"preference",action:"upsert",id:key,payload:structuredClone(row)});return row;}
@@ -44,6 +44,11 @@ assert.deepEqual(await storage.allRecords(),[]);
 assert.equal(await storage.getRecord("r1"),undefined);
 await storage.saveRecord({id:"r2",kind:"sueno",profileId:"paty",data:{hours:7}});
 assert.equal((await storage.allRecords()).length,1);
+await storage.deleteRecord("r2");
+const patyOutbox=await storage.allOutbox();
+assert.ok(patyOutbox.some(op=>op.action==="delete"&&op.profileId==="paty"));
+active="erick";
+assert.ok(!(await storage.allOutbox()).some(op=>op.action==="delete"&&op.profileId==="paty"));
 await assert.rejects(()=>storage.getPreference("profile:erick:settings"),/otro perfil/);
 active="erick";
 const plainBase=new MemoryStorage();
