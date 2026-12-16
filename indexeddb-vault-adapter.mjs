@@ -21,6 +21,23 @@ export function createIndexedDbVaultRepositoryAdapter(db){
     async get(store,id){const name=assertStore(store,allowed);const tx=db.transaction(name,'readonly');const done=transactionDone(tx);const row=await requestResult(tx.objectStore(name).get(id));await done;return row;},
     async getAll(store){const name=assertStore(store,allowed);const tx=db.transaction(name,'readonly');const done=transactionDone(tx);const rows=await requestResult(tx.objectStore(name).getAll());await done;return rows||[];},
     async put(store,row){const name=assertStore(store,allowed);if(row?.encrypted!==true||!row?.envelope)throw new Error('El adaptador solo acepta sobres cifrados.');const tx=db.transaction(name,'readwrite');const done=transactionDone(tx);tx.objectStore(name).put(row);await done;},
+    async applyBatch({puts=[],deletes=[]}={}) {
+      if(!Array.isArray(puts)||!Array.isArray(deletes)) throw new TypeError("Lote IndexedDB inválido.");
+      const names=[...new Set([...puts.map(x=>x.store),...deletes.map(x=>x.store)])];
+      if(!names.length) return;
+      for(const entry of puts) {
+        assertStore(entry.store,allowed);
+        if(entry.row?.encrypted!==true||!entry.row?.envelope||typeof entry.row.id!=="string") throw new Error("El lote solo admite sobres cifrados.");
+      }
+      for(const entry of deletes) {
+        assertStore(entry.store,allowed);
+        if(typeof entry.id!=="string"||!entry.id) throw new Error("ID de eliminación inválido.");
+      }
+      const tx=db.transaction(names,"readwrite"),finished=transactionDone(tx);
+      for(const entry of puts) tx.objectStore(entry.store).put(entry.row);
+      for(const entry of deletes) tx.objectStore(entry.store).delete(entry.id);
+      await finished;
+    },
     async delete(store,id){const name=assertStore(store,allowed);const tx=db.transaction(name,'readwrite');const done=transactionDone(tx);tx.objectStore(name).delete(id);await done;},
     async clear(store){const name=assertStore(store,allowed);const tx=db.transaction(name,'readwrite');const done=transactionDone(tx);tx.objectStore(name).clear();await done;}
   };

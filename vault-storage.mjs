@@ -9,20 +9,20 @@ export class VaultStorageService {
     }
     this.repository = repository;
   }
-  async saveRecord(record) {
+  async saveRecord(record, { enqueue = true } = {}) {
     if (!record || typeof record.id !== 'string' || !record.id.trim() || typeof record.kind !== 'string' || !record.data || typeof record.data !== 'object' || Array.isArray(record.data)) throw new Error('Registro inválido.');
     const saved = { ...record, updatedAt: record.updatedAt || new Date().toISOString(), source: record.source || 'local' };
-    const op = { opId: `record:${saved.id}`, entity: 'record', action: 'upsert', id: saved.id, payload: saved, updatedAt: saved.updatedAt, createdAt: new Date().toISOString() };
+    const op = { opId: `record:${saved.id}`, entity: 'record', action: 'upsert', id: saved.id, profileId: saved.profileId || 'owner', payload: saved, updatedAt: saved.updatedAt, createdAt: new Date().toISOString() };
     await this.repository.put('records', saved);
-    await this.repository.put('outbox', op);
+    if (enqueue) await this.repository.put('outbox', op);
     return saved;
   }
   getRecord(id) { return this.repository.get('records', id); }
   allRecords() { return this.repository.getAll('records'); }
-  async deleteRecord(id, updatedAt = new Date().toISOString()) {
+  async deleteRecord(id, updatedAt = new Date().toISOString(), profileId = "owner", { enqueue = true } = {}) {
     if (typeof id !== 'string' || !id.trim()) throw new Error('Identificador inválido.');
     await this.repository.delete('records', id);
-    await this.repository.put('outbox', { opId: `record:${id}`, entity: 'record', action: 'delete', id, updatedAt, createdAt: updatedAt });
+    if (enqueue) await this.repository.put('outbox', { opId: `record:${id}`, entity: 'record', action: 'delete', id, profileId, updatedAt, createdAt: updatedAt });
   }
   async getPreference(key) {
     const item = await this.repository.get('preferences', key);
@@ -32,17 +32,37 @@ export class VaultStorageService {
     const item = await this.repository.get('preferences', key);
     return item?.updatedAt || '';
   }
-  async setPreference(key, value, updatedAt = new Date().toISOString()) {
+  async setPreference(key, value, updatedAt = new Date().toISOString(), { enqueue = true } = {}) {
     if (typeof key !== 'string' || !key.trim()) throw new Error('Clave de preferencia inválida.');
     const item = { key, value, updatedAt };
     await this.repository.put('preferences', item);
-    if (!key.startsWith('_') && key !== 'pendingDeletes') {
-      await this.repository.put('outbox', { opId: `preference:${key}`, entity: 'preference', action: 'upsert', id: key, payload: item, updatedAt, createdAt: updatedAt });
+    if (enqueue && !key.startsWith('_') && key !== 'pendingDeletes') {
+      const profileMatch = key.match(/^profile:([A-Za-z0-9_-]{1,128}):/);
+      const profileId = profileMatch?.[1] || 'owner';
+      await this.repository.put('outbox', { opId: `preference:${key}`, entity: 'preference', action: 'upsert', id: key, profileId, payload: item, updatedAt, createdAt: updatedAt });
     }
     return item;
   }
   allPreferences() { return this.repository.getAll('preferences'); }
   allOutbox() { return this.repository.getAll('outbox'); }
+
+  async applyProfileMutation({puts=[],deletes=[]}={}) {
+    if(!Array.isArray(puts)||!Array.isArray(deletes)) throw new TypeError("Mutación de perfil inválida.");
+    for(const entry of puts) {
+      if(!["records","preferences","outbox"].includes(entry?.kind)) throw new Error("Almacén de mutación no permitido.");
+      if(entry.kind==="outbox"&&(entry.item?.kind!=="family-outbox-v1"||entry.item.familyEncrypted!==true||!entry.item.packet)) {
+        throw new Error("La mutación solo acepta outbox cifrado por perfil.");
+      }
+    }
+    for(const entry of deletes) if(!["records","preferences","outbox"].includes(entry?.kind)) throw new Error("Almacén de eliminación no permitido.");
+    return this.repository.applyBatch({puts,deletes});
+  }
+  putOutbox(operation) {
+    if (!operation || typeof operation.opId !== "string" || operation.kind !== "family-outbox-v1" || operation.familyEncrypted !== true || !operation.packet) {
+      throw new Error("La cola solo acepta operaciones cifradas por perfil.");
+    }
+    return this.repository.put("outbox",operation);
+  }
   removeOutbox(opId) { return this.repository.delete('outbox', opId); }
   async clearLocalData() {
     await this.repository.clear('records');

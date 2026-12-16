@@ -1,0 +1,393 @@
+/**
+ * Family profile vault runtime.
+ *
+ * The family cutover namespace remains isolated until every staged row has
+ * been authenticated with the family DEK and every profile payload has been
+ * authenticated with its own data key. Activation is a single IndexedDB
+ * transaction which writes the cutover status and the active namespace marker.
+ * Legacy stores and restore staging are never modified.
+ */
+import { EncryptedVaultRepository } from "./vault-repository.mjs";
+import { VaultStorageService } from "./vault-storage.mjs";
+import { ProfileEncryptedStorage } from "./profile-encrypted-storage.mjs";
+import { FamilyProfileKeyring, familyProfileDescriptorsFromState, addFamilyProfileWithDataKey } from "./family-profile-keyring.mjs";
+import { authenticateFamilyAdmin, authenticateFamilyProfile } from "./family-profiles.mjs";
+
+const META_CUTOVER = "familyVaultCutover";
+const META_ACTIVE = "familyVaultActive";
+const STORE_MAP = Object.freeze({
+  vaultRecords: "profileVaultRecords",
+  vaultPreferences: "profileVaultPreferences",
+  vaultOutbox: "profileVaultOutbox"
+});
+const RESTORE_STORE_MAP = Object.freeze({
+  vaultRecords: "familyRestoreVaultRecords",
+  vaultPreferences: "familyRestoreVaultPreferences",
+  vaultOutbox: "familyRestoreVaultOutbox"
+});
+const stable = value => {
+  if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`;
+  if (value && typeof value === "object") return `{${Object.keys(value).sort().map(k => `${JSON.stringify(k)}:${stable(value[k])}`).join(",")}}`;
+  return JSON.stringify(value);
+};
+const requestValue = request => new Promise((resolve,reject) => {
+  request.onsuccess = () => resolve(request.result);
+  request.onerror = () => reject(request.error || new Error("Error de IndexedDB."));
+});
+const transactionDone = tx => new Promise((resolve,reject) => {
+  tx.oncomplete = resolve;
+  tx.onabort = () => reject(tx.error || new Error("Transacción IndexedDB abortada."));
+  tx.onerror = () => reject(tx.error || new Error("Error de transacción IndexedDB."));
+});
+
+function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
+  const physical = name => {
+    const store = storeMap[name];
+    if (!store || !db.objectStoreNames?.contains?.(store)) throw new Error("El namespace familiar no está disponible en esta versión de IndexedDB.");
+    return store;
+  };
+  return {
+    async get(name,id) {
+      const store=physical(name),tx=db.transaction(store,"readonly"),done=transactionDone(tx);
+      const row=await requestValue(tx.objectStore(store).get(id)); await done; return row;
+    },
+    async getAll(name) {
+      const store=physical(name),tx=db.transaction(store,"readonly"),done=transactionDone(tx);
+      const rows=await requestValue(tx.objectStore(store).getAll()); await done; return rows||[];
+    },
+    async put(name,row) {
+      const store=physical(name);
+      if(row?.encrypted!==true||!row.envelope||typeof row.id!=="string") throw new Error("El namespace familiar solo admite sobres cifrados.");
+      const tx=db.transaction(store,"readwrite"),done=transactionDone(tx);
+      tx.objectStore(store).put(row); await done;
+    },
+    async delete(name,id) {
+      const store=physical(name),tx=db.transaction(store,"readwrite"),done=transactionDone(tx);
+      tx.objectStore(store).delete(id); await done;
+    },
+    async clear(name) {
+      const store=physical(name),tx=db.transaction(store,"readwrite"),done=transactionDone(tx);
+      tx.objectStore(store).clear(); await done;
+    },
+    async applyBatch({puts=[],deletes=[]}={}) {
+      if(!Array.isArray(puts)||!Array.isArray(deletes)) throw new TypeError("Lote familiar inválido.");
+      const mappedPuts=puts.map(entry=>{
+        const store=physical(entry.store);
+        if(entry.row?.encrypted!==true||!entry.row.envelope||typeof entry.row.id!=="string") throw new Error("El lote solo admite sobres cifrados.");
+        return {store,row:entry.row};
+      });
+      const mappedDeletes=deletes.map(entry=>({store:physical(entry.store),id:entry.id}));
+      if(mappedDeletes.some(entry=>typeof entry.id!=="string"||!entry.id)) throw new Error("ID de eliminación inválido.");
+      const names=[...new Set([...mappedPuts.map(x=>x.store),...mappedDeletes.map(x=>x.store)])];
+      if(!names.length) return;
+      const tx=db.transaction(names,"readwrite"),done=transactionDone(tx);
+      for(const entry of mappedPuts) tx.objectStore(entry.store).put(entry.row);
+      for(const entry of mappedDeletes) tx.objectStore(entry.store).delete(entry.id);
+      await done;
+    },
+    async applyBatchWithMeta({puts=[],deletes=[],metaPuts=[]}={}) {
+      if(!Array.isArray(metaPuts)||metaPuts.some(entry=>!["familyVaultCutover","familyVaultActive"].includes(entry?.id)||!entry.value)) {
+        throw new Error("Metadatos familiares no permitidos.");
+      }
+      const mappedPuts=puts.map(entry=>{
+        const store=physical(entry.store);
+        if(entry.row?.encrypted!==true||!entry.row.envelope||typeof entry.row.id!=="string") throw new Error("El lote solo admite sobres cifrados.");
+        return {store,row:entry.row};
+      });
+      const mappedDeletes=deletes.map(entry=>({store:physical(entry.store),id:entry.id}));
+      if(mappedDeletes.some(entry=>typeof entry.id!=="string"||!entry.id)) throw new Error("ID de eliminación inválido.");
+      const names=[...new Set([...mappedPuts.map(x=>x.store),...mappedDeletes.map(x=>x.store),"vaultMeta"])];
+      const tx=db.transaction(names,"readwrite"),done=transactionDone(tx);
+      for(const entry of mappedPuts) tx.objectStore(entry.store).put(entry.row);
+      for(const entry of mappedDeletes) tx.objectStore(entry.store).delete(entry.id);
+      for(const entry of metaPuts) tx.objectStore("vaultMeta").put(entry);
+      await done;
+    }
+  };
+}
+
+async function readMeta(db,id) {
+  const tx=db.transaction("vaultMeta","readonly"),done=transactionDone(tx);
+  const row=await requestValue(tx.objectStore("vaultMeta").get(id)); await done;
+  return row?.value || null;
+}
+
+/**
+ * Commit activation only if the verified staging fingerprint is unchanged.
+ * Both metadata records are written in one readwrite transaction.
+ */
+async function commitActivation(db,status) {
+  const tx=db.transaction("vaultMeta","readwrite"),done=transactionDone(tx),store=tx.objectStore("vaultMeta");
+  const currentRequest=store.get(META_CUTOVER);
+  currentRequest.onsuccess=()=>{
+    const current=currentRequest.result?.value;
+    if(!current || !["verified-not-activated","active"].includes(current.status) ||
+       current.sourceFingerprint!==status.sourceFingerprint ||
+       stable(current.profileIds)!==stable(status.profileIds) ||
+       stable(current.counts)!==stable(status.counts)) {
+      try { tx.abort(); } catch {}
+      return;
+    }
+    const markerRequest=store.get(META_ACTIVE);
+    markerRequest.onsuccess=()=>{
+      const marker=markerRequest.result?.value;
+      if(marker && (marker.sourceFingerprint!==status.sourceFingerprint ||
+          stable(marker.profileIds)!==stable(status.profileIds))) {
+        try { tx.abort(); } catch {}
+        return;
+      }
+      const activatedAt=marker?.activatedAt || new Date().toISOString();
+      const active={version:1,status:"active",namespace:"profileVault",sourceFingerprint:status.sourceFingerprint,
+        profileIds:status.profileIds,counts:status.counts,activatedAt};
+      store.put({id:META_ACTIVE,value:active});
+      store.put({id:META_CUTOVER,value:{...current,status:"active",activatedAt}});
+    };
+  };
+  await done;
+  return readMeta(db,META_ACTIVE);
+}
+
+async function commitRollback(db,expectedFingerprint) {
+  const tx=db.transaction("vaultMeta","readwrite"),done=transactionDone(tx),store=tx.objectStore("vaultMeta");
+  const currentRequest=store.get(META_CUTOVER);
+  currentRequest.onsuccess=()=>{
+    const current=currentRequest.result?.value;
+    const markerRequest=store.get(META_ACTIVE);
+    markerRequest.onsuccess=()=>{
+      const marker=markerRequest.result?.value;
+      if(current?.status!=="active"||marker?.status!=="active"||
+         current.sourceFingerprint!==expectedFingerprint||marker.sourceFingerprint!==expectedFingerprint) {
+        try { tx.abort(); } catch {}
+        return;
+      }
+      const rolledBackAt=new Date().toISOString();
+      store.put({id:META_CUTOVER,value:{...current,status:"verified-not-activated",rolledBackAt}});
+      store.put({id:META_ACTIVE,value:{...marker,status:"rolled-back",rolledBackAt}});
+    };
+  };
+  await done;
+  return {status:"rolled-back",sourceFingerprint:expectedFingerprint};
+}
+
+export class FamilyVaultRuntime {
+  constructor({db}) {
+    if(!db||typeof db.transaction!=="function") throw new TypeError("Se requiere IndexedDB abierta.");
+    this.db=db;
+    this.repository=null;
+    this.base=null;
+    this.keyring=null;
+    this.storage=null;
+    this.activeProfileId=null;
+    this.familyVaultKey=null;
+    this.state="locked";
+  }
+  async #prepare(familyVaultKey, storeMap=STORE_MAP) {
+    if(!familyVaultKey) throw new TypeError("La clave de la bóveda familiar es obligatoria.");
+    const adapter=createProfileNamespaceAdapter(this.db,storeMap);
+    const repository=new EncryptedVaultRepository({adapter,key:familyVaultKey});
+    const base=new VaultStorageService(repository);
+    const [records,preferences,outbox]=await Promise.all([base.allRecords(),base.allPreferences(),base.allOutbox()]);
+    const familyAccessState=await base.getPreference("_familyAccessState");
+    if(!familyAccessState||!Array.isArray(familyAccessState.profiles)||!familyAccessState.ownerDataKey) {
+      repository.lock(); throw new Error("Falta el manifiesto de acceso familiar cifrado.");
+    }
+    const descriptors=familyProfileDescriptorsFromState(familyAccessState);
+    const profileIds=Object.keys(descriptors).sort();
+    if(!profileIds.includes("owner")||new Set(profileIds).size!==profileIds.length) {
+      repository.lock(); throw new Error("El manifiesto de perfiles es inválido.");
+    }
+    return {repository,base,records,preferences,outbox,familyAccessState,descriptors,profileIds,
+      keyring:new FamilyProfileKeyring({familyVaultKey,descriptors})};
+  }
+  async activate({familyVaultKey,masterPin,profileId="owner",pin}) {
+    this.lock();
+    const status=await readMeta(this.db,META_CUTOVER);
+    if(status?.status!=="verified-not-activated"&&status?.status!=="active") {
+      throw new Error("El cutover familiar no está verificado; no se puede activar.");
+    }
+    const prepared=await this.#prepare(familyVaultKey);
+    try {
+      if(stable(prepared.profileIds)!==stable([...status.profileIds].sort())) throw new Error("Los perfiles del manifiesto no coinciden con el staging.");
+      const counts={records:prepared.records.length,preferences:prepared.preferences.length,outbox:prepared.outbox.length};
+      if(stable(counts)!==stable(status.counts)) throw new Error("Los conteos del namespace familiar no coinciden con el staging verificado.");
+      const admin=await authenticateFamilyAdmin(prepared.familyAccessState,masterPin);
+      await prepared.base.setPreference("_familyAccessState",admin.state);
+      if(!admin.authenticated) throw new Error(admin.reason==="locked"?"Administrador bloqueado temporalmente.":"PIN maestro incorrecto; la activación familiar fue rechazada.");
+      prepared.familyAccessState=admin.state;
+      await prepared.keyring.unlockAllForAdministrator();
+      // Authenticate every profile envelope before the marker can be committed.
+      for(const id of prepared.profileIds) {
+        const facade=new ProfileEncryptedStorage({base:prepared.base,activeProfileId:()=>id,keyResolver:key=>prepared.keyring.getKey(key),canReadInternalPreference:()=>id==="owner"});
+        await facade.allRecords(); await facade.allPreferences(); await facade.allOutbox();
+      }
+      prepared.keyring.lock();
+      const marker=await commitActivation(this.db,status);
+      if(marker?.status!=="active"||marker.sourceFingerprint!==status.sourceFingerprint) throw new Error("No se pudo confirmar el marcador de activación.");
+      const access=profileId==="owner"
+        ? await authenticateFamilyAdmin(prepared.familyAccessState,pin)
+        : await authenticateFamilyProfile(prepared.familyAccessState,profileId,pin);
+      await prepared.base.setPreference("_familyAccessState",access.state);
+      if(!access.authenticated) throw new Error(access.reason==="locked"?"Acceso temporalmente bloqueado.":"PIN del perfil incorrecto.");
+      prepared.familyAccessState=access.state;
+      await prepared.keyring.unlockProfile(profileId);
+      this.#install(prepared,profileId);
+      return {state:this.state,profileId,counts};
+    } catch(error) { prepared.keyring.lock(); prepared.repository.lock(); throw error; }
+  }
+  async unlockProfile({familyVaultKey,profileId,pin}) {
+    const marker=await readMeta(this.db,META_ACTIVE);
+    const status=await readMeta(this.db,META_CUTOVER);
+    if(marker?.status!=="active"||marker.namespace!=="profileVault"||
+       status?.status!=="active"||marker.sourceFingerprint!==status.sourceFingerprint||
+       stable(marker.profileIds)!==stable(status.profileIds) ||
+       stable(marker.counts)!==stable(status.counts)) {
+      throw new Error("La bóveda familiar no tiene una activación íntegra. Acceso bloqueado.");
+    }
+    const prepared=await this.#prepare(familyVaultKey);
+    try {
+      const actualCounts={records:prepared.records.length,preferences:prepared.preferences.length,outbox:prepared.outbox.length};
+      if(stable(actualCounts)!==stable(marker.counts)) throw new Error("Los conteos del namespace activo cambiaron; acceso bloqueado.");
+      if(stable(prepared.profileIds)!==stable([...marker.profileIds].sort())) throw new Error("El manifiesto activo no coincide con las claves disponibles.");
+      if(!prepared.profileIds.includes(profileId)) throw new Error("El perfil solicitado no existe en la bóveda familiar.");
+      const access=profileId==="owner"
+        ? await authenticateFamilyAdmin(prepared.familyAccessState,pin)
+        : await authenticateFamilyProfile(prepared.familyAccessState,profileId,pin);
+      await prepared.base.setPreference("_familyAccessState",access.state);
+      if(!access.authenticated) throw new Error(access.reason==="locked"?"Acceso temporalmente bloqueado.":"PIN incorrecto.");
+      prepared.familyAccessState=access.state;
+      await prepared.keyring.unlockProfile(profileId);
+      this.lock();
+      this.#install(prepared,profileId);
+      return {state:this.state,profileId};
+    } catch(error) { prepared.keyring.lock(); prepared.repository.lock(); throw error; }
+  }
+  #install(prepared,profileId) {
+    this.repository=prepared.repository; this.base=prepared.base; this.keyring=prepared.keyring;
+    this.familyVaultKey=prepared.keyring.familyVaultKey; this.activeProfileId=profileId;
+    this.profiles=[{id:"owner",name:"Perfil principal"},...prepared.familyAccessState.profiles.map(profile=>({id:profile.id,name:profile.name}))];
+    this.storage=new ProfileEncryptedStorage({base:this.base,activeProfileId:()=>this.activeProfileId,
+      keyResolver:id=>this.keyring.getKey(id),canReadInternalPreference:()=>this.activeProfileId==="owner"});
+    this.state="ready";
+  }
+  /**
+   * Atomically replace the active family namespace with a fully staged,
+   * authenticated family restore. Restore staging remains intact for audit.
+   */
+  async activateRestore({familyVaultKey,authorizationPin,masterPin,profileId="owner",pin}) {
+    if(this.state!=="ready"||this.activeProfileId!=="owner") throw new Error("La restauración requiere la bóveda activa y autorización del perfil principal.");
+    const currentState=await this.base.getPreference("_familyAccessState");
+    const authorization=await authenticateFamilyAdmin(currentState,authorizationPin);
+    if(!authorization.authenticated) {
+      await this.base.setPreference("_familyAccessState",authorization.state);
+      throw new Error(authorization.reason==="locked"?"Administrador bloqueado temporalmente.":"El PIN maestro de la bóveda actual es incorrecto.");
+    }
+    const txRead=this.db.transaction("vaultMeta","readonly");
+    const readDone=transactionDone(txRead);
+    const restoreRequest=txRead.objectStore("vaultMeta").get("familyVaultRestore");
+    const restoreMeta=await requestValue(restoreRequest); await readDone;
+    const staged=restoreMeta?.value;
+    if(staged?.status!=="verified-not-activated"||staged.version!==1||!staged.sourceFingerprint) {
+      throw new Error("No existe una restauración familiar verificada y pendiente de activación.");
+    }
+    const prepared=await this.#prepare(familyVaultKey,RESTORE_STORE_MAP);
+    try {
+      const counts={records:prepared.records.length,preferences:prepared.preferences.length,outbox:prepared.outbox.length};
+      if(stable(counts)!==stable(staged.counts)||stable(prepared.profileIds)!==stable([...staged.profileIds].sort())) {
+        throw new Error("El staging familiar cambió después de su verificación. No se reemplazó la bóveda activa.");
+      }
+      const admin=await authenticateFamilyAdmin(prepared.familyAccessState,masterPin);
+      await prepared.base.setPreference("_familyAccessState",admin.state);
+      if(!admin.authenticated) throw new Error(admin.reason==="locked"?"Administrador bloqueado temporalmente.":"PIN maestro incorrecto; restauración rechazada.");
+      prepared.familyAccessState=admin.state;
+      await prepared.keyring.unlockAllForAdministrator();
+      for(const id of prepared.profileIds) {
+        const facade=new ProfileEncryptedStorage({base:prepared.base,activeProfileId:()=>id,
+          keyResolver:key=>prepared.keyring.getKey(key),canReadInternalPreference:()=>id==="owner"});
+        await facade.allRecords(); await facade.allPreferences(); await facade.allOutbox();
+      }
+      prepared.keyring.lock(); prepared.repository.lock();
+      const names=[...Object.values(STORE_MAP),"vaultMeta"];
+      const readStores=[...Object.values(RESTORE_STORE_MAP)];
+      const readTx=this.db.transaction(readStores,"readonly"),readFinished=transactionDone(readTx);
+      const raw={};
+      for(const [logical,physical] of Object.entries(RESTORE_STORE_MAP)) {
+        raw[logical]=await requestValue(readTx.objectStore(physical).getAll());
+        if(raw[logical].some(row=>row?.encrypted!==true||!row.envelope)) throw new Error("El staging contiene filas no cifradas; restauración cancelada.");
+      }
+      await readFinished;
+      const writeTx=this.db.transaction(names,"readwrite"),writeFinished=transactionDone(writeTx);
+      for(const [target,physical] of Object.entries(STORE_MAP)) {
+        const store=writeTx.objectStore(physical); store.clear();
+        for(const row of raw[target] ?? []) store.put(row);
+      }
+      const active={version:1,status:"active",namespace:"profileVault",sourceFingerprint:staged.sourceFingerprint,
+        profileIds:staged.profileIds,counts,activatedAt:new Date().toISOString(),restored:true};
+      writeTx.objectStore("vaultMeta").put({id:"familyVaultActive",value:active});
+      writeTx.objectStore("vaultMeta").put({id:"familyVaultCutover",value:{status:"active",version:1,
+        sourceFingerprint:staged.sourceFingerprint,profileIds:staged.profileIds,counts,total:staged.total,
+        activatedAt:active.activatedAt,restored:true}});
+      writeTx.objectStore("vaultMeta").put({id:"familyVaultRestore",value:{...staged,status:"active",
+        activatedAt:active.activatedAt,activeStoresReplaced:true}});
+      await writeFinished;
+      this.lock();
+      const current=await this.#prepare(familyVaultKey);
+      const access=profileId==="owner"
+        ? await authenticateFamilyAdmin(current.familyAccessState,pin)
+        : await authenticateFamilyProfile(current.familyAccessState,profileId,pin);
+      await current.base.setPreference("_familyAccessState",access.state);
+      if(!access.authenticated) throw new Error(access.reason==="locked"?"Acceso temporalmente bloqueado.":"PIN del perfil restaurado incorrecto.");
+      current.familyAccessState=access.state;
+      await current.keyring.unlockProfile(profileId);
+      this.#install(current,profileId);
+      return {state:this.state,profileId,counts,restored:true};
+    } catch(error) { prepared.keyring.lock(); prepared.repository.lock(); throw error; }
+  }
+  async addProfile({name,pin,masterPin}) {
+    if(this.state!=="ready"||this.activeProfileId!=="owner") throw new Error("Solo el perfil principal puede incorporar integrantes.");
+    const state=await this.base.getPreference("_familyAccessState");
+    const admin=await authenticateFamilyAdmin(state,masterPin);
+    if(!admin.authenticated) { await this.base.setPreference("_familyAccessState",admin.state); throw new Error(admin.reason==="locked"?"Administrador bloqueado temporalmente.":"PIN maestro incorrecto."); }
+    const next=await addFamilyProfileWithDataKey(admin.state,{name,pin},this.keyring);
+    const profileIds=["owner",...next.profiles.map(profile=>profile.id)].sort();
+    const [cutover,active]=await Promise.all([readMeta(this.db,META_CUTOVER),readMeta(this.db,META_ACTIVE)]);
+    if(cutover?.status!=="active"||active?.status!=="active"||active.namespace!=="profileVault"||
+       cutover.sourceFingerprint!==active.sourceFingerprint||stable(cutover.profileIds)!==stable(active.profileIds)) {
+      this.keyring.lock();
+      throw new Error("La bóveda activa no tiene metadatos íntegros; no se puede ampliar el grupo.");
+    }
+    const updatedAt=new Date().toISOString();
+    await this.repository.applyBatch({
+      puts:[{kind:"preferences",item:{key:"_familyAccessState",value:next,updatedAt}}],
+      metaPuts:[
+        {id:META_CUTOVER,value:{...cutover,profileIds,updatedAt}},
+        {id:META_ACTIVE,value:{...active,profileIds,updatedAt}}
+      ]
+    });
+    const familyVaultKey=this.familyVaultKey;
+    this.lock();
+    const prepared=await this.#prepare(familyVaultKey);
+    await prepared.keyring.unlockProfile("owner");
+    this.#install(prepared,"owner");
+    return {id:next.profiles[next.profiles.length-1].id,name:String(name).trim(),profileIds};
+  }
+  async rollbackActivation() {
+    const marker=await readMeta(this.db,META_ACTIVE);
+    if(marker?.status!=="active"||!marker.sourceFingerprint) throw new Error("No hay una activación familiar vigente que revertir.");
+    const result=await commitRollback(this.db,marker.sourceFingerprint);
+    this.lock();
+    return result;
+  }
+  lock() {
+    this.keyring?.lock(); this.repository?.lock();
+    this.repository=null; this.base=null; this.keyring=null; this.storage=null;
+    this.familyVaultKey=null; this.activeProfileId=null; this.profiles=[]; this.state="locked";
+  }
+  listProfiles() {
+    if(this.state!=="ready") throw new Error("La bóveda familiar está bloqueada.");
+    return this.profiles.map(profile=>({...profile}));
+  }
+  getStorage() {
+    if(this.state!=="ready"||!this.storage) throw new Error("La bóveda familiar está bloqueada.");
+    return this.storage;
+  }
+}

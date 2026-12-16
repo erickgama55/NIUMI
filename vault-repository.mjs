@@ -25,6 +25,28 @@ export class EncryptedVaultRepository {
     await this.adapter.put(STORE[kind],{id,envelope,encrypted:true,schemaVersion:1});
     return id;
   }
+
+  async applyBatch({puts=[],deletes=[],metaPuts=[]}={}) {
+    this.#assert();
+    if(!Array.isArray(puts)||!Array.isArray(deletes)||!Array.isArray(metaPuts)||typeof this.adapter.applyBatch!=="function") {
+      throw new Error("El adaptador no admite transacciones atómicas; se rechaza la mutación.");
+    }
+    const encryptedPuts=[];
+    for(const entry of puts) {
+      const kind=entry?.kind,item=entry?.item,id=this.#id(kind,item);
+      const envelope=await encryptVaultValue(this.key,item,context(kind,id));
+      encryptedPuts.push({store:STORE[kind],row:{id,envelope,encrypted:true,schemaVersion:1}});
+    }
+    const safeDeletes=deletes.map(entry=>{
+      const kind=entry?.kind,id=entry?.id;
+      if(!ALLOWED.has(kind)||typeof id!=="string"||!id.trim()||id.length>512) throw new Error("Eliminación de lote inválida.");
+      return {store:STORE[kind],id};
+    });
+    if(metaPuts.length && typeof this.adapter.applyBatchWithMeta!=="function") throw new Error("El adaptador no admite una actualización atómica de metadatos.");
+    if(metaPuts.length) await this.adapter.applyBatchWithMeta({puts:encryptedPuts,deletes:safeDeletes,metaPuts});
+    else await this.adapter.applyBatch({puts:encryptedPuts,deletes:safeDeletes});
+    return {puts:encryptedPuts.length,deletes:safeDeletes.length};
+  }
   async get(kind,id){
     this.#assert(); if(!ALLOWED.has(kind)||typeof id!=='string') throw new Error('Consulta inválida.');
     const row=await this.adapter.get(STORE[kind],id); if(!row) return undefined;

@@ -94,6 +94,16 @@ assert.ok(worker.includes('const ownerDecoded = decoded.filter(record => record.
 assert.ok(app.includes('isAllowedFitoEndpoint(value)'));
 assert.ok(app.includes('./fito-endpoint-security.mjs'));
 assert.ok(app.includes('async function setFitoCloudConsent(enabled)'));
+assert.ok(app.includes('if(vaultDescriptor||activeProfileId!=="owner"||!currentUser'), 'Remote Fito preferences must be blocked while the encrypted vault is active.');
+assert.ok(app.includes('if(vaultDescriptor)return fitoLocalReply(message);'), 'Fito must remain local while E2EE sync is unavailable.');
+assert.ok(app.includes('data-switch-family-profile'), 'The family UI must expose PIN-gated profile switching after vault activation.');
+assert.ok(app.includes('vaultRuntime.unlockProfile({familyVaultKey:vaultSessionKey,profileId,pin})'), 'Profile switching must authenticate the selected profile through the family runtime.');
+assert.ok(app.includes('activeProfileId=profileId;'), 'The app must update its active profile only after successful authentication.');
+assert.ok(app.includes('if(activeProfileId!=="owner"){'), 'Family administration metadata must remain hidden outside the owner profile.');
+
+assert.ok(app.includes('if(vaultDescriptor)throw new Error("El consentimiento remoto de Fito está pausado'), 'Remote Fito consent must not be enabled while the encrypted vault is active.');
+assert.ok(app.includes('La conexión remota está pausada mientras la bóveda cifrada está activa'), 'The UI must disclose why remote Fito is paused.');
+
 assert.ok(!app.includes('getPref("_fitoConsentUid")'));
 assert.ok(app.includes('Consentimiento registrado en Firestore para esta cuenta.'));
 assert.ok(app.includes('fitoRevokeConsent'));
@@ -116,11 +126,16 @@ assert.ok(app.includes('const prefix=`profile:${activeProfileId}:`'));
 assert.ok(app.includes('normalizeProfilePreferenceKey(remote.key, activeProfileId)'));
 assert.equal(normalizeProfilePreferenceKey('nutritionTargets', 'owner'), 'profile:owner:nutritionTargets');
 assert.equal(normalizeProfilePreferenceKey('profile:owner:profile:owner:settings', 'owner'), 'profile:owner:settings');
-assert.equal(normalizeProfilePreferenceKey('profile:paty:settings', 'owner'), 'profile:paty:settings');
+assert.throws(() => normalizeProfilePreferenceKey('profile:paty:settings', 'owner'), /otro perfil/);
 assert.ok(app.includes('filter(op=>isCurrentProfileOutbox(op,activeProfileId,legacyProfilesArchive.length>0))'));
 assert.ok(app.includes('isCurrentProfilePreferenceKey(x.key,activeProfileId)'));
 assert.ok(app.includes('Se detectaron perfiles locales heredados'));
 assert.ok(app.includes('fitoConversationHistory'));
+assert.ok(app.includes('conversación guardada en este perfil'), 'Fito must retrieve prior conversation turns from the active profile only.');
+assert.ok(app.includes('assessment?.exercise?.status==="review_required"'), 'Fito must honor confirmed exercise safety restrictions.');
+assert.ok(app.includes('assessment?.exercise?.level==="beginner"'), 'Fito must adapt local exercise guidance to the confirmed assessment.');
+assert.ok(app.includes('await getPref("assessmentResponses")'), 'Fito must read assessment responses from the active profile.');
+assert.ok(app.includes('await getPref("personalizationConfig")'), 'Fito must read the active profile confirmed personalization.');
 assert.ok(app.includes('fitoSaveMemory'));
 assert.ok(app.includes('Memoria local guardada para este perfil.'));
 assert.ok(app.includes('La nota que guardaste para este perfil es:'));

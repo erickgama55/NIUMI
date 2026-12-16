@@ -4,7 +4,7 @@ const app=fs.readFileSync(new URL('../app.js',import.meta.url),'utf8');
 const css=fs.readFileSync(new URL('../styles.css',import.meta.url),'utf8');
 const sw=fs.readFileSync(new URL('../sw.js',import.meta.url),'utf8');
 const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
-assert.match(app,/APP_VERSION="3\.2\.5-nutrition-fito-profile"/);
+assert.match(app,/APP_VERSION="3\.3\.0-integral-wellbeing"/);
 for(const id of ['vaultCreate','vaultUnlock','vaultRecover','vaultLock','vaultRemember','vaultForgetDevice','vaultRotateRecovery','vaultStageMigration','vaultPurgePlaintext','vaultRestoreFile','vaultRestorePreview','vaultRestoreApply','privacyExport','privacyExportEncrypted','privacyClear','privacySignout','privacyVerifyEmail'])assert.ok(app.includes('id="'+id+'"'),'Missing privacy control: '+id);
 assert.ok(app.includes('Reglas en el repositorio · publicación en Firebase no verificada aquí'));
 assert.ok(app.includes('No disponible en esta versión'));
@@ -22,7 +22,24 @@ assert.ok(clear.includes('localStorage.removeItem("niumi_device_id")'),'Remove t
 assert.ok(!/deleteDoc\(|collection\(cloud/.test(clear),'Local clear must not delete Firestore documents');
 for(const cls of ['privacy-hero','privacy-section','privacy-callout','privacy-status-grid','privacy-facts'])assert.ok(css.includes('.'+cls),'Missing style: '+cls);
 assert.ok(css.includes('@media(max-width:600px)')&&css.includes('.privacy-actions .btn{width:100%;min-height:44px}'));
-assert.match(sw,/niumi-shell-v3\.2\.5-nutrition-fito/);
+assert.match(sw,/niumi-shell-v3\.3\.0-integral/);
 assert.ok(sw.includes('"/styles.css"')&&sw.includes('"/app.js"'));
-assert.match(html,/versión 3\.2\.5/);
+assert.match(html,/versión 3.3/);
 console.log('PASS: privacy center controls, honest security states, responsive styles, PWA cache and full local IndexedDB wipe integrity.');
+
+assert.ok(app.includes('DB="niumi_integral_10",VER=8'), 'IndexedDB schema must advance for isolated family cutover stores');
+for (const store of ['familyRestoreVaultRecords','familyRestoreVaultPreferences','familyRestoreVaultOutbox']) assert.ok(app.includes(`"${store}"`), `Missing isolated family restore staging store: ${store}`);
+for (const store of ['profileVaultRecords','profileVaultPreferences','profileVaultOutbox']) assert.ok(app.includes(`"${store}"`), 'Missing isolated family cutover store: '+store);
+assert.ok(app.includes('assertCurrentProfileRecord(record,activeProfileId)'), 'Record writes must reject foreign profile IDs');
+assert.ok(app.includes('assertCurrentProfilePreferenceKey(key,activeProfileId)'), 'Preference reads and writes must reject foreign profile keys');
+assert.ok(app.includes('createFamilyAccessWithOwner(master,vaultSessionKey)'), 'Initial family setup must create an owner data-key descriptor wrapped by the vault');
+assert.ok(app.includes('addFamilyProfileWithDataKey(state,{name,pin},keyring)'), 'New family profiles must receive independent data-key descriptors');
+assert.ok(app.includes('ensureFamilyProfileDataKeys(state,keyring)'), 'Legacy family states must be upgraded after administrator authentication');
+assert.ok(app.includes('El cambio de perfil seguirá bloqueado'), 'Profile switching must remain disabled until data migration is integrated');
+assert.ok(app.includes('if (!isCurrentProfilePreferenceKey(d.id, activeProfileId)) continue;'), 'Remote preferences must be filtered before canonicalization');
+
+assert.ok(app.includes('import { FamilyVaultRuntime } from "./family-vault-runtime.mjs";'), 'Application must load the isolated family runtime');
+assert.ok(app.includes('vaultRuntime=await createUnlockedVaultRuntime(key)'), 'Vault password and recovery unlocks must route through the selected runtime');
+assert.ok(app.includes('new FamilyVaultRuntime({db})'), 'Family cutover metadata must select the family runtime');
+assert.ok(app.includes('La restauración individual antigua no puede modificar la bóveda familiar'), 'Legacy single-profile restore must fail closed in family mode');
+assert.ok(app.includes('vaultRuntime instanceof FamilyVaultRuntime'), 'Family mode must block legacy destructive controls');

@@ -1,0 +1,45 @@
+// Equivalencias de inventario NIÚMI.
+// No se infiere peso de piezas, paquetes ni densidad: el usuario debe configurarlos.
+const number = value => value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value)) ? Number(value) : null;
+const unitKey = value => String(value || "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+const MASS = new Set(["g","gr","gramo","gramos","kg","kilogramo","kilogramos"]);
+const VOLUME = new Set(["ml","mililitro","mililitros","l","lt","litro","litros"]);
+const PIECE = new Set(["pieza","piezas","pza","pzas","unidad","unidades"]);
+const PACKAGE = new Set(["paquete","paquetes","pack","packs","bolsa","bolsas","caja","cajas"]);
+
+export function normalizeInventoryUnit(unit) {
+  const key = unitKey(unit);
+  if (MASS.has(key)) return key.startsWith("k") ? "kg" : "g";
+  if (VOLUME.has(key)) return key === "l" || key === "lt" || key.startsWith("litro") ? "L" : "ml";
+  if (PIECE.has(key)) return "pieza";
+  if (PACKAGE.has(key)) return "paquete";
+  return null;
+}
+
+export function toComparableQuantity({ quantity, unit, equivalenceValue = null, equivalenceUnit = null, densityGPerMl = null } = {}) {
+  const q = number(quantity), normalized = normalizeInventoryUnit(unit);
+  if (q === null || q < 0 || !normalized) return { quantity: null, unit: null, reason: "invalid_quantity_or_unit" };
+  if (normalized === "g") return { quantity: q, unit: "g", reason: null };
+  if (normalized === "kg") return { quantity: q * 1000, unit: "g", reason: null };
+  if (normalized === "ml") return { quantity: q, unit: "ml", reason: null };
+  if (normalized === "L") return { quantity: q * 1000, unit: "ml", reason: null };
+
+  const perItem = number(equivalenceValue), baseUnit = normalizeInventoryUnit(equivalenceUnit);
+  if ((normalized === "pieza" || normalized === "paquete") && perItem !== null && perItem > 0 && (baseUnit === "g" || baseUnit === "kg" || baseUnit === "ml" || baseUnit === "L")) {
+    const factor = baseUnit === "kg" ? 1000 : baseUnit === "L" ? 1000 : 1;
+    const targetUnit = baseUnit === "g" || baseUnit === "kg" ? "g" : "ml";
+    return { quantity: q * perItem * factor, unit: targetUnit, reason: null, equivalence: { quantity: perItem, unit: baseUnit } };
+  }
+  return { quantity: null, unit: null, reason: "explicit_equivalence_required" };
+}
+
+export function toComparableMass({ quantity, unit, equivalenceValue = null, equivalenceUnit = null, densityGPerMl = null } = {}) {
+  const comparable = toComparableQuantity({ quantity, unit, equivalenceValue, equivalenceUnit });
+  if (comparable.unit === "g") return comparable;
+  if (comparable.unit === "ml") {
+    const density = number(densityGPerMl);
+    if (density !== null && density > 0) return { quantity: comparable.quantity * density, unit: "g", reason: null, densityGPerMl: density };
+    return { quantity: null, unit: null, reason: "density_required_for_volume_to_mass" };
+  }
+  return { quantity: null, unit: null, reason: comparable.reason || "mass_equivalence_required" };
+}
