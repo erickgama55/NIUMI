@@ -212,7 +212,6 @@ export class FamilyVaultRuntime {
     } catch(error) { prepared.keyring.lock(); prepared.repository.lock(); throw error; }
   }
   async unlockProfile({familyVaultKey,profileId,pin}) {
-    this.lock();
     const marker=await readMeta(this.db,META_ACTIVE);
     const status=await readMeta(this.db,META_CUTOVER);
     if(marker?.status!=="active"||marker.namespace!=="profileVault"||
@@ -234,6 +233,7 @@ export class FamilyVaultRuntime {
       if(!access.authenticated) throw new Error(access.reason==="locked"?"Acceso temporalmente bloqueado.":"PIN incorrecto.");
       prepared.familyAccessState=access.state;
       await prepared.keyring.unlockProfile(profileId);
+      this.lock();
       this.#install(prepared,profileId);
       return {state:this.state,profileId};
     } catch(error) { prepared.keyring.lock(); prepared.repository.lock(); throw error; }
@@ -241,6 +241,7 @@ export class FamilyVaultRuntime {
   #install(prepared,profileId) {
     this.repository=prepared.repository; this.base=prepared.base; this.keyring=prepared.keyring;
     this.familyVaultKey=prepared.keyring.familyVaultKey; this.activeProfileId=profileId;
+    this.profiles=prepared.familyAccessState.profiles.map(profile=>({id:profile.id,name:profile.name}));
     this.storage=new ProfileEncryptedStorage({base:this.base,activeProfileId:()=>this.activeProfileId,
       keyResolver:id=>this.keyring.getKey(id),canReadInternalPreference:()=>this.activeProfileId==="owner"});
     this.state="ready";
@@ -255,7 +256,11 @@ export class FamilyVaultRuntime {
   lock() {
     this.keyring?.lock(); this.repository?.lock();
     this.repository=null; this.base=null; this.keyring=null; this.storage=null;
-    this.familyVaultKey=null; this.activeProfileId=null; this.state="locked";
+    this.familyVaultKey=null; this.activeProfileId=null; this.profiles=[]; this.state="locked";
+  }
+  listProfiles() {
+    if(this.state!=="ready") throw new Error("La bóveda familiar está bloqueada.");
+    return this.profiles.map(profile=>({...profile}));
   }
   getStorage() {
     if(this.state!=="ready"||!this.storage) throw new Error("La bóveda familiar está bloqueada.");
