@@ -20,7 +20,11 @@ NIÚMI utiliza una cuenta familiar principal con perfiles individuales. Cada per
 - family-vault-cutover.mjs: convierte el staging familiar al formato de filas que consume la fachada.
 - family-vault-cutover-persistence.mjs: persiste el staging en un namespace separado, reanudable y cifrado; relee y verifica cada fila.
 - indexeddb-family-vault-adapter.mjs: usa stores dedicados para el repositorio familiar preparado.
-- El cutover termina en verified-not-activated. No cambia lectores, no elimina datos originales y no activa perfiles.
+- El cutover termina en verified-not-activated. No elimina datos originales ni activa perfiles durante la preparación.
+- `family-vault-runtime.mjs` abre el namespace aislado `profileVault*`, autentica todos los sobres externos con la DEK familiar y valida cada registro, preferencia y outbox con la clave individual de su perfil.
+- La activación escribe `familyVaultActive` y cambia `familyVaultCutover` a active dentro de una sola transacción IndexedDB `vaultMeta`. La activación se rechaza si fingerprint, perfiles o conteos no coinciden.
+- Tras activar, `ProfileEncryptedStorage` se monta sobre `VaultStorageService` y `EncryptedVaultRepository` usando exclusivamente `profileVault*`. El runtime exige PIN de perfil; el perfil owner utiliza la credencial maestra porque no tiene PIN individual separado en el esquema actual.
+- `app.js` selecciona el runtime familiar cuando existe metadata de cutover; si esa metadata está en un estado intermedio, no cae silenciosamente al runtime legacy. La limpieza irreversible de datos originales permanece deshabilitada para el runtime familiar.
 
 ### Escrituras atómicas
 La fachada ProfileEncryptedStorage ya agrupa cada cambio de registro o preferencia con su operación outbox en una sola mutación.
@@ -44,7 +48,7 @@ Esta garantía está cubierta por pruebas automatizadas y un adaptador simulado.
 
 ## Pendiente antes de activar perfiles
 1. Implementar persistencia atómica del plan familiar restaurado, incluyendo descriptores y _familyAccessState, con staging, verificación, rollback y marcador de activación.
-2. Integrar el cutover familiar con VaultRuntime, lectores y escritores activos. El cambio del marcador y el enrutamiento deben ocurrir de forma atómica.
+2. Completar pruebas reales de interrupción y reanudación de activación en Safari/iOS y revisar el flujo de bloqueo/recuperación desde la interfaz.
 3. Completar el respaldo/restore en la aplicación, sin relajar la validación del respaldo individual existente.
 4. Aislar el contexto local de Fito y bloquear cualquier lectura o respuesta con datos de otro perfil.
 5. Mantener la sincronización remota sensible bloqueada hasta diseñar y probar cifrado de extremo a extremo real.
@@ -66,5 +70,17 @@ Esta garantía está cubierta por pruebas automatizadas y un adaptador simulado.
 - La persistencia es reanudable ante interrupciones, verifica conteos y contenido tras releer todas las filas y marca `verified-not-activated` únicamente después de validar el staging.
 - La restauración no modifica `vaultRecords`, `vaultPreferences` ni `vaultOutbox`, no cambia lectores y no activa perfiles.
 - IndexedDB se actualizó a versión 8 para crear tres almacenes separados de restauración familiar.
-- La activación atómica, el enrutamiento de lectores/escritores y el rollback de la activación siguen pendientes. No conectar esta fase a la interfaz ni habilitar el selector familiar.
+- La activación familiar del cutover principal y el enrutamiento por perfil están conectados al runtime de aplicación. El staging de restauración portable sigue siendo preflight-only: todavía no se activa directamente; debe convertirse al namespace cutover verificado mediante un procedimiento explícito antes de usarlo.
+- No se habilita todavía el selector de perfiles. La interfaz sigue iniciando en owner; el cambio de perfil requiere completar Fito, restauración familiar integrada y pruebas de dispositivo.
 - Las pruebas automatizadas cubren interrupción/reanudación, cifrado exterior, conservación del almacén activo y persistencia de `_familyAccessState`. La validación real de Safari/iOS sigue pendiente.
+
+
+## Activación familiar y fachada de almacenamiento · integración actual
+
+- `FamilyVaultRuntime` lee el estado `familyVaultCutover`, verifica el namespace aislado `profileVault*`, recupera `_familyAccessState` desde la bóveda cifrada y valida todos los datos de cada perfil con su clave independiente antes de activar.
+- El marcador `familyVaultActive` y el estado `familyVaultCutover.status=active` se escriben en una sola transacción IndexedDB. Se conserva el staging y no se mueven ni eliminan filas originales.
+- La fachada `ProfileEncryptedStorage` se compone sobre `VaultStorageService`; el repositorio exterior conserva cifrado familiar y cada payload mantiene cifrado individual. Las mutaciones de registro/preferencia y outbox usan la transacción multialmacén atómica.
+- `app.js` enruta el desbloqueo y recuperación por el runtime familiar cuando existe un cutover. Si el cutover está en estado intermedio, la aplicación falla cerrada en vez de abrir el runtime anterior.
+- La restauración portable permanece en `familyRestoreVault*` y no se confunde con el namespace cutover. No se activa ni se mezcla automáticamente.
+- Pruebas automatizadas nuevas: activación, rechazo de PIN maestro incorrecto, rechazo de PIN individual incorrecto, aislamiento de lectura por perfil, marcador persistente y conservación del namespace.
+- Aún falta validar transacciones y recuperación ante cierre abrupto en Safari/iOS real; las pruebas de GitHub Actions usan IndexedDB simulada.
