@@ -290,6 +290,7 @@ export class FamilyVaultRuntime {
         throw new Error("El staging familiar cambió después de su verificación. No se reemplazó la bóveda activa.");
       }
       const admin=await authenticateFamilyAdmin(prepared.familyAccessState,masterPin);
+      await prepared.base.setPreference("_familyAccessState",admin.state);
       if(!admin.authenticated) throw new Error(admin.reason==="locked"?"Administrador bloqueado temporalmente.":"PIN maestro incorrecto; restauración rechazada.");
       prepared.familyAccessState=admin.state;
       await prepared.keyring.unlockAllForAdministrator();
@@ -339,7 +340,7 @@ export class FamilyVaultRuntime {
     if(this.state!=="ready"||this.activeProfileId!=="owner") throw new Error("Solo el perfil principal puede incorporar integrantes.");
     const state=await this.base.getPreference("_familyAccessState");
     const admin=await authenticateFamilyAdmin(state,masterPin);
-    if(!admin.authenticated) throw new Error(admin.reason==="locked"?"Administrador bloqueado temporalmente.":"PIN maestro incorrecto.");
+    if(!admin.authenticated) { await this.base.setPreference("_familyAccessState",admin.state); throw new Error(admin.reason==="locked"?"Administrador bloqueado temporalmente.":"PIN maestro incorrecto."); }
     const next=await addFamilyProfileWithDataKey(admin.state,{name,pin},this.keyring);
     const profileIds=["owner",...next.profiles.map(profile=>profile.id)].sort();
     const [cutover,active]=await Promise.all([readMeta(this.db,META_CUTOVER),readMeta(this.db,META_ACTIVE)]);
