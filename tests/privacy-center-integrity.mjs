@@ -26,3 +26,7 @@ assert.match(sw,/niumi-shell-v3\.3\.0-integral/);
 assert.ok(sw.includes('"/styles.css"')&&sw.includes('"/app.js"'));
 assert.match(html,/versión 3.3/);
 console.log('PASS: privacy center controls, honest security states, responsive styles, PWA cache and full local IndexedDB wipe integrity.');
+
+assert.ok(app.includes('assertCurrentProfileRecord(record,activeProfileId)'), 'Record writes must reject foreign profile IDs');
+assert.ok(app.includes('assertCurrentProfilePreferenceKey(key,activeProfileId)'), 'Preference reads and writes must reject foreign profile keys');
+assert.ok(app.includes('if (!isCurrentProfilePreferenceKey(d.id, activeProfileId)) continue;'), 'Remote preferences must be filtered before canonicalization');
