@@ -14,6 +14,12 @@ import {
 
 const ENCRYPTED_KIND = "family-encrypted-v1";
 const PREF_MARKER = "__niumiFamilyEncryptedV1";
+const physicalId = (profileId, logicalId) => `${profileId}::${encodeURIComponent(logicalId)}`;
+const logicalId = (profileId, storedId) => {
+  const prefix = `${profileId}::`;
+  if (typeof storedId !== "string" || !storedId.startsWith(prefix)) throw new Error("Identificador físico de otro perfil.");
+  try { return decodeURIComponent(storedId.slice(prefix.length)); } catch { throw new Error("Identificador físico dañado."); }
+};
 
 function assertProfileId(value) {
   if (typeof value !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(value)) {
@@ -59,9 +65,10 @@ export class ProfileEncryptedStorage {
     }
     if (record.familyEncrypted === true) throw new Error("El registro ya está cifrado; no se aceptará doble envoltura.");
     const key = await this.#key(profileId);
+    const storedId = physicalId(profileId, record.id);
     const packet = await encryptFamilyProfileValue(profileId,"records",record.id,record,key);
     const stored = {
-      id: record.id, kind: ENCRYPTED_KIND, profileId, familyEncrypted: true,
+      id: storedId, logicalId: record.id, kind: ENCRYPTED_KIND, profileId, familyEncrypted: true,
       data: { [PREF_MARKER]: packet },
       createdAt: record.createdAt || new Date().toISOString(),
       updatedAt: record.updatedAt || new Date().toISOString(),
@@ -83,23 +90,30 @@ export class ProfileEncryptedStorage {
   }
   async getRecord(id) {
     const active = this.activeProfileId();
-    const stored = await this.base.getRecord(id);
+    const stored = await this.base.getRecord(physicalId(active,id));
     if (!stored) return undefined;
     if (stored.profileId !== active) return undefined;
-    return this.#decodeRecord(stored,active);
+    const decoded = await this.#decodeRecord(stored,active);
+    if (decoded.id !== id) throw new Error("El identificador lógico no coincide con el registro.");
+    return decoded;
   }
   async allRecords() {
     const active = this.activeProfileId();
     const rows = await this.base.allRecords();
     const visible = rows.filter(row => row?.profileId === active);
     const result = [];
-    for (const row of visible) result.push(await this.#decodeRecord(row,active));
+    for (const row of visible) {
+      const decoded = await this.#decodeRecord(row,active);
+      if (decoded.id !== logicalId(active,row.id)) throw new Error("El identificador físico y lógico no coinciden.");
+      result.push(decoded);
+    }
     return result;
   }
   async deleteRecord(id) {
     const visible = await this.getRecord(id);
     if (!visible) throw new Error("No puedes eliminar un registro que no pertenece al perfil activo.");
-    return this.base.deleteRecord(id, new Date().toISOString(), this.activeProfileId());
+    const active = this.activeProfileId();
+    return this.base.deleteRecord(physicalId(active,id), new Date().toISOString(), active);
   }
   async getPreference(key) {
     if (key.startsWith("_")) return this.base.getPreference(key);
@@ -158,7 +172,10 @@ export class ProfileEncryptedStorage {
           if ((payload?.profileId || active) === active || op.profileId === active) throw new Error("La cola contiene un registro sin cifrado independiente.");
           continue;
         }
-        if (payload.profileId === active) result.push(op);
+        if (payload.profileId === active) {
+          const id = logicalId(active,payload.id);
+          result.push({...op,id,payload:{...payload,id}});
+        }
       } else if (op?.entity === "preference" && op.action === "upsert") {
         const profileId = parseProfilePreferenceKey(op.id);
         if (profileId !== active) continue;
@@ -166,7 +183,7 @@ export class ProfileEncryptedStorage {
         result.push(op);
       } else if (op?.entity === "record" && op.action === "delete") {
         if (typeof op.profileId !== "string") throw new Error("La cola contiene una eliminación sin perfil explícito.");
-        if (op.profileId === active) result.push(op);
+        if (op.profileId === active) result.push({...op,id:logicalId(active,op.id)});
       } else if (op?.profileId === active || op?.payload?.profileId === active) {
         result.push(op);
       }
