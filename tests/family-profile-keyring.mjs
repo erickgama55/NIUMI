@@ -5,7 +5,8 @@ import { createVault } from "../vault-crypto.mjs";
 import {
   createFamilyAccessWithOwner, addFamilyProfileWithDataKey,
   authenticateAndUnlockFamilyProfile, authenticateAdminAndUnlockAll,
-  resetFamilyPinAsAdministrator
+  resetFamilyPinAsAdministrator, FamilyProfileKeyring,
+  familyProfileDescriptorsFromState
 } from "../family-profile-keyring.mjs";
 
 const {key:familyVaultKey}=await createVault("long-primary-family-vault-passphrase");
@@ -16,7 +17,9 @@ assert.ok(keyring.getKey("owner"));
 state=await addFamilyProfileWithDataKey(state,{name:"Paty",pin:"246810"},keyring);
 const paty=state.profiles[0];
 assert.ok(paty.dataKey);
+assert.deepEqual(Object.keys(familyProfileDescriptorsFromState(state)).sort(),["owner",paty.id].sort());
 assert.throws(()=>keyring.getKey("owner"),/no está desbloqueada/);
+assert.throws(()=>keyring.getKey(paty.id),/no está desbloqueada/);
 
 let result=await authenticateAndUnlockFamilyProfile(state,paty.id,"000000",keyring);
 assert.equal(result.authenticated,false);
@@ -42,4 +45,10 @@ assert.ok(keyring.getKey(paty.id));
 
 keyring.lock();
 assert.throws(()=>keyring.getKey(paty.id),/no está desbloqueada/);
+const reloadedKeyring=new FamilyProfileKeyring({
+  familyVaultKey,
+  descriptors:familyProfileDescriptorsFromState(reset.state)
+});
+await reloadedKeyring.unlockProfile(paty.id);
+assert.ok(reloadedKeyring.getKey(paty.id));
 console.log("NIÚMI family profile keyring and PIN-gated unlock: PASS");
