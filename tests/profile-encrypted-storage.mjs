@@ -16,6 +16,15 @@ class MemoryStorage {
   async setPreference(key,value,updatedAt=new Date().toISOString(),{enqueue=true}={}){const row={key,value:structuredClone(value),updatedAt};this.preferences.set(key,row);if(enqueue&&!key.startsWith("_"))this.outbox.set(`preference:${key}`,{opId:`preference:${key}`,entity:"preference",action:"upsert",id:key,profileId:key.match(/^profile:([^:]+):/)?.[1]||"owner",payload:structuredClone(row)});return row;}
   async allPreferences(){return [...this.preferences.values()].map(x=>structuredClone(x));}
   async allOutbox(){return [...this.outbox.values()].map(x=>structuredClone(x));}
+  failAtomic=false;
+  async applyProfileMutation({puts=[],deletes=[]}={}) {
+    if(this.failAtomic) throw new Error("simulated atomic transaction failure");
+    const next={records:new Map(this.records),preferences:new Map(this.preferences),outbox:new Map(this.outbox)};
+    const keyOf={records:item=>item.id,preferences:item=>item.key,outbox:item=>item.opId};
+    for(const entry of puts) next[entry.kind].set(keyOf[entry.kind](entry.item),structuredClone(entry.item));
+    for(const entry of deletes) next[entry.kind].delete(entry.id);
+    this.records=next.records;this.preferences=next.preferences;this.outbox=next.outbox;
+  }
   async putOutbox(row){this.outbox.set(row.opId,structuredClone(row));}
   async removeOutbox(id){this.outbox.delete(id);}
 }
@@ -44,6 +53,12 @@ assert.throws(()=>storage.getPreferenceMeta("profile:paty:settings"),/otro perfi
 await assert.rejects(()=>storage.saveRecord({...original,id:"bad",profileId:"paty"}),/otro perfil/);
 const outbox=await storage.allOutbox();
 assert.equal(outbox.length,2);
+const beforeAtomic={records:await base.allRecords(),outbox:await base.allOutbox()};
+base.failAtomic=true;
+await assert.rejects(()=>storage.saveRecord({id:"atomic-fail",kind:"nutricion",profileId:"erick",data:{food:"arroz"}}),/simulated atomic transaction failure/);
+assert.deepEqual(await base.allRecords(),beforeAtomic.records,"A failed atomic write must not persist the record.");
+assert.deepEqual(await base.allOutbox(),beforeAtomic.outbox,"A failed atomic write must not persist an orphan outbox row.");
+base.failAtomic=false;
 assert.equal(outbox[0].payload.familyEncrypted,true);
 active="paty";
 assert.deepEqual(await storage.allRecords(),[]);
