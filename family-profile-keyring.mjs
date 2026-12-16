@@ -31,6 +31,7 @@ export class FamilyProfileKeyring {
     if (this.descriptors.has(profileId)) throw new Error("El perfil ya tiene una clave independiente.");
     const created = await createFamilyProfileDataKey(profileId,this.familyVaultKey);
     this.descriptors.set(profileId,created.descriptor);
+    this.keys.clear();
     this.keys.set(profileId,created.key);
     this.activeProfileId = profileId;
     this.adminAccess = false;
@@ -106,4 +107,15 @@ export async function authenticateAdminAndUnlockAll(state,masterPin,keyring,now=
 
 export async function resetFamilyPinAsAdministrator(state,profileId,masterPin,newPin,now=Date.now()) {
   return resetFamilyProfilePin(state,profileId,masterPin,newPin,now);
+}
+
+/** Collects JSON-safe key descriptors persisted with the family access state. */
+export function familyProfileDescriptorsFromState(state) {
+  if (!state || !Array.isArray(state.profiles)) throw new TypeError("Estado familiar inválido.");
+  const descriptors = {};
+  if (state.ownerDataKey) descriptors.owner = state.ownerDataKey;
+  for (const profile of state.profiles) {
+    if (profile?.dataKey) descriptors[profile.id] = profile.dataKey;
+  }
+  return descriptors;
 }
