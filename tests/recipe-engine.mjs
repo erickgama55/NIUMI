@@ -3,7 +3,7 @@ import {scaleFood,compareSubstitution,buildEmergencyMeals,calculateRecipeTotals}
 const food=(id,name,calories,protein,cost)=>({id,data:{food:name,portion:"100 g",calories,protein,carbs:0,fat:0,cost}});
 const chicken=food("c","Pollo",165,31,30),egg=food("e","Huevo",143,13,22),beans=food("b","Frijoles cocidos",127,8.7,12);
 assert.equal(scaleFood(chicken,150).protein,46.5);
-const diff=compareSubstitution({foodId:"c",grams:150},egg);assert.equal(diff.replacement.protein,19.5);assert.equal(diff.delta.protein,-27);
+const diff=compareSubstitution({...chicken,grams:150},egg);assert.equal(diff.replacement.protein,19.5);assert.equal(diff.delta.protein,-27);
 const emergency=buildEmergencyMeals({foods:[food("e","Huevo",143,13,22),food("t","Tortilla",218,5.7,3),food("f","Frijoles",127,8.7,12),food("j","Jitomate",18,.9,4)],availableIds:["e","t","f","j"]});
 assert.ok(emergency.length>=3);assert.equal(buildEmergencyMeals({foods:[chicken],availableIds:["c"]}).length,0);
 const total=calculateRecipeTotals([scaleFood(chicken,150),scaleFood(egg,100)],2);assert.equal(total.totals.protein,59.5);assert.equal(total.perServing.protein,29.75);
