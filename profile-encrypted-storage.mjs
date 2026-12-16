@@ -99,7 +99,7 @@ export class ProfileEncryptedStorage {
   async deleteRecord(id) {
     const visible = await this.getRecord(id);
     if (!visible) throw new Error("No puedes eliminar un registro que no pertenece al perfil activo.");
-    return this.base.deleteRecord(id);
+    return this.base.deleteRecord(id, new Date().toISOString(), this.activeProfileId());
   }
   async getPreference(key) {
     if (key.startsWith("_")) return this.base.getPreference(key);
@@ -158,7 +158,10 @@ export class ProfileEncryptedStorage {
         if (profileId !== active) continue;
         if (op.payload?.value?.[PREF_MARKER] !== true) throw new Error("La cola contiene una preferencia sin cifrado independiente.");
         result.push(op);
-      } else if (op?.profileId === active || op?.payload?.profileId === active || !op?.profileId) {
+      } else if (op?.entity === "record" && op.action === "delete") {
+        if (typeof op.profileId !== "string") throw new Error("La cola contiene una eliminación sin perfil explícito.");
+        if (op.profileId === active) result.push(op);
+      } else if (op?.profileId === active || op?.payload?.profileId === active) {
         result.push(op);
       }
     }
