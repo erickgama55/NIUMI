@@ -403,3 +403,20 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .assessment-result .notice{display:grid;gap:8px}
 .assessment-result h3,.assessment-result p{margin:0}
 @media(max-width:600px){.assessment-section{padding:12px}.assessment-options{grid-template-columns:1fr}.assessment-top{display:block}.assessment-top .pill{display:inline-block;margin-top:8px}}
+
+/* NIÚMI 3.3 · Centro de control diario */
+.daily-control{margin:18px 0 22px;padding:22px;border:1px solid var(--line);border-radius:var(--radius);background:linear-gradient(135deg,#fff 0%,#f6f8f3 100%)}
+.daily-control-head{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}
+.daily-control-head h2{margin:3px 0 6px;font:700 22px Manrope}
+.daily-control-head p:not(.eyebrow){margin:0;color:var(--muted);font-size:13px;line-height:1.55}
+.daily-control-mark{display:grid;place-items:center;width:40px;height:40px;border-radius:50%;background:#e7efe6;color:var(--green);font-size:22px;flex:0 0 auto}
+.daily-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:18px 0}
+.daily-metrics article{min-width:0;padding:13px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.82)}
+.daily-metrics span,.daily-metrics small{display:block;color:var(--muted);font-size:11px}
+.daily-metrics strong{display:block;margin:7px 0 4px;font:700 19px Manrope;color:var(--ink2);overflow-wrap:anywhere}
+.daily-next-action{padding:17px;border-radius:13px;background:#202a27;color:#fff}
+.daily-next-action .daily-action-type{display:block;font:700 16px Manrope;color:#f0d9a7}
+.daily-next-action p{margin:8px 0 14px;color:#e2e6df;font-size:13px;line-height:1.6}
+.daily-next-action .btn{border-color:#b8c8b8;color:#fff}
+.daily-control-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:14px;color:var(--muted);font-size:12px}
+@media(max-width:700px){.daily-control{padding:17px}.daily-control-head h2{font-size:19px}.daily-metrics{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.daily-metrics strong{font-size:17px}.daily-control-foot{align-items:flex-start;flex-direction:column}}
