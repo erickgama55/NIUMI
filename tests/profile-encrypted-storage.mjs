@@ -1,0 +1,53 @@
+import assert from "node:assert/strict";
+import { webcrypto } from "node:crypto";
+globalThis.crypto ||= webcrypto;
+import { createVault } from "../vault-crypto.mjs";
+import { createFamilyProfileDataKey } from "../family-profile-crypto.mjs";
+import { ProfileEncryptedStorage } from "../profile-encrypted-storage.mjs";
+
+class MemoryStorage {
+  records=new Map(); preferences=new Map(); outbox=new Map();
+  async saveRecord(row){this.records.set(row.id,structuredClone(row));this.outbox.set(`record:${row.id}`,{opId:`record:${row.id}`,entity:"record",action:"upsert",id:row.id,profileId:row.profileId,payload:structuredClone(row)});}
+  async getRecord(id){return structuredClone(this.records.get(id));}
+  async allRecords(){return [...this.records.values()].map(structuredClone);}
+  async deleteRecord(id){this.records.delete(id);this.outbox.set(`record:${id}`,{opId:`record:${id}`,entity:"record",action:"delete",id});}
+  async getPreference(key){return structuredClone(this.preferences.get(key)?.value??"");}
+  async getPreferenceMeta(key){return this.preferences.get(key)?.updatedAt||"";}
+  async setPreference(key,value,updatedAt=new Date().toISOString()){const row={key,value:structuredClone(value),updatedAt};this.preferences.set(key,row);if(!key.startsWith("_"))this.outbox.set(`preference:${key}`,{opId:`preference:${key}`,entity:"preference",action:"upsert",id:key,payload:structuredClone(row)});return row;}
+  async allPreferences(){return [...this.preferences.values()].map(structuredClone);}
+  async allOutbox(){return [...this.outbox.values()].map(structuredClone);}
+  async removeOutbox(id){this.outbox.delete(id);}
+}
+const {key:familyVaultKey}=await createVault("family-vault-passphrase-long");
+const a=await createFamilyProfileDataKey("erick",familyVaultKey);
+const b=await createFamilyProfileDataKey("paty",familyVaultKey);
+const keys={erick:a.key,paty:b.key};
+let active="erick";
+const base=new MemoryStorage();
+const storage=new ProfileEncryptedStorage({base,activeProfileId:()=>active,keyResolver:id=>keys[id]});
+const original={id:"r1",kind:"nutricion",profileId:"erick",data:{food:"avena",protein:12},createdAt:"2026-12-16T10:00:00.000Z"};
+await storage.saveRecord(original);
+assert.deepEqual(await storage.getRecord("r1"),original);
+const raw=await base.getRecord("r1");
+assert.equal(raw.familyEncrypted,true);
+assert.notEqual(JSON.stringify(raw.data),JSON.stringify(original.data));
+await storage.setPreference("profile:erick:settings",{theme:"dark"});
+assert.deepEqual(await storage.getPreference("profile:erick:settings"),{theme:"dark"});
+await assert.rejects(()=>storage.getPreference("profile:paty:settings"),/otro perfil/);
+await assert.rejects(()=>storage.setPreference("profile:paty:settings",{theme:"light"}),/otro perfil/);
+await assert.rejects(()=>storage.saveRecord({...original,id:"bad",profileId:"paty"}),/otro perfil/);
+const outbox=await storage.allOutbox();
+assert.equal(outbox.length,2);
+assert.equal(outbox[0].payload.familyEncrypted,true);
+active="paty";
+assert.deepEqual(await storage.allRecords(),[]);
+assert.equal(await storage.getRecord("r1"),undefined);
+await storage.saveRecord({id:"r2",kind:"sueno",profileId:"paty",data:{hours:7}});
+assert.equal((await storage.allRecords()).length,1);
+await assert.rejects(()=>storage.getPreference("profile:erick:settings"),/otro perfil/);
+active="erick";
+const plainBase=new MemoryStorage();
+plainBase.records.set("legacy",{id:"legacy",kind:"nutricion",profileId:"erick",data:{food:"legacy"}});
+const failClosed=new ProfileEncryptedStorage({base:plainBase,activeProfileId:()=>active,keyResolver:id=>keys[id]});
+await assert.rejects(()=>failClosed.allRecords(),/sin cifrado independiente/);
+console.log("NIÚMI profile encrypted storage facade: PASS");
