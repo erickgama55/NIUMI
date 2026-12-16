@@ -66,11 +66,11 @@ export function buildConsistencySummary(records=[], {windowDays=7, now=new Date(
   for(const r of records){const t=Date.parse(r.createdAt);if(Number.isFinite(t)&&t>=start&&t<=end)days.add(dayKey(r.createdAt));}
   return {activeDays:days.size,windowDays,rate:Math.round(days.size/windowDays*100),message:days.size===0?"Puedes empezar con una acción pequeña.":`${days.size} días con al menos un registro en los últimos ${windowDays} días.`};
 }
-export function buildRoutineDraft({equipment="none",minutes=20,experience="beginner",goal="general",assessment=null,recovery=null}={}) {
+export function buildRoutineDraft({equipment="none",minutes=20,experience="beginner",goal="general",assessment=null,recovery=null,now=new Date()}={}) {
   const allowed=[10,20,30,45,60],duration=allowed.includes(Number(minutes))?Number(minutes):20;
   if(assessment?.exercise?.status==="review_required"||assessment?.exercise?.status==="restricted")
     return {status:"review_required",duration,items:[],message:"La evaluación requiere revisión antes de generar una rutina."};
-  const recoveryFresh=isRecordFresh({recordedAt:recovery?.recordedAt},{maxAgeHours:36});\n  const sleepFresh=isRecordFresh({recordedAt:recovery?.sleepRecordedAt},{maxAgeHours:36});\n  const sleep=sleepFresh?n(recovery?.sleepHours):null,fatigue=recoveryFresh?n(recovery?.fatigue):null,soreness=recoveryFresh?n(recovery?.soreness):null;
+  const recoveryFresh=isRecordFresh({recordedAt:recovery?.recordedAt},{now,maxAgeHours:36});\n  const sleepFresh=isRecordFresh({recordedAt:recovery?.sleepRecordedAt},{now,maxAgeHours:36});\n  const sleep=sleepFresh?n(recovery?.sleepHours):null,fatigue=recoveryFresh?n(recovery?.fatigue):null,soreness=recoveryFresh?n(recovery?.soreness):null;
   const recoveryMode=(sleep!==null&&sleep<6)||(fatigue!==null&&fatigue>=7)||(soreness!==null&&soreness>=7);
   if(recoveryMode)return {status:"recovery",duration:Math.min(duration,20),equipment:"none",goal,items:[{name:"Respiración tranquila",sets:1,reps:"2–3 min",rest:"según comodidad"},{name:"Movilidad suave de hombros y cadera",sets:1,reps:"3–5 min",rest:"sin forzar"},{name:"Paseo cómodo o marcha suave (opcional)",sets:1,reps:"5–10 min",rest:"detener si hay molestias"}],message:"Hoy conviene reducir la exigencia por los datos de recuperación. Esto no es una obligación ni una prescripción; elige solo lo que resulte cómodo."};
   const catalog={
