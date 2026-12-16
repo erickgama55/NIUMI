@@ -29,3 +29,23 @@
 - Pruebas de migración/backup, bóveda y funcionamiento offline.
 - Accesibilidad móvil, modo sencillo/avanzado y navegación agrupada.
 - Sin despliegue ni ZIP final hasta que el conjunto integral pase pruebas y revisión.
+
+## Componentes integrados en la rama
+- Inicio: tarjeta de control con calorías/proteína restantes condicionadas a metas confirmadas, hidratación configurada, sueño, acción prioritaria y días activos.
+- Recetas: comparación de sustituciones basada en el catálogo personal; menú de emergencia construido desde artículos explícitamente marcados como disponibles en Inventario.
+- Inventario: nuevo tipo de registro con ubicación, cantidad, unidad, costo, caducidad y estado.
+- Menú semanal: auditoría de faltantes para recetas con ingredientes guardados y existencias en gramos. La auditoría no descuenta inventario automáticamente.
+- Actividad: borrador de rutina por equipo, tiempo, objetivo y experiencia; requiere guardar manualmente.
+- Mi evolución: resumen de actividad, sueño, mediciones y logros acumulados sin penalización por días ausentes.
+- Fito: accesos directos a sus cuatro roles; la conversación IA remota sigue desconectada y no es necesaria para estas funciones.
+- Navegación: seis áreas principales y un desplegable Más herramientas que conserva los módulos clínicos y administrativos.
+- Preferencias: selector por perfil para modo sencillo o avanzado.
+
+## Límites conocidos por resolver antes de publicar
+- La auditoría semanal compara ingredientes por nombre exacto y unidades en gramos; no convierte kg, piezas, ml u otras unidades todavía.
+- El costo de una sustitución solo puede calcularse si el catálogo contiene un costo comparable por porción de referencia.
+- El menú de emergencia ofrece combinaciones de una pequeña biblioteca inicial; no genera recetas libres ni calcula macros sin datos nutricionales.
+- La rutina es un borrador general, no una prescripción individualizada ni un plan de rehabilitación.
+- La tendencia de peso se presenta como comparación entre primera y última medición disponible; se debe ampliar a suavizado temporal y mediciones corporales múltiples.
+- La vista sencilla reduce elementos secundarios, pero todavía falta simplificar algunos formularios y densidades visuales por módulo.
+- Deben completarse las pruebas automatizadas y una revisión visual en móvil antes de merge o despliegue.
