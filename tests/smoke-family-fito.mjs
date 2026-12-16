@@ -116,7 +116,7 @@ assert.ok(app.includes('const prefix=`profile:${activeProfileId}:`'));
 assert.ok(app.includes('normalizeProfilePreferenceKey(remote.key, activeProfileId)'));
 assert.equal(normalizeProfilePreferenceKey('nutritionTargets', 'owner'), 'profile:owner:nutritionTargets');
 assert.equal(normalizeProfilePreferenceKey('profile:owner:profile:owner:settings', 'owner'), 'profile:owner:settings');
-assert.equal(normalizeProfilePreferenceKey('profile:paty:settings', 'owner'), 'profile:paty:settings');
+assert.throws(() => normalizeProfilePreferenceKey('profile:paty:settings', 'owner'), /otro perfil/);
 assert.ok(app.includes('filter(op=>isCurrentProfileOutbox(op,activeProfileId,legacyProfilesArchive.length>0))'));
 assert.ok(app.includes('isCurrentProfilePreferenceKey(x.key,activeProfileId)'));
 assert.ok(app.includes('Se detectaron perfiles locales heredados'));
