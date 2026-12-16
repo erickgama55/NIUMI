@@ -29,4 +29,8 @@ console.log('PASS: privacy center controls, honest security states, responsive s
 
 assert.ok(app.includes('assertCurrentProfileRecord(record,activeProfileId)'), 'Record writes must reject foreign profile IDs');
 assert.ok(app.includes('assertCurrentProfilePreferenceKey(key,activeProfileId)'), 'Preference reads and writes must reject foreign profile keys');
+assert.ok(app.includes('createFamilyAccessWithOwner(master,vaultSessionKey)'), 'Initial family setup must create an owner data-key descriptor wrapped by the vault');
+assert.ok(app.includes('addFamilyProfileWithDataKey(state,{name,pin},keyring)'), 'New family profiles must receive independent data-key descriptors');
+assert.ok(app.includes('ensureFamilyProfileDataKeys(state,keyring)'), 'Legacy family states must be upgraded after administrator authentication');
+assert.ok(app.includes('El cambio de perfil seguirá bloqueado'), 'Profile switching must remain disabled until data migration is integrated');
 assert.ok(app.includes('if (!isCurrentProfilePreferenceKey(d.id, activeProfileId)) continue;'), 'Remote preferences must be filtered before canonicalization');
