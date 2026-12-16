@@ -11,6 +11,11 @@ import { encryptFamilyProfileValue, decryptFamilyProfileValue } from "./family-p
 
 const MARKER = "__niumiFamilyEncryptedV1";
 const physical = (profileId, logicalId) => `${profileId}::${encodeURIComponent(logicalId)}`;
+async function outboxPhysicalId(profileId,operationId) {
+  const bytes=new TextEncoder().encode(`niumi-profile-outbox/v1/${profileId}/${operationId}`);
+  const digest=new Uint8Array(await crypto.subtle.digest("SHA-256",bytes));
+  return `outbox:${Array.from(digest,x=>x.toString(16).padStart(2,"0")).join("")}`;
+}
 const preferenceProfile = key => {
   const match = typeof key === "string" && key.match(/^profile:([A-Za-z0-9_-]{1,128}):(.+)$/);
   return match?.[1] || null;
@@ -96,7 +101,7 @@ async function convertOutbox(op, profileId, keyResolver) {
   const profileKey=await keyResolver(profileId);
   if(!profileKey) throw new Error("No hay clave de perfil para cifrar outbox.");
   const packet=await encryptFamilyProfileValue(profileId,"outbox",op.opId,op,profileKey);
-  return {opId:physical(profileId,op.opId),logicalOpId:op.opId,profileId,kind:"family-outbox-v1",familyEncrypted:true,packet,createdAt:op.createdAt||new Date().toISOString()};
+  return {opId:await outboxPhysicalId(profileId,op.opId),profileId,kind:"family-outbox-v1",familyEncrypted:true,packet,createdAt:op.createdAt||new Date().toISOString()};
 }
 
 /**
