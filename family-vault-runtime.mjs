@@ -194,7 +194,7 @@ export class FamilyVaultRuntime {
       await prepared.keyring.unlockAllForAdministrator();
       // Authenticate every profile envelope before the marker can be committed.
       for(const id of prepared.profileIds) {
-        const facade=new ProfileEncryptedStorage({base:prepared.base,activeProfileId:()=>id,keyResolver:key=>prepared.keyring.getKey(key)});
+        const facade=new ProfileEncryptedStorage({base:prepared.base,activeProfileId:()=>id,keyResolver:key=>prepared.keyring.getKey(key),canReadInternalPreference:()=>id==="owner"});
         await facade.allRecords(); await facade.allPreferences(); await facade.allOutbox();
       }
       prepared.keyring.lock();
@@ -242,7 +242,7 @@ export class FamilyVaultRuntime {
     this.repository=prepared.repository; this.base=prepared.base; this.keyring=prepared.keyring;
     this.familyVaultKey=prepared.keyring.familyVaultKey; this.activeProfileId=profileId;
     this.storage=new ProfileEncryptedStorage({base:this.base,activeProfileId:()=>this.activeProfileId,
-      keyResolver:id=>this.keyring.getKey(id)});
+      keyResolver:id=>this.keyring.getKey(id),canReadInternalPreference:()=>this.activeProfileId==="owner"});
     this.state="ready";
   }
   async rollbackActivation() {
