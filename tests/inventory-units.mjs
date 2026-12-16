@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { normalizeInventoryUnit, toComparableQuantity, toComparableMass } from "../inventory-units.mjs";
 import { auditWeeklyInventory } from "../recipe-engine.mjs";
 
-assert.equal(normalizeInventoryUnit("kilogramos"), "kg");\nassert.equal(normalizeInventoryUnit("kg"), "kg");
+assert.equal(normalizeInventoryUnit("kilogramos"), "kg");
+assert.equal(normalizeInventoryUnit("kg"), "kg");
 assert.deepEqual(toComparableQuantity({quantity:1.5,unit:"kg"}), {quantity:1500,unit:"g",reason:null});
 assert.deepEqual(toComparableQuantity({quantity:2,unit:"L"}), {quantity:2000,unit:"ml",reason:null});
 assert.equal(toComparableMass({quantity:4,unit:"piezas"}).quantity, null, "Piece weights must never be guessed.");
