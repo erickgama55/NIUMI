@@ -137,6 +137,27 @@ export async function migrateLegacyDataToFamilyVault({
   }
   validateSnapshot(snapshot,ids,allowLegacyOwner);
   const sourceFingerprint = await fingerprint(snapshot);
+  // Canonicalize legacy ownership only after every row has passed explicit
+  // resolution. The encrypted payload always carries its resolved profile ID.
+  snapshot.records = snapshot.records.map(row=>({...row,profileId:resolveRecordProfile(row,ids,allowLegacyOwner)}));
+  snapshot.prefs = snapshot.prefs.map(row=>{
+    const profileId = resolvePreferenceProfile(row,ids,allowLegacyOwner);
+    if(profileId === "admin") return row;
+    const key = row.key.startsWith("profile:") ? row.key : `profile:${profileId}:${row.key}`;
+    return {...row,key};
+  });
+  snapshot.outbox = snapshot.outbox.map(op=>{
+    const profileId = resolveOutboxProfile(op,ids,allowLegacyOwner);
+    const next = {...op,profileId};
+    if(op.entity === "record" && op.action === "upsert") next.payload = {...op.payload,profileId};
+    if(op.entity === "preference" && op.action === "upsert") {
+      const key = op.id.startsWith("profile:") ? op.id : `profile:${profileId}:${op.id}`;
+      next.id = key;
+      next.opId = `preference:${key}`;
+      next.payload = {...op.payload,key};
+    }
+    return next;
+  });
   const previous = await adapter.readMeta("familyVaultMigration");
   if (previous?.sourceFingerprint && previous.sourceFingerprint !== sourceFingerprint) {
     throw new Error("Los datos de origen cambiaron desde que comenzó el staging. Conserva el staging y solicita un reinicio explícito.");
