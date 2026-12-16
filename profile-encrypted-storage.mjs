@@ -178,14 +178,15 @@ export class ProfileEncryptedStorage {
         }
       } else if (op?.entity === "preference" && op.action === "upsert") {
         const profileId = parseProfilePreferenceKey(op.id);
+        if (op.profileId !== profileId) throw new Error("La cola contiene una preferencia con identidad de perfil inconsistente.");
         if (profileId !== active) continue;
-        if (op.payload?.value?.[PREF_MARKER] !== true) throw new Error("La cola contiene una preferencia sin cifrado independiente.");
+        if (op.payload?.key !== op.id || op.payload?.value?.[PREF_MARKER] !== true) throw new Error("La cola contiene una preferencia sin cifrado independiente.");
         result.push(op);
       } else if (op?.entity === "record" && op.action === "delete") {
         if (typeof op.profileId !== "string") throw new Error("La cola contiene una eliminación sin perfil explícito.");
         if (op.profileId === active) result.push({...op,id:logicalId(active,op.id)});
       } else if (op?.profileId === active || op?.payload?.profileId === active) {
-        result.push(op);
+        throw new Error("La cola contiene una operación no reconocida para el perfil activo.");
       }
     }
     return result;
