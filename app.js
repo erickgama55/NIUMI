@@ -40,7 +40,7 @@ async function loadFirebaseSDK(){
 const firebaseConfig={apiKey:"AIzaSyCyhdz3UvD5nB3L0pYiVuBQW65Vyhw3G_w",authDomain:"niumioax.firebaseapp.com",projectId:"niumioax",storageBucket:"niumioax.firebasestorage.app",messagingSenderId:"1003692894925",appId:"1:1003692894925:web:076d341a28df6e3e359784"};
 let firebaseApp=null,auth=null,cloud=null,currentUser=null,currentMembership=null,localDataBlocked=false,localDataForeign=false,localDataUnclaimed=false,authBooting=true,cloudUnsub=null,prefsUnsub=null,membershipUnsub=null,syncBusy=false,syncRequested=false,syncAllowed=false,onlineHandler=null,visibilityHandler=null;
 const NIUMI_GROUP_ID="niumioax-main";
-const APP_VERSION="3.2.5-nutrition-fito-profile",DB="niumi_integral_10",VER=5,STORE="records",PREF="prefs",OUTBOX="outbox",VAULT="vaultMeta";
+const APP_VERSION="3.3.0-integral-wellbeing",DB="niumi_integral_10",VER=5,STORE="records",PREF="prefs",OUTBOX="outbox",VAULT="vaultMeta";
 let vaultDescriptor=null,vaultSessionKey=null,vaultRuntime=null,vaultRememberDeviceUntil=null,vaultPlaintextPurged=false,vaultLifecycle=null,vaultVisibilityHandler=null,vaultPageHideHandler=null,vaultShield=null,vaultRestorePlan=null;
 function encryptedStorage(){if(!vaultDescriptor)return null;if(!vaultRuntime)throw new Error("La bóveda está configurada pero no está disponible. Se bloqueó el acceso sin usar datos en texto claro.");return vaultRuntime.getStorage();}
 function assertLegacyCloudSyncAllowed(operation="sincronización"){if(vaultDescriptor)throw new Error(`Se bloqueó ${operation}: la bóveda está configurada y Firestore aún no usa cifrado de extremo a extremo.`)}
