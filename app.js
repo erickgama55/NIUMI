@@ -675,9 +675,10 @@ async function exportFamilyEncryptedBackup(){
   const keyring=vaultRuntime.keyring;
   try{
     await keyring.unlockAllForAdministrator();
-    const [records,preferences,outbox]=await Promise.all([
+    const [records,allPreferences,outbox]=await Promise.all([
       vaultRuntime.base.allRecords(),vaultRuntime.base.allPreferences(),vaultRuntime.base.allOutbox()
     ]);
+    const preferences=allPreferences.filter(item=>typeof item.key==="string"&&!item.key.startsWith("_")&&item.key!=="pendingDeletes");
     const envelope=await createFamilyVaultBackupEnvelope({
       familyAccessState:admin.state,records,preferences,outbox,familyVaultKey:vaultSessionKey,
       keyResolver:id=>keyring.getKey(id),passphrase:pass
