@@ -28,7 +28,7 @@ const storage=new ProfileEncryptedStorage({base,activeProfileId:()=>active,keyRe
 const original={id:"r1",kind:"nutricion",profileId:"erick",data:{food:"avena",protein:12},createdAt:"2026-12-16T10:00:00.000Z"};
 await storage.saveRecord(original);
 assert.deepEqual(await storage.getRecord("r1"),original);
-const raw=await base.getRecord("r1");
+const raw=(await base.allRecords()).find(row=>row.logicalId==="r1");
 assert.equal(raw.familyEncrypted,true);
 assert.notEqual(JSON.stringify(raw.data),JSON.stringify(original.data));
 await storage.setPreference("profile:erick:settings",{theme:"dark"});
