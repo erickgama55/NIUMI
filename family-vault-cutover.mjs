@@ -100,8 +100,9 @@ async function convertOutbox(op, profileId, keyResolver) {
   } else throw new Error(`Operación outbox no soportada: ${op.entity||"?"}/${op.action||"?"}`);
   const profileKey=await keyResolver(profileId);
   if(!profileKey) throw new Error("No hay clave de perfil para cifrar outbox.");
-  const packet=await encryptFamilyProfileValue(profileId,"outbox",op.opId,op,profileKey);
-  return {opId:await outboxPhysicalId(profileId,op.opId),profileId,kind:"family-outbox-v1",familyEncrypted:true,packet,createdAt:op.createdAt||new Date().toISOString()};
+  const opId=await outboxPhysicalId(profileId,op.opId);
+  const packet=await encryptFamilyProfileValue(profileId,"outbox",opId,op,profileKey);
+  return {opId,profileId,kind:"family-outbox-v1",familyEncrypted:true,packet,createdAt:op.createdAt||new Date().toISOString()};
 }
 
 /**
