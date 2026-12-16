@@ -16,7 +16,8 @@ import { createIndexedDbVaultMigrationAdapter, createIndexedDbVaultRepositoryAda
 import { VaultRuntime } from "./vault-runtime.mjs";
 import { createVaultLifecycle } from "./vault-lifecycle.mjs";
 import { resolvePendingVaultOwnership } from "./vault-pending-ownership.mjs";
-import { createFamilyAccessState, addFamilyProfile, authenticateFamilyAdmin, resetFamilyProfilePin } from "./family-profiles.mjs";
+import { authenticateFamilyAdmin, resetFamilyProfilePin } from "./family-profiles.mjs";
+import { FamilyProfileKeyring, createFamilyAccessWithOwner, addFamilyProfileWithDataKey, ensureFamilyProfileDataKeys, familyProfileDescriptorsFromState } from "./family-profile-keyring.mjs";
 
 // Firebase se carga de forma diferida: si el CDN falla o el dispositivo está
 // desconectado, la interfaz local debe seguir funcionando.
@@ -153,14 +154,14 @@ function legacyMigrationPanel(){
 async function bindLocalFamilyAccess(){
   const host=$("#localFamilyProfiles"),create=$("#createLocalFamilyProfile"),reset=$("#resetLocalFamilyPin");
   if(!host)return;
-  const vaultReady=!!(vaultDescriptor&&vaultRuntime);
+  const vaultReady=!!(vaultDescriptor&&vaultRuntime&&vaultSessionKey);
   let state=null;
   if(vaultDescriptor&&!vaultRuntime){host.innerHTML='<div class="notice warn">La bóveda está bloqueada o pendiente de verificación. Desbloquéala antes de administrar credenciales familiares.</div>';return;}
   state=await getPref("_familyAccessState");
   const render=()=>{
     const profiles=state?.profiles||[];
     host.innerHTML=profiles.length
-      ? profiles.map(p=>`<div class="list-item"><div><b>${esc(p.name)}</b><small>Perfil local · acceso individual configurado</small></div><span class="pill">Inactivo</span></div>`).join("")
+      ? profiles.map(p=>`<div class="list-item"><div><b>${esc(p.name)}</b><small>Perfil local · clave de datos independiente preparada</small></div><span class="pill">Inactivo</span></div>`).join("")
       : '<p class="muted">Todavía no hay perfiles familiares locales.</p>';
     const select=$("#familyResetProfile");
     if(select)select.innerHTML=profiles.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("");
@@ -184,17 +185,23 @@ async function bindLocalFamilyAccess(){
       const pin=String(data.get("profilePin")||""),master=String(data.get(state?"masterPin":"newMasterPin")||"");
       try{
         if(!vaultReady)throw new Error("Activa primero la bóveda cifrada. No guardaremos credenciales PIN en almacenamiento sin cifrar.");
+        let keyring;
         if(!state){
-          state=await createFamilyAccessState(master);
+          const setup=await createFamilyAccessWithOwner(master,vaultSessionKey);
+          state=setup.state;
+          keyring=setup.keyring;
         }else{
           const authResult=await authenticateFamilyAdmin(state,master);
           state=authResult.state;
           await setPref("_familyAccessState",state);
           if(!authResult.authenticated)throw new Error(authResult.reason==="locked"?"Administrador bloqueado temporalmente.": "PIN maestro incorrecto.");
+          keyring=new FamilyProfileKeyring({familyVaultKey:vaultSessionKey,descriptors:familyProfileDescriptorsFromState(state)});
+          state=await ensureFamilyProfileDataKeys(state,keyring);
         }
-        state=await addFamilyProfile(state,{name,pin});
+        state=await addFamilyProfileWithDataKey(state,{name,pin},keyring);
         await setPref("_familyAccessState",state);
-        create.reset();render();toast("Perfil familiar creado. El acceso entre perfiles sigue deshabilitado hasta completar el cifrado independiente.");
+        create.reset();render();
+        toast("Perfil creado con clave de datos independiente. El cambio de perfil seguirá bloqueado hasta completar la migración y las pruebas de almacenamiento.");
       }catch(error){toast(error.message)}
     };
   }
@@ -209,7 +216,7 @@ async function bindLocalFamilyAccess(){
         state=result.state;
         await setPref("_familyAccessState",state);
         if(!result.reset)throw new Error(result.reason==="locked"?"Administrador bloqueado temporalmente.":"PIN maestro incorrecto.");
-        reset.reset();render();toast("PIN restablecido. El cambio de perfil aún no está habilitado.");
+        reset.reset();render();toast("PIN restablecido. La clave de datos independiente del perfil se conservó.");
       }catch(error){toast(error.message)}
     };
   }
