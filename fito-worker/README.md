@@ -1,4 +1,4 @@
-# NIÚMI Fito Worker 3.0.1 — despliegue protegido
+# NIÚMI Fito Worker 3.2.5 — perfil explícito y acceso restringido
 
 ## Requisitos
 - Cloudflare Worker independiente (no reemplaza el Worker que sirve NIÚMI).
@@ -28,8 +28,9 @@ La URL del Worker se introduce manualmente en cada instalación. Antes de guarda
 - GET de estado no envía datos personales; POST sin token válido se rechaza.
 
 ## Límites importantes
-- El limitador en memoria es best-effort por instancia; no equivale a un límite global o persistente. Workers Free también limita cada invocación a 10 ms de CPU y 100,000 solicitudes diarias; el Worker mantiene la consulta Firestore acotada a 100 documentos recientes para reducir el costo de CPU.
+- El limitador en memoria es best-effort por instancia; no equivale a un límite global o persistente. Workers Free también limita cada invocación a 10 ms de CPU y 100,000 solicitudes diarias. El Worker solicita a Firestore únicamente registros con `profileId == owner`, ordenados por `createdAt` y limitados a 100 resultados; requiere el índice compuesto `profileId` + `createdAt` de `firebase/firestore.indexes.json`.
 - Además de validar el token Firebase, el Worker consulta la membresía activa del UID en `groups/niumioax-main/members/{uid}` mediante Firestore REST y el mismo token. Las reglas deben permitir al usuario leer su propio documento de membresía.
-- La app envía únicamente la pregunta. El consentimiento se guarda en `users/{uid}/consents/fitoIA`, se vincula a la cuenta que lo aceptó y se comprueba antes de leer datos privados. No se transfiere con los respaldos. El Worker exige `users/{uid}/consents/fitoIA.enabled == true` y recupera perfil, preferencias, memoria, hasta 16 mensajes recientes y hasta 80 registros desde `users/{uid}` usando el mismo ID token y las Firestore Rules; no confía en memoria, historial o registros enviados por el cliente. La conexión requiere consentimiento explícito.
+- Cada solicitud debe incluir `profileId` explícito. Esta versión solo admite `owner`; los perfiles familiares locales reciben HTTP 409 y no generan lectura de datos ni inferencia. El UID Firebase autentica la cuenta y la membresía, pero no se convierte automáticamente en perfil individual. La app usa Fito local para perfiles familiares hasta que exista autorización remota por perfil.
+- El consentimiento se guarda en `users/{uid}/consents/fitoIA`, se vincula a la cuenta que lo aceptó y se comprueba antes de leer datos privados. No se transfiere con los respaldos. El Worker exige `users/{uid}/consents/fitoIA.enabled == true` y recupera preferencias bajo `profile:{profileId}:...` y registros con el mismo `profileId`; los registros históricos sin `profileId` permanecen almacenados, pero se excluyen del contexto remoto hasta clasificarlos. Nunca confía en memoria, historial o registros enviados por el cliente. La conexión requiere consentimiento explícito.
 - El modelo configurado es `@cf/google/gemma-4-26b-a4b-it`, actualmente disponible en Workers AI Free. El plan Workers Free incluye 10,000 Neurons diarios compartidos por toda la cuenta de Cloudflare; al agotarlos, Workers AI rechaza nuevas inferencias y NIÚMI debe volver al modo local. No actives facturación, AI Gateway credits ni Workers Paid. Consulta [modelos](https://developers.cloudflare.com/workers-ai/models/gemma-4-26b-a4b-it/) y [precios/cuotas](https://developers.cloudflare.com/workers-ai/platform/pricing/) antes de desplegar.
 - No pegues secretos de servidor en el frontend. El Worker rechaza `ALLOWED_ORIGINS=*` incluso si se configura por error.

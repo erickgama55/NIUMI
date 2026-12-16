@@ -38,7 +38,7 @@ const GROUPS = [
 ];
 
 const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const keyMap = {"Femenino":"female","Masculino":"male","Perder grasa":"fat_loss","Ganar masa muscular":"muscle_gain","Mantener peso y mejorar hábitos":"maintenance","Principalmente sentado/a":"sedentary","Ligera":"light","Moderada":"moderate","Físicamente activa":"high"};
+const keyMap = {"Femenino":"female","Masculino":"male","Perder grasa":"fat_loss","Ganar masa muscular":"muscle_gain","Recomposición corporal":"recomposition","Mantener peso y mejorar hábitos":"maintenance","Principalmente sentado/a":"sedentary","Ligera":"light","Moderada":"moderate","Físicamente activa":"high"};
 const reverseMap = Object.fromEntries(Object.entries(keyMap).map(([a,b])=>[b,a]));
 function control(field, values={}) {
  const [name,label,type,options]=field, value=values[name] ?? "";
@@ -92,7 +92,7 @@ export async function bindAssessmentPanel({getPref,setPref,toast=()=>{}}){
  hydrate(form,responses);
  const progress=()=>{const filled=GROUPS.filter(g=>g.fields.some(([name,,type])=>type==="checks"?form.querySelectorAll(`input[name="${name}"]:checked`).length>0:String(form.elements.namedItem(name)?.value||"").trim()!=="")).length;const el=document.querySelector("#assessmentProgress");if(el)el.textContent=`${filled} de 7 secciones`;};
  form.addEventListener("input",progress);form.addEventListener("change",progress);progress();
- const save=async()=>{const value=readForm(form);await setPref("assessmentDraft",value);await setPref("assessmentResponses",value);return value;};
+ const save=async()=>{const value=readForm(form);await setPref("assessmentDraft",value);await setPref("assessmentResponses",value);const current=await getPref("personalizationConfig")||{};if(current.confirmed===true)await setPref("personalizationConfig",{...current,status:"pending",confirmed:false,invalidatedAt:new Date().toISOString(),invalidationReason:"La evaluación cambió; requiere nueva revisión y confirmación."});return value;};
  document.querySelector("#assessmentSave").addEventListener("click",async()=>{await save();toast("Evaluación guardada en este perfil. Puedes continuar después.");});
  form.addEventListener("submit",async event=>{
   event.preventDefault();const value=await save();const evaluation=evaluateAssessment(value);

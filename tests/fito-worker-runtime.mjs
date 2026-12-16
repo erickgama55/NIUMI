@@ -31,6 +31,7 @@ const makeFirestoreDoc = (id, kind, createdAt, data) => ({
     name: `projects/${projectId}/databases/(default)/documents/users/test-user-uid/records/${id}`,
     fields: {
       kind: { stringValue: kind },
+      profileId: { stringValue: 'owner' },
       createdAt: { stringValue: createdAt },
       data: { mapValue: { fields: Object.fromEntries(Object.entries(data).map(([k,v]) => [k, typeof v === 'number' ? { integerValue: String(v) } : { stringValue: String(v) }])) } }
     }
@@ -42,11 +43,17 @@ globalThis.fetch = async (url, options = {}) => {
   assert.equal(options.headers.Authorization, `Bearer ${token}`);
   if (target.includes('/documents/groups/niumioax-main/members/test-user-uid')) return new Response(JSON.stringify({ fields: { status: { stringValue: membershipStatus }, role: { stringValue: 'member' } } }), { status: 200, headers: { 'Content-Type': 'application/json' } });
   if (target.includes('/documents/users/test-user-uid/consents/fitoIA')) return new Response(JSON.stringify({ fields: { enabled: { booleanValue: consentEnabled } } }), { status: 200, headers: { 'Content-Type': 'application/json' } });
-  if (target.includes('/documents/users/test-user-uid:runQuery')) { queryCalls++; contextReads++; const otherProfile = makeFirestoreDoc('meal-other-profile', 'nutricion', '2026-12-12T14:00:00.000Z', { food: 'DATO DE OTRO PERFIL', calories: 9999 }); otherProfile.document.fields.profileId = { stringValue: 'family-paty' }; return new Response(JSON.stringify([
-    makeFirestoreDoc('meal-1', 'nutricion', '2026-12-12T12:00:00.000Z', { food: 'Comida guardada', calories: 1800 }),
-    makeFirestoreDoc('chat-1', 'fitoDiario', '2026-12-12T13:00:00.000Z', { question: 'Pregunta guardada', action: 'Respuesta guardada' }),
-    otherProfile
-  ]), { status: 200, headers: { 'Content-Type': 'application/json' } }); }
+  if (target.includes('/documents/users/test-user-uid:runQuery')) {
+    queryCalls++; contextReads++;
+    const query = JSON.parse(options.body);
+    assert.equal(query.structuredQuery.where.fieldFilter.field.fieldPath, 'profileId', 'Firestore must filter records by profile before returning them to the Worker.');
+    assert.equal(query.structuredQuery.where.fieldFilter.op, 'EQUAL');
+    assert.equal(query.structuredQuery.where.fieldFilter.value.stringValue, 'owner');
+    return new Response(JSON.stringify([
+      makeFirestoreDoc('meal-1', 'nutricion', '2026-12-12T12:00:00.000Z', { food: 'Comida guardada', calories: 1800 }),
+      makeFirestoreDoc('chat-1', 'fitoDiario', '2026-12-12T13:00:00.000Z', { question: 'Pregunta guardada', action: 'Respuesta guardada' })
+    ]), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  }
   if (target.includes('/preferences/profile%3Aowner%3AfitoMemory')) { contextReads++; return new Response(JSON.stringify({ fields: { value: { stringValue: 'Memoria de servidor' } } }), { status: 200, headers: { 'Content-Type': 'application/json' } }); }
   if (target.includes('/preferences/profile%3Aowner%3Aprofile')) { contextReads++; return new Response(JSON.stringify({ fields: { value: { mapValue: { fields: { age: { integerValue: '33' }, height: { integerValue: '170' }, goal: { stringValue: 'Perder grasa conservando músculo' }, displayName: { stringValue: 'Nombre que no debe enviarse' } } } } } }), { status: 200, headers: { 'Content-Type': 'application/json' } }); }
   if (target.includes('/preferences/profile%3Aowner%3Asettings')) { contextReads++; return new Response(JSON.stringify({ fields: { value: { mapValue: { fields: { units: { stringValue: 'metric' } } } } } }), { status: 200, headers: { 'Content-Type': 'application/json' } }); }
@@ -65,11 +72,12 @@ const expired = await worker.fetch(new Request('https://fito.test/', { method: '
 assert.equal(expired.status, 401);
 const post = await worker.fetch(new Request('https://fito.test/', {
   method: 'POST', headers: { 'Origin': 'https://app.test', 'Authorization': `Bearer ${token}`, 'Content-Type': 'application/json' },
-  body: JSON.stringify({ message: 'Analiza mi semana', profile: 'PERFIL FALSIFICADO DEL CLIENTE', memory: 'MEMORIA FALSIFICADA DEL CLIENTE', records: [{ kind: 'privado-ajeno', data: { secret: 'NO DEBE APARECER' } }], history: [{ role: 'user', content: 'HISTORIAL FALSIFICADO' }] })
+  body: JSON.stringify({ message: 'Analiza mi semana', profileId: 'owner', profile: 'PERFIL FALSIFICADO DEL CLIENTE', memory: 'MEMORIA FALSIFICADA DEL CLIENTE', records: [{ kind: 'privado-ajeno', data: { secret: 'NO DEBE APARECER' } }], history: [{ role: 'user', content: 'HISTORIAL FALSIFICADO' }] })
 }), env);
 assert.equal(post.status, 200);
 const result = await post.json();
 assert.equal(result.reply, 'Resumen de prueba.');
+assert.equal(result.context.profileId, 'owner');
 assert.equal(result.context.records, 1);
 assert.equal(result.context.history, 2);
 assert.ok(captured.args.messages.some(m => m.content.includes('Memoria de servidor')));
@@ -83,6 +91,21 @@ assert.ok(!captured.args.messages.some(m => m.content.includes('MEMORIA FALSIFIC
 assert.ok(!captured.args.messages.some(m => m.content.includes('NO DEBE APARECER')));
 assert.ok(!captured.args.messages.some(m => m.content.includes('DATO DE OTRO PERFIL')));
 assert.equal(result.context.records, 1, 'Records from other local family profiles must be excluded.');
+const callsBeforeFamilyProfile = aiCalls;
+const readsBeforeFamilyProfile = contextReads;
+const familyProfileDenied = await worker.fetch(new Request('https://fito.test/', {
+  method: 'POST', headers: { Origin: 'https://app.test', Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+  body: JSON.stringify({ message: 'No consultes otro perfil', profileId: 'family-paty' })
+}), env);
+assert.equal(familyProfileDenied.status, 409, 'A Firebase UID must not implicitly authorize a family profile.');
+assert.equal(aiCalls, callsBeforeFamilyProfile, 'No AI inference may run for an unauthorized local family profile.');
+assert.equal(contextReads, readsBeforeFamilyProfile, 'No profile data may be read for an unauthorized family profile.');
+const missingProfileId = await worker.fetch(new Request('https://fito.test/', {
+  method: 'POST', headers: { Origin: 'https://app.test', Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+  body: JSON.stringify({ message: 'Sin selector explícito' })
+}), env);
+assert.equal(missingProfileId.status, 400, 'The caller must explicitly identify the profile scope.');
+
 assert.ok(!captured.args.messages.some(m => m.content.includes('HISTORIAL FALSIFICADO')));
 assert.equal(captured.args.messages.at(-1).content, 'Analiza mi semana');
 const callsAfterSuccess = aiCalls;
@@ -101,7 +124,7 @@ const oversized = await worker.fetch(new Request('https://fito.test/', {
 assert.equal(oversized.status, 413, 'Chunked/unknown-length oversized bodies must be rejected.');
 assert.equal(aiCalls, callsAfterSuccess);
 consentEnabled = false;
-const noConsent = await worker.fetch(new Request('https://fito.test/', { method: 'POST', headers: { Origin: 'https://app.test', Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ message: 'No debe ejecutarse sin consentimiento' }) }), env);
+const noConsent = await worker.fetch(new Request('https://fito.test/', { method: 'POST', headers: { Origin: 'https://app.test', Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ message: 'No debe ejecutarse sin consentimiento', profileId: 'owner' }) }), env);
 assert.equal(noConsent.status, 403);
 assert.equal(aiCalls, callsAfterSuccess);
 assert.equal(queryCalls, 1, 'Private records must not be read when consent is absent.');
@@ -131,4 +154,4 @@ for (let i = 0; i < 18; i++) {
 }
 assert.equal(rateLimited.status, 429);
 globalThis.fetch = originalFetch;
-console.log('PASS: Worker readiness, valid and invalid Firebase RS256 token handling, active Firestore membership, UID- and owner-profile-scoped server profile/preferences/records/history context, server-side consent enforcement, rejection of client-forged memory/records/history, revoked-member denial, unverified-email denial, origin allowlist, 90 KB body limit, string-only input, and HTTP 429 rate limiting.');
+console.log('PASS: Worker readiness, valid and invalid Firebase RS256 token handling, active Firestore membership, UID- and owner-profile-scoped server profile/preferences/records/history context; Firestore filters records by explicit profileId before returning them to the Worker, server-side consent enforcement, rejection of client-forged memory/records/history, revoked-member denial, unverified-email denial, origin allowlist, 90 KB body limit, string-only input, and HTTP 429 rate limiting.');

@@ -1,4 +1,4 @@
-# Despliegue de NIÚMI 3.0.6
+# Despliegue y actualización de NIÚMI 3.2.5
 
 Esta entrega contiene tres piezas independientes: la aplicación web, las reglas Firestore y el Worker de Fito. Publicar el sitio no publica automáticamente las reglas ni el Worker.
 
@@ -10,40 +10,39 @@ No subas únicamente `index.html` o `app.js`: la aplicación importa módulos `.
 2. Abre el repositorio GitHub donde mantienes NIÚMI.
 3. Reemplaza los archivos de la versión anterior por el contenido completo de esta carpeta. Conserva la estructura, incluidas `assets/`, `firebase/`, `fito-worker/` y `tests/`.
 4. Comprueba que también se hayan agregado `profile-isolation.mjs`, `fito-endpoint-security.mjs`, `firebase.json` y `.firebaserc`.
-5. Si usas GitHub desde el navegador, entra en **Add file → Upload files**, arrastra el contenido completo conservando las carpetas, y confirma el commit. Si trabajas con Git local, haz commit y push a la rama conectada con tu hosting:
+5. Si usas GitHub desde el navegador, entra en **Add file → Upload files**, arrastra el contenido completo conservando las carpetas, y confirma el commit en la rama de trabajo y abre un Pull Request hacia `main`. Si trabajas con Git local, haz commit y push a la rama de trabajo:
 
 ```bash
 git add .
-git commit -m "NIÚMI 3.0.6: importación Apple Salud corregida"
-git push origin main
+git commit -m "NIÚMI 3.2.5: nutrición adaptativa y aislamiento de Fito"
+git push origin fix/niumi-3.2.5-nutrition-fito-profile
 ```
 
 6. Espera el despliegue del hosting estático que ya tengas conectado al repositorio. No se asume Netlify ni se debe publicar solo un archivo suelto.
-7. Abre la URL HTTPS de la app y confirma que aparece la versión 3.0.6.
+7. Abre la URL HTTPS de la app y confirma que aparece la versión 3.2.5.
 
 ## 2. Configurar Firebase
 
-1. En Firebase Authentication crea la cuenta que será administradora inicial y verifica su correo.
-2. Copia el UID de esa cuenta.
-3. En Firestore crea manualmente `groups/niumioax-main/members/{UID}` con `uid`, `email`, `role: "admin"`, `status: "active"`, `joinedAt` y `bootstrap: true`.
-4. Publica las reglas de `firebase/firestore.rules`.
+1. En Firebase Authentication verifica la cuenta administradora.
+2. Comprueba que exista su documento activo en `groups/niumioax-main/members/{UID}`.
+3. No publiques todavía reglas ni índices; hazlo en el paso siguiente para que queden coordinados con el Worker.
 
-Con Firebase CLI instalado y autenticado:
+## 3. Publicar reglas e índices de Firestore
+
+Antes de actualizar el Worker, publica las reglas y el índice compuesto desde la carpeta del proyecto:
 
 ```bash
-npm install -g firebase-tools
-firebase login
-firebase deploy --only firestore:rules --project niumioax
+firebase deploy --only firestore:rules,firestore:indexes --project niumioax
 ```
 
-También puedes pegar el contenido de `firebase/firestore.rules` en Firebase Console → Firestore Database → Rules y publicarlo. No habilites facturación.
+Espera a que el índice esté en estado **Enabled** en Firebase Console → Firestore → Indexes. No se eliminan registros históricos sin `profileId`; simplemente quedan fuera del contexto remoto de Fito hasta clasificarlos.
 
-## 3. Desplegar el Worker de Fito
+## 4. Desplegar el Worker de Fito
 
 Este Worker es independiente del hosting de la aplicación. No reemplaces el Worker que sirve el sitio si ambos tienen funciones distintas.
 
 1. En Cloudflare abre el Worker que ya tienes desplegado (`niumi-fito2` o `niumi-fito3`) o crea uno llamado `niumi-fito`. La app acepta únicamente hosts `workers.dev` con nombre `niumi-fito` o `niumi-fito` seguido de números, por ejemplo `niumi-fito2.erickgm55.workers.dev`; no acepta dominios personalizados ni otros nombres.
-2. Copia el contenido de `fito-worker/worker.js` en el Worker elegido. No sustituyas el Worker que sirve la aplicación web.
+2. Copia el contenido actualizado de `fito-worker/worker.js` en el Worker elegido. La consulta a Firestore filtra `profileId == owner` antes de entregar registros al Worker; el índice compuesto se publica en el paso de Firebase. No sustituyas el Worker que sirve la aplicación web.
 3. Agrega el binding de Workers AI con nombre exacto `AI`.
 4. Agrega estas variables de entorno:
    - `FIREBASE_PROJECT_ID` = `niumioax`
@@ -52,7 +51,7 @@ Este Worker es independiente del hosting de la aplicación. No reemplaces el Wor
 6. En NIÚMI inicia sesión con una cuenta que tenga membresía activa, abre Fito, pega la URL HTTPS del Worker y acepta expresamente el aviso de privacidad.
 7. Prueba la conexión. Si no hay cuota Workers AI disponible, Fito debe regresar al modo local; no cambies a Workers Paid.
 
-## 4. Fito IA y datos locales bloqueados (3.0.3)
+## 5. Fito IA y datos locales bloqueados (3.0.3)
 
 La configuración del endpoint y la memoria privada de Fito se guardan en Firestore bajo el UID autenticado. Esto permite configurar Fito con una membresía activa sin reclamar ni desbloquear datos locales de otra cuenta. Fito Worker consulta únicamente los datos remotos del UID autenticado. No se leen ni se envían registros locales bloqueados.
 
