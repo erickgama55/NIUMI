@@ -156,6 +156,7 @@ async function bindLocalFamilyAccess(){
   const host=$("#localFamilyProfiles"),create=$("#createLocalFamilyProfile"),reset=$("#resetLocalFamilyPin");
   if(!host)return;
   const vaultReady=!!(vaultDescriptor&&vaultRuntime&&vaultSessionKey);
+  const familyRuntime=vaultRuntime instanceof FamilyVaultRuntime;
   let state=null;
   if(vaultDescriptor&&!vaultRuntime){host.innerHTML='<div class="notice warn">La bóveda está bloqueada o pendiente de verificación. Desbloquéala antes de administrar credenciales familiares.</div>';return;}
   state=await getPref("_familyAccessState");
@@ -168,7 +169,7 @@ async function bindLocalFamilyAccess(){
     if(select)select.innerHTML=profiles.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("");
     const configured=!!state;
     $("#familyProfileSetupNotice")?.toggleAttribute("hidden",vaultReady);
-    if(create){const submit=create.querySelector('button[type="submit"]');if(submit)submit.disabled=!vaultReady;}
+    if(create){const submit=create.querySelector('button[type="submit"]');if(submit)submit.disabled=!vaultReady||familyRuntime;}
     if(reset){const submit=reset.querySelector('button[type="submit"]');if(submit)submit.disabled=!vaultReady||!profiles.length;}
     $("#familyMasterSetup")?.toggleAttribute("hidden",configured);
     $("#familyMasterExisting")?.toggleAttribute("hidden",!configured);
@@ -186,6 +187,7 @@ async function bindLocalFamilyAccess(){
       const pin=String(data.get("profilePin")||""),master=String(data.get(state?"masterPin":"newMasterPin")||"");
       try{
         if(!vaultReady)throw new Error("Activa primero la bóveda cifrada. No guardaremos credenciales PIN en almacenamiento sin cifrar.");
+        if(familyRuntime)throw new Error("La bóveda familiar ya está activada. Para agregar integrantes se necesita un procedimiento de ampliación de manifiesto que preserve la verificación de todos los perfiles.");
         let keyring;
         if(!state){
           const setup=await createFamilyAccessWithOwner(master,vaultSessionKey);
