@@ -217,11 +217,14 @@ export class FamilyVaultRuntime {
     const status=await readMeta(this.db,META_CUTOVER);
     if(marker?.status!=="active"||marker.namespace!=="profileVault"||
        status?.status!=="active"||marker.sourceFingerprint!==status.sourceFingerprint||
-       stable(marker.profileIds)!==stable(status.profileIds)) {
+       stable(marker.profileIds)!==stable(status.profileIds) ||
+       stable(marker.counts)!==stable(status.counts)) {
       throw new Error("La bóveda familiar no tiene una activación íntegra. Acceso bloqueado.");
     }
     const prepared=await this.#prepare(familyVaultKey);
     try {
+      const actualCounts={records:prepared.records.length,preferences:prepared.preferences.length,outbox:prepared.outbox.length};
+      if(stable(actualCounts)!==stable(marker.counts)) throw new Error("Los conteos del namespace activo cambiaron; acceso bloqueado.");
       if(stable(prepared.profileIds)!==stable([...marker.profileIds].sort())) throw new Error("El manifiesto activo no coincide con las claves disponibles.");
       if(!prepared.profileIds.includes(profileId)) throw new Error("El perfil solicitado no existe en la bóveda familiar.");
       const access=profileId==="owner"
