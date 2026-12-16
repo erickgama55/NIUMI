@@ -16,14 +16,14 @@ export function buildEmergencyMeals({foods=[],availableIds=[],limit=5}={}){
  const available=new Set(availableIds),stock=foods.filter(f=>available.has(f.id));
  if(!stock.length)return [];
  const groups=[
-  {name:"Huevos con tortillas y jitomate",terms:["huevo","tortilla","jitomate","tomate"]},
+  {name:"Huevos con tortillas y jitomate",terms:["huevo","tortilla","jitomate|tomate"]},
   {name:"Frijoles con huevo",terms:["frijol","huevo"]},
-  {name:"Tacos de frijol con jitomate",terms:["frijol","tortilla","jitomate","tomate"]},
+  {name:"Tacos de frijol con jitomate",terms:["frijol","tortilla","jitomate|tomate"]},
   {name:"Tortilla con huevo y frijoles",terms:["tortilla","huevo","frijol"]},
-  {name:"Guiso sencillo de jitomate y huevo",terms:["jitomate","tomate","huevo"]}
+  {name:"Guiso sencillo de jitomate y huevo",terms:["jitomate|tomate","huevo"]}
  ];
  const normalized=s=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
- return groups.map(g=>{const matched=g.terms.map(term=>stock.find(f=>normalized(f.data?.food).includes(term))).filter(Boolean);return {...g,matched,missing:g.terms.filter(term=>!stock.some(f=>normalized(f.data?.food).includes(term)))}}).filter(g=>g.matched.length>=2&&g.missing.length===0).slice(0,limit).map(g=>({name:g.name,ingredients:g.matched.map(f=>f.data.food),ingredientIds:g.matched.map(f=>f.id),message:"Sugerencia basada únicamente en ingredientes marcados como disponibles."}));
+ return groups.map(g=>{const matched=g.terms.map(term=>stock.find(f=>term.split("|").some(alias=>normalized(f.data?.food).includes(alias)))).filter(Boolean);return {...g,matched,missing:g.terms.filter(term=>!stock.some(f=>term.split("|").some(alias=>normalized(f.data?.food).includes(alias))))}}).filter(g=>g.matched.length>=2&&g.missing.length===0).slice(0,limit).map(g=>({name:g.name,ingredients:g.matched.map(f=>f.data.food),ingredientIds:g.matched.map(f=>f.id),message:"Sugerencia basada únicamente en ingredientes marcados como disponibles."}));
 }
 export function calculateRecipeTotals(ingredients=[],servings=1){
  const valid=ingredients.filter(x=>Number(x.grams)>0),totals={};for(const k of [...nutrientKeys,"cost"]){const vals=valid.map(x=>num(x[k]));totals[k]=vals.length&&vals.every(v=>v!==null)?vals.reduce((a,b)=>a+b,0):null;}
