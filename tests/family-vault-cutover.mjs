@@ -1,0 +1,103 @@
+import assert from "node:assert/strict";
+import { webcrypto } from "node:crypto";
+globalThis.crypto ||= webcrypto;
+import { createVault } from "../vault-crypto.mjs";
+import { createFamilyProfileDataKey } from "../family-profile-crypto.mjs";
+import { migrateLegacyDataToFamilyVault } from "../family-vault-migration.mjs";
+import { buildFamilyVaultCutoverPlan } from "../family-vault-cutover.mjs";
+import { ProfileEncryptedStorage } from "../profile-encrypted-storage.mjs";
+
+class Adapter {
+  constructor(source) {
+    this.source=structuredClone(source);
+    this.targets={familyVaultRecords:new Map(),familyVaultPreferences:new Map(),familyVaultOutbox:new Map()};
+    this.meta=new Map();
+  }
+  async readAll(name) {
+    if(name in this.source) return structuredClone(this.source[name]);
+    if(name in this.targets) return [...this.targets[name].values()].map(v=>structuredClone(v));
+    throw new Error("unknown store "+name);
+  }
+  async put(name,row){this.targets[name].set(row.id,structuredClone(row));}
+  async clear(name){this.targets[name].clear();}
+  async writeMeta(key,value){this.meta.set(key,structuredClone(value));}
+  async readMeta(key){return structuredClone(this.meta.get(key));}
+}
+class FacadeBase {
+  constructor(plan) {
+    this.records=new Map(plan.records.map(row=>[row.id,structuredClone(row)]));
+    this.preferences=new Map(plan.preferences.map(row=>[row.key,structuredClone(row)]));
+    this.outbox=new Map(plan.outbox.map(row=>[row.opId,structuredClone(row)]));
+  }
+  async saveRecord(row){this.records.set(row.id,structuredClone(row));}
+  async getRecord(id){return structuredClone(this.records.get(id));}
+  async allRecords(){return [...this.records.values()].map(structuredClone);}
+  async deleteRecord(id){this.records.delete(id);}
+  async getPreference(key){return structuredClone(this.preferences.get(key)?.value??"");}
+  async getPreferenceMeta(key){return this.preferences.get(key)?.updatedAt||"";}
+  async setPreference(key,value,updatedAt){this.preferences.set(key,{key,value:structuredClone(value),updatedAt});}
+  async allPreferences(){return [...this.preferences.values()].map(structuredClone);}
+  async allOutbox(){return [...this.outbox.values()].map(structuredClone);}
+  async removeOutbox(id){this.outbox.delete(id);}
+}
+const {key:familyVaultKey}=await createVault("cutover-plan-family-vault-passphrase");
+const owner=await createFamilyProfileDataKey("owner",familyVaultKey);
+const paty=await createFamilyProfileDataKey("paty",familyVaultKey);
+const keys={owner:owner.key,paty:paty.key};
+const keyResolver=id=>keys[id];
+const source={
+  records:[
+    {id:"shared",profileId:"owner",kind:"nutricion",data:{food:"avena",protein:12},createdAt:"2026-12-16T00:00:00.000Z"},
+    {id:"shared",profileId:"paty",kind:"nutricion",data:{food:"yogur",protein:8},createdAt:"2026-12-16T00:01:00.000Z"}
+  ],
+  prefs:[
+    {key:"profile:owner:settings",value:{theme:"dark"},updatedAt:"2026-12-16T00:00:00.000Z"},
+    {key:"profile:paty:settings",value:{theme:"light"},updatedAt:"2026-12-16T00:00:00.000Z"},
+    {key:"_familyAccessState",value:{version:1,profiles:[]},updatedAt:"2026-12-16T00:00:00.000Z"}
+  ],
+  outbox:[
+    {opId:"record:shared",entity:"record",action:"upsert",id:"shared",profileId:"owner",payload:{id:"shared",profileId:"owner",kind:"nutricion",data:{food:"avena",protein:12}}},
+    {opId:"record:shared",entity:"record",action:"upsert",id:"shared",profileId:"paty",payload:{id:"shared",profileId:"paty",kind:"nutricion",data:{food:"yogur",protein:8}}},
+    {opId:"record:deleted",entity:"record",action:"delete",id:"deleted",profileId:"paty",updatedAt:"2026-12-16T00:02:00.000Z"},
+    {opId:"preference:profile:owner:settings",entity:"preference",action:"upsert",id:"profile:owner:settings",profileId:"owner",payload:{key:"profile:owner:settings",value:{theme:"dark"},updatedAt:"2026-12-16T00:00:00.000Z"}}
+  ]
+};
+const adapter=new Adapter(source);
+const profiles=[{id:"owner"},{id:"paty"}];
+const staged=await migrateLegacyDataToFamilyVault({adapter,profiles,keyResolver,familyVaultKey});
+assert.equal(staged.status,"verified-not-activated");
+const plan=await buildFamilyVaultCutoverPlan({adapter,profiles,keyResolver,familyVaultKey});
+assert.equal(plan.format,"NIUMI-PROFILE-VAULT-REPOSITORY-V1");
+assert.equal(plan.writesNothing,true);
+assert.equal(plan.activatesNothing,true);
+assert.deepEqual(plan.counts,{records:2,preferences:3,outbox:4});
+assert.equal(new Set(plan.records.map(x=>x.id)).size,2);
+assert.ok(plan.records.every(x=>x.familyEncrypted===true&&x.data.__niumiFamilyEncryptedV1.application==="NIUMI-FAMILY-DATA"));
+assert.equal(plan.preferences.find(x=>x.key==="profile:owner:settings").value.__niumiFamilyEncryptedV1,true);
+assert.deepEqual(plan.preferences.find(x=>x.key==="_familyAccessState").value,{version:1,profiles:[]});
+assert.equal(new Set(plan.outbox.map(x=>x.opId)).size,4);
+assert.ok(plan.outbox.every(x=>x.profileId));
+assert.ok(plan.outbox.filter(x=>x.entity==="record"&&x.action==="upsert").every(x=>x.payload.familyEncrypted===true));
+
+const base=new FacadeBase(plan);
+let active="owner";
+const facade=new ProfileEncryptedStorage({base,activeProfileId:()=>active,keyResolver});
+assert.deepEqual((await facade.getRecord("shared")).data,{food:"avena",protein:12});
+assert.deepEqual(await facade.getPreference("profile:owner:settings"),{theme:"dark"});
+assert.equal((await facade.allOutbox()).length,2);
+active="paty";
+assert.deepEqual((await facade.getRecord("shared")).data,{food:"yogur",protein:8});
+assert.deepEqual(await facade.getPreference("profile:paty:settings"),{theme:"light"});
+const patyOps=await facade.allOutbox();
+assert.equal(patyOps.length,2);
+assert.ok(patyOps.some(x=>x.action==="delete"&&x.id==="deleted"));
+assert.ok(patyOps.some(x=>x.action==="upsert"&&x.payload.id==="shared"));
+await assert.rejects(()=>facade.getPreference("profile:owner:settings"),/otro perfil/);
+
+// No mutation is performed by plan construction, and changed staging is refused.
+const countBefore=(await adapter.readAll("familyVaultRecords")).length;
+await buildFamilyVaultCutoverPlan({adapter,profiles,keyResolver,familyVaultKey});
+assert.equal((await adapter.readAll("familyVaultRecords")).length,countBefore);
+const changedProfiles=[{id:"owner"}];
+await assert.rejects(()=>buildFamilyVaultCutoverPlan({adapter,profiles:changedProfiles,keyResolver,familyVaultKey}),/no coinciden/);
+console.log("NIÚMI family vault cutover format compatibility: PASS");
