@@ -87,3 +87,12 @@ Se añadió `family-profile-crypto.mjs` con generación de una clave aleatoria A
 Las pruebas de estas primitivas están en `tests/family-profile-crypto.mjs` e incluyen clave incorrecta, descriptor de otro perfil, cruce de perfiles, cruce de almacenes y alteración de identificadores.
 
 **Estado: primitivas aisladas, no integración de almacenamiento.** El repositorio IndexedDB activo todavía cifra con la DEK global de la bóveda y no llama a este módulo. No se ha migrado ningún dato ni habilitado selector, desbloqueo individual o sincronización separada. Es obligatorio integrar las claves en registros, preferencias, colas, copias de seguridad y contexto Fito, además de probar migración y recuperación, antes de activar perfiles.
+
+
+## Fachada de almacenamiento cifrado por perfil · pruebas previas a integración
+
+Se añadió `profile-encrypted-storage.mjs` como fachada sobre el almacenamiento cifrado existente. La fachada añade una segunda envoltura AES-256-GCM independiente a los registros y valores de preferencias, rechaza escrituras de otro perfil, no devuelve registros ajenos y falla de forma cerrada ante registros heredados sin envoltura individual. También comprueba que las operaciones de escritura que entran a la cola contengan cargas ya cifradas.
+
+La prueba `tests/profile-encrypted-storage.mjs` usa un repositorio de memoria para verificar aislamiento entre dos perfiles, cifrado de registros y preferencias, rechazo de cruces y rechazo de datos antiguos sin protección individual.
+
+**No está conectada a `app.js` ni al runtime activo.** La aplicación sigue usando la bóveda global; el módulo no migra los datos existentes, no crea automáticamente las claves de cada integrante, no restaura llaves al iniciar y no modifica el formato de respaldos. Conectarlo ahora haría que datos actuales dejaran de ser legibles. El siguiente trabajo debe diseñar una migración paralela, verificable y reanudable que preserve originales, cree la clave del perfil propietario y las de cada perfil familiar, cifre registros/preferencias/colas y valide recuentos y descifrado antes de cambiar el runtime. Solo después podrá integrarse con Fito y respaldos.
