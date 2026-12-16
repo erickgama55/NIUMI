@@ -84,6 +84,24 @@ function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
       for(const entry of mappedPuts) tx.objectStore(entry.store).put(entry.row);
       for(const entry of mappedDeletes) tx.objectStore(entry.store).delete(entry.id);
       await done;
+    },
+    async applyBatchWithMeta({puts=[],deletes=[],metaPuts=[]}={}) {
+      if(!Array.isArray(metaPuts)||metaPuts.some(entry=>!["familyVaultCutover","familyVaultActive"].includes(entry?.id)||!entry.value)) {
+        throw new Error("Metadatos familiares no permitidos.");
+      }
+      const mappedPuts=puts.map(entry=>{
+        const store=physical(entry.store);
+        if(entry.row?.encrypted!==true||!entry.row.envelope||typeof entry.row.id!=="string") throw new Error("El lote solo admite sobres cifrados.");
+        return {store,row:entry.row};
+      });
+      const mappedDeletes=deletes.map(entry=>({store:physical(entry.store),id:entry.id}));
+      if(mappedDeletes.some(entry=>typeof entry.id!=="string"||!entry.id)) throw new Error("ID de eliminación inválido.");
+      const names=[...new Set([...mappedPuts.map(x=>x.store),...mappedDeletes.map(x=>x.store),"vaultMeta"])];
+      const tx=db.transaction(names,"readwrite"),done=transactionDone(tx);
+      for(const entry of mappedPuts) tx.objectStore(entry.store).put(entry.row);
+      for(const entry of mappedDeletes) tx.objectStore(entry.store).delete(entry.id);
+      for(const entry of metaPuts) tx.objectStore("vaultMeta").put(entry);
+      await done;
     }
   };
 }
