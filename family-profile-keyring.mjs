@@ -110,6 +110,32 @@ export async function resetFamilyPinAsAdministrator(state,profileId,masterPin,ne
   return resetFamilyProfilePin(state,profileId,masterPin,newPin,now);
 }
 
+/**
+ * Adds independent data-key descriptors to a legacy family access state.
+ * Call only after the family administrator has authenticated. Existing
+ * descriptors are preserved; missing keys are generated once and returned
+ * for persistence by the caller. No profile data is migrated by this helper.
+ */
+export async function ensureFamilyProfileDataKeys(state,keyring) {
+  if (!state || !Array.isArray(state.profiles) || !(keyring instanceof FamilyProfileKeyring)) {
+    throw new TypeError("Estado familiar o llavero inválido.");
+  }
+  const next={...state,profiles:[...state.profiles]};
+  if(next.ownerDataKey) keyring.register("owner",next.ownerDataKey);
+  else next.ownerDataKey=await keyring.create("owner");
+  next.profiles=next.profiles.map(profile=>({...profile}));
+  for(let i=0;i<next.profiles.length;i++) {
+    const profile=next.profiles[i];
+    if(profile.dataKey) keyring.register(profile.id,profile.dataKey);
+    else {
+      const descriptor=await keyring.create(profile.id);
+      next.profiles[i]={...profile,dataKey:descriptor};
+    }
+  }
+  keyring.lock();
+  return next;
+}
+
 /** Collects JSON-safe key descriptors persisted with the family access state. */
 export function familyProfileDescriptorsFromState(state) {
   if (!state || !Array.isArray(state.profiles)) throw new TypeError("Estado familiar inválido.");
