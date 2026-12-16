@@ -42,10 +42,19 @@
 - Preferencias: selector por perfil para modo sencillo o avanzado.
 
 ## Límites conocidos por resolver antes de publicar
-- La auditoría semanal normaliza nombres y convierte kg a g; todavía no convierte piezas, paquetes ni ml a gramos.
+- La auditoría semanal compara ingredientes expresados en gramos. El inventario convierte kg/g, L/ml y admite piezas/paquetes con equivalencias explícitas; el volumen solo se convierte a masa si se captura densidad. No se infieren equivalencias.
 - El costo de una sustitución solo puede calcularse si el catálogo contiene un costo comparable por porción de referencia.
 - El menú de emergencia ofrece combinaciones de una pequeña biblioteca inicial; no genera recetas libres ni calcula macros sin datos nutricionales.
 - La rutina es un borrador general, no una prescripción individualizada ni un plan de rehabilitación.
 - La tendencia de peso se presenta como comparación entre primera y última medición disponible; se debe ampliar a suavizado temporal y mediciones corporales múltiples.
 - La vista sencilla reduce elementos secundarios, pero todavía falta simplificar algunos formularios y densidades visuales por módulo.
 - Debe completarse una revisión visual y funcional en móvil antes de merge o despliegue.
+
+
+## Correcciones de integración · revisión actual
+- `inventory-units.mjs` normaliza unidades y convierte cantidades sin asumir que ml equivalen a g ni que una pieza tiene un peso universal.
+- El formulario de inventario muestra los campos de equivalencia solo al elegir pieza o paquete; muestra densidad solo cuando se necesita convertir volumen a masa.
+- La auditoría semanal utiliza equivalencias explícitas para calcular existencias, faltantes y costo estimado proporcional. Los costos se calculan únicamente con registros que incluyen precio.
+- Los registros de sueño y recuperación que orientan decisiones diarias caducan después de 36 horas; registros sin fecha válida o futuros no modifican recomendaciones.
+- Las pruebas nuevas cubren conversiones, equivalencias por pieza/paquete, densidad, costo proporcional y caducidad de registros.
+- Pendiente: ejecutar el conjunto completo de GitHub Actions en el último commit y revisar la experiencia real en navegador móvil.
