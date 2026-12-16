@@ -71,6 +71,14 @@ La migración actual `migrateLocalDataToVault` cifra registros, preferencias y o
 - Los stores paralelos contienen datos cifrados de staging, no datos activos. No borrar el origen ni marcar el manifiesto como `active` desde esta fase.
 - GitHub Actions ejecutó correctamente la comprobación de sintaxis y todas las pruebas automatizadas en el commit `776b2d5` (run `49743621996`). La validación en navegador/iOS y la integración real con IndexedDB de Safari siguen pendientes.
 
+## Persistencia cifrada aislada del plan de cutover
+
+- La versión de IndexedDB sube a 7 y crea `profileVaultRecords`, `profileVaultPreferences` y `profileVaultOutbox`. Son destinos nuevos; los almacenes legacy, `vaultRecords` y el staging anterior permanecen separados.
+- `family-vault-cutover-persistence.mjs` permite persistir el plan convertido en esos destinos usando la DEK familiar como segunda capa de cifrado exterior. El repositorio solo escribe sobres cifrados.
+- La persistencia usa manifiesto `familyVaultCutover`, fingerprint de origen, IDs de perfiles, conteos y lotes reanudables. Si se interrumpe, puede repetir los lotes sin limpiar lo ya escrito. Si cambia el fingerprint o los perfiles, se detiene.
+- Al terminar, vuelve a leer y descifra cada fila, compara contenido y marca `verified-not-activated`. Nunca marca `active`, nunca cambia los lectores y nunca borra datos originales.
+- El adaptador IndexedDB tiene pruebas para exigir sobres cifrados y limitar las escrituras a los tres destinos dedicados.
+
 ## Conversor de formato para el cutover (preparación, no activación)
 
 Se añadió `family-vault-cutover.mjs` con `buildFamilyVaultCutoverPlan()`. Lee exclusivamente el staging ya verificado, comprueba el manifiesto y los conteos, descifra cada fila con su clave correspondiente y vuelve a emitir las filas en el contrato exacto de `ProfileEncryptedStorage`:
