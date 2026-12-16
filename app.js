@@ -159,11 +159,39 @@ async function bindLocalFamilyAccess(){
   const familyRuntime=vaultRuntime instanceof FamilyVaultRuntime;
   let state=null;
   if(vaultDescriptor&&!vaultRuntime){host.innerHTML='<div class="notice warn">La bóveda está bloqueada o pendiente de verificación. Desbloquéala antes de administrar credenciales familiares.</div>';return;}
+  if(familyRuntime){
+    const safeProfiles=vaultRuntime.listProfiles();
+    host.onclick=async event=>{
+      const button=event.target.closest("[data-switch-family-profile]");
+      if(!button||button.disabled)return;
+      const profileId=button.dataset.switchFamilyProfile;
+      const target=safeProfiles.find(profile=>profile.id===profileId);
+      if(!target||profileId===activeProfileId)return;
+      const pin=prompt(`Introduce el PIN de seis dígitos para abrir: ${target.name}`);
+      if(pin===null)return;
+      try{
+        await vaultRuntime.unlockProfile({familyVaultKey:vaultSessionKey,profileId,pin});
+        activeProfileId=profileId;
+        familyProfiles=safeProfiles.map(profile=>({id:profile.id,name:profile.name}));
+        updateVaultUI();
+        await refreshDashboard();
+        refreshCurrentPage();
+        toast(`Perfil activo: ${target.name}. Los datos y la memoria de Fito permanecen separados.`);
+      }catch(error){toast(error.message);}
+    };
+    if(activeProfileId!=="owner"){
+      host.innerHTML=safeProfiles.map(profile=>`<div class="list-item"><div><b>${esc(profile.name)}</b><small>Datos cifrados independientes</small></div>${profile.id===activeProfileId?'<span class="pill">Activo</span>':`<button class="mini-btn" data-switch-family-profile="${esc(profile.id)}">Cambiar a este perfil</button>`}</div>`).join("");
+      create?.toggleAttribute("hidden",true);
+      reset?.toggleAttribute("hidden",true);
+      return;
+    }
+  }
   state=await getPref("_familyAccessState");
   const render=()=>{
     const profiles=state?.profiles||[];
-    host.innerHTML=profiles.length
-      ? profiles.map(p=>`<div class="list-item"><div><b>${esc(p.name)}</b><small>Perfil local · clave de datos independiente preparada</small></div><span class="pill">Inactivo</span></div>`).join("")
+    const visibleProfiles=familyRuntime?[{id:"owner",name:"Perfil principal"},...profiles.map(p=>({id:p.id,name:p.name}))]:profiles;
+    host.innerHTML=visibleProfiles.length
+      ? visibleProfiles.map(p=>`<div class="list-item"><div><b>${esc(p.name)}</b><small>${familyRuntime?"Datos cifrados independientes":"Perfil local · clave de datos independiente preparada"}</small></div>${familyRuntime?(p.id===activeProfileId?'<span class="pill">Activo</span>':`<button class="mini-btn" data-switch-family-profile="${esc(p.id)}">Cambiar a este perfil</button>`):'<span class="pill">Inactivo</span>'}</div>`).join("")
       : '<p class="muted">Todavía no hay perfiles familiares locales.</p>';
     const select=$("#familyResetProfile");
     if(select)select.innerHTML=profiles.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("");
@@ -204,7 +232,7 @@ async function bindLocalFamilyAccess(){
         state=await addFamilyProfileWithDataKey(state,{name,pin},keyring);
         await setPref("_familyAccessState",state);
         create.reset();render();
-        toast("Perfil creado con clave de datos independiente. El cambio de perfil seguirá bloqueado hasta completar la migración y las pruebas de almacenamiento.");
+        toast("Perfil creado con clave de datos independiente. Activa y verifica la bóveda familiar para habilitar su acceso.");
       }catch(error){toast(error.message)}
     };
   }
@@ -224,7 +252,7 @@ async function bindLocalFamilyAccess(){
     };
   }
 }
-function familyAdminPanel(){return `<article class="module-card"><p class="eyebrow">PERFILES EN ESTE DISPOSITIVO</p><h3>Administración familiar local</h3><p class="module-desc">Configura el PIN maestro y los PIN individuales. Esta fase registra credenciales y perfiles, pero todavía no permite cambiar de perfil ni abrir datos ajenos.</p><div class="notice warn">El PIN de seis dígitos no cifra los datos. No habilitaremos el cambio de perfil hasta que cada perfil tenga una clave de cifrado independiente, recuperación segura y pruebas de aislamiento.</div><div id="familyProfileSetupNotice" class="notice warn">Para guardar credenciales PIN, primero activa la bóveda cifrada y verifica su migración. No guardaremos PIN ni hashes en almacenamiento sin cifrar.</div><div id="localFamilyProfiles" class="family-admin-list"></div><form id="createLocalFamilyProfile" class="module-card family-add"><h3>Agregar perfil</h3><div id="familyMasterSetup"><div class="field"><label>Crear PIN maestro (6 dígitos)</label><input name="newMasterPin" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required></div></div><div id="familyMasterExisting" hidden><div class="field"><label>PIN maestro</label><input name="masterPin" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required></div></div><div class="field"><label>Nombre del integrante</label><input name="profileName" maxlength="50" required></div><div class="field"><label>PIN individual (6 dígitos)</label><input name="profilePin" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required></div><button class="btn btn-gold" type="submit">Guardar perfil local</button></form><form id="resetLocalFamilyPin" class="module-card family-add"><h3>Restablecer PIN individual</h3><div id="familyProfileResetFields" hidden><div class="field"><label>Perfil</label><select id="familyResetProfile" name="profileId"></select></div><div class="field"><label>PIN maestro</label><input name="masterPin" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required></div><div class="field"><label>Nuevo PIN individual</label><input name="newPin" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required></div><button class="btn btn-outline" type="submit">Restablecer PIN</button></div></form></article><article class="module-card"><p class="eyebrow">ACCESO PRIVADO</p><h3>Miembros e invitaciones</h3><p class="module-desc">Estas invitaciones administran cuentas Firebase independientes para acceso externo al grupo. No son los perfiles internos de la cuenta principal y no permiten convertirlos en perfiles locales con PIN.</p><div class="notice warn">La primera cuenta administradora debe inicializarse manualmente en Firebase Console. Hasta entonces, las cuentas sin membresía activa no sincronizan datos ni pueden usar Fito IA.</div><div id="membershipStatus" class="notice">Consultando permisos…</div><form id="inviteCreateForm" class="module-card family-add"><h3>Invitar a una persona</h3><div class="form-grid"><div class="field"><label>Correo electrónico</label><input name="email" type="email" autocomplete="email" required></div><div class="field"><label>Vigencia</label><select name="days"><option value="1">24 horas</option><option value="3" selected>3 días</option><option value="7">7 días</option></select></div><div class="field"><label>Permiso</label><select name="role"><option value="member">Integrante</option></select></div></div><button class="btn btn-gold" type="submit">Crear invitación privada</button></form><div id="inviteList" class="family-admin-list"></div><h3>Miembros del grupo</h3><div id="memberList" class="family-admin-list"></div>${legacyMigrationPanel()}</article>`}
+function familyAdminPanel(){return `<article class="module-card"><p class="eyebrow">PERFILES EN ESTE DISPOSITIVO</p><h3>Administración familiar local</h3><p class="module-desc">Cada perfil activo tiene una clave de datos independiente. Selecciona un integrante e introduce su PIN para cambiar de espacio; la administración del grupo permanece en el perfil principal.</p><div class="notice warn">El PIN de seis dígitos es una barrera de acceso, no una clave criptográfica. La protección de los datos depende de las claves aleatorias independientes y de la bóveda cifrada.</div><div id="familyProfileSetupNotice" class="notice warn">Para guardar credenciales PIN, primero activa la bóveda cifrada y verifica su migración. No guardaremos PIN ni hashes en almacenamiento sin cifrar.</div><div id="localFamilyProfiles" class="family-admin-list"></div><form id="createLocalFamilyProfile" class="module-card family-add"><h3>Agregar perfil</h3><div id="familyMasterSetup"><div class="field"><label>Crear PIN maestro (6 dígitos)</label><input name="newMasterPin" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required></div></div><div id="familyMasterExisting" hidden><div class="field"><label>PIN maestro</label><input name="masterPin" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required></div></div><div class="field"><label>Nombre del integrante</label><input name="profileName" maxlength="50" required></div><div class="field"><label>PIN individual (6 dígitos)</label><input name="profilePin" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required></div><button class="btn btn-gold" type="submit">Guardar perfil local</button></form><form id="resetLocalFamilyPin" class="module-card family-add"><h3>Restablecer PIN individual</h3><div id="familyProfileResetFields" hidden><div class="field"><label>Perfil</label><select id="familyResetProfile" name="profileId"></select></div><div class="field"><label>PIN maestro</label><input name="masterPin" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required></div><div class="field"><label>Nuevo PIN individual</label><input name="newPin" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required></div><button class="btn btn-outline" type="submit">Restablecer PIN</button></div></form></article><article class="module-card"><p class="eyebrow">ACCESO PRIVADO</p><h3>Miembros e invitaciones</h3><p class="module-desc">Estas invitaciones administran cuentas Firebase independientes para acceso externo al grupo. No son los perfiles internos de la cuenta principal y no permiten convertirlos en perfiles locales con PIN.</p><div class="notice warn">La primera cuenta administradora debe inicializarse manualmente en Firebase Console. Hasta entonces, las cuentas sin membresía activa no sincronizan datos ni pueden usar Fito IA.</div><div id="membershipStatus" class="notice">Consultando permisos…</div><form id="inviteCreateForm" class="module-card family-add"><h3>Invitar a una persona</h3><div class="form-grid"><div class="field"><label>Correo electrónico</label><input name="email" type="email" autocomplete="email" required></div><div class="field"><label>Vigencia</label><select name="days"><option value="1">24 horas</option><option value="3" selected>3 días</option><option value="7">7 días</option></select></div><div class="field"><label>Permiso</label><select name="role"><option value="member">Integrante</option></select></div></div><button class="btn btn-gold" type="submit">Crear invitación privada</button></form><div id="inviteList" class="family-admin-list"></div><h3>Miembros del grupo</h3><div id="memberList" class="family-admin-list"></div>${legacyMigrationPanel()}</article>`}
 async function bindFamilyAdmin(){
   bindLegacyMigration();
   await bindLocalFamilyAccess();
