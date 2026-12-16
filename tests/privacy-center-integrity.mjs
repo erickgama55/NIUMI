@@ -37,3 +37,9 @@ assert.ok(app.includes('addFamilyProfileWithDataKey(state,{name,pin},keyring)'),
 assert.ok(app.includes('ensureFamilyProfileDataKeys(state,keyring)'), 'Legacy family states must be upgraded after administrator authentication');
 assert.ok(app.includes('El cambio de perfil seguirá bloqueado'), 'Profile switching must remain disabled until data migration is integrated');
 assert.ok(app.includes('if (!isCurrentProfilePreferenceKey(d.id, activeProfileId)) continue;'), 'Remote preferences must be filtered before canonicalization');
+
+assert.ok(app.includes('import { FamilyVaultRuntime } from "./family-vault-runtime.mjs";'), 'Application must load the isolated family runtime');
+assert.ok(app.includes('vaultRuntime=await createUnlockedVaultRuntime(key)'), 'Vault password and recovery unlocks must route through the selected runtime');
+assert.ok(app.includes('new FamilyVaultRuntime({db})'), 'Family cutover metadata must select the family runtime');
+assert.ok(app.includes('La restauración individual antigua no puede modificar la bóveda familiar'), 'Legacy single-profile restore must fail closed in family mode');
+assert.ok(app.includes('vaultRuntime instanceof FamilyVaultRuntime'), 'Family mode must block legacy destructive controls');
