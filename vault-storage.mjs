@@ -19,10 +19,10 @@ export class VaultStorageService {
   }
   getRecord(id) { return this.repository.get('records', id); }
   allRecords() { return this.repository.getAll('records'); }
-  async deleteRecord(id, updatedAt = new Date().toISOString()) {
+  async deleteRecord(id, updatedAt = new Date().toISOString(), profileId = "owner") {
     if (typeof id !== 'string' || !id.trim()) throw new Error('Identificador inválido.');
     await this.repository.delete('records', id);
-    await this.repository.put('outbox', { opId: `record:${id}`, entity: 'record', action: 'delete', id, updatedAt, createdAt: updatedAt });
+    await this.repository.put('outbox', { opId: `record:${id}`, entity: 'record', action: 'delete', id, profileId, updatedAt, createdAt: updatedAt });
   }
   async getPreference(key) {
     const item = await this.repository.get('preferences', key);
