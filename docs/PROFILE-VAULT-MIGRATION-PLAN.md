@@ -72,7 +72,9 @@ Esta garantía está cubierta por pruebas automatizadas y un adaptador simulado.
 - La restauración no modifica `vaultRecords`, `vaultPreferences` ni `vaultOutbox`, no cambia lectores y no activa perfiles.
 - IndexedDB se actualizó a versión 8 para crear tres almacenes separados de restauración familiar.
 - La activación familiar del cutover principal y el enrutamiento por perfil están conectados al runtime de aplicación. El staging de restauración portable sigue siendo preflight-only: todavía no se activa directamente; debe convertirse al namespace cutover verificado mediante un procedimiento explícito antes de usarlo.
-- No se habilita todavía el selector de perfiles. La interfaz sigue iniciando en owner; el cambio de perfil requiere completar Fito, restauración familiar integrada y pruebas de dispositivo.
+- El selector PIN de perfiles locales ya está conectado al runtime familiar: el cambio solo se confirma después de autenticar el PIN del destino y el runtime conserva el perfil actual si la autenticación falla. El perfil principal es el único que puede leer metadatos administrativos.
+- La interfaz sigue iniciando en owner después de bloquear/reabrir la bóveda; no persiste una selección de perfil activa entre sesiones.
+- La creación de perfiles nuevos después de activar la bóveda sigue bloqueada hasta implementar una ampliación autenticada del manifiesto y de sus claves. La restauración familiar portable sigue siendo preflight-only.
 - Las pruebas automatizadas cubren interrupción/reanudación, cifrado exterior, conservación del almacén activo y persistencia de `_familyAccessState`. La validación real de Safari/iOS sigue pendiente.
 
 
@@ -94,3 +96,13 @@ Esta garantía está cubierta por pruebas automatizadas y un adaptador simulado.
 - La interfaz informa que Fito está en modo local y deshabilita los controles de conexión/consentimiento remoto; la memoria local y el historial siguen guardándose mediante el almacenamiento cifrado del perfil.
 - El Worker Cloudflare continúa aceptando únicamente `profileId=owner` y rechaza perfiles familiares locales antes de consultar Firestore o ejecutar inferencia. No se amplía ese permiso por compartir un UID de Firebase.
 - Pruebas automatizadas: `tests/smoke-family-fito.mjs` comprueba el bloqueo de Fito remoto en modo bóveda; `tests/fito-worker-runtime.mjs` comprueba que el Worker no lee ni infiere para perfiles familiares no autorizados.
+
+
+## Selector familiar con PIN · integración inicial
+
+- `FamilyVaultRuntime.listProfiles()` expone únicamente IDs y nombres, nunca PIN verifiers ni claves envueltas.
+- La pantalla Familia muestra perfiles disponibles y permite cambiar al perfil seleccionado introduciendo su PIN. La variable de perfil activo solo cambia después de que el runtime haya autenticado y desbloqueado la clave independiente del destino.
+- Un PIN incorrecto no bloquea ni cierra la sesión del perfil que ya estaba abierto. El cambio se prepara aparte y solo reemplaza el runtime activo después de autenticar el destino.
+- La preferencia interna `_familyAccessState` solo puede leerse desde owner; otros perfiles no reciben acceso a PIN verifiers ni a metadatos administrativos.
+- La selección no se recuerda entre sesiones: al volver a abrir la bóveda se inicia en owner. La creación de perfiles tras activar la bóveda permanece bloqueada hasta contar con una ampliación segura del manifiesto.
+- Las pruebas cubren lista pública mínima de perfiles, autenticación correcta/incorrecta, preservación del perfil anterior ante error, separación de registros y bloqueo de preferencias administrativas.
