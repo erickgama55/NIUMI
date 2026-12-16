@@ -6,10 +6,12 @@ class FakeRequest {}
 class FakeDB {
   constructor(){
     this.stores=new Map();
+    this.transactions=[];
     for(const name of ["records","prefs","outbox","familyVaultRecords","familyVaultPreferences","familyVaultOutbox","profileVaultRecords","profileVaultPreferences","profileVaultOutbox","vaultMeta"]) this.stores.set(name,new Map());
   }
   transaction(names,mode){
     const list=Array.isArray(names)?names:[names];
+    this.transactions.push({stores:list,mode});
     const tx={error:null,oncomplete:null,onabort:null,onerror:null};
     tx.objectStore=name=>{
       if(!list.includes(name))throw new Error("store not in transaction");
@@ -20,7 +22,8 @@ class FakeDB {
         getAll:()=>{const req=new FakeRequest();queueMicrotask(()=>{req.result=[...map.values()];req.onsuccess?.();finish();});return req;},
         get:key=>{const req=new FakeRequest();queueMicrotask(()=>{req.result=map.get(key);req.onsuccess?.();finish();});return req;},
         put:value=>{queueMicrotask(()=>{map.set(value.id??value.key,value);finish();});},
-        clear:()=>{queueMicrotask(()=>{map.clear();finish();});}
+        clear:()=>{queueMicrotask(()=>{map.clear();finish();});},
+        delete:key=>{queueMicrotask(()=>{map.delete(key);finish();});}
       };
     };
     return tx;
@@ -45,6 +48,17 @@ const opaque={id:"owner::r1",envelope:{iv:"opaque",data:"ciphertext"},encrypted:
 await cutover.adapter.put("records",opaque);
 assert.deepEqual(await cutover.adapter.get("records","owner::r1"),opaque);
 assert.deepEqual(await cutover.adapter.getAll("records"),[opaque]);
+const repoAdapter=(await import("../indexeddb-vault-adapter.mjs")).createIndexedDbVaultRepositoryAdapter(db);
+const beforeTransactions=db.transactions.length;
+await repoAdapter.applyBatch({
+  puts:[{store:"vaultRecords",row:{id:"atomic-record",encrypted:true,envelope:{iv:"i",data:"r"}}},
+        {store:"vaultOutbox",row:{id:"atomic-op",encrypted:true,envelope:{iv:"i",data:"o"}}}],
+  deletes:[{store:"vaultPreferences",id:"old-pref"}]
+});
+assert.equal(db.transactions.length,beforeTransactions+1,"Record and outbox changes must share one IndexedDB transaction.");
+assert.deepEqual(db.transactions.at(-1),{stores:["vaultRecords","vaultOutbox","vaultPreferences"],mode:"readwrite"});
+assert.equal(db.stores.get("vaultRecords").get("atomic-record").encrypted,true);
+assert.equal(db.stores.get("vaultOutbox").get("atomic-op").encrypted,true);
 await cutover.metaAdapter.writeMeta("familyVaultCutover",{status:"staging"});
 assert.deepEqual(await cutover.metaAdapter.readMeta("familyVaultCutover"),{status:"staging"});
 await assert.rejects(()=>cutover.adapter.put("records",{id:"plain",value:"plaintext"}),/solo acepta sobres cifrados/);
