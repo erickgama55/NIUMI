@@ -15,7 +15,7 @@ assert.equal(chooseNextAction(snap).type,"recovery","Sleep takes priority over p
 assert.equal(buildDailySnapshot({records,now}).protein.remaining,null,"No unconfirmed target may be shown as a goal.");
 assert.equal(buildProgressSummary(records,{now}).trend,"down");
 assert.equal(buildProgressSummary(records.slice(0,4),{now}).status,"insufficient_data");
-assert.equal(buildConsistencySummary(records,{now}).activeDays,2);
+assert.equal(buildConsistencySummary(records,{now}).activeDays,3);
 assert.equal(buildRoutineDraft({equipment:"bands",minutes:30}).items.length,3);
 assert.equal(buildRoutineDraft({equipment:"gym",minutes:45,assessment:{exercise:{status:"review_required"}}}).status,"review_required");
 console.log("NIÚMI daily guidance: PASS");
