@@ -1,4 +1,4 @@
-const CACHE="niumi-shell-v3.3.0-integral";
+const CACHE="niumi-shell-v3.3.0-integral-v2";
 const FILES=["/","/index.html","/styles.css","/app.js","/apple-health-import.mjs","/smart-meals.mjs","/daily-guidance.mjs","/recipe-engine.mjs","/sync-core.mjs","/profile-isolation.mjs","/nutrition-engine.mjs","/fito-endpoint-security.mjs","/backup-crypto.mjs","/vault-restore.mjs","/vault-restore-transaction.mjs","/vault-crypto.mjs","/vault-migration.mjs","/vault-repository.mjs",
   "/vault-storage.mjs","/vault-runtime.mjs","/vault-lifecycle.mjs","/vault-pending-ownership.mjs","/vault-access-policy.mjs","/vault-app-router.mjs","/vault-app-bridge.mjs","/indexeddb-vault-adapter.mjs","/manifest.json","/assets/niumi-icon.svg"];
 self.addEventListener("install",event=>{event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(FILES)));self.skipWaiting()});
