@@ -57,4 +57,4 @@
 - La auditoría semanal utiliza equivalencias explícitas para calcular existencias, faltantes y costo estimado proporcional. Los costos se calculan únicamente con registros que incluyen precio.
 - Los registros de sueño y recuperación que orientan decisiones diarias caducan después de 36 horas; registros sin fecha válida o futuros no modifican recomendaciones.
 - Las pruebas nuevas cubren conversiones, equivalencias por pieza/paquete, densidad, costo proporcional y caducidad de registros.
-- Pendiente: ejecutar el conjunto completo de GitHub Actions en el último commit y revisar la experiencia real en navegador móvil.
+- GitHub Actions (Node.js 22): sintaxis y conjunto automatizado aprobados en el commit `6a80c8b` (validación 240). La revisión en navegador móvil, la prueba real de Firebase y la verificación del Worker siguen pendientes.
