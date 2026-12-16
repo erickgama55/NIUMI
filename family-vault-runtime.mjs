@@ -10,7 +10,7 @@
 import { EncryptedVaultRepository } from "./vault-repository.mjs";
 import { VaultStorageService } from "./vault-storage.mjs";
 import { ProfileEncryptedStorage } from "./profile-encrypted-storage.mjs";
-import { FamilyProfileKeyring, familyProfileDescriptorsFromState } from "./family-profile-keyring.mjs";
+import { FamilyProfileKeyring, familyProfileDescriptorsFromState, addFamilyProfileWithDataKey } from "./family-profile-keyring.mjs";
 import { authenticateFamilyAdmin, authenticateFamilyProfile } from "./family-profiles.mjs";
 
 const META_CUTOVER = "familyVaultCutover";
@@ -334,6 +334,34 @@ export class FamilyVaultRuntime {
       this.#install(current,profileId);
       return {state:this.state,profileId,counts,restored:true};
     } catch(error) { prepared.keyring.lock(); prepared.repository.lock(); throw error; }
+  }
+  async addProfile({name,pin,masterPin}) {
+    if(this.state!=="ready"||this.activeProfileId!=="owner") throw new Error("Solo el perfil principal puede incorporar integrantes.");
+    const state=await this.base.getPreference("_familyAccessState");
+    const admin=await authenticateFamilyAdmin(state,masterPin);
+    if(!admin.authenticated) throw new Error(admin.reason==="locked"?"Administrador bloqueado temporalmente.":"PIN maestro incorrecto.");
+    const next=await addFamilyProfileWithDataKey(admin.state,{name,pin},this.keyring);
+    const profileIds=["owner",...next.profiles.map(profile=>profile.id)].sort();
+    const [cutover,active]=await Promise.all([readMeta(this.db,META_CUTOVER),readMeta(this.db,META_ACTIVE)]);
+    if(cutover?.status!=="active"||active?.status!=="active"||active.namespace!=="profileVault"||
+       cutover.sourceFingerprint!==active.sourceFingerprint||stable(cutover.profileIds)!==stable(active.profileIds)) {
+      this.keyring.lock();
+      throw new Error("La bóveda activa no tiene metadatos íntegros; no se puede ampliar el grupo.");
+    }
+    const updatedAt=new Date().toISOString();
+    await this.repository.applyBatch({
+      puts:[{kind:"preferences",item:{key:"_familyAccessState",value:next,updatedAt}}],
+      metaPuts:[
+        {id:META_CUTOVER,value:{...cutover,profileIds,updatedAt}},
+        {id:META_ACTIVE,value:{...active,profileIds,updatedAt}}
+      ]
+    });
+    const familyVaultKey=this.familyVaultKey;
+    this.lock();
+    const prepared=await this.#prepare(familyVaultKey);
+    await prepared.keyring.unlockProfile("owner");
+    this.#install(prepared,"owner");
+    return {id:next.profiles[next.profiles.length-1].id,name:String(name).trim(),profileIds};
   }
   async rollbackActivation() {
     const marker=await readMeta(this.db,META_ACTIVE);
