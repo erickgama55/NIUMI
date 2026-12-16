@@ -18,6 +18,7 @@ const navItems = [...html.matchAll(/<button class="nav-item[^"]*" data-page="([^
 assert.ok(navItems.length >= 25, 'Sidebar navigation should retain its complete set of destinations');
 for (const [, page, markup] of navItems) {
   assert.match(markup, /<svg class="nav-icon"/, `Sidebar item ${page} must use the shared SVG icon family`);
+  assert.doesNotMatch(markup, /<use href="#i-grid"/, `Sidebar item ${page} should not use the generic grid icon`);
   assert.doesNotMatch(markup, /[\u{1F300}-\u{1FAFF}]/u, `Sidebar item ${page} must not contain emoji icons`);
 }
 assert.equal((html.match(/class="nav-icon"/g) || []).length, navItems.length, 'Each sidebar item must have exactly one SVG icon');
