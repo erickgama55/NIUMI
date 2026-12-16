@@ -7,15 +7,16 @@ import { ProfileEncryptedStorage } from "../profile-encrypted-storage.mjs";
 
 class MemoryStorage {
   records=new Map(); preferences=new Map(); outbox=new Map();
-  async saveRecord(row){this.records.set(row.id,structuredClone(row));this.outbox.set(`record:${row.id}`,{opId:`record:${row.id}`,entity:"record",action:"upsert",id:row.id,profileId:row.profileId,payload:structuredClone(row)});}
+  async saveRecord(row,{enqueue=true}={}){this.records.set(row.id,structuredClone(row));if(enqueue)this.outbox.set(`record:${row.id}`,{opId:`record:${row.id}`,entity:"record",action:"upsert",id:row.id,profileId:row.profileId,payload:structuredClone(row)});}
   async getRecord(id){return structuredClone(this.records.get(id));}
   async allRecords(){return [...this.records.values()].map(x=>structuredClone(x));}
-  async deleteRecord(id,updatedAt,profileId="owner"){this.records.delete(id);this.outbox.set(`record:${id}`,{opId:`record:${id}`,entity:"record",action:"delete",id,profileId,updatedAt});}
+  async deleteRecord(id,updatedAt,profileId="owner",{enqueue=true}={}){this.records.delete(id);if(enqueue)this.outbox.set(`record:${id}`,{opId:`record:${id}`,entity:"record",action:"delete",id,profileId,updatedAt});}
   async getPreference(key){return structuredClone(this.preferences.get(key)?.value??"");}
   async getPreferenceMeta(key){return this.preferences.get(key)?.updatedAt||"";}
-  async setPreference(key,value,updatedAt=new Date().toISOString()){const row={key,value:structuredClone(value),updatedAt};this.preferences.set(key,row);if(!key.startsWith("_"))this.outbox.set(`preference:${key}`,{opId:`preference:${key}`,entity:"preference",action:"upsert",id:key,profileId:key.match(/^profile:([^:]+):/)?.[1]||"owner",payload:structuredClone(row)});return row;}
+  async setPreference(key,value,updatedAt=new Date().toISOString(),{enqueue=true}={}){const row={key,value:structuredClone(value),updatedAt};this.preferences.set(key,row);if(enqueue&&!key.startsWith("_"))this.outbox.set(`preference:${key}`,{opId:`preference:${key}`,entity:"preference",action:"upsert",id:key,profileId:key.match(/^profile:([^:]+):/)?.[1]||"owner",payload:structuredClone(row)});return row;}
   async allPreferences(){return [...this.preferences.values()].map(x=>structuredClone(x));}
   async allOutbox(){return [...this.outbox.values()].map(x=>structuredClone(x));}
+  async putOutbox(row){this.outbox.set(row.opId,structuredClone(row));}
   async removeOutbox(id){this.outbox.delete(id);}
 }
 const {key:familyVaultKey}=await createVault("family-vault-passphrase-long");
