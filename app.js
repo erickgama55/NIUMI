@@ -518,10 +518,10 @@ async function refreshDashboard(){
  const snapshot=buildDailySnapshot({records:all,nutritionTargets:{confirmed:targets?.source==="confirmed-assessment",target:targets},waterGoal,now:new Date()});
  const action=chooseNextAction(snapshot,{assessment:assessment?.evaluation,recovery:recovery?{...recovery.data,recordedAt:recovery.createdAt}:null});
  $("#dashWater").innerHTML=water+' <small>ml</small>';$("#dashMeals").innerHTML=meals.length+' <small>registros</small>';
- $("#dashExercise").innerHTML=ex.length+' <small>sesiones</small>';$("#dashSleep").innerHTML=(sleep?esc(sleep.data.hours):"—")+' <small>horas</small>';
+ $("#dashExercise").innerHTML=ex.length+' <small>sesiones</small>';$("#dashSleep").innerHTML=(snapshot.sleep.hours===null?"—":esc(snapshot.sleep.hours))+' <small>horas</small>';
  $("#waterBar").style.width=waterGoal?Math.min(100,water/waterGoal*100)+"%":"0%";
  $("#mealBar").style.width=Math.min(100,meals.length/4*100)+"%";$("#exerciseBar").style.width=Math.min(100,ex.length/2*100)+"%";
- $("#sleepBar").style.width=Math.min(100,(Number(sleep?.data.hours)||0)/8*100)+"%";
+ $("#sleepBar").style.width=Math.min(100,(Number(snapshot.sleep.hours)||0)/8*100)+"%";
  const set=(id,value)=>{const el=$("#"+id);if(el)el.textContent=value};
  set("dashCaloriesRemaining",snapshot.calories.remaining===null?"—":Math.round(snapshot.calories.remaining)+" kcal");
  set("dashCaloriesDetail",snapshot.calories.target===null?"Meta pendiente de confirmar":Math.round(snapshot.calories.consumed||0)+" kcal registradas de "+Math.round(snapshot.calories.target));
