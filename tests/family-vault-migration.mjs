@@ -71,6 +71,11 @@ assert.equal(result.plaintextRetained,true);
 assert.equal(result.counts.records,2);
 assert.equal(result.counts.prefs,3);
 assert.equal(result.counts.outbox,4);
+// A repeated invocation re-stages and re-authenticates every item instead of
+// trusting a stale "verified" marker without checking the encrypted targets.
+const repeated=await migrateLegacyDataToFamilyVault({adapter,profiles,keyResolver,familyVaultKey,batchSize:2});
+assert.equal(repeated.status,"verified-not-activated");
+assert.equal(repeated.total,result.total);
 
 // The same logical record ID exists twice without collision in physical stores.
 const storedRecords=await adapter.readAll("familyVaultRecords");
