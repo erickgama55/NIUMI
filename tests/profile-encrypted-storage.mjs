@@ -13,7 +13,7 @@ class MemoryStorage {
   async deleteRecord(id,updatedAt,profileId="owner"){this.records.delete(id);this.outbox.set(`record:${id}`,{opId:`record:${id}`,entity:"record",action:"delete",id,profileId,updatedAt});}
   async getPreference(key){return structuredClone(this.preferences.get(key)?.value??"");}
   async getPreferenceMeta(key){return this.preferences.get(key)?.updatedAt||"";}
-  async setPreference(key,value,updatedAt=new Date().toISOString()){const row={key,value:structuredClone(value),updatedAt};this.preferences.set(key,row);if(!key.startsWith("_"))this.outbox.set(`preference:${key}`,{opId:`preference:${key}`,entity:"preference",action:"upsert",id:key,payload:structuredClone(row)});return row;}
+  async setPreference(key,value,updatedAt=new Date().toISOString()){const row={key,value:structuredClone(value),updatedAt};this.preferences.set(key,row);if(!key.startsWith("_"))this.outbox.set(`preference:${key}`,{opId:`preference:${key}`,entity:"preference",action:"upsert",id:key,profileId:key.match(/^profile:([^:]+):/)?.[1]||"owner",payload:structuredClone(row)});return row;}
   async allPreferences(){return [...this.preferences.values()].map(x=>structuredClone(x));}
   async allOutbox(){return [...this.outbox.values()].map(x=>structuredClone(x));}
   async removeOutbox(id){this.outbox.delete(id);}
