@@ -316,10 +316,9 @@ export class FamilyVaultRuntime {
       }
       await readFinished;
       const writeTx=this.db.transaction(names,"readwrite"),writeFinished=transactionDone(writeTx);
-      const byLogical={vaultRecords:"records",vaultPreferences:"preferences",vaultOutbox:"outbox"};
       for(const [target,physical] of Object.entries(STORE_MAP)) {
         const store=writeTx.objectStore(physical); store.clear();
-        for(const row of raw[byLogical[target]]) store.put(row);
+        for(const row of raw[target] ?? []) store.put(row);
       }
       const active={version:1,status:"active",namespace:"profileVault",sourceFingerprint:staged.sourceFingerprint,
         profileIds:staged.profileIds,counts,activatedAt:new Date().toISOString(),restored:true};
