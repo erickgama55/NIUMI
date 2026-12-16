@@ -61,16 +61,20 @@ export function buildConsistencySummary(records=[], {windowDays=7, now=new Date(
   for(const r of records){const t=Date.parse(r.createdAt);if(Number.isFinite(t)&&t>=start&&t<=end)days.add(dayKey(r.createdAt));}
   return {activeDays:days.size,windowDays,rate:Math.round(days.size/windowDays*100),message:days.size===0?"Puedes empezar con una acción pequeña.":`${days.size} días con al menos un registro en los últimos ${windowDays} días.`};
 }
-export function buildRoutineDraft({equipment="none",minutes=20,experience="beginner",goal="general",assessment=null}={}) {
+export function buildRoutineDraft({equipment="none",minutes=20,experience="beginner",goal="general",assessment=null,recovery=null}={}) {
   const allowed=[10,20,30,45,60],duration=allowed.includes(Number(minutes))?Number(minutes):20;
   if(assessment?.exercise?.status==="review_required"||assessment?.exercise?.status==="restricted")
     return {status:"review_required",duration,items:[],message:"La evaluación requiere revisión antes de generar una rutina."};
+  const sleep=n(recovery?.sleepHours),fatigue=n(recovery?.fatigue),soreness=n(recovery?.soreness);
+  const recoveryMode=(sleep!==null&&sleep<6)||(fatigue!==null&&fatigue>=7)||(soreness!==null&&soreness>=7);
+  if(recoveryMode)return {status:"recovery",duration:Math.min(duration,20),equipment:"none",goal,items:[{name:"Respiración tranquila",sets:1,reps:"2–3 min",rest:"según comodidad"},{name:"Movilidad suave de hombros y cadera",sets:1,reps:"3–5 min",rest:"sin forzar"},{name:"Paseo cómodo o marcha suave (opcional)",sets:1,reps:"5–10 min",rest:"detener si hay molestias"}],message:"Hoy conviene reducir la exigencia por los datos de recuperación. Esto no es una obligación ni una prescripción; elige solo lo que resulte cómodo."};
   const catalog={
     none:[["Marcha en sitio","2","45 s","30 s"],["Sentarse y levantarse de una silla","2","8–10","45 s"],["Empuje a pared","2","8–10","45 s"],["Movilidad de cadera y hombros","2","45 s","30 s"]],
     bands:[["Remo con banda","2","10–12","60 s"],["Sentadilla a silla","2","8–10","60 s"],["Press de pecho con banda","2","10–12","60 s"],["Bisagra de cadera con banda","2","10","60 s"]],
     dumbbells:[["Sentadilla goblet ligera","2","8–10","60 s"],["Remo con mancuerna","2","10 por lado","60 s"],["Press de pecho en suelo","2","8–10","60 s"],["Peso muerto rumano ligero","2","10","60 s"]],
     gym:[["Prensa ligera","2","10–12","75 s"],["Remo sentado","2","10–12","75 s"],["Press de pecho en máquina","2","10","75 s"],["Bisagra de cadera guiada","2","10","75 s"]]
   };
-  const items=(catalog[equipment]||catalog.none).slice(0,Math.max(2,Math.min(4,Math.floor(duration/8)))).map(([name,sets,reps,rest])=>({name,sets:experience==="advanced"?3:sets,reps,rest}));
-  return {status:"draft",duration,equipment,goal,items,message:"Borrador general de baja complejidad. Ajusta el esfuerzo, detente si aparece dolor o síntomas y no lo uses si tu evaluación requiere revisión."};
+  const setCount=experience==="advanced"?3:experience==="intermediate"?2:1;
+  const items=(catalog[equipment]||catalog.none).slice(0,Math.max(2,Math.min(4,Math.floor(duration/8)))).map(([name,sets,reps,rest])=>({name,sets:setCount,reps,rest}));
+  return {status:"draft",duration,equipment,goal,items,message:"Borrador general adaptado al equipo y experiencia seleccionados. Mantén un esfuerzo cómodo, detente si aparece dolor o síntomas y no lo uses si tu evaluación requiere revisión."};
 }
