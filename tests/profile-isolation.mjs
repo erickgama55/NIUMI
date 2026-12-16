@@ -5,7 +5,8 @@ import {
   isCurrentProfilePreferenceKey,
   isCurrentProfileOutbox,
   filterCurrentProfilePreferences,
-  filterCurrentProfileRecords
+  filterCurrentProfileRecords,
+  normalizeProfilePreferenceKey
 } from '../profile-isolation.mjs';
 
 assert.equal(isCurrentProfilePreferenceKey('profile:owner:profile'), true);
@@ -16,6 +17,9 @@ assert.equal(isCurrentProfilePreferenceKey('profile:owner:fitoCloudConsent'), fa
 assert.throws(() => assertCurrentProfilePreferenceKey('profile:member-2:profile', 'owner'), /otro perfil/);
 assert.throws(() => assertCurrentProfilePreferenceKey('profile:owner:profile', 'member-2'), /otro perfil/);
 assert.doesNotThrow(() => assertCurrentProfilePreferenceKey('profile:member-2:profile', 'member-2'));
+assert.throws(() => normalizeProfilePreferenceKey('profile:member-2:profile', 'owner'), /otro perfil/);
+assert.throws(() => normalizeProfilePreferenceKey('profile:owner:profile', 'member-2'), /otro perfil/);
+assert.equal(normalizeProfilePreferenceKey('profile:owner:profile:profile', 'owner'), 'profile:owner:profile');
 assert.throws(() => assertCurrentProfileRecord({id:'foreign',profileId:'member-2'}, 'owner'), /otro perfil/);
 assert.doesNotThrow(() => assertCurrentProfileRecord({id:'legacy-owner'}, 'owner'));
 assert.doesNotThrow(() => assertCurrentProfileRecord({id:'member',profileId:'member-2'}, 'member-2'));
