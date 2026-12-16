@@ -2,9 +2,9 @@
 const num=v=>v!==null&&v!==undefined&&v!==""&&Number.isFinite(Number(v))?Number(v):null;
 const nutrientKeys=["calories","protein","carbs","fat"];
 export function scaleFood(food,grams){
- const portionText=String(food?.data?.portion||"100 g"),portionMatch=portionText.match(/([\d.]+)\s*(kg|g)?/i),portionValue=portionMatch?Number(portionMatch[1]):100,portionUnit=(portionMatch?.[2]||"g").toLowerCase(),portion=portionUnit==="kg"?portionValue*1000:portionValue,factor=Number(grams)/portion;
- const values={};for(const k of nutrientKeys)values[k]=num(food?.data?.[k])===null?null:num(food.data[k])*factor;
- const unitCost=num(food?.data?.cost),cost=unitCost===null?null:unitCost*factor;
+ const portionText=String(food?.data?.portion||"100 g").trim(),portionMatch=portionText.match(/^([\d.]+)\s*(kg|g)?$/i),portionValue=portionMatch?Number(portionMatch[1]):null,portionUnit=(portionMatch?.[2]||"g").toLowerCase(),portion=portionValue!==null&&portionValue>0?(portionUnit==="kg"?portionValue*1000:portionValue):null,factor=portion!==null&&Number(grams)>0?Number(grams)/portion:null;
+ const values={};for(const k of nutrientKeys)values[k]=factor===null||num(food?.data?.[k])===null?null:num(food.data[k])*factor;
+ const unitCost=num(food?.data?.cost),cost=factor===null||unitCost===null?null:unitCost*factor;
  return {foodId:food.id,name:food.data?.food||"Alimento",grams:Number(grams),...values,cost};
 }
 export function compareSubstitution(original,replacement){
