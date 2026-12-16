@@ -274,7 +274,6 @@ export class FamilyVaultRuntime {
    * authenticated family restore. Restore staging remains intact for audit.
    */
   async activateRestore({familyVaultKey,masterPin,profileId="owner",pin}) {
-    this.lock();
     const txRead=this.db.transaction("vaultMeta","readonly");
     const readDone=transactionDone(txRead);
     const restoreRequest=txRead.objectStore("vaultMeta").get("familyVaultRestore");
@@ -324,6 +323,7 @@ export class FamilyVaultRuntime {
       writeTx.objectStore("vaultMeta").put({id:"familyVaultRestore",value:{...staged,status:"active",
         activatedAt:active.activatedAt,activeStoresReplaced:true}});
       await writeFinished;
+      this.lock();
       const current=await this.#prepare(familyVaultKey);
       const access=profileId==="owner"
         ? await authenticateFamilyAdmin(current.familyAccessState,pin)
