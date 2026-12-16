@@ -26,9 +26,9 @@ export class EncryptedVaultRepository {
     return id;
   }
 
-  async applyBatch({puts=[],deletes=[]}={}) {
+  async applyBatch({puts=[],deletes=[],metaPuts=[]}={}) {
     this.#assert();
-    if(!Array.isArray(puts)||!Array.isArray(deletes)||typeof this.adapter.applyBatch!=="function") {
+    if(!Array.isArray(puts)||!Array.isArray(deletes)||!Array.isArray(metaPuts)||typeof this.adapter.applyBatch!=="function") {
       throw new Error("El adaptador no admite transacciones atómicas; se rechaza la mutación.");
     }
     const encryptedPuts=[];
@@ -42,7 +42,9 @@ export class EncryptedVaultRepository {
       if(!ALLOWED.has(kind)||typeof id!=="string"||!id.trim()||id.length>512) throw new Error("Eliminación de lote inválida.");
       return {store:STORE[kind],id};
     });
-    await this.adapter.applyBatch({puts:encryptedPuts,deletes:safeDeletes});
+    if(metaPuts.length && typeof this.adapter.applyBatchWithMeta!=="function") throw new Error("El adaptador no admite una actualización atómica de metadatos.");
+    if(metaPuts.length) await this.adapter.applyBatchWithMeta({puts:encryptedPuts,deletes:safeDeletes,metaPuts});
+    else await this.adapter.applyBatch({puts:encryptedPuts,deletes:safeDeletes});
     return {puts:encryptedPuts.length,deletes:safeDeletes.length};
   }
   async get(kind,id){
