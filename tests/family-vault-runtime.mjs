@@ -91,7 +91,7 @@ const runtime=new FamilyVaultRuntime({db});
 await assert.rejects(()=>runtime.unlockProfile({familyVaultKey:family.key,profileId:"owner",pin:"135790"}),/activación íntegra/);
 await assert.rejects(()=>runtime.activate({familyVaultKey:family.key,masterPin:"000000",profileId:"owner",pin:"135790"}),/PIN maestro incorrecto/);
 assert.equal((await metaAdapter.readMeta("familyVaultCutover")).status,"verified-not-activated");
-const activated=await runtime.activate({familyVaultKey:family.key,masterPin:"135790",profileId:"owner",pin:"135790"});
+const activated=await runtime.activate({familyVaultKey:family.key,authorizationPin:"135790",masterPin:"135790",profileId:"owner",pin:"135790"});
 assert.equal(activated.state,"ready");
 assert.equal(activated.profileId,"owner");
 assert.deepEqual(runtime.listProfiles().map(profile=>profile.id),["owner",state.profiles[0].id]);
@@ -137,7 +137,7 @@ const stagedRestore=await persistFamilyVaultRestorePlan({
 assert.equal(stagedRestore.status,"verified-not-activated");
 assert.equal((await metaAdapter.readMeta("familyVaultActive")).status,"active");
 await assert.rejects(
-  ()=>runtime.activateRestore({familyVaultKey:family.key,masterPin:"000000",profileId:"owner",pin:"000000"}),
+  ()=>runtime.activateRestore({familyVaultKey:family.key,authorizationPin:"135790",masterPin:"000000",profileId:"owner",pin:"000000"}),
   /PIN maestro incorrecto/
 );
 assert.equal(runtime.state,"ready","A rejected restore must leave the active vault usable.");
