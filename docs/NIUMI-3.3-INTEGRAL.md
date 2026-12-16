@@ -34,7 +34,7 @@
 - Inicio: tarjeta de control con calorías/proteína restantes condicionadas a metas confirmadas, hidratación configurada, sueño, acción prioritaria y días activos.
 - Recetas: comparación de sustituciones basada en el catálogo personal; menú de emergencia construido desde artículos explícitamente marcados como disponibles en Inventario.
 - Inventario: nuevo tipo de registro con ubicación, cantidad, unidad, costo, caducidad y estado.
-- Menú semanal: auditoría de faltantes para recetas con ingredientes guardados y existencias en gramos. La auditoría no descuenta inventario automáticamente.
+- Menú semanal: auditoría de faltantes para recetas con ingredientes guardados y existencias en gramos. La auditoría no descuenta inventario automáticamente; el inventario solo debe actualizarse al confirmar consumo real.
 - Actividad: borrador de rutina por equipo, tiempo, objetivo y experiencia; requiere guardar manualmente.
 - Mi evolución: resumen de actividad, sueño, mediciones y logros acumulados sin penalización por días ausentes.
 - Fito: accesos directos a sus cuatro roles; la conversación IA remota sigue desconectada y no es necesaria para estas funciones.
