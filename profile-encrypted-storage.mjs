@@ -34,7 +34,7 @@ function parseProfilePreferenceKey(key) {
 }
 function assertBase(base) {
   const methods = ["saveRecord","getRecord","allRecords","deleteRecord","getPreference",
-    "getPreferenceMeta","setPreference","allPreferences","allOutbox","removeOutbox"];
+    "getPreferenceMeta","setPreference","allPreferences","allOutbox","removeOutbox","putOutbox"];
   if (!base || methods.some(method => typeof base[method] !== "function")) {
     throw new TypeError("El almacenamiento base de la bóveda está incompleto.");
   }
@@ -74,7 +74,9 @@ export class ProfileEncryptedStorage {
       updatedAt: record.updatedAt || new Date().toISOString(),
       source: "profile-encrypted"
     };
-    return this.base.saveRecord(stored);
+    await this.base.saveRecord(stored,{enqueue:false});
+    await this.base.putOutbox(await this.#encodeOutbox({opId:`record:${record.id}`,entity:"record",action:"upsert",id:record.id,profileId,payload:stored,updatedAt:stored.updatedAt,createdAt:new Date().toISOString()},profileId));
+    return stored;
   }
   async #decodeRecord(stored, expectedProfileId) {
     if (!stored || stored.profileId !== expectedProfileId || stored.familyEncrypted !== true ||
@@ -113,7 +115,9 @@ export class ProfileEncryptedStorage {
     const visible = await this.getRecord(id);
     if (!visible) throw new Error("No puedes eliminar un registro que no pertenece al perfil activo.");
     const active = this.activeProfileId();
-    return this.base.deleteRecord(physicalId(active,id), new Date().toISOString(), active);
+    const updatedAt = new Date().toISOString();
+    await this.base.deleteRecord(physicalId(active,id),updatedAt,active,{enqueue:false});
+    await this.base.putOutbox(await this.#encodeOutbox({opId:`record:${id}`,entity:"record",action:"delete",id,profileId:active,updatedAt,createdAt:updatedAt},active));
   }
   async getPreference(key) {
     if (key.startsWith("_")) return this.base.getPreference(key);
@@ -139,7 +143,10 @@ export class ProfileEncryptedStorage {
     if (profileId !== this.activeProfileId()) throw new Error("No puedes modificar preferencias de otro perfil.");
     const cryptoKey = await this.#key(profileId);
     const packet = await encryptFamilyProfileValue(profileId,"preferences",key,value,cryptoKey);
-    return this.base.setPreference(key,{[PREF_MARKER]:true,packet},updatedAt);
+    const row={key,value:{[PREF_MARKER]:true,packet},updatedAt};
+    await this.base.setPreference(key,row.value,updatedAt,{enqueue:false});
+    await this.base.putOutbox(await this.#encodeOutbox({opId:`preference:${key}`,entity:"preference",action:"upsert",id:key,profileId,payload:row,updatedAt,createdAt:updatedAt},profileId));
+    return row;
   }
   async allPreferences() {
     const active = this.activeProfileId();
@@ -159,48 +166,43 @@ export class ProfileEncryptedStorage {
     }
     return result;
   }
+  async #encodeOutbox(operation,profileId) {
+    const key=await this.#key(profileId);
+    const packet=await encryptFamilyProfileValue(profileId,"outbox",operation.opId,operation,key);
+    return {opId:physicalId(profileId,operation.opId),logicalOpId:operation.opId,profileId,
+      kind:"family-outbox-v1",familyEncrypted:true,packet,createdAt:operation.createdAt||new Date().toISOString()};
+  }
   async allOutbox() {
-    const active = this.activeProfileId();
-    const rows = await this.base.allOutbox();
-    const result = [];
-    for (const op of rows) {
-      if (op?.entity === "record" && op.action === "upsert") {
-        const payload = op.payload;
-        if (op.profileId !== payload?.profileId) throw new Error("La cola contiene una identidad de perfil inconsistente.");
-        if (!payload?.familyEncrypted || payload.profileId !== active ||
-            payload.data?.[PREF_MARKER]?.application !== "NIUMI-FAMILY-DATA") {
-          if ((payload?.profileId || active) === active || op.profileId === active) throw new Error("La cola contiene un registro sin cifrado independiente.");
-          continue;
-        }
-        if (payload.profileId === active) {
-          const id = logicalId(active,payload.id);
-          result.push({...op,id,payload:{...payload,id}});
-        }
-      } else if (op?.entity === "preference" && op.action === "upsert") {
-        const profileId = parseProfilePreferenceKey(op.id);
-        if (op.profileId !== profileId) throw new Error("La cola contiene una preferencia con identidad de perfil inconsistente.");
-        if (profileId !== active) continue;
-        if (op.payload?.key !== op.id || op.payload?.value?.[PREF_MARKER] !== true) throw new Error("La cola contiene una preferencia sin cifrado independiente.");
-        result.push(op);
-      } else if (op?.entity === "record" && op.action === "delete") {
-        if (typeof op.profileId !== "string") throw new Error("La cola contiene una eliminación sin perfil explícito.");
-        if (op.profileId === active) result.push({...op,id:logicalId(active,op.id)});
-      } else if (op?.profileId === active || op?.payload?.profileId === active) {
-        throw new Error("La cola contiene una operación no reconocida para el perfil activo.");
+    const active=this.activeProfileId();
+    const rows=await this.base.allOutbox();
+    const result=[];
+    for(const row of rows) {
+      if(row?.profileId!==active) continue;
+      if(row.kind!=="family-outbox-v1"||row.familyEncrypted!==true||row.logicalOpId==null||
+         row.opId!==physicalId(active,row.logicalOpId)||!row.packet) {
+        throw new Error("La cola contiene una operación sin cifrado independiente de perfil.");
       }
+      const key=await this.#key(active);
+      const operation=await decryptFamilyProfileValue(active,"outbox",row.logicalOpId,row.packet,key);
+      if(!operation||operation.profileId!==active||operation.opId!==row.logicalOpId) {
+        throw new Error("La operación descifrada no coincide con su identidad de perfil.");
+      }
+      result.push(operation);
     }
     return result;
   }
   async removeOutbox(opId) {
     const owned = await this.allOutbox();
     if (!owned.some(op => op.opId === opId)) throw new Error("La operación no pertenece a la cola del perfil activo.");
-    return this.base.removeOutbox(opId);
+    const active=this.activeProfileId();
+    return this.base.removeOutbox(physicalId(active,opId));
   }
 }
 export const PROFILE_ENCRYPTED_STORAGE_INFO = Object.freeze({
   version: 1,
   recordCipher: "AES-256-GCM",
   preferenceCipher: "AES-256-GCM",
+  outboxCipher: "AES-256-GCM",
   requiresIndependentProfileKey: true,
   refusesPlaintextProfileRows: true,
   integratedIntoApplication: false
