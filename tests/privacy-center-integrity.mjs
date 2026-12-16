@@ -27,7 +27,8 @@ assert.ok(sw.includes('"/styles.css"')&&sw.includes('"/app.js"'));
 assert.match(html,/versión 3.3/);
 console.log('PASS: privacy center controls, honest security states, responsive styles, PWA cache and full local IndexedDB wipe integrity.');
 
-assert.ok(app.includes('DB="niumi_integral_10",VER=7'), 'IndexedDB schema must advance for isolated family cutover stores');
+assert.ok(app.includes('DB="niumi_integral_10",VER=8'), 'IndexedDB schema must advance for isolated family cutover stores');
+for (const store of ['familyRestoreVaultRecords','familyRestoreVaultPreferences','familyRestoreVaultOutbox']) assert.ok(app.includes(`"${store}"`), `Missing isolated family restore staging store: ${store}`);
 for (const store of ['profileVaultRecords','profileVaultPreferences','profileVaultOutbox']) assert.ok(app.includes(`"${store}"`), 'Missing isolated family cutover store: '+store);
 assert.ok(app.includes('assertCurrentProfileRecord(record,activeProfileId)'), 'Record writes must reject foreign profile IDs');
 assert.ok(app.includes('assertCurrentProfilePreferenceKey(key,activeProfileId)'), 'Preference reads and writes must reject foreign profile keys');
