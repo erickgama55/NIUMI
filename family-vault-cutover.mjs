@@ -78,31 +78,25 @@ function namespacedPreferenceKey(key, profileId) {
 async function convertOutbox(op, profileId, keyResolver) {
   if (!op || op.profileId !== profileId || typeof op.opId !== "string") throw new Error("Operación outbox sin perfil explícito.");
   if (op.entity === "record" && op.action === "upsert") {
-    const source = op.payload;
-    if (!source || source.id !== op.id || (source.profileId && source.profileId !== profileId)) throw new Error("Upsert outbox de registro inconsistente.");
-    const key = await keyResolver(profileId);
-    const logicalId = source.id;
-    const value = { ...source, profileId };
-    const packet = await encryptFamilyProfileValue(profileId,"records",logicalId,value,key);
-    const payload = recordRow(value,profileId,logicalId,packet);
-    return { ...op, opId: `record:${payload.id}`, id: payload.id, profileId, payload };
-  }
-  if (op.entity === "record" && op.action === "delete") {
-    if (typeof op.id !== "string" || !op.id) throw new Error("Borrado outbox sin ID lógico.");
-    const id = physical(profileId,op.id);
-    return { ...op, opId: `record:${id}`, id, profileId };
-  }
-  if (op.entity === "preference" && op.action === "upsert") {
-    const key = namespacedPreferenceKey(op.id || op.payload?.key,profileId);
-    const value = op.payload?.value;
-    const updatedAt = op.payload?.updatedAt || op.updatedAt;
-    const cryptoKey = await keyResolver(profileId);
-    if (!cryptoKey || !op.payload || !Object.prototype.hasOwnProperty.call(op.payload,"value")) throw new Error("Preferencia outbox incompleta.");
-    const packet = await encryptFamilyProfileValue(profileId,"preferences",key,value,cryptoKey);
-    const payload = { key, value: { [MARKER]: true, packet }, updatedAt: updatedAt || new Date().toISOString() };
-    return { ...op, opId: `preference:${key}`, id: key, profileId, payload };
-  }
-  throw new Error(`Operación outbox no soportada: ${op.entity || "?"}/${op.action || "?"}`);
+    const source=op.payload;
+    if(!source||source.id!==op.id||(source.profileId&&source.profileId!==profileId)) throw new Error("Upsert outbox de registro inconsistente.");
+    const key=await keyResolver(profileId), logicalId=source.id, value={...source,profileId};
+    const packet=await encryptFamilyProfileValue(profileId,"records",logicalId,value,key);
+    const payload=recordRow(value,profileId,logicalId,packet);
+    op={...op,id:logicalId,payload};
+  } else if(op.entity==="record"&&op.action==="delete") {
+    if(typeof op.id!=="string"||!op.id) throw new Error("Borrado outbox sin ID lógico.");
+  } else if(op.entity==="preference"&&op.action==="upsert") {
+    const key=namespacedPreferenceKey(op.id||op.payload?.key,profileId), value=op.payload?.value;
+    const cryptoKey=await keyResolver(profileId);
+    if(!cryptoKey||!op.payload||!Object.prototype.hasOwnProperty.call(op.payload,"value")) throw new Error("Preferencia outbox incompleta.");
+    const packet=await encryptFamilyProfileValue(profileId,"preferences",key,value,cryptoKey);
+    op={...op,id:key,payload:{key,value:{[MARKER]:true,packet},updatedAt:op.payload.updatedAt||op.updatedAt}};
+  } else throw new Error(`Operación outbox no soportada: ${op.entity||"?"}/${op.action||"?"}`);
+  const profileKey=await keyResolver(profileId);
+  if(!profileKey) throw new Error("No hay clave de perfil para cifrar outbox.");
+  const packet=await encryptFamilyProfileValue(profileId,"outbox",op.opId,op,profileKey);
+  return {opId:physical(profileId,op.opId),logicalOpId:op.opId,profileId,kind:"family-outbox-v1",familyEncrypted:true,packet,createdAt:op.createdAt||new Date().toISOString()};
 }
 
 /**
