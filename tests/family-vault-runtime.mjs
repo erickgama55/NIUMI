@@ -105,4 +105,9 @@ const paty=await runtime.unlockProfile({familyVaultKey:family.key,profileId:stat
 assert.equal(paty.profileId,state.profiles[0].id);
 assert.deepEqual((await runtime.getStorage().allRecords()).map(x=>x.data.privateFor),[state.profiles[0].id]);
 assert.equal(db.stores.get("profileVaultRecords").size,2,"Activation and unlock must not move or rewrite staged rows.");
-console.log("NIÚMI family vault runtime activation and profile routing: PASS");
+const rollback=await runtime.rollbackActivation();
+assert.equal(rollback.status,"rolled-back");
+assert.equal((await metaAdapter.readMeta("familyVaultCutover")).status,"verified-not-activated");
+assert.equal((await metaAdapter.readMeta("familyVaultActive")).status,"rolled-back");
+await assert.rejects(()=>runtime.unlockProfile({familyVaultKey:family.key,profileId:"owner",pin:"135790"}),/activación íntegra/);
+console.log("NIÚMI family vault runtime activation, rollback and profile routing: PASS");
