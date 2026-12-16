@@ -45,14 +45,15 @@ function assertBase(base) {
   }
 }
 export class ProfileEncryptedStorage {
-  constructor({ base, activeProfileId = () => "owner", keyResolver }) {
+  constructor({ base, activeProfileId = () => "owner", keyResolver, canReadInternalPreference = () => false }) {
     assertBase(base);
-    if (typeof activeProfileId !== "function" || typeof keyResolver !== "function") {
-      throw new TypeError("Se requiere perfil activo y resolvedor de claves.");
+    if (typeof activeProfileId !== "function" || typeof keyResolver !== "function" || typeof canReadInternalPreference !== "function") {
+      throw new TypeError("Se requiere perfil activo, resolvedor de claves y política de preferencias internas.");
     }
     this.base = base;
     this.activeProfileId = activeProfileId;
     this.keyResolver = keyResolver;
+    this.canReadInternalPreference = canReadInternalPreference;
   }
   async #key(profileId) {
     assertProfileId(profileId);
@@ -119,7 +120,10 @@ export class ProfileEncryptedStorage {
       puts:[{kind:"outbox",item:outbox}]});
   }
   async getPreference(key) {
-    if (key.startsWith("_")) return this.base.getPreference(key);
+    if (key.startsWith("_")) {
+      if(!this.canReadInternalPreference()) throw new Error("La preferencia administrativa está reservada al perfil propietario.");
+      return this.base.getPreference(key);
+    }
     const profileId = parseProfilePreferenceKey(key);
     if (profileId !== this.activeProfileId()) throw new Error("No puedes leer preferencias de otro perfil.");
     const stored = await this.base.getPreference(key);
@@ -131,13 +135,17 @@ export class ProfileEncryptedStorage {
     return decryptFamilyProfileValue(profileId,"preferences",key,stored.packet,cryptoKey);
   }
   getPreferenceMeta(key) {
+    if(key.startsWith("_")&&!this.canReadInternalPreference()) throw new Error("Los metadatos administrativos están reservados al perfil propietario.");
     if (!key.startsWith("_") && parseProfilePreferenceKey(key) !== this.activeProfileId()) {
       throw new Error("No puedes consultar metadatos de otro perfil.");
     }
     return this.base.getPreferenceMeta(key);
   }
   async setPreference(key,value,updatedAt) {
-    if(key.startsWith("_")) return this.base.setPreference(key,value,updatedAt);
+    if(key.startsWith("_")) {
+      if(!this.canReadInternalPreference()) throw new Error("La escritura de preferencias administrativas está reservada al perfil propietario.");
+      return this.base.setPreference(key,value,updatedAt);
+    }
     const profileId=parseProfilePreferenceKey(key);
     if(profileId!==this.activeProfileId()) throw new Error("No puedes modificar preferencias de otro perfil.");
     const cryptoKey=await this.#key(profileId);
@@ -154,7 +162,7 @@ export class ProfileEncryptedStorage {
     const result = [];
     for (const row of rows) {
       if (typeof row?.key !== "string") throw new Error("Preferencia dañada.");
-      if (row.key.startsWith("_")) { result.push(row); continue; }
+      if (row.key.startsWith("_")) { if(this.canReadInternalPreference()) result.push(row); continue; }
       const profileId = parseProfilePreferenceKey(row.key);
       if (profileId !== active) continue;
       if (!row.value || row.value[PREF_MARKER] !== true || !row.value.packet) {
