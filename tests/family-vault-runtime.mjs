@@ -8,12 +8,14 @@ import { EncryptedVaultRepository } from "../vault-repository.mjs";
 import { persistFamilyVaultCutoverPlan } from "../family-vault-cutover-persistence.mjs";
 import { createIndexedDbFamilyVaultCutoverAdapter } from "../family-vault-cutover-persistence.mjs";
 import { FamilyVaultRuntime } from "../family-vault-runtime.mjs";
+import { createFamilyVaultBackupEnvelope, prepareFamilyVaultBackupRestore } from "../family-vault-backup.mjs";
+import { persistFamilyVaultRestorePlan, createIndexedDbFamilyVaultRestoreRepository } from "../family-vault-restore-persistence.mjs";
 
 class FakeRequest {}
 class FakeDB {
   constructor() {
     this.stores=new Map();
-    for(const name of ["profileVaultRecords","profileVaultPreferences","profileVaultOutbox","vaultMeta"]) this.stores.set(name,new Map());
+    for(const name of ["profileVaultRecords","profileVaultPreferences","profileVaultOutbox","familyRestoreVaultRecords","familyRestoreVaultPreferences","familyRestoreVaultOutbox","vaultMeta"]) this.stores.set(name,new Map());
     this.objectStoreNames={contains:name=>this.stores.has(name)};
   }
   transaction(names,mode) {
@@ -93,6 +95,15 @@ const activated=await runtime.activate({familyVaultKey:family.key,masterPin:"135
 assert.equal(activated.state,"ready");
 assert.equal(activated.profileId,"owner");
 assert.deepEqual(runtime.listProfiles().map(profile=>profile.id),["owner",state.profiles[0].id]);
+const added=await runtime.addProfile({name:"Monse",pin:"112233",masterPin:"135790"});
+assert.equal(added.name,"Monse");
+assert.equal(runtime.listProfiles().length,3);
+assert.deepEqual((await metaAdapter.readMeta("familyVaultActive")).profileIds,["owner",state.profiles[0].id,added.id].sort());
+await assert.rejects(()=>runtime.unlockProfile({familyVaultKey:family.key,profileId:added.id,pin:"000000"}),/PIN incorrecto/);
+const newMember=await runtime.unlockProfile({familyVaultKey:family.key,profileId:added.id,pin:"112233"});
+assert.equal(newMember.profileId,added.id);
+assert.deepEqual(await runtime.getStorage().allRecords(),[]);
+await runtime.unlockProfile({familyVaultKey:family.key,profileId:"owner",pin:"135790"});
 assert.equal(activated.counts.records,2);
 assert.deepEqual((await runtime.getStorage().allRecords()).map(x=>x.data.privateFor),["owner"]);
 assert.ok(await runtime.getStorage().getPreference("_familyAccessState"),"Owner admin must read family access metadata.");
@@ -100,6 +111,38 @@ assert.equal((await metaAdapter.readMeta("familyVaultCutover")).status,"active")
 const marker=await metaAdapter.readMeta("familyVaultActive");
 assert.equal(marker.status,"active");
 assert.equal(marker.namespace,"profileVault");
+
+// Export and restore the complete family through encrypted staging, then
+// atomically promote the verified restore namespace over the active stores.
+const backupState=await runtime.base.getPreference("_familyAccessState");
+await runtime.keyring.unlockAllForAdministrator();
+const [backupRecords,backupPreferences,backupOutbox]=await Promise.all([
+  runtime.base.allRecords(),runtime.base.allPreferences(),runtime.base.allOutbox()
+]);
+const familyEnvelope=await createFamilyVaultBackupEnvelope({
+  familyAccessState:backupState,records:backupRecords,
+  preferences:backupPreferences.filter(item=>!item.key.startsWith("_")&&item.key!=="pendingDeletes"),
+  outbox:backupOutbox,familyVaultKey:family.key,keyResolver:id=>runtime.keyring.getKey(id),
+  passphrase:"family-restore-test-passphrase"
+});
+runtime.keyring.lock();
+await runtime.keyring.unlockProfile("owner");
+const restorePlan=await prepareFamilyVaultBackupRestore(
+  familyEnvelope,"family-restore-test-passphrase",family.key
+);
+const restoreTarget=createIndexedDbFamilyVaultRestoreRepository(db,family.key);
+const stagedRestore=await persistFamilyVaultRestorePlan({
+  plan:restorePlan,repository:restoreTarget.repository,metaAdapter:restoreTarget.metaAdapter,batchSize:1
+});
+assert.equal(stagedRestore.status,"verified-not-activated");
+assert.equal((await restoreTarget.metaAdapter.readMeta("familyVaultActive")).status,"active");
+const restored=await runtime.activateRestore({
+  familyVaultKey:family.key,masterPin:"135790",profileId:"owner",pin:"135790"
+});
+assert.equal(restored.restored,true);
+assert.equal(runtime.listProfiles().length,3);
+assert.equal((await restoreTarget.metaAdapter.readMeta("familyVaultRestore")).status,"active");
+
 const ownerProfileId=runtime.activeProfileId;
 await assert.rejects(()=>runtime.unlockProfile({familyVaultKey:family.key,profileId:state.profiles[0].id,pin:"000000"}),/PIN incorrecto/);
 assert.equal(runtime.activeProfileId,ownerProfileId,"A failed profile switch must preserve the currently unlocked profile.");
