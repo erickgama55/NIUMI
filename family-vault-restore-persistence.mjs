@@ -146,9 +146,14 @@ export function createIndexedDbFamilyVaultRestoreRepository(db, familyVaultKey) 
   if (!db || typeof db.transaction !== "function" || !familyVaultKey) {
     throw new TypeError("Se requiere IndexedDB y la clave de la bóveda familiar.");
   }
+  const logicalByRepositoryStore = Object.freeze({
+    vaultRecords: STORES.records,
+    vaultPreferences: STORES.preferences,
+    vaultOutbox: STORES.outbox
+  });
   const allowed = name => {
-    if (!STORES[name]) throw new Error("Almacén de restauración familiar no permitido.");
-    const physical = STORES[name];
+    const physical = logicalByRepositoryStore[name];
+    if (!physical) throw new Error("Almacén de restauración familiar no permitido.");
     if (!db.objectStoreNames.contains(physical)) throw new Error(`Falta ${physical}; actualiza IndexedDB antes de restaurar.`);
     return physical;
   };
