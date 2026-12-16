@@ -20,7 +20,7 @@ const inventory=[
  {data:{product:"Arroz",quantity:1,unit:"paquete",equivalenceValue:0.5,equivalenceUnit:"kg",cost:30,status:"Disponible"}}
 ];
 const gaps=auditWeeklyInventory({plans,recipes,inventory});
-assert.equal(gaps.length,1);
-assert.equal(gaps[0].name,"Arroz");
-assert.equal(gaps[0].missing,0); // package has 500 g, requirement is 300 g
-assert.equal(gaps[0].costEstimate,0);
+assert.equal(gaps.length,2);
+const appleGap=gaps.find(x=>x.name==="Manzana"),riceGap=gaps.find(x=>x.name==="Arroz");
+assert.equal(appleGap.available,500); assert.equal(appleGap.missing,100); assert.equal(appleGap.costEstimate,8);
+assert.equal(riceGap.available,500); assert.equal(riceGap.missing,200); assert.equal(riceGap.costEstimate,12);
