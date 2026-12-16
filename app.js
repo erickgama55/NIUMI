@@ -712,34 +712,7 @@ async function importJSON(file){
   }catch(e){alert("No se pudo importar el archivo: "+e.message)}
 }
 async function exportCSV(){let records=await allRecords(),keys=[...new Set(records.flatMap(r=>Object.keys(r.data)))],rows=[["id","module","createdAt",...keys],...records.map(r=>[r.id,r.kind,r.createdAt,...keys.map(k=>r.data[k]??"")])];let csv=rows.map(row=>row.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(",")).join("\n");await download("niumi-registros.csv","\uFEFF"+csv,"text/csv");toast("CSV preparado.")}
-function addExpandedNavigation(){
-  const side=$("#sidebar");
-  const scroll=side?.querySelector(".side-scroll");
-  if(!side||!scroll)return;
-  // Mantiene todos los grupos dentro del contenedor desplazable del menú.
-  // En versiones anteriores el grupo se añadía después del pie y podía
-  // quedar fuera del área visible, ocultando Sistema en pantallas móviles.
-  let group=scroll.querySelector("[data-expanded-nav]");
-  if(!group){
-    group=document.createElement("div");
-    group.dataset.expandedNav="1";
-    group.className="nav-group";
-    group.innerHTML=`<p class="nav-label">PLANIFICACIÓN Y SEGUIMIENTO</p>${["plansemanal","rutinas","objetivos","recuperacion","listaCompras","presupuesto","agenda","checkin","fitoDiario","fuentes"].map(k=>`<button class="nav-item" data-page="${k}"><span>✧</span>${esc(labels[k])}</button>`).join("")}`;
-  }
-  // El bloque de planificación queda antes del bloque Sistema.
-  const existingSystem=[...scroll.querySelectorAll(".nav-label")].find(el=>el.textContent.trim().toUpperCase()==="SISTEMA");
-  if(existingSystem){scroll.insertBefore(group,existingSystem)}else{
-    scroll.appendChild(group);
-    const system=document.createElement("div");
-    system.dataset.securityNav="1";
-    system.innerHTML=`<p class="nav-label">SISTEMA</p><button class="nav-item" data-page="privacidad"><span>⬡</span>Privacidad y seguridad</button><button class="nav-item" data-page="ajustes"><span>⚙</span>Ajustes</button>`;
-    scroll.appendChild(system);
-  }
-  // Si existe un bloque Sistema fuera del área desplazable, se conserva su
-  // contenido pero se mueve dentro de .side-scroll.
-  const outside=[...side.querySelectorAll(":scope > .nav-group, :scope > .nav-label, :scope > .nav-item")];
-  for(const node of outside){if(node!==scroll&&node!==side.querySelector(".sidebar-foot"))scroll.appendChild(node)}
-}
+function addExpandedNavigation(){/* Navigation is authored in index.html; keep it stable and avoid duplicate links. */}
 
 const quickActionItems=[["nutricion","Comida","food"],["hidratacion","Agua","drop"],["ejercicio","Ejercicio","dumbbell"],["sueno","Sueño","moon"],["habitos","Ánimo y hábitos","smile"],["progreso","Peso y medidas","chart"],["suplementos","Suplementos","pill"],["medicamentos","Medicamentos","shield"]];
 function quickActionMarkup(){return '<button type="button" class="quick-action-fab" id="quickActionFab" aria-label="Registrar algo">＋ <span>Registrar</span></button><div class="quick-action-backdrop" id="quickActionBackdrop" hidden><section class="quick-action-sheet" role="dialog" aria-modal="true" aria-labelledby="quickActionTitle"><header class="quick-action-head"><div><p class="eyebrow">NIÚMI · ACCESO RÁPIDO</p><h2 id="quickActionTitle">¿Qué quieres registrar?</h2><p>Sin salir de donde estás.</p></div><button type="button" id="quickActionClose" class="quick-action-close" aria-label="Cerrar">×</button></header><div id="quickActionHome"><h3 class="quick-action-subhead">Tus favoritos</h3><div id="quickActionFavorites" class="quick-action-favorites"></div><h3 class="quick-action-subhead">Accesos rápidos</h3><div class="quick-action-grid">'+quickActionItems.map(x=>'<button type="button" class="quick-action-tile" data-quick-kind="'+x[0]+'"><span class="quick-action-icon">'+({food:"◒",drop:"◉",dumbbell:"⌁",moon:"☾",smile:"☺",chart:"↗",pill:"✧",shield:"⬡"}[x[2]])+'</span><b>'+x[1]+'</b><small>Nuevo registro</small></button>').join("")+'</div><h3 class="quick-action-subhead">Tus últimos registros</h3><div id="quickActionRecent" class="quick-action-recent">Cargando…</div></div><div id="quickActionFormWrap" hidden><button type="button" id="quickActionBack" class="quick-action-back">← Todos los registros</button><h3 id="quickActionFormTitle"></h3><form id="quickActionForm"><div class="form-grid" id="quickActionFields"></div><div class="quick-action-form-actions"><button type="submit" class="btn btn-gold">Guardar registro</button><button type="button" id="quickActionFavorite" class="btn btn-outline">☆ Guardar como favorito</button></div></form></div></section></div>'}
