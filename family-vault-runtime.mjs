@@ -20,6 +20,11 @@ const STORE_MAP = Object.freeze({
   vaultPreferences: "profileVaultPreferences",
   vaultOutbox: "profileVaultOutbox"
 });
+const RESTORE_STORE_MAP = Object.freeze({
+  vaultRecords: "familyRestoreVaultRecords",
+  vaultPreferences: "familyRestoreVaultPreferences",
+  vaultOutbox: "familyRestoreVaultOutbox"
+});
 const stable = value => {
   if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`;
   if (value && typeof value === "object") return `{${Object.keys(value).sort().map(k => `${JSON.stringify(k)}:${stable(value[k])}`).join(",")}}`;
@@ -35,9 +40,9 @@ const transactionDone = tx => new Promise((resolve,reject) => {
   tx.onerror = () => reject(tx.error || new Error("Error de transacción IndexedDB."));
 });
 
-function createProfileNamespaceAdapter(db) {
+function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
   const physical = name => {
-    const store = STORE_MAP[name];
+    const store = storeMap[name];
     if (!store || !db.objectStoreNames?.contains?.(store)) throw new Error("El namespace familiar no está disponible en esta versión de IndexedDB.");
     return store;
   };
@@ -158,9 +163,9 @@ export class FamilyVaultRuntime {
     this.familyVaultKey=null;
     this.state="locked";
   }
-  async #prepare(familyVaultKey) {
+  async #prepare(familyVaultKey, storeMap=STORE_MAP) {
     if(!familyVaultKey) throw new TypeError("La clave de la bóveda familiar es obligatoria.");
-    const adapter=createProfileNamespaceAdapter(this.db);
+    const adapter=createProfileNamespaceAdapter(this.db,storeMap);
     const repository=new EncryptedVaultRepository({adapter,key:familyVaultKey});
     const base=new VaultStorageService(repository);
     const [records,preferences,outbox]=await Promise.all([base.allRecords(),base.allPreferences(),base.allOutbox()]);
@@ -245,6 +250,72 @@ export class FamilyVaultRuntime {
     this.storage=new ProfileEncryptedStorage({base:this.base,activeProfileId:()=>this.activeProfileId,
       keyResolver:id=>this.keyring.getKey(id),canReadInternalPreference:()=>this.activeProfileId==="owner"});
     this.state="ready";
+  }
+  /**
+   * Atomically replace the active family namespace with a fully staged,
+   * authenticated family restore. Restore staging remains intact for audit.
+   */
+  async activateRestore({familyVaultKey,masterPin,profileId="owner",pin}) {
+    this.lock();
+    const txRead=this.db.transaction("vaultMeta","readonly");
+    const readDone=transactionDone(txRead);
+    const restoreRequest=txRead.objectStore("vaultMeta").get("familyVaultRestore");
+    const restoreMeta=await requestValue(restoreRequest); await readDone;
+    const staged=restoreMeta?.value;
+    if(staged?.status!=="verified-not-activated"||staged.version!==1||!staged.sourceFingerprint) {
+      throw new Error("No existe una restauración familiar verificada y pendiente de activación.");
+    }
+    const prepared=await this.#prepare(familyVaultKey,RESTORE_STORE_MAP);
+    try {
+      const counts={records:prepared.records.length,preferences:prepared.preferences.length,outbox:prepared.outbox.length};
+      if(stable(counts)!==stable(staged.counts)||stable(prepared.profileIds)!==stable([...staged.profileIds].sort())) {
+        throw new Error("El staging familiar cambió después de su verificación. No se reemplazó la bóveda activa.");
+      }
+      const admin=await authenticateFamilyAdmin(prepared.familyAccessState,masterPin);
+      if(!admin.authenticated) throw new Error(admin.reason==="locked"?"Administrador bloqueado temporalmente.":"PIN maestro incorrecto; restauración rechazada.");
+      prepared.familyAccessState=admin.state;
+      await prepared.keyring.unlockAllForAdministrator();
+      for(const id of prepared.profileIds) {
+        const facade=new ProfileEncryptedStorage({base:prepared.base,activeProfileId:()=>id,
+          keyResolver:key=>prepared.keyring.getKey(key),canReadInternalPreference:()=>id==="owner"});
+        await facade.allRecords(); await facade.allPreferences(); await facade.allOutbox();
+      }
+      prepared.keyring.lock(); prepared.repository.lock();
+      const names=[...Object.values(STORE_MAP),"vaultMeta"];
+      const readStores=[...Object.values(RESTORE_STORE_MAP)];
+      const readTx=this.db.transaction(readStores,"readonly"),readFinished=transactionDone(readTx);
+      const raw={};
+      for(const [logical,physical] of Object.entries(RESTORE_STORE_MAP)) {
+        raw[logical]=await requestValue(readTx.objectStore(physical).getAll());
+        if(raw[logical].some(row=>row?.encrypted!==true||!row.envelope)) throw new Error("El staging contiene filas no cifradas; restauración cancelada.");
+      }
+      await readFinished;
+      const writeTx=this.db.transaction(names,"readwrite"),writeFinished=transactionDone(writeTx);
+      const byLogical={vaultRecords:"records",vaultPreferences:"preferences",vaultOutbox:"outbox"};
+      for(const [target,physical] of Object.entries(STORE_MAP)) {
+        const store=writeTx.objectStore(physical); store.clear();
+        for(const row of raw[byLogical[target]]) store.put(row);
+      }
+      const active={version:1,status:"active",namespace:"profileVault",sourceFingerprint:staged.sourceFingerprint,
+        profileIds:staged.profileIds,counts,activatedAt:new Date().toISOString(),restored:true};
+      writeTx.objectStore("vaultMeta").put({id:"familyVaultActive",value:active});
+      writeTx.objectStore("vaultMeta").put({id:"familyVaultCutover",value:{status:"active",version:1,
+        sourceFingerprint:staged.sourceFingerprint,profileIds:staged.profileIds,counts,total:staged.total,
+        activatedAt:active.activatedAt,restored:true}});
+      writeTx.objectStore("vaultMeta").put({id:"familyVaultRestore",value:{...staged,status:"active",
+        activatedAt:active.activatedAt,activeStoresReplaced:true}});
+      await writeFinished;
+      const current=await this.#prepare(familyVaultKey);
+      const access=profileId==="owner"
+        ? await authenticateFamilyAdmin(current.familyAccessState,pin)
+        : await authenticateFamilyProfile(current.familyAccessState,profileId,pin);
+      await current.base.setPreference("_familyAccessState",access.state);
+      if(!access.authenticated) throw new Error(access.reason==="locked"?"Acceso temporalmente bloqueado.":"PIN del perfil restaurado incorrecto.");
+      current.familyAccessState=access.state;
+      await current.keyring.unlockProfile(profileId);
+      this.#install(current,profileId);
+      return {state:this.state,profileId,counts,restored:true};
+    } catch(error) { prepared.keyring.lock(); prepared.repository.lock(); throw error; }
   }
   async rollbackActivation() {
     const marker=await readMeta(this.db,META_ACTIVE);
