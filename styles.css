@@ -426,7 +426,6 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .stock-choice{display:flex;align-items:center;gap:8px;padding:9px 11px;border:1px solid var(--line);border-radius:9px;font-size:12px}.stock-choice input{width:auto}
 body[data-experience-mode="simple"] .module-insights,
 body[data-experience-mode="simple"] .history-tools,
-body[data-experience-mode="simple"] .page-grid>.module-card{display:none}
-body[data-experience-mode="simple"] .page-grid{display:block}
+body[data-experience-mode="simple"] .page-grid>.module-card .history-tools{display:none}
 body[data-experience-mode="simple"] .medical-note{display:block}
 @media(max-width:700px){.nav-more .nav-item{padding-left:16px}}
