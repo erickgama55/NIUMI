@@ -14,7 +14,7 @@ assert.equal(toComparableMass({quantity:250,unit:"ml",densityGPerMl:1.04}).quant
 assert.equal(toComparableMass({quantity:1,unit:"pieza",equivalenceValue:2,equivalenceUnit:"L"}).quantity, null, "A volume equivalence needs density before comparing with grams.");
 
 const plans=[{data:{recipeId:"r",servings:1}}];
-const recipes=[{id:"r",data:{servings:1,ingredients:[{name:"Manzana",grams:500},{name:"Arroz",grams:300}]}}];
+const recipes=[{id:"r",data:{servings:1,ingredients:[{name:"Manzana",grams:600},{name:"Arroz",grams:700}]}}];
 const inventory=[
  {data:{product:"Manzana",quantity:4,unit:"pieza",equivalenceValue:125,equivalenceUnit:"g",cost:40,status:"Disponible"}},
  {data:{product:"Arroz",quantity:1,unit:"paquete",equivalenceValue:0.5,equivalenceUnit:"kg",cost:30,status:"Disponible"}}
