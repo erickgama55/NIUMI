@@ -71,6 +71,16 @@ La migración actual `migrateLocalDataToVault` cifra registros, preferencias y o
 - Los stores paralelos contienen datos cifrados de staging, no datos activos. No borrar el origen ni marcar el manifiesto como `active` desde esta fase.
 - GitHub Actions ejecutó correctamente la comprobación de sintaxis y todas las pruebas automatizadas en el commit `776b2d5` (run `49743621996`). La validación en navegador/iOS y la integración real con IndexedDB de Safari siguen pendientes.
 
+## Integración de llavero en la administración familiar
+
+- El primer alta de familia ahora crea el descriptor de clave de datos independiente del perfil propietario, envuelto por la clave de la bóveda familiar.
+- Cada nuevo perfil creado desde la UI recibe su propio descriptor AES-256-GCM.
+- Los estados familiares anteriores pueden recibir los descriptores que faltan después de autenticar el PIN maestro. Los PIN y sus verificadores se conservan.
+- Los descriptores se guardan dentro de `_familyAccessState`, una preferencia interna de la bóveda, y son recuperables al volver a desbloquear la bóveda.
+- Restablecer un PIN conserva el descriptor de clave de datos; no se vuelve a cifrar ni se pierde el historial.
+- El llavero se bloquea al terminar el alta de perfiles. No queda ninguna clave de perfil desbloqueada por el simple hecho de crearla.
+- Esta integración solo prepara claves: no migra registros, no activa un perfil y no habilita selector/cambio de perfil. La UI sigue indicando que los perfiles están inactivos hasta que almacenamiento, preferencias, outbox, respaldos y Fito estén conectados.
+
 ## Estado de la rama
 
 El runtime actual y la migración global siguen siendo útiles para la bóveda individual, pero no satisfacen por sí solos los requisitos de aislamiento familiar. No habilitar cambio de perfil ni presentar la privacidad familiar como terminada hasta completar las fases y criterios anteriores.
