@@ -856,9 +856,11 @@ async function applyEncryptedVaultRestore(){
         onProgress:({completed,total,store})=>{if(status)status.textContent=`Preparando ${store}: ${completed} de ${total} elementos…`;}
       });
       if(staged.status!=="verified-not-activated")throw new Error("La restauración no alcanzó el estado verificado.");
-      const masterPin=prompt("Introduce el PIN maestro para autorizar el reemplazo de la bóveda familiar.");
+      const authorizationPin=prompt("Confirma el PIN maestro de la bóveda actual para autorizar el reemplazo.");
+      if(authorizationPin===null){if(status)status.textContent="Staging verificado y conservado; activación pendiente.";return;}
+      const masterPin=prompt("Introduce el PIN maestro guardado dentro del respaldo familiar que vas a restaurar.");
       if(masterPin===null){if(status)status.textContent="Staging verificado y conservado; activación pendiente.";return;}
-      const activated=await vaultRuntime.activateRestore({familyVaultKey:vaultSessionKey,masterPin,profileId:"owner",pin:masterPin});
+      const activated=await vaultRuntime.activateRestore({familyVaultKey:vaultSessionKey,authorizationPin,masterPin,profileId:"owner",pin:masterPin});
       activeProfileId=activated.profileId;
       familyProfiles=vaultRuntime.listProfiles().map(profile=>({id:profile.id,name:profile.name}));
       if(status)status.textContent=`Restauración familiar activa: ${activated.counts.records} registros, ${activated.counts.preferences} preferencias, ${familyProfiles.length} perfiles. El staging se conservó.`;
