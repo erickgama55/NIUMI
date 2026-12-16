@@ -136,6 +136,12 @@ const stagedRestore=await persistFamilyVaultRestorePlan({
 });
 assert.equal(stagedRestore.status,"verified-not-activated");
 assert.equal((await metaAdapter.readMeta("familyVaultActive")).status,"active");
+await assert.rejects(
+  ()=>runtime.activateRestore({familyVaultKey:family.key,masterPin:"000000",profileId:"owner",pin:"000000"}),
+  /PIN maestro incorrecto/
+);
+assert.equal(runtime.state,"ready","A rejected restore must leave the active vault usable.");
+assert.equal((await runtime.getStorage().allRecords()).length,2);
 const restored=await runtime.activateRestore({
   familyVaultKey:family.key,masterPin:"135790",profileId:"owner",pin:"135790"
 });
