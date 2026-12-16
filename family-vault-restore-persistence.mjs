@@ -76,10 +76,18 @@ export async function persistFamilyVaultRestorePlan({
     preferences,
     outbox: plan.outbox
   });
-  const previous = await metaAdapter.readMeta("familyVaultRestore");
-  if (previous?.status === "active") throw new Error("La restauración ya está activa; no se permite reescribirla.");
+  let previous = await metaAdapter.readMeta("familyVaultRestore");
+  if (previous?.status === "active") {
+    if (previous.sourceFingerprint === sourceFingerprint) {
+      throw new Error("Este respaldo familiar ya está activo.");
+    }
+    // A different, explicitly selected backup may start a fresh staging cycle.
+    // Active profileVault stores are independent and remain untouched.
+    for (const group of ["records","preferences","outbox"]) await repository.clear(group);
+    previous = null;
+  }
   if (previous?.sourceFingerprint && previous.sourceFingerprint !== sourceFingerprint) {
-    throw new Error("El plan de restauración cambió. Se requiere limpiar staging mediante un procedimiento explícito.");
+    throw new Error("El plan de restauración cambió durante una preparación pendiente. No se limpiará automáticamente.");
   }
   if (previous?.profileIds && stable(previous.profileIds) !== stable(plan.profileIds)) {
     throw new Error("Los perfiles del plan cambiaron desde que comenzó la restauración.");
