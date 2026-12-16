@@ -99,6 +99,10 @@ assert.equal((await metaAdapter.readMeta("familyVaultCutover")).status,"active")
 const marker=await metaAdapter.readMeta("familyVaultActive");
 assert.equal(marker.status,"active");
 assert.equal(marker.namespace,"profileVault");
+const ownerProfileId=runtime.activeProfileId;
+await assert.rejects(()=>runtime.unlockProfile({familyVaultKey:family.key,profileId:state.profiles[0].id,pin:"000000"}),/PIN incorrecto/);
+assert.equal(runtime.activeProfileId,ownerProfileId,"A failed profile switch must preserve the currently unlocked profile.");
+assert.deepEqual((await runtime.getStorage().allRecords()).map(x=>x.data.privateFor),["owner"]);
 runtime.lock();
 assert.throws(()=>runtime.getStorage(),/bloqueada/);
 await assert.rejects(()=>runtime.unlockProfile({familyVaultKey:family.key,profileId:state.profiles[0].id,pin:"000000"}),/PIN incorrecto/);
