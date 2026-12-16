@@ -2,7 +2,7 @@
 const num=v=>v!==null&&v!==undefined&&v!==""&&Number.isFinite(Number(v))?Number(v):null;
 const nutrientKeys=["calories","protein","carbs","fat"];
 export function scaleFood(food,grams){
- const portion=num(String(food?.data?.portion||"100").match(/[\d.]+/)?.[0])||100, factor=Number(grams)/portion;
+ const portionText=String(food?.data?.portion||"100 g"),portionMatch=portionText.match(/([\\d.]+)\\s*(kg|g)?/i),portionValue=portionMatch?Number(portionMatch[1]):100,portionUnit=(portionMatch?.[2]||"g").toLowerCase(),portion=portionUnit==="kg"?portionValue*1000:portionValue,factor=Number(grams)/portion;
  const values={};for(const k of nutrientKeys)values[k]=num(food?.data?.[k])===null?null:num(food.data[k])*factor;
  const unitCost=num(food?.data?.cost),cost=unitCost===null?null:unitCost*factor;
  return {foodId:food.id,name:food.data?.food||"Alimento",grams:Number(grams),...values,cost};
@@ -51,14 +51,14 @@ export function auditWeeklyInventory({plans=[],recipes=[],inventory=[]}={}){
  const stockMap=new Map();
  for(const row of inventory.filter(r=>r.data?.status==="Disponible")){
   const key=normalizeName(row.data?.product),grams=gramsFromStock(row);if(!key||grams===null)continue;
-  const item=stockMap.get(key)||{available:0,costPerGram:null};
+  const item=stockMap.get(key)||{available:0,costTotal:0,costQuantity:0};
   item.available+=grams;
   const quantity=grams,cost=num(row.data?.cost);
-  if(cost!==null&&quantity>0)item.costPerGram=cost/quantity;
+  if(cost!==null&&quantity>0){item.costTotal+=cost;item.costQuantity+=quantity;}
   stockMap.set(key,item);
  }
  return [...needs.entries()].map(([key,need])=>{
-  const stock=stockMap.get(key)||{available:0,costPerGram:null},missing=Math.max(0,need.needed-stock.available);
-  return {name:need.name,needed:need.needed,available:stock.available,missing,costEstimate:stock.costPerGram===null?null:missing*stock.costPerGram};
+  const stock=stockMap.get(key)||{available:0,costTotal:0,costQuantity:0},missing=Math.max(0,need.needed-stock.available),costPerGram=stock.costQuantity>0?stock.costTotal/stock.costQuantity:null;
+  return {name:need.name,needed:need.needed,available:stock.available,missing,costEstimate:costPerGram===null?null:missing*costPerGram};
  }).filter(x=>x.missing>0);
 }
