@@ -51,6 +51,7 @@ const patyOutbox=await storage.allOutbox();
 assert.ok(patyOutbox.some(op=>op.action==="delete"&&op.profileId==="paty"));
 active="erick";
 assert.ok(!(await storage.allOutbox()).some(op=>op.action==="delete"&&op.profileId==="paty"));
+active="paty";
 await assert.rejects(()=>storage.getPreference("profile:erick:settings"),/otro perfil/);
 active="erick";
 const plainBase=new MemoryStorage();
