@@ -39,7 +39,7 @@ function parseProfilePreferenceKey(key) {
 }
 function assertBase(base) {
   const methods = ["saveRecord","getRecord","allRecords","deleteRecord","getPreference",
-    "getPreferenceMeta","setPreference","allPreferences","allOutbox","removeOutbox","putOutbox"];
+    "getPreferenceMeta","setPreference","allPreferences","allOutbox","removeOutbox","putOutbox","applyProfileMutation"];
   if (!base || methods.some(method => typeof base[method] !== "function")) {
     throw new TypeError("El almacenamiento base de la bóveda está incompleto.");
   }
@@ -61,26 +61,19 @@ export class ProfileEncryptedStorage {
     return key;
   }
   async saveRecord(record) {
-    const active = this.activeProfileId();
-    const profileId = record?.profileId || active;
+    const active=this.activeProfileId(),profileId=record?.profileId||active;
     assertProfileId(active);
-    if (profileId !== active) throw new Error("No puedes guardar registros de otro perfil.");
-    if (!record || typeof record.id !== "string" || !record.id.trim() || !record.data || typeof record.data !== "object") {
-      throw new Error("Registro inválido.");
-    }
-    if (record.familyEncrypted === true) throw new Error("El registro ya está cifrado; no se aceptará doble envoltura.");
-    const key = await this.#key(profileId);
-    const storedId = physicalId(profileId, record.id);
-    const packet = await encryptFamilyProfileValue(profileId,"records",record.id,record,key);
-    const stored = {
-      id: storedId, logicalId: record.id, kind: ENCRYPTED_KIND, profileId, familyEncrypted: true,
-      data: { [PREF_MARKER]: packet },
-      createdAt: record.createdAt || new Date().toISOString(),
-      updatedAt: record.updatedAt || new Date().toISOString(),
-      source: "profile-encrypted"
-    };
-    await this.base.saveRecord(stored,{enqueue:false});
-    await this.base.putOutbox(await this.#encodeOutbox({opId:`record:${record.id}`,entity:"record",action:"upsert",id:record.id,profileId,payload:stored,updatedAt:stored.updatedAt,createdAt:new Date().toISOString()},profileId));
+    if(profileId!==active) throw new Error("No puedes guardar registros de otro perfil.");
+    if(!record||typeof record.id!=="string"||!record.id.trim()||!record.data||typeof record.data!=="object") throw new Error("Registro inválido.");
+    if(record.familyEncrypted===true) throw new Error("El registro ya está cifrado; no se aceptará doble envoltura.");
+    const key=await this.#key(profileId),storedId=physicalId(profileId,record.id);
+    const packet=await encryptFamilyProfileValue(profileId,"records",record.id,record,key);
+    const stored={id:storedId,logicalId:record.id,kind:ENCRYPTED_KIND,profileId,familyEncrypted:true,
+      data:{[PREF_MARKER]:packet},createdAt:record.createdAt||new Date().toISOString(),
+      updatedAt:record.updatedAt||new Date().toISOString(),source:"profile-encrypted"};
+    const outbox=await this.#encodeOutbox({opId:`record:${record.id}`,entity:"record",action:"upsert",id:record.id,
+      profileId,payload:stored,updatedAt:stored.updatedAt,createdAt:new Date().toISOString()},profileId);
+    await this.base.applyProfileMutation({puts:[{kind:"records",item:stored},{kind:"outbox",item:outbox}]});
     return stored;
   }
   async #decodeRecord(stored, expectedProfileId) {
@@ -117,12 +110,13 @@ export class ProfileEncryptedStorage {
     return result;
   }
   async deleteRecord(id) {
-    const visible = await this.getRecord(id);
-    if (!visible) throw new Error("No puedes eliminar un registro que no pertenece al perfil activo.");
-    const active = this.activeProfileId();
-    const updatedAt = new Date().toISOString();
-    await this.base.deleteRecord(physicalId(active,id),updatedAt,active,{enqueue:false});
-    await this.base.putOutbox(await this.#encodeOutbox({opId:`record:${id}`,entity:"record",action:"delete",id,profileId:active,updatedAt,createdAt:updatedAt},active));
+    const visible=await this.getRecord(id);
+    if(!visible) throw new Error("No puedes eliminar un registro que no pertenece al perfil activo.");
+    const active=this.activeProfileId(),updatedAt=new Date().toISOString();
+    const outbox=await this.#encodeOutbox({opId:`record:${id}`,entity:"record",action:"delete",id,
+      profileId:active,updatedAt,createdAt:updatedAt},active);
+    await this.base.applyProfileMutation({deletes:[{kind:"records",id:physicalId(active,id)}],
+      puts:[{kind:"outbox",item:outbox}]});
   }
   async getPreference(key) {
     if (key.startsWith("_")) return this.base.getPreference(key);
@@ -143,14 +137,15 @@ export class ProfileEncryptedStorage {
     return this.base.getPreferenceMeta(key);
   }
   async setPreference(key,value,updatedAt) {
-    if (key.startsWith("_")) return this.base.setPreference(key,value,updatedAt);
-    const profileId = parseProfilePreferenceKey(key);
-    if (profileId !== this.activeProfileId()) throw new Error("No puedes modificar preferencias de otro perfil.");
-    const cryptoKey = await this.#key(profileId);
-    const packet = await encryptFamilyProfileValue(profileId,"preferences",key,value,cryptoKey);
+    if(key.startsWith("_")) return this.base.setPreference(key,value,updatedAt);
+    const profileId=parseProfilePreferenceKey(key);
+    if(profileId!==this.activeProfileId()) throw new Error("No puedes modificar preferencias de otro perfil.");
+    const cryptoKey=await this.#key(profileId);
+    const packet=await encryptFamilyProfileValue(profileId,"preferences",key,value,cryptoKey);
     const row={key,value:{[PREF_MARKER]:true,packet},updatedAt};
-    await this.base.setPreference(key,row.value,updatedAt,{enqueue:false});
-    await this.base.putOutbox(await this.#encodeOutbox({opId:`preference:${key}`,entity:"preference",action:"upsert",id:key,profileId,payload:row,updatedAt,createdAt:updatedAt},profileId));
+    const outbox=await this.#encodeOutbox({opId:`preference:${key}`,entity:"preference",action:"upsert",id:key,
+      profileId,payload:row,updatedAt,createdAt:updatedAt},profileId);
+    await this.base.applyProfileMutation({puts:[{kind:"preferences",item:row},{kind:"outbox",item:outbox}]});
     return row;
   }
   async allPreferences() {
