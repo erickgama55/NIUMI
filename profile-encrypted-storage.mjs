@@ -15,6 +15,11 @@ import {
 const ENCRYPTED_KIND = "family-encrypted-v1";
 const PREF_MARKER = "__niumiFamilyEncryptedV1";
 const physicalId = (profileId, logicalId) => `${profileId}::${encodeURIComponent(logicalId)}`;
+async function outboxPhysicalId(profileId,operationId) {
+  const bytes=new TextEncoder().encode(`niumi-profile-outbox/v1/${profileId}/${operationId}`);
+  const digest=new Uint8Array(await crypto.subtle.digest("SHA-256",bytes));
+  return `outbox:${Array.from(digest,x=>x.toString(16).padStart(2,"0")).join("")}`;
+}
 const logicalId = (profileId, storedId) => {
   const prefix = `${profileId}::`;
   if (typeof storedId !== "string" || !storedId.startsWith(prefix)) throw new Error("Identificador físico de otro perfil.");
@@ -169,7 +174,7 @@ export class ProfileEncryptedStorage {
   async #encodeOutbox(operation,profileId) {
     const key=await this.#key(profileId);
     const packet=await encryptFamilyProfileValue(profileId,"outbox",operation.opId,operation,key);
-    return {opId:physicalId(profileId,operation.opId),logicalOpId:operation.opId,profileId,
+    return {opId:await outboxPhysicalId(profileId,operation.opId),profileId,
       kind:"family-outbox-v1",familyEncrypted:true,packet,createdAt:operation.createdAt||new Date().toISOString()};
   }
   async allOutbox() {
@@ -178,13 +183,12 @@ export class ProfileEncryptedStorage {
     const result=[];
     for(const row of rows) {
       if(row?.profileId!==active) continue;
-      if(row.kind!=="family-outbox-v1"||row.familyEncrypted!==true||row.logicalOpId==null||
-         row.opId!==physicalId(active,row.logicalOpId)||!row.packet) {
+      if(row.kind!=="family-outbox-v1"||row.familyEncrypted!==true||typeof row.opId!=="string"||!row.packet) {
         throw new Error("La cola contiene una operación sin cifrado independiente de perfil.");
       }
       const key=await this.#key(active);
       const operation=await decryptFamilyProfileValue(active,"outbox",row.logicalOpId,row.packet,key);
-      if(!operation||operation.profileId!==active||operation.opId!==row.logicalOpId) {
+      if(!operation||operation.profileId!==active||await outboxPhysicalId(active,operation.opId)!==row.opId) {
         throw new Error("La operación descifrada no coincide con su identidad de perfil.");
       }
       if(operation.entity==="record"&&operation.action==="upsert") {
@@ -202,7 +206,7 @@ export class ProfileEncryptedStorage {
     const owned = await this.allOutbox();
     if (!owned.some(op => op.opId === opId)) throw new Error("La operación no pertenece a la cola del perfil activo.");
     const active=this.activeProfileId();
-    return this.base.removeOutbox(physicalId(active,opId));
+    return this.base.removeOutbox(await outboxPhysicalId(active,opId));
   }
 }
 export const PROFILE_ENCRYPTED_STORAGE_INFO = Object.freeze({
