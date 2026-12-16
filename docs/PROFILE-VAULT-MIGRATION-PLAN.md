@@ -69,7 +69,7 @@ La migración actual `migrateLocalDataToVault` cifra registros, preferencias y o
 - El permiso `allowLegacyOwner` solo debe usarse cuando exista un único perfil propietario y la confirmación de propiedad esté explícita; nunca resuelve ambigüedad con varios perfiles.
 - Las preferencias `pendingDeletes`, los borrados sin `profileId` y las operaciones outbox desconocidas bloquean la migración hasta crear una resolución específica.
 - Los stores paralelos contienen datos cifrados de staging, no datos activos. No borrar el origen ni marcar el manifiesto como `active` desde esta fase.
-- La CI aún debe ejecutar todas las pruebas de esta rama; el último SHA puede no tener una ejecución asociada.
+- GitHub Actions ejecutó correctamente la comprobación de sintaxis y todas las pruebas automatizadas en el commit `776b2d5` (run `49743621996`). La validación en navegador/iOS y la integración real con IndexedDB de Safari siguen pendientes.
 
 ## Estado de la rama
 
