@@ -1,0 +1,42 @@
+import assert from "node:assert/strict";
+import { createIndexedDbFamilyVaultMigrationAdapter } from "../indexeddb-family-vault-adapter.mjs";
+
+class FakeRequest {}
+class FakeDB {
+  constructor(){
+    this.stores=new Map();
+    for(const name of ["records","prefs","outbox","familyVaultRecords","familyVaultPreferences","familyVaultOutbox","vaultMeta"]) this.stores.set(name,new Map());
+  }
+  transaction(names,mode){
+    const list=Array.isArray(names)?names:[names];
+    const tx={error:null,oncomplete:null,onabort:null,onerror:null};
+    tx.objectStore=name=>{
+      if(!list.includes(name))throw new Error("store not in transaction");
+      const map=this.stores.get(name);
+      if(!map)throw new Error("unknown store");
+      const finish=()=>queueMicrotask(()=>tx.oncomplete?.());
+      return {
+        getAll:()=>{const req=new FakeRequest();queueMicrotask(()=>{req.result=[...map.values()];req.onsuccess?.();finish();});return req;},
+        get:key=>{const req=new FakeRequest();queueMicrotask(()=>{req.result=map.get(key);req.onsuccess?.();finish();});return req;},
+        put:value=>{queueMicrotask(()=>{map.set(value.id??value.key,value);finish();});},
+        clear:()=>{queueMicrotask(()=>{map.clear();finish();});}
+      };
+    };
+    return tx;
+  }
+}
+const db=new FakeDB();
+db.stores.get("records").set("r1",{id:"r1",profileId:"owner",kind:"nutricion",data:{food:"avena"}});
+db.stores.get("prefs").set("profile:owner:theme",{key:"profile:owner:theme",value:"dark"});
+const adapter=createIndexedDbFamilyVaultMigrationAdapter(db);
+assert.equal((await adapter.readAll("records")).length,1);
+assert.equal((await adapter.readAll("prefs"))[0].value,"dark");
+const staged={id:"owner::r1",profileId:"owner",familyEncrypted:true,kind:"family-encrypted-v1",packet:{application:"NIUMI-FAMILY-DATA"}};
+await adapter.put("familyVaultRecords",staged);
+assert.deepEqual(await adapter.readAll("familyVaultRecords"),[staged]);
+await adapter.clear("familyVaultRecords");
+assert.equal((await adapter.readAll("familyVaultRecords")).length,0);
+await adapter.writeMeta("familyVaultMigration",{status:"staging"});
+assert.deepEqual(await adapter.readMeta("familyVaultMigration"),{status:"staging"});
+await assert.rejects(()=>adapter.put("records",staged),/no permitido|Solo se aceptan/);
+console.log("NIÚMI IndexedDB family vault adapter: PASS");
