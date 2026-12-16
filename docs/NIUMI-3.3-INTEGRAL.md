@@ -96,3 +96,12 @@ Se añadió `profile-encrypted-storage.mjs` como fachada sobre el almacenamiento
 La prueba `tests/profile-encrypted-storage.mjs` usa un repositorio de memoria para verificar aislamiento entre dos perfiles, cifrado de registros y preferencias, rechazo de cruces y rechazo de datos antiguos sin protección individual.
 
 **No está conectada a `app.js` ni al runtime activo.** La aplicación sigue usando la bóveda global; el módulo no migra los datos existentes, no crea automáticamente las claves de cada integrante, no restaura llaves al iniciar y no modifica el formato de respaldos. Conectarlo ahora haría que datos actuales dejaran de ser legibles. El siguiente trabajo debe diseñar una migración paralela, verificable y reanudable que preserve originales, cree la clave del perfil propietario y las de cada perfil familiar, cifre registros/preferencias/colas y valide recuentos y descifrado antes de cambiar el runtime. Solo después podrá integrarse con Fito y respaldos.
+
+
+## Llavero familiar y desbloqueo por PIN · lógica previa a UI
+
+Se añadió `family-profile-keyring.mjs`: crea una clave independiente para el perfil propietario y para cada perfil nuevo, conserva descriptores serializables dentro del estado familiar, permite desbloquear una sola clave después de verificar el PIN individual y permite al administrador desbloquear todas después de verificar el PIN maestro. Restablecer el PIN no cambia la clave de datos, por lo que no destruye el historial del perfil.
+
+La clave de cada perfil se envuelve con la clave de la bóveda principal ya desbloqueada; nunca se deriva del PIN. El llavero mantiene en memoria únicamente la clave del perfil activo en el flujo individual; el flujo administrativo puede cargar todas. Esto es control de acceso de la aplicación, no una frontera contra quien ya controla la bóveda principal o ejecuta código dentro del dispositivo.
+
+La lógica está probada en `tests/family-profile-keyring.mjs`. **Todavía no está conectada a la interfaz ni al ciclo de vida de la bóveda.** La aplicación no ofrece aún autenticación real para abrir perfiles, y no debe hacerlo hasta que se complete la migración paralela de registros, preferencias, colas y respaldos y se integre el llavero con el runtime.
