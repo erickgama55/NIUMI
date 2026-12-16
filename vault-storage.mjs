@@ -45,6 +45,18 @@ export class VaultStorageService {
   }
   allPreferences() { return this.repository.getAll('preferences'); }
   allOutbox() { return this.repository.getAll('outbox'); }
+
+  async applyProfileMutation({puts=[],deletes=[]}={}) {
+    if(!Array.isArray(puts)||!Array.isArray(deletes)) throw new TypeError("Mutación de perfil inválida.");
+    for(const entry of puts) {
+      if(!["records","preferences","outbox"].includes(entry?.kind)) throw new Error("Almacén de mutación no permitido.");
+      if(entry.kind==="outbox"&&(entry.item?.kind!=="family-outbox-v1"||entry.item.familyEncrypted!==true||!entry.item.packet)) {
+        throw new Error("La mutación solo acepta outbox cifrado por perfil.");
+      }
+    }
+    for(const entry of deletes) if(!["records","preferences","outbox"].includes(entry?.kind)) throw new Error("Almacén de eliminación no permitido.");
+    return this.repository.applyBatch({puts,deletes});
+  }
   putOutbox(operation) {
     if (!operation || typeof operation.opId !== "string" || operation.kind !== "family-outbox-v1" || operation.familyEncrypted !== true || !operation.packet) {
       throw new Error("La cola solo acepta operaciones cifradas por perfil.");
