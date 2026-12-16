@@ -1,6 +1,6 @@
 # NIÚMI — Plan de migración a bóveda cifrada por perfil
 
-Estado: diseño técnico; todavía no implementado ni conectado a la aplicación.
+Estado: motor de staging y adaptador IndexedDB implementados en la rama; aún no conectados al runtime ni activados.
 
 ## Decisión de seguridad
 
@@ -10,7 +10,7 @@ La migración actual `migrateLocalDataToVault` cifra registros, preferencias y o
 
 1. `stageLocalVaultMigration` activa la bóveda global inmediatamente después de la verificación.
 2. Los almacenes actuales `vaultRecords`, `vaultPreferences` y `vaultOutbox` son los mismos que consume el runtime global; no permiten preparar un segundo formato en paralelo sin riesgo de sobrescribir el conjunto activo.
-3. `ProfileEncryptedStorage` todavía guarda registros con el ID original. Si dos perfiles reutilizan un mismo ID, una escritura puede sobrescribir a la otra. El almacenamiento físico debe usar una clave namespaced por perfil y conservar el ID lógico dentro del contenido cifrado.
+3. La fachada `ProfileEncryptedStorage` ahora usa IDs físicos namespaced por perfil y conserva el ID lógico dentro del sobre cifrado. Esta corrección tiene pruebas de colisión entre perfiles; todavía requiere validación CI.
 4. La migración heredada usa valores por defecto como `profileId || "owner"`. Eso no es aceptable cuando existen perfiles familiares: un registro sin propietario verificable debe quedar en cuarentena hasta que se resuelva explícitamente.
 5. La cola outbox heredada puede contener borrados sin `profileId` y operaciones cuyo perfil no se puede deducir con certeza. No se deben reasignar silenciosamente.
 6. Las preferencias internas administrativas (`_`) pertenecen a la bóveda familiar global; las preferencias personales deben tener namespace y cifrado de perfil. `pendingDeletes` requiere tratamiento explícito, no debe pasar como preferencia ordinaria.
@@ -52,6 +52,24 @@ La migración actual `migrateLocalDataToVault` cifra registros, preferencias y o
 - Una restauración en una instalación limpia recupera perfiles, descriptores, registros, preferencias y outbox.
 - El cambio de formato es atómico y reversible antes de la limpieza explícita de los datos originales.
 - La limpieza de copias en claro es una operación posterior, separada, opcional y con respaldo verificado.
+
+## Implementación añadida en la rama
+
+- `family-vault-migration.mjs`: motor de staging paralelo, con huella SHA-256 del origen, lotes idempotentes, manifiesto de progreso, reanudación tras interrupción, validación de pertenencia, cifrado independiente y lectura/descifrado de verificación.
+- `indexeddb-family-vault-adapter.mjs`: adaptador que lee los almacenes heredados y escribe exclusivamente en los nuevos almacenes `familyVaultRecords`, `familyVaultPreferences` y `familyVaultOutbox`.
+- `app.js` eleva IndexedDB de versión 5 a 6 y crea los tres almacenes paralelos. No cambia los lectores/escritores activos.
+- `profile-encrypted-storage.mjs` namespacia IDs físicos por perfil para impedir colisiones de IDs lógicos y descifra usando el ID lógico autenticado.
+- `vault-storage.mjs` incluye `profileId` explícito en upserts de outbox.
+- `tests/family-vault-migration.mjs` cubre filas ambiguas, borrados sin perfil, interrupción y reanudación, colisiones de IDs y cambio de origen.
+
+### Límites actuales de esta implementación
+
+- El motor todavía no se invoca desde `app.js` ni desde `VaultRuntime`; el selector familiar sigue deshabilitado.
+- No se ha integrado aún la restauración, exportación, sincronización E2EE ni los contextos de Fito con este formato.
+- El permiso `allowLegacyOwner` solo debe usarse cuando exista un único perfil propietario y la confirmación de propiedad esté explícita; nunca resuelve ambigüedad con varios perfiles.
+- Las preferencias `pendingDeletes`, los borrados sin `profileId` y las operaciones outbox desconocidas bloquean la migración hasta crear una resolución específica.
+- Los stores paralelos contienen datos cifrados de staging, no datos activos. No borrar el origen ni marcar el manifiesto como `active` desde esta fase.
+- La CI aún debe ejecutar todas las pruebas de esta rama; el último SHA puede no tener una ejecución asociada.
 
 ## Estado de la rama
 
