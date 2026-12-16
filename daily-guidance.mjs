@@ -14,7 +14,7 @@ export function buildDailySnapshot({records=[], nutritionTargets=null, waterGoal
   const caloriesTarget=n(targets?.calories), proteinTarget=n(targets?.protein);
   const caloriesLogged=meals.some(r=>n(r.data?.calories)!==null)?sum(meals,"calories"):null;
   const proteinLogged=meals.some(r=>n(r.data?.protein)!==null)?sum(meals,"protein"):null;
-  const waterLogged=todays.filter(r=>r.kind==="hidratacion").reduce((s,r)=>s+(n(r.data?.amount)||0),0);
+  const waterRows=todays.filter(r=>r.kind==="hidratacion"),waterLogged=waterRows.length?waterRows.reduce((s,r)=>s+(n(r.data?.amount)||0),0):null;
   const sleepRows=records.filter(r=>r.kind==="sueno").sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)));
   const lastSleep=sleepRows[0], sleepHours=n(lastSleep?.data?.hours);
   const exerciseRows=records.filter(r=>r.kind==="ejercicio").sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)));
@@ -49,7 +49,7 @@ export function chooseNextAction(snapshot, {assessment=null, recovery=null}={}) 
 }
 export function buildProgressSummary(records=[], {windowDays=28, now=new Date()}={}) {
   const cut=new Date(now).getTime()-windowDays*86400000;
-  const weights=records.filter(r=>r.kind==="progreso"&&/peso/i.test(String(r.data?.measure||""))&&n(r.data?.value)!==null&&Date.parse(r.createdAt)>=cut)
+  const weights=records.filter(r=>r.kind==="progreso"&&/peso/i.test(String(r.data?.measure||""))&&n(r.data?.value)!==null&&Date.parse(r.createdAt)>=cut&&Date.parse(r.createdAt)<=new Date(now).getTime())
     .map(r=>({date:r.createdAt,value:n(r.data.value)})).sort((a,b)=>Date.parse(a.date)-Date.parse(b.date));
   if(weights.length<2)return {status:"insufficient_data",count:weights.length,first:null,last:null,change:null,trend:null};
   const first=weights[0],last=weights[weights.length-1],change=last.value-first.value;
@@ -57,7 +57,8 @@ export function buildProgressSummary(records=[], {windowDays=28, now=new Date()}
 }
 export function buildConsistencySummary(records=[], {windowDays=7, now=new Date()}={}) {
   const days=new Set();
-  for(const r of records){const t=Date.parse(r.createdAt);if(Number.isFinite(t)&&t>=new Date(now).getTime()-windowDays*86400000)days.add(dayKey(r.createdAt));}
+  const end=new Date(now).getTime(),start=end-windowDays*86400000;
+  for(const r of records){const t=Date.parse(r.createdAt);if(Number.isFinite(t)&&t>=start&&t<=end)days.add(dayKey(r.createdAt));}
   return {activeDays:days.size,windowDays,rate:Math.round(days.size/windowDays*100),message:days.size===0?"Puedes empezar con una acción pequeña.":`${days.size} días con al menos un registro en los últimos ${windowDays} días.`};
 }
 export function buildRoutineDraft({equipment="none",minutes=20,experience="beginner",goal="general",assessment=null}={}) {
