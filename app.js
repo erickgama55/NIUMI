@@ -170,6 +170,9 @@ async function bindLocalFamilyAccess(){
     if(reset){const submit=reset.querySelector('button[type="submit"]');if(submit)submit.disabled=!vaultReady||!profiles.length;}
     $("#familyMasterSetup")?.toggleAttribute("hidden",configured);
     $("#familyMasterExisting")?.toggleAttribute("hidden",!configured);
+    const firstMaster=$("#familyMasterSetup input"),existingMaster=$("#familyMasterExisting input");
+    if(firstMaster)firstMaster.disabled=configured;
+    if(existingMaster)existingMaster.disabled=!configured;
     $("#familyProfileResetFields")?.toggleAttribute("hidden",!configured||!profiles.length);
   };
   render();
