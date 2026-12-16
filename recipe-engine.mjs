@@ -29,3 +29,36 @@ export function calculateRecipeTotals(ingredients=[],servings=1){
  const valid=ingredients.filter(x=>Number(x.grams)>0),totals={};for(const k of [...nutrientKeys,"cost"]){const vals=valid.map(x=>num(x[k]));totals[k]=vals.length&&vals.every(v=>v!==null)?vals.reduce((a,b)=>a+b,0):null;}
  return {totals,perServing:Object.fromEntries(Object.entries(totals).map(([k,v])=>[k,v===null?null:v/Math.max(1,Number(servings)||1)])),ingredientCount:valid.length};
 }
+
+const normalizeName=s=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase().replace(/\s+/g," ");
+function gramsFromStock(row){
+ const q=num(row?.data?.quantity),u=String(row?.data?.unit||"").toLowerCase();
+ if(q===null)return null;
+ if(u==="g")return q;if(u==="kg")return q*1000;
+ return null;
+}
+export function auditWeeklyInventory({plans=[],recipes=[],inventory=[]}={}){
+ const recipeMap=new Map(recipes.map(r=>[r.id,r])),needs=new Map();
+ for(const plan of plans){
+  const recipe=recipeMap.get(plan.data?.recipeId);if(!recipe||!Array.isArray(recipe.data?.ingredients))continue;
+  const factor=(num(plan.data?.servings)||1)/(num(recipe.data?.servings)||1);
+  for(const ing of recipe.data.ingredients){
+   const name=String(ing.name||"").trim(),key=normalizeName(name),grams=num(ing.grams);
+   if(!key||grams===null||grams<=0)continue;
+   const item=needs.get(key)||{name,needed:0};item.needed+=grams*factor;needs.set(key,item);
+  }
+ }
+ const stockMap=new Map();
+ for(const row of inventory.filter(r=>r.data?.status==="Disponible")){
+  const key=normalizeName(row.data?.product),grams=gramsFromStock(row);if(!key||grams===null)continue;
+  const item=stockMap.get(key)||{available:0,costPerGram:null};
+  item.available+=grams;
+  const quantity=grams,cost=num(row.data?.cost);
+  if(cost!==null&&quantity>0)item.costPerGram=cost/quantity;
+  stockMap.set(key,item);
+ }
+ return [...needs.entries()].map(([key,need])=>{
+  const stock=stockMap.get(key)||{available:0,costPerGram:null},missing=Math.max(0,need.needed-stock.available);
+  return {name:need.name,needed:need.needed,available:stock.available,missing,costEstimate:stock.costPerGram===null?null:missing*stock.costPerGram};
+ }).filter(x=>x.missing>0);
+}
