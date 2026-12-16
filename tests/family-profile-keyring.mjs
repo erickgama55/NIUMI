@@ -6,7 +6,7 @@ import {
   createFamilyAccessWithOwner, addFamilyProfileWithDataKey,
   authenticateAndUnlockFamilyProfile, authenticateAdminAndUnlockAll,
   resetFamilyPinAsAdministrator, FamilyProfileKeyring,
-  familyProfileDescriptorsFromState
+  familyProfileDescriptorsFromState, ensureFamilyProfileDataKeys
 } from "../family-profile-keyring.mjs";
 
 const {key:familyVaultKey}=await createVault("long-primary-family-vault-passphrase");
@@ -51,4 +51,25 @@ const reloadedKeyring=new FamilyProfileKeyring({
 });
 await reloadedKeyring.unlockProfile(paty.id);
 assert.ok(reloadedKeyring.getKey(paty.id));
+
+// Upgrade an older family state that has PIN verifiers but no per-profile
+// descriptors. The upgrade must preserve the credentials and generate keys
+// that can be reopened after a fresh application session.
+const legacyState={
+  ...reset.state,
+  ownerDataKey:undefined,
+  profiles:reset.state.profiles.map(({dataKey,...profile})=>profile)
+};
+const upgradeKeyring=new FamilyProfileKeyring({familyVaultKey});
+const upgraded=await ensureFamilyProfileDataKeys(legacyState,upgradeKeyring);
+assert.ok(upgraded.ownerDataKey);
+assert.ok(upgraded.profiles[0].dataKey);
+assert.deepEqual(upgraded.profiles[0].pin,legacyState.profiles[0].pin);
+assert.throws(()=>upgradeKeyring.getKey("owner"),/no está desbloqueada/);
+const upgradedSession=new FamilyProfileKeyring({
+  familyVaultKey,
+  descriptors:familyProfileDescriptorsFromState(upgraded)
+});
+await upgradedSession.unlockProfile(paty.id);
+assert.ok(upgradedSession.getKey(paty.id));
 console.log("NIÚMI family profile keyring and PIN-gated unlock: PASS");
