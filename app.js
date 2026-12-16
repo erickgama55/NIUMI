@@ -391,12 +391,13 @@ async function fitoLocalReply(message){
 async function fitoConversationHistory(limit=16){const rows=(await allRecords()).filter(r=>r.kind==="fitoDiario"&&r.data?.question&&r.data?.action).sort((a,b)=>Date.parse(a.createdAt)-Date.parse(b.createdAt));return rows.slice(-limit).flatMap(r=>[{role:"user",content:String(r.data.question).slice(0,1000)},{role:"assistant",content:String(r.data.action).slice(0,3000)}]);}
 async function renderFitoHistory(){const box=$("#chatBox");if(!box)return;const rows=(await allRecords()).filter(r=>r.kind==="fitoDiario"&&r.data?.question&&r.data?.action).sort((a,b)=>Date.parse(a.createdAt)-Date.parse(b.createdAt)).slice(-20);if(!rows.length)return;box.innerHTML=rows.map(r=>`<div class="bubble user">${esc(r.data.question)}</div><div class="bubble">${esc(r.data.action)}</div>`).join("");box.scrollTop=box.scrollHeight;}
 async function getFitoRemotePreference(key){
-  if(activeProfileId!=="owner"||!currentUser||!currentMembership||currentMembership.status!=="active")return "";
+  if(vaultDescriptor||activeProfileId!=="owner"||!currentUser||!currentMembership||currentMembership.status!=="active")return "";
   const ref=doc(cloud,"users",currentUser.uid,"preferences",`profile:${activeProfileId}:${key}`);
   const snap=await getDoc(ref);
   return snap.exists()?snap.data().value??"":"";
 }
 async function setFitoRemotePreference(key,value){
+  if(vaultDescriptor)throw new Error("Fito IA remoto está pausado mientras la bóveda cifrada está activa. El contexto familiar permanece local hasta implementar sincronización E2EE por perfil.");
   if(activeProfileId!=="owner")throw new Error("Fito IA remoto solo está habilitado para el perfil propietario. Los perfiles familiares permanecen en modo local hasta contar con autorización individual.");
   if(!currentUser||!currentMembership||currentMembership.status!=="active")throw new Error("Necesitas una membresía activa para guardar la configuración privada de Fito.");
   const ref=doc(cloud,"users",currentUser.uid,"preferences",`profile:${activeProfileId}:${key}`);
@@ -404,6 +405,7 @@ async function setFitoRemotePreference(key,value){
 }
 async function fitoReply(message){
   try{
+    if(vaultDescriptor)return fitoLocalReply(message);
     if(activeProfileId!=="owner")return fitoLocalReply(message);
     if(!currentUser)throw new Error("Inicia sesión con tu cuenta NIÚMI para utilizar Fito IA. El modo local sigue disponible sin cuenta.");
     if(!currentMembership||currentMembership.status!=="active")throw new Error("Tu cuenta no tiene una membresía activa.");
@@ -427,6 +429,7 @@ async function fitoReply(message){
   }
 }
 async function setFitoCloudConsent(enabled){
+  if(vaultDescriptor)throw new Error("El consentimiento remoto de Fito está pausado mientras la bóveda cifrada está activa. No se enviarán preguntas ni contexto a Cloudflare.");
   const value=!!enabled;
   if(!currentUser||!currentMembership||currentMembership.status!=="active")throw new Error("Inicia sesión con una cuenta que tenga membresía activa.");
   const ref=doc(cloud,"users",currentUser.uid,"consents","fitoIA");
@@ -439,6 +442,19 @@ async function setFitoCloudConsent(enabled){
 function bindFitoSettings(){
   const input=$("#fitoEndpoint"),status=$("#fitoEndpointStatus"),memory=$("#fitoMemory"),memoryStatus=$("#fitoMemoryStatus");
   const controls=["#fitoSaveEndpoint","#fitoTestEndpoint","#fitoRevokeConsent","#fitoSaveMemory","#fitoClearMemory"];
+  if(vaultDescriptor){
+    if(input)input.disabled=true;
+    for(const id of ["#fitoSaveEndpoint","#fitoTestEndpoint","#fitoRevokeConsent"]){const control=$(id);if(control)control.disabled=true;}
+    if(status)status.textContent="Fito funciona en modo local. La conexión remota está pausada mientras la bóveda cifrada está activa; no se enviarán preguntas ni contexto a Cloudflare hasta contar con sincronización E2EE por perfil.";
+    if(memoryStatus)memoryStatus.textContent="La memoria de Fito permanece dentro del almacenamiento cifrado local de este perfil.";
+    if(memory)memory.disabled=false;
+    for(const id of ["#fitoSaveMemory","#fitoClearMemory"]){const control=$(id);if(control)control.disabled=false;}
+    Promise.resolve(getPref("fitoMemory")).then(value=>{if(memory)memory.value=value||"";}).catch(()=>{});
+    renderFitoHistory();
+    $("#fitoSaveMemory")?.addEventListener("click",async()=>{try{await setPref("fitoMemory",String(memory?.value||"").trim());if(memoryStatus)memoryStatus.textContent="Memoria local cifrada guardada para este perfil.";toast("Memoria de Fito guardada localmente.");}catch(error){if(memoryStatus)memoryStatus.textContent=error.message;toast(error.message);}});
+    $("#fitoClearMemory")?.addEventListener("click",async()=>{if(!confirm("¿Borrar la memoria local de Fito de este perfil? El historial no se modifica."))return;try{await setPref("fitoMemory","");if(memory)memory.value="";if(memoryStatus)memoryStatus.textContent="Memoria local borrada de este perfil.";toast("Memoria local borrada.");}catch(error){if(memoryStatus)memoryStatus.textContent=error.message;toast(error.message);}});
+    return;
+  }
   if(activeProfileId!=="owner"){
     if(input)input.disabled=true;
     for(const id of ["#fitoSaveEndpoint","#fitoTestEndpoint","#fitoRevokeConsent"]){const control=$(id);if(control)control.disabled=true;}
