@@ -328,8 +328,8 @@ function privacyPanel(){
     <div class="privacy-section-head"><div><p class="eyebrow">03 · RESPALDOS</p><h3>Exportar o restaurar</h3><p>Los respaldos descargados contienen información personal. Guárdalos en un lugar privado.</p></div></div>
     <div class="privacy-actions"><button class="btn btn-outline" id="privacyExport" ${vaultDescriptor||localDataBlocked?"disabled":""}>Descargar respaldo JSON</button><button class="btn btn-gold" id="privacyExportEncrypted" ${(vaultDescriptor&&!vaultRuntime)||localDataBlocked?"disabled":""}>Descargar respaldo cifrado</button></div>
     <div class="privacy-callout is-info"><b>Restaurar un respaldo cifrado</b><span>Primero se descifra y valida sin modificar los datos actuales. El reemplazo solo se habilita después de validar el archivo.</span></div>
-    <div class="field"><label for="vaultRestoreFile">Archivo de respaldo cifrado</label><input id="vaultRestoreFile" type="file" accept=".json,application/json" ${!vaultSessionKey||!vaultRuntime?"disabled":""}></div>
-    <div class="privacy-actions"><button class="btn btn-outline" id="vaultRestorePreview" ${!vaultSessionKey||!vaultRuntime?"disabled":""}>Validar respaldo</button><button class="btn btn-danger" id="vaultRestoreApply" disabled>Reemplazar datos de la bóveda</button></div>
+    <div class="field"><label for="vaultRestoreFile">Archivo de respaldo cifrado</label><input id="vaultRestoreFile" type="file" accept=".json,application/json" ${!vaultSessionKey||!vaultRuntime||vaultRuntime instanceof FamilyVaultRuntime?"disabled":""}></div>
+    <div class="privacy-actions"><button class="btn btn-outline" id="vaultRestorePreview" ${!vaultSessionKey||!vaultRuntime||vaultRuntime instanceof FamilyVaultRuntime?"disabled":""}>Validar respaldo</button><button class="btn btn-danger" id="vaultRestoreApply" disabled>Reemplazar datos de la bóveda</button></div>
     <p class="privacy-help" id="vaultRestoreStatus" aria-live="polite">Necesitas una bóveda desbloqueada y un respaldo cifrado válido.</p>
   </section>
   <section class="privacy-section">
@@ -728,6 +728,7 @@ async function purgePlaintextVaultCopies(){
 }
 async function stageLocalVaultMigration(){if(localDataBlocked)throw new Error("No puedes migrar datos pertenecientes a otra cuenta.");if(!vaultSessionKey)throw new Error("Desbloquea primero la bóveda.");const existing=await getVaultMigrationStatus();if(existing?.status==="verified-not-activated"){if(!confirm("Ya existe una preparación verificada. ¿Deseas reconstruirla desde los datos originales actuales?"))return;}const statusEl=$("#vaultMigrationStatus");if(statusEl)statusEl.textContent="Preparando copia cifrada y verificando…";try{const result=await migrateLocalDataToVault({adapter:createIndexedDbVaultMigrationAdapter(db),key:vaultSessionKey,onProgress:({completed,total,store})=>{if(statusEl)statusEl.textContent=`Cifrando ${store}: ${completed} de ${total} elementos…`}});vaultRuntime=new VaultRuntime({db,migrationStatus:getVaultMigrationStatus});const activated=await vaultRuntime.unlock(vaultSessionKey);if(currentUser)await refreshMembershipAndSync();await familyInit();if(statusEl)statusEl.textContent=`Bóveda activa · ${result.total} elementos verificados · originales conservados`;updateVaultUI();toast(`Bóveda activada localmente: ${activated.counts.records} registros cifrados. La nube permanece pausada.`);await refreshDashboard();refreshCurrentPage();}catch(error){if(statusEl)statusEl.textContent="La preparación falló. Los datos originales se conservaron.";throw error}}
 async function previewEncryptedVaultRestore(){
+  if(vaultRuntime instanceof FamilyVaultRuntime)throw new Error("La restauración individual antigua no puede modificar la bóveda familiar. Se mantiene bloqueada hasta integrar la restauración familiar completa.");
   if(!vaultSessionKey||!vaultRuntime)throw new Error("Desbloquea y activa primero la bóveda.");
   const file=$("#vaultRestoreFile")?.files?.[0];
   if(!file)throw new Error("Selecciona primero un archivo de respaldo cifrado.");
@@ -747,6 +748,7 @@ async function previewEncryptedVaultRestore(){
   if(apply)apply.disabled=false;
 }
 async function applyEncryptedVaultRestore(){
+  if(vaultRuntime instanceof FamilyVaultRuntime)throw new Error("La restauración individual antigua no puede modificar la bóveda familiar. Se mantiene bloqueada hasta integrar la restauración familiar completa.");
   if(localDataBlocked)throw new Error("No puedes restaurar datos en una bóveda vinculada a otra cuenta.");
   if(!vaultSessionKey||!vaultRuntime)throw new Error("La bóveda debe permanecer desbloqueada para restaurar.");
   if(!vaultRestorePlan)throw new Error("Primero valida un respaldo cifrado.");
