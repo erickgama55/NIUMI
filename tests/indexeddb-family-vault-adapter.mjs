@@ -7,7 +7,7 @@ class FakeDB {
   constructor(){
     this.stores=new Map();
     this.transactions=[];
-    for(const name of ["records","prefs","outbox","familyVaultRecords","familyVaultPreferences","familyVaultOutbox","profileVaultRecords","profileVaultPreferences","profileVaultOutbox","vaultMeta"]) this.stores.set(name,new Map());
+    for(const name of ["records","prefs","outbox","familyVaultRecords","familyVaultPreferences","familyVaultOutbox","profileVaultRecords","profileVaultPreferences","profileVaultOutbox","vaultRecords","vaultPreferences","vaultOutbox","vaultMeta"]) this.stores.set(name,new Map());
   }
   transaction(names,mode){
     const list=Array.isArray(names)?names:[names];
