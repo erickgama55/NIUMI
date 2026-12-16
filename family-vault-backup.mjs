@@ -135,7 +135,13 @@ export async function createFamilyVaultBackupEnvelope({
     preferences: structuredClone(preferences),
     outbox: structuredClone(outbox)
   };
-  return encryptBackupEnvelope(payload, passphrase);
+  try {
+    return await encryptBackupEnvelope(payload, passphrase);
+  } finally {
+    // JavaScript strings cannot be reliably zeroized, but release references
+    // immediately after the encrypted envelope has been produced.
+    for (const entry of profileKeys) entry.keyMaterial = "";
+  }
 }
 
 /**
@@ -166,7 +172,11 @@ export async function prepareFamilyVaultBackupRestore(envelope, passphrase, dest
   const restoredState = structuredClone(normalized.state);
   const restoredProfiles = new Map(restoredState.profiles.map(profile => [profile.id, profile]));
   for (const profileId of [...profileIds].sort()) {
-    const result = await importFamilyProfileDataKeyMaterial(profileId, supplied.get(profileId), destinationFamilyVaultKey);
+    const encodedMaterial = supplied.get(profileId);
+    const result = await importFamilyProfileDataKeyMaterial(profileId, encodedMaterial, destinationFamilyVaultKey);
+    supplied.delete(profileId);
+    const sourceEntry = payload.profileKeys.find(item => item.profileId === profileId);
+    if (sourceEntry) sourceEntry.keyMaterial = "";
     imported.set(profileId, result.key);
     if (profileId === "owner") restoredState.ownerDataKey = result.descriptor;
     else restoredProfiles.set(profileId, { ...restoredProfiles.get(profileId), dataKey: result.descriptor });
