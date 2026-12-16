@@ -6,6 +6,8 @@ import { createFamilyProfileDataKey } from "../family-profile-crypto.mjs";
 import { migrateLegacyDataToFamilyVault } from "../family-vault-migration.mjs";
 import { buildFamilyVaultCutoverPlan } from "../family-vault-cutover.mjs";
 import { ProfileEncryptedStorage } from "../profile-encrypted-storage.mjs";
+import { EncryptedVaultRepository } from "../vault-repository.mjs";
+import { persistFamilyVaultCutoverPlan } from "../family-vault-cutover-persistence.mjs";
 
 class Adapter {
   constructor(source) {
@@ -98,6 +100,35 @@ await assert.rejects(()=>facade.getPreference("profile:owner:settings"),/otro pe
 const countBefore=(await adapter.readAll("familyVaultRecords")).length;
 await buildFamilyVaultCutoverPlan({adapter,profiles,keyResolver,familyVaultKey});
 assert.equal((await adapter.readAll("familyVaultRecords")).length,countBefore);
+
+// Persist the plan into a distinct encrypted repository namespace. Simulate
+// interruption after one row, then resume without clearing completed work.
+class OpaqueAdapter {
+  constructor(){this.stores={vaultRecords:new Map(),vaultPreferences:new Map(),vaultOutbox:new Map()};this.puts=0;this.failAfter=null;}
+  async put(store,row){this.puts++;if(this.failAfter===this.puts)throw new Error("simulated target interruption");this.stores[store].set(row.id,structuredClone(row));}
+  async get(store,id){return structuredClone(this.stores[store].get(id));}
+  async getAll(store){return [...this.stores[store].values()].map(v=>structuredClone(v));}
+  async delete(store,id){this.stores[store].delete(id);}
+  async clear(store){this.stores[store].clear();}
+}
+const opaque=new OpaqueAdapter(),repository=new EncryptedVaultRepository({adapter:opaque,key:familyVaultKey}),meta=new Map();
+const metaAdapter={async readMeta(key){return structuredClone(meta.get(key)||null);},async writeMeta(key,value){meta.set(key,structuredClone(value));}};
+opaque.failAfter=2;
+await assert.rejects(()=>persistFamilyVaultCutoverPlan({plan,repository,metaAdapter,batchSize:1}),/simulated target interruption/);
+assert.equal(meta.get("familyVaultCutover").status,"staging");
+assert.ok([...opaque.stores.vaultRecords.values()].every(row=>row.encrypted===true&&row.envelope));
+assert.ok(!JSON.stringify([...opaque.stores.vaultRecords.values()]).includes("avena"));
+opaque.failAfter=null;
+const persisted=await persistFamilyVaultCutoverPlan({plan,repository,metaAdapter,batchSize:1});
+assert.equal(persisted.status,"verified-not-activated");
+assert.deepEqual(persisted.counts,{records:2,preferences:3,outbox:4});
+assert.deepEqual(await repository.getAll("records"),plan.records);
+assert.deepEqual(await repository.getAll("preferences"),plan.preferences);
+assert.deepEqual(await repository.getAll("outbox"),plan.outbox);
+assert.ok([...opaque.stores.vaultRecords.values(),...opaque.stores.vaultPreferences.values(),...opaque.stores.vaultOutbox.values()].every(row=>row.encrypted===true&&row.envelope));
+const changedPlan={...plan,sourceFingerprint:"different-source"};
+await assert.rejects(()=>persistFamilyVaultCutoverPlan({plan:changedPlan,repository,metaAdapter}),/origen del plan cambió/);
+
 const changedProfiles=[{id:"owner"}];
 await assert.rejects(()=>buildFamilyVaultCutoverPlan({adapter,profiles:changedProfiles,keyResolver,familyVaultKey}),/no coinciden/);
 console.log("NIÚMI family vault cutover format compatibility: PASS");
