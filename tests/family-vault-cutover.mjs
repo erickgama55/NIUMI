@@ -41,6 +41,13 @@ class FacadeBase {
   async allPreferences(){return [...this.preferences.values()].map(v=>structuredClone(v));}
   async allOutbox(){return [...this.outbox.values()].map(v=>structuredClone(v));}
   async putOutbox(row){this.outbox.set(row.opId,structuredClone(row));}
+  async applyProfileMutation({puts=[],deletes=[]}={}) {
+    const next={records:new Map(this.records),preferences:new Map(this.preferences),outbox:new Map(this.outbox)};
+    const keyOf={records:item=>item.id,preferences:item=>item.key,outbox:item=>item.opId};
+    for(const entry of puts) next[entry.kind].set(keyOf[entry.kind](entry.item),structuredClone(entry.item));
+    for(const entry of deletes) next[entry.kind].delete(entry.id);
+    this.records=next.records;this.preferences=next.preferences;this.outbox=next.outbox;
+  }
   async removeOutbox(id){this.outbox.delete(id);}
 }
 const {key:familyVaultKey}=await createVault("cutover-plan-family-vault-passphrase");
