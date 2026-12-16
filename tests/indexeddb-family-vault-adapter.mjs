@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { createIndexedDbFamilyVaultMigrationAdapter } from "../indexeddb-family-vault-adapter.mjs";
+import { createIndexedDbFamilyVaultCutoverAdapter } from "../family-vault-cutover-persistence.mjs";
 
 class FakeRequest {}
 class FakeDB {
   constructor(){
     this.stores=new Map();
-    for(const name of ["records","prefs","outbox","familyVaultRecords","familyVaultPreferences","familyVaultOutbox","vaultMeta"]) this.stores.set(name,new Map());
+    for(const name of ["records","prefs","outbox","familyVaultRecords","familyVaultPreferences","familyVaultOutbox","profileVaultRecords","profileVaultPreferences","profileVaultOutbox","vaultMeta"]) this.stores.set(name,new Map());
   }
   transaction(names,mode){
     const list=Array.isArray(names)?names:[names];
@@ -39,4 +40,13 @@ assert.equal((await adapter.readAll("familyVaultRecords")).length,0);
 await adapter.writeMeta("familyVaultMigration",{status:"staging"});
 assert.deepEqual(await adapter.readMeta("familyVaultMigration"),{status:"staging"});
 await assert.rejects(()=>adapter.put("records",staged),/no permitido|Solo se aceptan/);
+const cutover=createIndexedDbFamilyVaultCutoverAdapter(db);
+const opaque={id:"owner::r1",envelope:{iv:"opaque",data:"ciphertext"},encrypted:true,schemaVersion:1};
+await cutover.adapter.put("records",opaque);
+assert.deepEqual(await cutover.adapter.get("records","owner::r1"),opaque);
+assert.deepEqual(await cutover.adapter.getAll("records"),[opaque]);
+await cutover.metaAdapter.writeMeta("familyVaultCutover",{status:"staging"});
+assert.deepEqual(await cutover.metaAdapter.readMeta("familyVaultCutover"),{status:"staging"});
+await assert.rejects(()=>cutover.adapter.put("records",{id:"plain",value:"plaintext"}),/solo acepta sobres cifrados/);
+await assert.rejects(()=>cutover.metaAdapter.writeMeta("vaultMigration",{status:"active"}),/no permitido/);
 console.log("NIÚMI IndexedDB family vault adapter: PASS");
