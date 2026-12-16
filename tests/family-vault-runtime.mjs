@@ -135,7 +135,7 @@ const stagedRestore=await persistFamilyVaultRestorePlan({
   plan:restorePlan,repository:restoreTarget.repository,metaAdapter:restoreTarget.metaAdapter,batchSize:1
 });
 assert.equal(stagedRestore.status,"verified-not-activated");
-assert.equal((await restoreTarget.metaAdapter.readMeta("familyVaultActive")).status,"active");
+assert.equal((await metaAdapter.readMeta("familyVaultActive")).status,"active");
 const restored=await runtime.activateRestore({
   familyVaultKey:family.key,masterPin:"135790",profileId:"owner",pin:"135790"
 });
