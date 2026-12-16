@@ -78,8 +78,9 @@ assert.ok(plan.records.every(x=>x.familyEncrypted===true&&x.data.__niumiFamilyEn
 assert.equal(plan.preferences.find(x=>x.key==="profile:owner:settings").value.__niumiFamilyEncryptedV1,true);
 assert.deepEqual(plan.preferences.find(x=>x.key==="_familyAccessState").value,{version:1,profiles:[]});
 assert.equal(new Set(plan.outbox.map(x=>x.opId)).size,4);
-assert.ok(plan.outbox.every(x=>x.profileId));
-assert.ok(plan.outbox.filter(x=>x.entity==="record"&&x.action==="upsert").every(x=>x.payload.familyEncrypted===true));
+assert.ok(plan.outbox.every(x=>x.profileId&&x.familyEncrypted===true&&x.kind==="family-outbox-v1"&&x.packet));
+assert.ok(plan.outbox.every(x=>!Object.hasOwn(x,"entity")&&!Object.hasOwn(x,"action")&&!Object.hasOwn(x,"payload")));
+assert.ok(plan.outbox.every(x=>!JSON.stringify(x).includes("avena")&&!JSON.stringify(x).includes("yogur")));
 
 const base=new FacadeBase(plan);
 let active="owner";
