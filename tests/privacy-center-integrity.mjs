@@ -4,7 +4,7 @@ const app=fs.readFileSync(new URL('../app.js',import.meta.url),'utf8');
 const css=fs.readFileSync(new URL('../styles.css',import.meta.url),'utf8');
 const sw=fs.readFileSync(new URL('../sw.js',import.meta.url),'utf8');
 const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
-assert.match(app,/APP_VERSION="3\.2\.5-nutrition-fito-profile"/);
+assert.match(app,/APP_VERSION="3\.3\.0-integral-wellbeing"/);
 for(const id of ['vaultCreate','vaultUnlock','vaultRecover','vaultLock','vaultRemember','vaultForgetDevice','vaultRotateRecovery','vaultStageMigration','vaultPurgePlaintext','vaultRestoreFile','vaultRestorePreview','vaultRestoreApply','privacyExport','privacyExportEncrypted','privacyClear','privacySignout','privacyVerifyEmail'])assert.ok(app.includes('id="'+id+'"'),'Missing privacy control: '+id);
 assert.ok(app.includes('Reglas en el repositorio · publicación en Firebase no verificada aquí'));
 assert.ok(app.includes('No disponible en esta versión'));
@@ -22,7 +22,7 @@ assert.ok(clear.includes('localStorage.removeItem("niumi_device_id")'),'Remove t
 assert.ok(!/deleteDoc\(|collection\(cloud/.test(clear),'Local clear must not delete Firestore documents');
 for(const cls of ['privacy-hero','privacy-section','privacy-callout','privacy-status-grid','privacy-facts'])assert.ok(css.includes('.'+cls),'Missing style: '+cls);
 assert.ok(css.includes('@media(max-width:600px)')&&css.includes('.privacy-actions .btn{width:100%;min-height:44px}'));
-assert.match(sw,/niumi-shell-v3\.2\.5-nutrition-fito/);
+assert.match(sw,/niumi-shell-v3\.3\.0-integral/);
 assert.ok(sw.includes('"/styles.css"')&&sw.includes('"/app.js"'));
-assert.match(html,/versión 3\.2\.5/);
+assert.match(html,/versión 3.3/);
 console.log('PASS: privacy center controls, honest security states, responsive styles, PWA cache and full local IndexedDB wipe integrity.');
