@@ -82,8 +82,8 @@ export class ProfileEncryptedStorage {
       throw new Error("Se rechazó un registro sin cifrado independiente de perfil o de otro perfil.");
     }
     const key = await this.#key(expectedProfileId);
-    const value = await decryptFamilyProfileValue(expectedProfileId,"records",stored.id,stored.data[PREF_MARKER],key);
-    if (!value || value.id !== stored.id || value.profileId !== expectedProfileId) {
+    const value = await decryptFamilyProfileValue(expectedProfileId,"records",stored.logicalId,stored.data[PREF_MARKER],key);
+    if (!value || value.id !== stored.logicalId || value.profileId !== expectedProfileId) {
       throw new Error("El contenido descifrado no coincide con su identidad de perfil.");
     }
     return value;
