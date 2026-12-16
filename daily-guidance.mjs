@@ -29,7 +29,7 @@ export function buildDailySnapshot({records=[], nutritionTargets=null, waterGoal
     protein:proteinTarget!==null&&proteinLogged!==null?Math.max(0,proteinTarget-proteinLogged):null
   };
   return {
-    date:today, calories:{consumed:caloriesLogged,target:caloriesTarget,remaining:remaining.calories},
+    date:today, generatedAt:new Date(now).toISOString(), calories:{consumed:caloriesLogged,target:caloriesTarget,remaining:remaining.calories},
     protein:{consumed:proteinLogged,target:proteinTarget,remaining:remaining.protein},
     water:{consumed:waterLogged,target:n(waterGoal)},
     sleep:{hours:sleepHours,recordedAt:lastSleep?.createdAt||null},
@@ -41,7 +41,7 @@ export function chooseNextAction(snapshot, {assessment=null, recovery=null}={}) 
   const flags=assessment?.flags||[];
   if(flags.includes("exercise_symptoms")||assessment?.exercise?.status==="review_required")
     return {type:"safety",title:"Prioriza tu seguridad",message:"Tu evaluación indica que la actividad requiere revisión. Evita una recomendación automática y sigue la orientación profesional.",action:"review"};
-  const recoveryIsFresh=isRecordFresh({recordedAt:recovery?.recordedAt},{now:snapshot?.date?new Date(`${snapshot.date}T23:59:59`):new Date(),maxAgeHours:36});\n  const fatigue=recoveryIsFresh?n(recovery?.fatigue):null, soreness=recoveryIsFresh?n(recovery?.soreness):null, sleep=snapshot?.sleep?.hours;
+  const recoveryIsFresh=isRecordFresh({recordedAt:recovery?.recordedAt},{now:snapshot?.generatedAt||new Date(),maxAgeHours:36});\n  const fatigue=recoveryIsFresh?n(recovery?.fatigue):null, soreness=recoveryIsFresh?n(recovery?.soreness):null, sleep=snapshot?.sleep?.hours;
   if((sleep!==null&&sleep!==undefined&&sleep<6)||(fatigue!==null&&fatigue>=8)||(soreness!==null&&soreness>=8))
     return {type:"recovery",title:"Hoy conviene priorizar recuperación",message:"Los datos recientes sugieren bajar la exigencia. Puedes elegir descanso o movilidad suave si te resulta cómoda.",action:"recovery"};
   if(snapshot?.protein?.remaining!==null&&snapshot?.protein?.remaining>=25)
