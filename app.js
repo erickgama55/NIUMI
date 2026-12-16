@@ -199,7 +199,7 @@ async function bindLocalFamilyAccess(){
     if(select)select.innerHTML=profiles.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("");
     const configured=!!state;
     $("#familyProfileSetupNotice")?.toggleAttribute("hidden",vaultReady);
-    if(create){const submit=create.querySelector('button[type="submit"]');if(submit)submit.disabled=!vaultReady||familyRuntime;}
+    if(create){const submit=create.querySelector('button[type="submit"]');if(submit)submit.disabled=!vaultReady;}
     if(reset){const submit=reset.querySelector('button[type="submit"]');if(submit)submit.disabled=!vaultReady||!profiles.length;}
     $("#familyMasterSetup")?.toggleAttribute("hidden",configured);
     $("#familyMasterExisting")?.toggleAttribute("hidden",!configured);
@@ -217,7 +217,14 @@ async function bindLocalFamilyAccess(){
       const pin=String(data.get("profilePin")||""),master=String(data.get(state?"masterPin":"newMasterPin")||"");
       try{
         if(!vaultReady)throw new Error("Activa primero la bóveda cifrada. No guardaremos credenciales PIN en almacenamiento sin cifrar.");
-        if(vaultRuntime instanceof FamilyVaultRuntime)throw new Error("La bóveda familiar ya está activada. Para agregar integrantes se necesita un procedimiento de ampliación de manifiesto que preserve la verificación de todos los perfiles.");
+        if(vaultRuntime instanceof FamilyVaultRuntime){
+          const added=await vaultRuntime.addProfile({name,pin,masterPin:master});
+          state=await vaultRuntime.base.getPreference("_familyAccessState");
+          familyProfiles=vaultRuntime.listProfiles().map(profile=>({id:profile.id,name:profile.name}));
+          create.reset();render();
+          toast(`Perfil «${added.name}» incorporado a la bóveda familiar con clave independiente.`);
+          return;
+        }
         let keyring;
         if(!state){
           const setup=await createFamilyAccessWithOwner(master,vaultSessionKey);
