@@ -37,7 +37,9 @@ export class VaultStorageService {
     const item = { key, value, updatedAt };
     await this.repository.put('preferences', item);
     if (!key.startsWith('_') && key !== 'pendingDeletes') {
-      await this.repository.put('outbox', { opId: `preference:${key}`, entity: 'preference', action: 'upsert', id: key, payload: item, updatedAt, createdAt: updatedAt });
+      const profileMatch = key.match(/^profile:([A-Za-z0-9_-]{1,128}):/);
+      const profileId = profileMatch?.[1] || 'owner';
+      await this.repository.put('outbox', { opId: `preference:${key}`, entity: 'preference', action: 'upsert', id: key, profileId, payload: item, updatedAt, createdAt: updatedAt });
     }
     return item;
   }
