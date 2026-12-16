@@ -42,10 +42,10 @@
 - Preferencias: selector por perfil para modo sencillo o avanzado.
 
 ## Límites conocidos por resolver antes de publicar
-- La auditoría semanal compara ingredientes por nombre exacto y unidades en gramos; no convierte kg, piezas, ml u otras unidades todavía.
+- La auditoría semanal normaliza nombres y convierte kg a g; todavía no convierte piezas, paquetes ni ml a gramos.
 - El costo de una sustitución solo puede calcularse si el catálogo contiene un costo comparable por porción de referencia.
 - El menú de emergencia ofrece combinaciones de una pequeña biblioteca inicial; no genera recetas libres ni calcula macros sin datos nutricionales.
 - La rutina es un borrador general, no una prescripción individualizada ni un plan de rehabilitación.
 - La tendencia de peso se presenta como comparación entre primera y última medición disponible; se debe ampliar a suavizado temporal y mediciones corporales múltiples.
 - La vista sencilla reduce elementos secundarios, pero todavía falta simplificar algunos formularios y densidades visuales por módulo.
-- Deben completarse las pruebas automatizadas y una revisión visual en móvil antes de merge o despliegue.
+- Debe completarse una revisión visual y funcional en móvil antes de merge o despliegue.
