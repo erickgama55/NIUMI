@@ -105,6 +105,28 @@ await assert.rejects(
   /Contraseña incorrecta|dañado/
 );
 
+const { decryptBackupEnvelope, encryptBackupEnvelope } = await import("../backup-crypto.mjs");
+const authenticatedPayload = await decryptBackupEnvelope(envelope, "portable-family-backup-passphrase");
+authenticatedPayload.outbox[0].packet.envelope.data =
+  authenticatedPayload.outbox[0].packet.envelope.data.slice(0, -4) + "AAAA";
+const tamperedOutboxEnvelope = await encryptBackupEnvelope(
+  authenticatedPayload, "portable-family-backup-passphrase"
+);
+await assert.rejects(
+  () => prepareFamilyVaultBackupRestore(tamperedOutboxEnvelope, "portable-family-backup-passphrase", destinationVault.key),
+  /autenticar|descifrar|identidad cifrada/
+);
+
+const profileMismatchPayload = await decryptBackupEnvelope(envelope, "portable-family-backup-passphrase");
+profileMismatchPayload.records[0].profileId = "unknown-profile";
+const mismatchedProfileEnvelope = await encryptBackupEnvelope(
+  profileMismatchPayload, "portable-family-backup-passphrase"
+);
+await assert.rejects(
+  () => prepareFamilyVaultBackupRestore(mismatchedProfileEnvelope, "portable-family-backup-passphrase", destinationVault.key),
+  /perfil inválido|perfil desconocido|mal asignado/
+);
+
 const corruptPayloadEnvelope = await (async () => {
   // Construct a valid outer envelope containing a deliberately incomplete family manifest.
   const { encryptBackupEnvelope } = await import("../backup-crypto.mjs");
