@@ -199,6 +199,7 @@ export async function prepareFamilyVaultBackupRestore(envelope, passphrase, dest
     preferences: Object.freeze(structuredClone(payload.preferences)),
     outbox: Object.freeze(structuredClone(payload.outbox)),
     profileIds: Object.freeze([...profileIds].sort()),
+    createdAt: payload.createdAt,
     counts: Object.freeze({ records: payload.records.length, preferences: payload.preferences.length, outbox: payload.outbox.length }),
     writesNothing: true,
     activatesNothing: true,
