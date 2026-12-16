@@ -2,6 +2,7 @@
  * These stores are staging-only. The active application runtime does not read
  * them until a separately reviewed atomic cutover is implemented.
  */
+const SOURCES=Object.freeze({records:"records",prefs:"prefs",outbox:"outbox"});
 const STORES=Object.freeze({
   records:"familyVaultRecords",
   prefs:"familyVaultPreferences",
@@ -28,7 +29,7 @@ export function createIndexedDbFamilyVaultMigrationAdapter(db){
   if(!db||typeof db.transaction!=="function") throw new TypeError("Se requiere una conexión IndexedDB abierta.");
   return {
     async readAll(name){
-      const store=assertName(name,{...STORES,...Object.fromEntries(Object.values(STORES).map(x=>[x,x]))});
+      const store=assertName(name,{...SOURCES,...STORES,...Object.fromEntries(Object.values(STORES).map(x=>[x,x]))});
       const tx=db.transaction(store,"readonly"),done=transactionDone(tx);
       const rows=await requestResult(tx.objectStore(store).getAll());
       await done;
