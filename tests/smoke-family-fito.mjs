@@ -131,6 +131,9 @@ assert.ok(app.includes('filter(op=>isCurrentProfileOutbox(op,activeProfileId,leg
 assert.ok(app.includes('isCurrentProfilePreferenceKey(x.key,activeProfileId)'));
 assert.ok(app.includes('Se detectaron perfiles locales heredados'));
 assert.ok(app.includes('fitoConversationHistory'));
+assert.ok(app.includes('conversación guardada en este perfil'), 'Fito must retrieve prior conversation turns from the active profile only.');
+assert.ok(app.includes('assessment?.exercise?.status==="review_required"'), 'Fito must honor confirmed exercise safety restrictions.');
+assert.ok(app.includes('assessment?.exercise?.level==="beginner"'), 'Fito must adapt local exercise guidance to the confirmed assessment.');
 assert.ok(app.includes('fitoSaveMemory'));
 assert.ok(app.includes('Memoria local guardada para este perfil.'));
 assert.ok(app.includes('La nota que guardaste para este perfil es:'));
