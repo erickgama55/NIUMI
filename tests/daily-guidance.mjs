@@ -16,7 +16,7 @@ assert.equal(isRecordFresh({createdAt:"2026-12-13T00:00:00"},{now, maxAgeHours:3
 const staleSleep=buildDailySnapshot({records:records.map(r=>r.kind==="sueno"?{...r,createdAt:"2026-12-12T07:00:00"}:r),now});
 assert.equal(staleSleep.sleep.hours,null,"Old sleep records must not influence today's dashboard.");
 const goodSleep=buildDailySnapshot({records:records.map(r=>r.kind==="sueno"?{...r,data:{hours:7}}:r),now});
-assert.equal(chooseNextAction(goodSleep,{recovery:{fatigue:9,recordedAt:"2026-12-10T07:00:00"}}).type,"nutrition","Stale recovery check-ins must not influence recommendations.");
+assert.equal(chooseNextAction(goodSleep,{recovery:{fatigue:9,recordedAt:"2026-12-10T07:00:00"}}).type,"activity","Stale recovery check-ins must not override the ordinary next action.");
 assert.equal(chooseNextAction(goodSleep,{recovery:{fatigue:9,recordedAt:"2026-12-15T08:00:00"}}).type,"recovery","Recent recovery check-ins remain actionable.");
 assert.equal(buildDailySnapshot({records,now}).protein.remaining,null,"No unconfirmed target may be shown as a goal.");
 assert.equal(buildProgressSummary(records,{now}).trend,"down");
