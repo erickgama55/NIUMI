@@ -58,3 +58,12 @@
 - Los registros de sueño y recuperación que orientan decisiones diarias caducan después de 36 horas; registros sin fecha válida o futuros no modifican recomendaciones.
 - Las pruebas nuevas cubren conversiones, equivalencias por pieza/paquete, densidad, costo proporcional y caducidad de registros.
 - GitHub Actions (Node.js 22): sintaxis y conjunto automatizado aprobados en el commit `6a80c8b` (validación 240). La revisión en navegador móvil, la prueba real de Firebase y la verificación del Worker siguen pendientes.
+
+## Seguridad de perfiles · endurecimiento en curso
+
+- Las lecturas y escrituras de preferencias pasan por una validación de pertenencia al perfil activo; una clave con prefijo explícito de otro perfil se rechaza en lugar de normalizarse o consultarse.
+- Las escrituras de registros rechazan un `profileId` ajeno al perfil activo.
+- Las preferencias remotas se filtran por perfil antes de normalizar sus claves, para evitar que un documento remoto de otro perfil se convierta accidentalmente en una clave local válida.
+- Se añadieron pruebas de regresión para claves ajenas, registros ajenos, prefijos repetidos y colas de sincronización.
+- Esta corrección endurece las fronteras de acceso del código; no implementa todavía el selector familiar, el PIN individual ni el PIN maestro que requiere el modelo familiar acordado. La inicialización actual sigue abriendo el perfil propietario y el módulo de invitaciones Firebase representa cuentas separadas, no perfiles locales bajo una cuenta principal.
+- No declarar completa la privacidad familiar hasta implementar y probar el flujo de perfiles, bloqueo y recuperación, y confirmar que la bóveda cifra los datos de cada perfil con el modelo de acceso acordado.
