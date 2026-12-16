@@ -1,7 +1,7 @@
 // Equivalencias de inventario NIÚMI.
 // No se infiere peso de piezas, paquetes ni densidad: el usuario debe configurarlos.
 const number = value => value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value)) ? Number(value) : null;
-const unitKey = value => String(value || "").trim().toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g, "");
+const unitKey = value => String(value || "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 const MASS = new Set(["g","gr","gramo","gramos","kg","kilogramo","kilogramos"]);
 const VOLUME = new Set(["ml","mililitro","mililitros","l","lt","litro","litros"]);
 const PIECE = new Set(["pieza","piezas","pza","pzas","unidad","unidades"]);
