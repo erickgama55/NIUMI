@@ -85,3 +85,12 @@ Esta garantía está cubierta por pruebas automatizadas y un adaptador simulado.
 - La restauración portable permanece en `familyRestoreVault*` y no se confunde con el namespace cutover. No se activa ni se mezcla automáticamente.
 - Pruebas automatizadas nuevas: activación, rechazo de PIN maestro incorrecto, rechazo de PIN individual incorrecto, aislamiento de lectura por perfil, marcador persistente y conservación del namespace.
 - Aún falta validar transacciones y recuperación ante cierre abrupto en Safari/iOS real; las pruebas de GitHub Actions usan IndexedDB simulada.
+
+
+## Fito y bóveda cifrada · política de contexto
+
+- Mientras exista una bóveda cifrada configurada, Fito responde únicamente con el motor local y los datos que devuelve el almacenamiento cifrado del perfil activo.
+- La conexión remota de Fito, la lectura de preferencias remotas de configuración y la escritura de consentimiento remoto quedan pausadas mientras Firestore no implemente cifrado de extremo a extremo compatible con la bóveda.
+- La interfaz informa que Fito está en modo local y deshabilita los controles de conexión/consentimiento remoto; la memoria local y el historial siguen guardándose mediante el almacenamiento cifrado del perfil.
+- El Worker Cloudflare continúa aceptando únicamente `profileId=owner` y rechaza perfiles familiares locales antes de consultar Firestore o ejecutar inferencia. No se amplía ese permiso por compartir un UID de Firebase.
+- Pruebas automatizadas: `tests/smoke-family-fito.mjs` comprueba el bloqueo de Fito remoto en modo bóveda; `tests/fito-worker-runtime.mjs` comprueba que el Worker no lee ni infiere para perfiles familiares no autorizados.
