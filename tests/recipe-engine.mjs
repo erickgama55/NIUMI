@@ -3,7 +3,7 @@ import {scaleFood,compareSubstitution,buildEmergencyMeals,calculateRecipeTotals,
 const food=(id,name,calories,protein,cost)=>({id,data:{food:name,portion:"100 g",calories,protein,carbs:0,fat:0,cost}});
 const chicken=food("c","Pollo",165,31,30),egg=food("e","Huevo",143,13,22),beans=food("b","Frijoles cocidos",127,8.7,12);
 assert.equal(scaleFood(chicken,150).protein,46.5);
-const portionKg={id:"rice",data:{food:"Arroz",portion:"0.5 kg",calories:650,protein:12,carbs:140,fat:2}};assert.equal(scaleFood(portionKg,250).calories,325);
+const portionKg={id:"rice",data:{food:"Arroz",portion:"0.5 kg",calories:650,protein:12,carbs:140,fat:2}};assert.equal(scaleFood(portionKg,250).calories,325);const portionUnknown={id:"portion",data:{food:"Sopa",portion:"1 porción",calories:120,protein:5,carbs:18,fat:3,cost:10}};assert.equal(scaleFood(portionUnknown,250).calories,null,"Unknown portion units must not create fabricated gram scaling.");
 const diff=compareSubstitution({...chicken,grams:150},egg);assert.equal(diff.replacement.protein,19.5);assert.equal(diff.delta.protein,-27);
 const emergency=buildEmergencyMeals({foods:[food("e","Huevo",143,13,22),food("t","Tortilla",218,5.7,3),food("f","Frijoles",127,8.7,12),food("j","Jitomate",18,.9,4)],availableIds:["e","t","f","j"]});
 assert.ok(emergency.length>=3);assert.equal(buildEmergencyMeals({foods:[chicken],availableIds:["c"]}).length,0);
