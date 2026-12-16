@@ -57,3 +57,14 @@ Esta garantía está cubierta por pruebas automatizadas y un adaptador simulado.
 - No habilitar selector familiar si una lectura o escritura puede caer en la clave global como sustituto.
 - No declarar prueba real de Safari/iOS, Firebase o Worker a partir de pruebas unitarias.
 - No generar ZIP incremental. La entrega descargable se prepara una sola vez, cuando todo el conjunto integral esté terminado y revisado.
+
+## Restauración familiar portable · staging cifrado
+
+- `family-vault-restore-persistence.mjs` persiste un plan prevalidado en los almacenes aislados `familyRestoreVaultRecords`, `familyRestoreVaultPreferences` y `familyRestoreVaultOutbox`.
+- Cada fila se vuelve a cifrar con la DEK familiar de destino mediante `EncryptedVaultRepository`; el adaptador IndexedDB solo acepta sobres cifrados.
+- El estado familiar completo, incluidos verificadores PIN y descriptores reenvueltos, se guarda como preferencia interna `_familyAccessState` dentro del repositorio cifrado.
+- La persistencia es reanudable ante interrupciones, verifica conteos y contenido tras releer todas las filas y marca `verified-not-activated` únicamente después de validar el staging.
+- La restauración no modifica `vaultRecords`, `vaultPreferences` ni `vaultOutbox`, no cambia lectores y no activa perfiles.
+- IndexedDB se actualizó a versión 8 para crear tres almacenes separados de restauración familiar.
+- La activación atómica, el enrutamiento de lectores/escritores y el rollback de la activación siguen pendientes. No conectar esta fase a la interfaz ni habilitar el selector familiar.
+- Las pruebas automatizadas cubren interrupción/reanudación, cifrado exterior, conservación del almacén activo y persistencia de `_familyAccessState`. La validación real de Safari/iOS sigue pendiente.
