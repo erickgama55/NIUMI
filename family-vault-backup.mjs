@@ -1,0 +1,197 @@
+/**
+ * Portable, encrypted family-vault backup and restore preflight.
+ *
+ * Raw profile keys exist only inside the encrypted backup payload. Restore
+ * re-wraps them under the destination family-vault DEK before returning a
+ * write-free plan. This module deliberately does not activate or persist data.
+ */
+import { encryptBackupEnvelope, decryptBackupEnvelope } from "./backup-crypto.mjs";
+import {
+  decryptFamilyProfileValue,
+  exportFamilyProfileDataKeyMaterial,
+  importFamilyProfileDataKeyMaterial
+} from "./family-profile-crypto.mjs";
+
+const FORMAT = "NIUMI-FAMILY-BACKUP";
+const VERSION = 1;
+const MARKER = "__niumiFamilyEncryptedV1";
+const MAX_ROWS = 20000;
+const MAX_PREFERENCES = 5000;
+const stable = value => {
+  if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`;
+  if (value && typeof value === "object") return `{${Object.keys(value).sort().map(k => `${JSON.stringify(k)}:${stable(value[k])}`).join(",")}}`;
+  return JSON.stringify(value);
+};
+function assertId(id) {
+  if (typeof id !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(id)) throw new Error("Identificador de perfil inválido.");
+}
+function assertCredential(value, label) {
+  if (!value || value.version !== 1 || value.algorithm !== "PBKDF2-SHA256" ||
+      value.iterations !== 310000 || typeof value.salt !== "string" || typeof value.hash !== "string") {
+    throw new Error(`La credencial ${label} no tiene un formato seguro compatible.`);
+  }
+}
+function normalizeFamilyState(state) {
+  if (!state || state.version !== 1 || !Array.isArray(state.profiles)) throw new Error("Estado familiar inválido.");
+  assertCredential(state.masterPin, "maestra");
+  const ids = new Set(["owner"]);
+  const profiles = state.profiles.map(profile => {
+    assertId(profile?.id);
+    if (ids.has(profile.id)) throw new Error("Hay perfiles duplicados en el respaldo.");
+    ids.add(profile.id);
+    assertCredential(profile.pin, "de perfil");
+    const { dataKey, ...safe } = profile;
+    return structuredClone(safe);
+  });
+  const { ownerDataKey, ...safeState } = state;
+  return { state: { ...structuredClone(safeState), profiles }, ids };
+}
+function physicalRecordId(profileId, logicalId) {
+  return `${profileId}::${encodeURIComponent(logicalId)}`;
+}
+async function physicalOutboxId(profileId, logicalId) {
+  const bytes = new TextEncoder().encode(`niumi-profile-outbox/v1/${profileId}/${logicalId}`);
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  return `outbox:${Array.from(digest, x => x.toString(16).padStart(2, "0")).join("")}`;
+}
+function assertArray(value, label, max) {
+  if (!Array.isArray(value) || value.length > max) throw new Error(`La lista de ${label} no es válida o supera el límite.`);
+}
+async function validateEncryptedRows({ profileIds, records, preferences, outbox, keyResolver }) {
+  assertArray(records, "registros", MAX_ROWS);
+  assertArray(preferences, "preferencias", MAX_PREFERENCES);
+  assertArray(outbox, "operaciones", MAX_ROWS);
+  const recordIds = new Set();
+  for (const row of records) {
+    const profileId = row?.profileId;
+    assertId(profileId);
+    if (!profileIds.has(profileId) || row.familyEncrypted !== true || row.kind !== "family-encrypted-v1" ||
+        typeof row.logicalId !== "string" || row.id !== physicalRecordId(profileId, row.logicalId) ||
+        !row.data?.[MARKER]) throw new Error("El respaldo contiene un registro sin cifrado de perfil o mal asignado.");
+    if (recordIds.has(row.id)) throw new Error("El respaldo contiene registros duplicados.");
+    recordIds.add(row.id);
+    const value = await decryptFamilyProfileValue(profileId, "records", row.logicalId, row.data[MARKER], keyResolver(profileId));
+    if (!value || value.id !== row.logicalId || value.profileId !== profileId) throw new Error("Un registro no coincide con su identidad cifrada.");
+  }
+  const preferenceKeys = new Set();
+  for (const row of preferences) {
+    const match = typeof row?.key === "string" && row.key.match(/^profile:([A-Za-z0-9_-]{1,128}):(.+)$/);
+    if (!match || !profileIds.has(match[1]) || !row.value?.[MARKER] || !row.value.packet) {
+      throw new Error("El respaldo contiene una preferencia interna, sin cifrar o de un perfil desconocido.");
+    }
+    if (preferenceKeys.has(row.key)) throw new Error("El respaldo contiene preferencias duplicadas.");
+    preferenceKeys.add(row.key);
+    await decryptFamilyProfileValue(match[1], "preferences", row.key, row.value.packet, keyResolver(match[1]));
+  }
+  const outboxIds = new Set();
+  for (const row of outbox) {
+    const profileId = row?.profileId;
+    assertId(profileId);
+    if (!profileIds.has(profileId) || row.kind !== "family-outbox-v1" || row.familyEncrypted !== true ||
+        typeof row.opId !== "string" || !row.packet || outboxIds.has(row.opId)) {
+      throw new Error("El respaldo contiene una operación outbox inválida o duplicada.");
+    }
+    outboxIds.add(row.opId);
+    const operation = await decryptFamilyProfileValue(profileId, "outbox", row.opId, row.packet, keyResolver(profileId));
+    if (!operation || operation.profileId !== profileId || await physicalOutboxId(profileId, operation.opId) !== row.opId) {
+      throw new Error("Una operación outbox no coincide con su identidad cifrada.");
+    }
+  }
+}
+function descriptorMap(state) {
+  const descriptors = { owner: state.ownerDataKey };
+  for (const profile of state.profiles) descriptors[profile.id] = profile.dataKey;
+  return descriptors;
+}
+
+/**
+ * Create a portable family backup. The caller supplies profile-encrypted
+ * repository rows and unlocked profile keys. The returned envelope is safe to
+ * save/share only as an opaque encrypted file.
+ */
+export async function createFamilyVaultBackupEnvelope({
+  familyAccessState, records, preferences, outbox, familyVaultKey, keyResolver, passphrase
+}) {
+  if (!familyVaultKey || typeof keyResolver !== "function") throw new TypeError("Se requieren la bóveda familiar y el resolvedor de claves.");
+  const normalized = normalizeFamilyState(familyAccessState);
+  const profileIds = normalized.ids;
+  const descriptors = descriptorMap(familyAccessState);
+  const profileKeys = [];
+  for (const profileId of [...profileIds].sort()) {
+    const descriptor = descriptors[profileId];
+    if (!descriptor || descriptor.profileId !== profileId) throw new Error(`Falta la clave independiente de «${profileId}».`);
+    if (!keyResolver(profileId)) throw new Error(`El perfil «${profileId}» no está desbloqueado.`);
+    const keyMaterial = await exportFamilyProfileDataKeyMaterial(profileId, descriptor, familyVaultKey);
+    profileKeys.push({ profileId, keyMaterial });
+  }
+  await validateEncryptedRows({ profileIds, records, preferences, outbox, keyResolver });
+  const payload = {
+    application: FORMAT,
+    version: VERSION,
+    createdAt: new Date().toISOString(),
+    familyAccessState: normalized.state,
+    profileKeys,
+    records: structuredClone(records),
+    preferences: structuredClone(preferences),
+    outbox: structuredClone(outbox)
+  };
+  return encryptBackupEnvelope(payload, passphrase);
+}
+
+/**
+ * Decrypt, validate and re-wrap a family backup for a destination vault.
+ * Returns a preflight-only plan. It performs no IndexedDB writes and does not
+ * change active profile, readers, migration markers or source data.
+ */
+export async function prepareFamilyVaultBackupRestore(envelope, passphrase, destinationFamilyVaultKey) {
+  if (!destinationFamilyVaultKey) throw new TypeError("La bóveda familiar de destino debe estar desbloqueada.");
+  const payload = await decryptBackupEnvelope(envelope, passphrase);
+  if (!payload || payload.application !== FORMAT || payload.version !== VERSION) {
+    throw new Error("El archivo no es un respaldo familiar NIÚMI compatible.");
+  }
+  const normalized = normalizeFamilyState(payload.familyAccessState);
+  const profileIds = normalized.ids;
+  assertArray(payload.profileKeys, "claves de perfil", 129);
+  const supplied = new Map();
+  for (const entry of payload.profileKeys) {
+    assertId(entry?.profileId);
+    if (!profileIds.has(entry.profileId) || supplied.has(entry.profileId) ||
+        typeof entry.keyMaterial !== "string") throw new Error("El respaldo contiene claves de perfil duplicadas o desconocidas.");
+    supplied.set(entry.profileId, entry.keyMaterial);
+  }
+  if (supplied.size !== profileIds.size || [...profileIds].some(id => !supplied.has(id))) {
+    throw new Error("El respaldo no contiene exactamente una clave para cada perfil.");
+  }
+  const imported = new Map();
+  const restoredState = structuredClone(normalized.state);
+  const restoredProfiles = new Map(restoredState.profiles.map(profile => [profile.id, profile]));
+  for (const profileId of [...profileIds].sort()) {
+    const result = await importFamilyProfileDataKeyMaterial(profileId, supplied.get(profileId), destinationFamilyVaultKey);
+    imported.set(profileId, result.key);
+    if (profileId === "owner") restoredState.ownerDataKey = result.descriptor;
+    else restoredProfiles.set(profileId, { ...restoredProfiles.get(profileId), dataKey: result.descriptor });
+  }
+  restoredState.profiles = [...restoredProfiles.values()];
+  const keyResolver = id => imported.get(id);
+  await validateEncryptedRows({
+    profileIds,
+    records: payload.records,
+    preferences: payload.preferences,
+    outbox: payload.outbox,
+    keyResolver
+  });
+  const descriptors = descriptorMap(restoredState);
+  if ([...profileIds].some(id => descriptors[id]?.profileId !== id)) throw new Error("No se pudieron reconstruir los descriptores de perfil.");
+  return Object.freeze({
+    format: "NIUMI-FAMILY-RESTORE-PLAN-V1",
+    familyAccessState: restoredState,
+    records: Object.freeze(structuredClone(payload.records)),
+    preferences: Object.freeze(structuredClone(payload.preferences)),
+    outbox: Object.freeze(structuredClone(payload.outbox)),
+    profileIds: Object.freeze([...profileIds].sort()),
+    counts: Object.freeze({ records: payload.records.length, preferences: payload.preferences.length, outbox: payload.outbox.length }),
+    writesNothing: true,
+    activatesNothing: true,
+    mode: "preflight-only"
+  });
+}
