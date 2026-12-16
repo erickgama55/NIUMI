@@ -36,8 +36,8 @@ class FacadeBase {
   async getPreference(key){return structuredClone(this.preferences.get(key)?.value??"");}
   async getPreferenceMeta(key){return this.preferences.get(key)?.updatedAt||"";}
   async setPreference(key,value,updatedAt){this.preferences.set(key,{key,value:structuredClone(value),updatedAt});}
-  async allPreferences(){return [...this.preferences.values()].map(structuredClone);}
-  async allOutbox(){return [...this.outbox.values()].map(structuredClone);}
+  async allPreferences(){return [...this.preferences.values()].map(v=>structuredClone(v));}
+  async allOutbox(){return [...this.outbox.values()].map(v=>structuredClone(v));}
   async removeOutbox(id){this.outbox.delete(id);}
 }
 const {key:familyVaultKey}=await createVault("cutover-plan-family-vault-passphrase");
