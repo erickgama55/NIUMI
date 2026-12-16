@@ -134,6 +134,8 @@ assert.ok(app.includes('fitoConversationHistory'));
 assert.ok(app.includes('conversación guardada en este perfil'), 'Fito must retrieve prior conversation turns from the active profile only.');
 assert.ok(app.includes('assessment?.exercise?.status==="review_required"'), 'Fito must honor confirmed exercise safety restrictions.');
 assert.ok(app.includes('assessment?.exercise?.level==="beginner"'), 'Fito must adapt local exercise guidance to the confirmed assessment.');
+assert.ok(app.includes('await getPref("assessmentResponses")'), 'Fito must read assessment responses from the active profile.');
+assert.ok(app.includes('await getPref("personalizationConfig")'), 'Fito must read the active profile confirmed personalization.');
 assert.ok(app.includes('fitoSaveMemory'));
 assert.ok(app.includes('Memoria local guardada para este perfil.'));
 assert.ok(app.includes('La nota que guardaste para este perfil es:'));
