@@ -1,26 +1,41 @@
 import { toComparableMass } from "./inventory-units.mjs";
+import { resolveFoodQuantityToGrams } from "./food-equivalences.mjs";
 
 const n = value => value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value)) ? Number(value) : null;
 export const normalizeMenuIngredient = value => String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLocaleLowerCase("es-MX").replace(/\s+/g, " ");
 
-const inventoryMass = row => {
+const inventoryMass = (row, equivalences = []) => {
   const data = row?.data || {};
   const result = toComparableMass({
     quantity: data.quantity, unit: data.unit,
     equivalenceValue: data.equivalenceValue, equivalenceUnit: data.equivalenceUnit,
     densityGPerMl: data.densityGPerMl
   });
-  return result.unit === "g" && result.quantity !== null ? result.quantity : null;
+  if (result.unit === "g" && result.quantity !== null) return result.quantity;
+  const resolved = resolveFoodQuantityToGrams({
+    foodName: data.product, quantity: data.quantity, unit: data.unit, equivalences
+  });
+  return resolved.ok ? resolved.grams : null;
 };
 
-const recipeIngredients = recipe => Array.isArray(recipe?.data?.ingredients)
-  ? recipe.data.ingredients.map(item => ({
-      ...item,
-      name: String(item?.name || item?.food || "").trim(),
-      grams: n(item?.grams),
-      rawText: String(item?.rawText || item?.quantityLabel || "").trim(),
-      quantityLabel: String(item?.quantityLabel || item?.rawText || (n(item?.grams) !== null ? item.grams + " g" : "Cantidad por verificar")).trim()
-    })).filter(item => item.name)
+const recipeIngredients = (recipe, equivalences = []) => Array.isArray(recipe?.data?.ingredients)
+  ? recipe.data.ingredients.map(item => {
+      const name = String(item?.name || item?.food || "").trim();
+      const storedGrams = n(item?.grams);
+      const quantityValue = n(item?.quantityValue);
+      const quantityUnit = String(item?.quantityUnit || "").trim().toLocaleLowerCase("es-MX");
+      const resolved = storedGrams === null && quantityValue !== null && quantityUnit
+        ? resolveFoodQuantityToGrams({ foodName: name, quantity: quantityValue, unit: quantityUnit, equivalences })
+        : null;
+      const grams = storedGrams !== null ? storedGrams : (resolved?.ok ? resolved.grams : null);
+      return {
+        ...item, name, grams,
+        rawText: String(item?.rawText || item?.quantityLabel || "").trim(),
+        quantityLabel: String(item?.quantityLabel || item?.rawText || (grams !== null ? grams + " g" : "Cantidad por verificar")).trim(),
+        quantityStatus: grams !== null ? (storedGrams !== null ? "verified_mass" : "user_confirmed_equivalence") : "needs_verification",
+        equivalenceId: resolved?.ok ? resolved.equivalenceId : (item?.equivalenceId || null)
+      };
+    }).filter(item => item.name)
   : [];
 
 const cleanIngredientLabel = raw => String(raw || "")
@@ -86,13 +101,13 @@ const mainProtein = recipe => {
 
 const recipeServings = recipe => Math.max(1, n(recipe?.data?.servings) || 1);
 
-export function summarizeMenuInventory(inventory = []) {
+export function summarizeMenuInventory(inventory = [], equivalences = []) {
   const stock = new Map();
   for (const row of inventory.filter(item => item?.data?.status === "Disponible")) {
     const key = normalizeMenuIngredient(row.data?.product);
     if (!key) continue;
     const current = stock.get(key) || { name: String(row.data.product), grams: 0, hasUnknownQuantity: false, rows: 0, costTotal: 0, costQuantity: 0 };
-    const grams = inventoryMass(row);
+    const grams = inventoryMass(row, equivalences);
     if (grams === null) current.hasUnknownQuantity = true;
     else { current.grams += grams; const cost = n(row.data?.cost); if (cost !== null && grams > 0) { current.costTotal += cost; current.costQuantity += grams; } }
     current.rows += 1;
@@ -102,7 +117,7 @@ export function summarizeMenuInventory(inventory = []) {
   return stock;
 }
 
-export function analyzeWeeklyMenuNeeds({ plans = [], recipes = [], inventory = [] } = {}) {
+export function analyzeWeeklyMenuNeeds({ plans = [], recipes = [], inventory = [], equivalences = [] } = {}) {
   const recipeMap = new Map(recipes.map(recipe => [recipe.id, recipe]));
   const needs = new Map();
   for (const plan of plans) {
@@ -110,7 +125,7 @@ export function analyzeWeeklyMenuNeeds({ plans = [], recipes = [], inventory = [
     if (!recipe) continue;
     const servings = Math.max(1, n(plan.data?.servings) || 1);
     const factor = servings / recipeServings(recipe);
-    for (const ingredient of recipeIngredients(recipe)) {
+    for (const ingredient of recipeIngredients(recipe, equivalences)) {
       const key = normalizeMenuIngredient(ingredient.name);
       if (!(ingredient.grams > 0)) { const item = needs.get(key) || { name: ingredient.name, neededGrams: 0, plannedMeals: 0, needsRecipeQuantity: true }; item.needsRecipeQuantity = true; needs.set(key, item); continue; }
       const item = needs.get(key) || { name: ingredient.name, neededGrams: 0, plannedMeals: 0 };
@@ -119,7 +134,7 @@ export function analyzeWeeklyMenuNeeds({ plans = [], recipes = [], inventory = [
       needs.set(key, item);
     }
   }
-  const stock = summarizeMenuInventory(inventory);
+  const stock = summarizeMenuInventory(inventory, equivalences);
   return [...needs.entries()].map(([key, need]) => {
     const available = stock.get(key) || { grams: 0, hasUnknownQuantity: false };
     const missingGrams = Math.max(0, need.neededGrams - available.grams);
@@ -131,10 +146,10 @@ export function analyzeWeeklyMenuNeeds({ plans = [], recipes = [], inventory = [
   }).sort((a, b) => b.missingGrams - a.missingGrams || a.name.localeCompare(b.name, "es"));
 }
 
-const recipeCost = (recipe, stock, servings = 1) => {
+const recipeCost = (recipe, stock, servings = 1, equivalences = []) => {
   const direct = n(recipe?.data?.cost);
   if (direct !== null) return direct * servings / recipeServings(recipe);
-  const ingredients = recipeIngredients(recipe);
+  const ingredients = recipeIngredients(recipe, equivalences);
   if (!ingredients.length || ingredients.some(item => !(item.grams > 0)) || !recipeAllowed(recipe, {})) return null;
   const factor = servings / recipeServings(recipe);
   const costs = ingredients.map(item => {
@@ -154,8 +169,8 @@ const recipeNutrition = recipe => {
   };
 };
 
-const candidateMetrics = (recipe, stock, servings = 1) => {
-  const ingredients = recipeIngredients(recipe);
+const candidateMetrics = (recipe, stock, servings = 1, equivalences = []) => {
+  const ingredients = recipeIngredients(recipe, equivalences);
   const measurable = ingredients.filter(item => item.grams > 0);
   const unknownQuantityCount = ingredients.filter(item => !(item.grams > 0)).length;
   const coverage = measurable.length ? measurable.filter(item => {
@@ -170,10 +185,10 @@ const candidateMetrics = (recipe, stock, servings = 1) => {
 export function generateWeeklyMenu({
   recipes = [], inventory = [], days = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"],
   mealTypes = ["Desayuno", "Comida", "Cena"], servings = 1, budgetPerDay = null,
-  targetsPerMeal = {}, preferences = {}
+  targetsPerMeal = {}, preferences = {}, equivalences = []
 } = {}) {
-  const stock = summarizeMenuInventory(inventory);
-  const eligible = recipes.filter(recipe => recipe?.id && recipeIngredients(recipe).length && recipeAllowed(recipe, preferences));
+  const stock = summarizeMenuInventory(inventory, equivalences);
+  const eligible = recipes.filter(recipe => recipe?.id && recipeIngredients(recipe, equivalences).length && recipeAllowed(recipe, preferences));
   const used = new Set(), ingredientUse = new Map(), proteinUse = new Map(), draft = [];
   const count = Math.max(1, Math.floor(n(servings) || 1));
   for (const day of days) {
@@ -181,7 +196,7 @@ export function generateWeeklyMenu({
     for (const meal of mealTypes) {
       const target = targetsPerMeal[meal] || {};
       const ranked = eligible.filter(recipe => !recipe.data?.mealType || recipe.data.mealType === meal).map(recipe => {
-        const metrics = candidateMetrics(recipe, stock, count);
+        const metrics = candidateMetrics(recipe, stock, count, equivalences);
         const nutrition = recipeNutrition(recipe);
         let score = (1 - metrics.coverage) * 45 + metrics.unknownQuantityCount * 7;
         if (used.has(recipe.id)) score += 1000;
@@ -189,7 +204,7 @@ export function generateWeeklyMenu({
         score -= Math.min(12, repeatPenalty * 1.5);
         const protein = mainProtein(recipe), proteinRepeats = proteinUse.get(protein) || 0;
         if (protein !== "otro") score += proteinRepeats * 9;
-        const scaledCost = recipeCost(recipe, stock, count);
+        const scaledCost = recipeCost(recipe, stock, count, equivalences);
         if (Number.isFinite(budgetPerDay) && scaledCost !== null && scaledCost + dayCost > budgetPerDay) score += (scaledCost + dayCost - budgetPerDay) * 0.8;
         for (const key of ["calories", "protein", "carbs", "fat"]) {
           const goal = n(target[key]), actual = nutrition[key];
@@ -213,7 +228,7 @@ export function generateWeeklyMenu({
         recipeDetails: {
           name: choice.recipe.data.name || "Receta",
           servings: recipeServings(choice.recipe),
-          ingredients: recipeIngredients(choice.recipe).map(item => ({ name: item.name, grams: item.grams, quantityLabel: item.quantityLabel || item.rawText || (item.grams > 0 ? item.grams + " g" : "Cantidad por verificar"), verified: item.grams > 0 })),
+          ingredients: recipeIngredients(choice.recipe, equivalences).map(item => ({ name: item.name, grams: item.grams, quantityLabel: item.quantityLabel || item.rawText || (item.grams > 0 ? item.grams + " g" : "Cantidad por verificar"), verified: item.grams > 0, equivalenceId: item.equivalenceId || null })),
           steps: String(choice.recipe.data.steps || choice.recipe.data.instructions || "").trim(),
           prepMinutes: n(choice.recipe.data.prepMinutes),
           nutritionPerServing: choice.nutrition
@@ -226,15 +241,15 @@ export function generateWeeklyMenu({
 }
 
 /** Aggregates repeated ingredients across all planned meals before comparing stock. */
-export function buildWeeklyShoppingList({ plans = [], recipes = [], inventory = [] } = {}) {
-  return analyzeWeeklyMenuNeeds({ plans, recipes, inventory }).filter(item => item.missingGrams > 0 || item.hasUnknownQuantity || item.needsRecipeQuantity);
+export function buildWeeklyShoppingList({ plans = [], recipes = [], inventory = [], equivalences = [] } = {}) {
+  return analyzeWeeklyMenuNeeds({ plans, recipes, inventory, equivalences }).filter(item => item.missingGrams > 0 || item.hasUnknownQuantity || item.needsRecipeQuantity);
 }
 
 /** Emergency suggestions require every ingredient quantity to be known and fully covered. */
-export function buildEmergencyWeeklyMeals({ recipes = [], inventory = [], servings = 1, limit = 10 } = {}) {
-  const stock = summarizeMenuInventory(inventory), count = Math.max(1, Math.floor(n(servings) || 1));
+export function buildEmergencyWeeklyMeals({ recipes = [], inventory = [], servings = 1, limit = 10, equivalences = [] } = {}) {
+  const stock = summarizeMenuInventory(inventory, equivalences), count = Math.max(1, Math.floor(n(servings) || 1));
   return recipes.map(recipe => {
-    const ingredients = recipeIngredients(recipe);
+    const ingredients = recipeIngredients(recipe, equivalences);
     if (!ingredients.length || ingredients.some(item => !(item.grams > 0))) return null;
     const factor = count / recipeServings(recipe);
     const checks = ingredients.map(item => {

@@ -326,8 +326,8 @@ async function initWeeklyMenu(){
   toast(measured.length?"Lista de compras creada con "+measured.length+" faltantes medibles.":"No hay faltantes medibles; revisa las equivalencias pendientes.");
  };
  const audit=async()=>{
-  const rows=await allRecords(),plans=rows.filter(r=>r.kind==="plansemanal"&&(!date?.value||r.data.weekOf===date.value));
-  lastAuditGaps=buildWeeklyShoppingList({plans,recipes,inventory:rows.filter(r=>r.kind==="inventario")});
+  const rows=await allRecords(),plans=rows.filter(r=>r.kind==="plansemanal"&&(!date?.value||r.data.weekOf===date.value)),equivalences=rows.filter(r=>r.kind==="equivalenciasAlimentos"&&r.data?.confirmed===true);
+  lastAuditGaps=buildWeeklyShoppingList({plans,recipes,inventory:rows.filter(r=>r.kind==="inventario"),equivalences});
   showGaps(lastAuditGaps,$("#weeklyShoppingGaps"));
   const btn=$("#createShoppingFromAudit");if(btn)btn.disabled=!lastAuditGaps.some(x=>x.status==="missing"&&x.missingGrams>0);
  };
@@ -346,16 +346,16 @@ async function initWeeklyMenu(){
   if(!days.length||!meals.length){toast("Selecciona al menos un día y un tiempo de comida.");return;}
   const foodPattern=assessment.foodPattern&&assessment.foodPattern!=="unknown"?assessment.foodPattern:($("#smartWeekPattern")?.value||""),avoid=$("#smartWeekAvoid")?.value||"";
   await setPref("weeklyMenuPreferences",{servings,budget,foodPattern,avoidIngredients:avoid});
-  const current=await allRecords(),stock=current.filter(r=>r.kind==="inventario");
+  const current=await allRecords(),stock=current.filter(r=>r.kind==="inventario"),equivalences=current.filter(r=>r.kind==="equivalenciasAlimentos"&&r.data?.confirmed===true);
   const config=await getPref("personalizationConfig")||{},assessment=config.confirmed===true?config.evaluation?.hardConstraints||{}:{},targets=await getPref("nutritionTargets")||{},confirmed=config.confirmed===true&&targets.source==="confirmed-assessment",targetsPerMeal={};
   if(confirmed)for(const meal of meals)targetsPerMeal[meal]=Object.fromEntries(["calories","protein","carbs","fat"].map(key=>[key,Number.isFinite(Number(targets[key]))?Number(targets[key])/meals.length:null]));
-  const result=generateWeeklyMenu({recipes:menuCandidates,inventory:stock,days,mealTypes:meals,servings,budgetPerDay:budget===null?null:budget/7,targetsPerMeal,preferences:{avoidIngredients:avoid.split(",").map(x=>x.trim()).filter(Boolean),foodPattern,allergies:assessment.allergies||[],intolerances:assessment.intolerances||[],dislikedFoods:assessment.dislikedFoods||[],maxCookingMinutes:assessment.maxCookingMinutes}});
+  const result=generateWeeklyMenu({recipes:menuCandidates,inventory:stock,days,mealTypes:meals,servings,budgetPerDay:budget===null?null:budget/7,targetsPerMeal,equivalences,preferences:{avoidIngredients:avoid.split(",").map(x=>x.trim()).filter(Boolean),foodPattern,allergies:assessment.allergies||[],intolerances:assessment.intolerances||[],dislikedFoods:assessment.dislikedFoods||[],maxCookingMinutes:assessment.maxCookingMinutes}});
   lastDraft=result.draft;
   const context=$("#smartWeeklyContext");if(context)context.textContent=confirmed?"Objetivos nutricionales confirmados aplicados.":"No hay metas confirmadas; se priorizan inventario, preferencias y presupuesto.";
   const host=$("#smartWeeklyDraft");
   if(host)host.innerHTML=lastDraft.length?lastDraft.map(x=>'<div class="list-item"><div><b>'+esc(x.day)+' · '+esc(x.meal)+' — '+esc(x.dish)+'</b><small>'+(x.source==="niumi-library"?"Sugerencia de biblioteca NIÚMI":"Receta personal")+' · '+x.servings+' porciones · inventario medible '+x.inventoryCoverage+'% · '+(x.estimatedCost===null?"costo sin datos":"≈ $"+x.estimatedCost.toFixed(2)+" MXN")+(x.quantityVerificationNeeded?" · cantidades por verificar":"")+'</small><small>'+(x.nutritionPerServing.calories===null?"Energía sin datos":Math.round(x.nutritionPerServing.calories)+" kcal")+' · P '+(x.nutritionPerServing.protein===null?"—":x.nutritionPerServing.protein.toFixed(1)+" g")+' · C '+(x.nutritionPerServing.carbs===null?"—":x.nutritionPerServing.carbs.toFixed(1)+" g")+' · G '+(x.nutritionPerServing.fat===null?"—":x.nutritionPerServing.fat.toFixed(1)+" g")+'</small><details class="menu-recipe-details"><summary>Ver ingredientes y preparación</summary><ul>'+(x.recipeDetails?.ingredients||[]).map(i=>'<li>'+esc(i.name)+' — '+esc(i.quantityLabel)+(i.verified?'':' <em>(por verificar)</em>')+'</li>').join("")+'</ul><p><b>Preparación:</b> '+esc(x.recipeDetails?.steps||"Instrucciones pendientes de completar.")+'</p><small>'+(x.recipeDetails?.prepMinutes?x.recipeDetails.prepMinutes+" min · ":"")+"Valores nutricionales estimados por porción."+'</small></details></div></div>').join(""):'<div class="empty-inline">No hay recetas guardadas con ingredientes. Completa tu biblioteca de recetas para generar el menú.</div>';
   const preview=lastDraft.map(x=>({data:{recipeId:x.recipeId,servings:x.servings,recipeSnapshot:x.recipeSnapshot||null}}));
-  const gaps=analyzeWeeklyMenuNeeds({plans:preview,recipes:menuCandidates,inventory:stock});showGaps(gaps,$("#smartWeeklyGaps"));
+  const gaps=analyzeWeeklyMenuNeeds({plans:preview,recipes:menuCandidates,inventory:stock,equivalences});showGaps(gaps,$("#smartWeeklyGaps"));
   if($("#saveSmartWeekDraft"))$("#saveSmartWeekDraft").disabled=!lastDraft.length;
   if($("#smartWeekShopping"))$("#smartWeekShopping").disabled=!gaps.some(x=>x.status==="missing"&&x.missingGrams>0);
   if(context&&result.estimatedTotalCost!==null)context.textContent+=" · Costo estimado total: $"+result.estimatedTotalCost.toFixed(2)+" MXN.";
@@ -367,12 +367,12 @@ async function initWeeklyMenu(){
   await renderBoard();loadHistory("plansemanal");toast("Borrador guardado. El inventario permanece intacto.");
  });
  $("#smartWeekShopping")?.addEventListener("click",async()=>{
-  const current=await allRecords(),gaps=analyzeWeeklyMenuNeeds({plans:lastDraft.map(x=>({data:{recipeId:x.recipeId,recipeSnapshot:x.recipeSnapshot||null,servings:x.servings}})),recipes,inventory:current.filter(r=>r.kind==="inventario")});
+  const current=await allRecords(),equivalences=current.filter(r=>r.kind==="equivalenciasAlimentos"&&r.data?.confirmed===true),gaps=analyzeWeeklyMenuNeeds({plans:lastDraft.map(x=>({data:{recipeId:x.recipeId,recipeSnapshot:x.recipeSnapshot||null,servings:x.servings}})),recipes,inventory:current.filter(r=>r.kind==="inventario"),equivalences});
   await addShopping(gaps);
  });
  $("#buildEmergencyWeekly")?.addEventListener("click",async()=>{
-  const current=await allRecords(),count=Math.max(1,Math.min(30,Number($("#emergencyWeekServings")?.value)||1));
-  const choices=buildEmergencyWeeklyMeals({recipes,inventory:current.filter(r=>r.kind==="inventario"),servings:count}),host=$("#emergencyWeeklyResults");
+  const current=await allRecords(),count=Math.max(1,Math.min(30,Number($("#emergencyWeekServings")?.value)||1)),equivalences=current.filter(r=>r.kind==="equivalenciasAlimentos"&&r.data?.confirmed===true);
+  const choices=buildEmergencyWeeklyMeals({recipes,inventory:current.filter(r=>r.kind==="inventario"),servings:count,equivalences}),host=$("#emergencyWeeklyResults");
   if(host)host.innerHTML=choices.length?choices.map(x=>'<div class="list-item"><div><b>'+esc(x.name)+'</b><small>'+x.servings+' porciones · '+x.ingredients.map(i=>esc(i.name)+" "+Math.ceil(i.requiredGrams)+" g").join(" · ")+'</small></div></div>').join(""):'<div class="empty-inline">No hay recetas que puedan prepararse con cantidades verificadas. Revisa equivalencias y existencias.</div>';
  });
  $("#menuAdd")?.addEventListener("click",async()=>{
