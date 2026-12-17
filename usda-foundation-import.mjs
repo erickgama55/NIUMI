@@ -12,9 +12,7 @@ const NUTRIENTS = Object.freeze({
   2048: { key: "calories", label: "Energy", unit: "kcal" }
 });
 const DEFAULT_TOLERANCE = Object.freeze({ calories: 0.02, protein: 0.002, carbs: 0.002, fat: 0.002, fiber: 0.002, sodium: 0.02 });
-const norm = value => String(value ?? "").trim().toLowerCase().replace(/\s+/g, " ");
-const field = (row, key) => row[headerIndex(row.__headers, key)] ?? "";
-function headerIndex(headers, key) { return headers.findIndex(value => norm(value) === key); }
+const norm = value => String(value ?? "").trim().toLowerCase().replace(/[_\s]+/g, " ");
 function rowsFromCsv(input, required, label) {
   const matrix = parseDelimitedFoodText(input, ",");
   if (!matrix.length) throw new Error(label + ": archivo vacío.");
