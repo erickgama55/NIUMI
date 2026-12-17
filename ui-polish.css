@@ -69,3 +69,5 @@ body{background:var(--ui-bg);color:var(--ui-text);transition:background-color .2
 .badge-art{width:48px;height:48px;display:grid;place-items:center;border-radius:16px;background:var(--ui-card);color:var(--ui-muted)}.badge-art svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .game-badge.unlocked .badge-art{background:#d9f4bd;color:#28533b}.game-badge b{font-size:11px;color:var(--ui-text)}.game-badge small{font-size:9px;line-height:1.4;color:var(--ui-muted)}.game-badge em{font-size:9px;font-style:normal;color:var(--ui-muted)}.game-badge.unlocked em{color:#5d9c55;font-weight:700}
 @media(max-width:700px){.gamification-home-stats{gap:7px}.gamification-home-stats strong{font-size:16px}.gamification-home-foot{align-items:flex-start}.game-stats-grid{gap:7px}.game-stats-grid .tile{padding:12px 9px}.game-stats-grid .tile b{font-size:17px}.game-badges{grid-template-columns:repeat(2,minmax(0,1fr))}.game-mission{grid-template-columns:27px 1fr auto;gap:8px;padding:10px}.game-mission strong{font-size:10px}.mobile-bar button{font-size:8px}}
+
+@media(max-width:700px){body.drawer-open{overflow:hidden}}
