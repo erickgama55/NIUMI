@@ -1,13 +1,17 @@
 import assert from "node:assert/strict";
 import { MEXICAN_FOOD_CATALOG, MEXICAN_FOOD_CATALOG_VERSION, searchMexicanFoodCatalog, createPersonalFoodDraft } from "../mexican-food-catalog.mjs";
 
-assert.equal(MEXICAN_FOOD_CATALOG_VERSION, "1.1.0");
+assert.equal(MEXICAN_FOOD_CATALOG_VERSION, "1.2.0");
 assert.ok(MEXICAN_FOOD_CATALOG.length >= 25);
 assert.equal(searchMexicanFoodCatalog("tortilla")[0].id, "maiz-tortilla");
 assert.ok(searchMexicanFoodCatalog("frijol").length >= 2);
 assert.equal(searchMexicanFoodCatalog("quesillo")[0].id, "quesillo-oaxaca");
 assert.equal(searchMexicanFoodCatalog("queso fresco")[0].id, "queso-fresco");
 assert.equal(searchMexicanFoodCatalog("queso fresco")[0].aliases.includes("quesillo"), false);
+assert.equal(searchMexicanFoodCatalog("masa harina")[0].id,"masa-harina");
+assert.equal(searchMexicanFoodCatalog("granos de elote")[0].id,"maiz-grano-dulce");
+assert.equal(searchMexicanFoodCatalog("mango ataulfo")[0].id,"mango-ataulfo");
+assert.equal(searchMexicanFoodCatalog("plátano macho")[0].id,"platano-macho-maduro");
 assert.equal(searchMexicanFoodCatalog("", {category:"Verduras"}).every(food => food.category === "Verduras"), true);
 assert.equal(searchMexicanFoodCatalog("no existe").length, 0);
 const draft = createPersonalFoodDraft("nopal");

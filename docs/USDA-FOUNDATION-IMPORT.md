@@ -21,11 +21,12 @@ El script compara exclusivamente los FDC IDs ya incluidos en `usda-foundation-fo
 
 ## Reglas de integridad
 
-- Requiere una sola fila de `food.csv` por FDC ID y que `data_type` sea Foundation Foods.
+- Requiere una sola fila de `food.csv` por FDC ID y que `data_type` sea `foundation_food` (el CSV oficial usa singular).
+- Compara la descripción oficial y `publication_date` con la descripción y fecha declaradas en la semilla; discrepancias de identidad o fecha bloquean la exportación.
 - Usa IDs oficiales: proteína 1003, grasa 1004, carbohidratos 1005, fibra 1079 y sodio 1093.
 - Distingue los IDs de energía: 2047 (Atwater general factors), 2048 (Atwater specific factors) y 1008 (energía histórica). En Foundation Foods actual valida 2047 o 2048 según la base declarada en la semilla; 1008 solo se acepta si el registro está identificado expresamente como histórico.
 - Comprueba unidades: g para macronutrientes/fibra, mg para sodio y kcal para energía.
-- Si aparecen dos bases de energía o más de una fila para el mismo alimento/nutriente, marca el registro como ambiguo. No promedia muestras ni selecciona una arbitrariamente.
+- La semilla declara la base primaria (2047 o 2048) por alimento. Si USDA también publica la otra base, debe declararse como `energyAlternatives`; el validador coteja y conserva ambas cifras. No promedia muestras ni selecciona una arbitrariamente.
 - Los nutrientes ausentes permanecen `null`; nunca se convierten a cero.
 - Conserva `data_points`, `min`, `max`, `median`, `standard_error`, `derivation_id`, años de adquisición, `footnote` y `loq` cuando el CSV los proporcione. No calcula estadísticas faltantes ni combina muestras. Comprueba que los rangos mínimo/máximo sean coherentes y que el error estándar no sea negativo.
 - Conserva el campo `loq` (límite de cuantificación). Si USDA registra cantidad cero con un LOQ positivo, marca el dato como debajo del límite y bloquea la coincidencia para evitar tratarlo como cero exacto.
@@ -33,9 +34,15 @@ El script compara exclusivamente los FDC IDs ya incluidos en `usda-foundation-fo
 - El CSV oficial debe corresponder exactamente al release `2026-10` fijado en la semilla. Una versión distinta detiene la validación.
 - Lee `food_portion.csv` y conserva cada medida por FDC ID sin fusionar filas. Solo `gram_weight` numérico y positivo se marca como convertible; pesos ausentes o inválidos quedan como no convertibles. `amount`, unidad, descripción, modificador, número de observaciones y nota se conservan como metadatos.
 - No deduce gramos a partir de tazas, piezas, cucharadas, descripciones ni unidades de medida. Tampoco convierte volumen a masa.
-- La exportación JSON solo se escribe si todos los alimentos esperados coinciden. El informe de validación y cada alimento exportado incluyen `verificationStatus: "bulk-verified"`, el método `official-bulk-csv-reconciliation` y el release exacto cotejado. Si hay discrepancias, el informe queda `review-required` y no se genera exportación.
+- La exportación JSON solo se escribe si todos los alimentos esperados coinciden. El informe de validación y cada alimento exportado incluyen `verificationStatus: "bulk-verified"`, el método `official-bulk-csv-reconciliation` y el release exacto cotejado. El export conserva también cualquier segunda base de energía USDA expresamente declarada. Si hay discrepancias, el informe queda `review-required` y no se genera exportación.
 
-## Estado de verificación persistente\n\n`source-linked-unreconciled` significa que el registro tiene FDC ID y enlace de fuente, pero todavía no ha pasado por el CSV oficial. `bulk-verified` solo se emite en un informe/exportación creado por este validador cuando todos los alimentos esperados coinciden, el release es exacto y no existen discrepancias. Este estado describe la reconciliación con el archivo; no significa que los valores sean idénticos en todas las muestras ni que la composición de cualquier producto comercial sea igual.\n\n## Alcance y limitación
+## Estado de verificación persistente
+
+La descarga oficial usada para la auditoría de ocho registros tuvo SHA-256 `c3158a5d1b758f56ef20ec76d93603d2bf872e739d51f5f3079e3ef46181351a`.
+
+`source-linked-unreconciled` significa que el registro tiene FDC ID y enlace de fuente, pero todavía no ha pasado por el CSV oficial. `bulk-verified` solo se emite en un informe/exportación creado por este validador cuando todos los alimentos esperados coinciden, el release es exacto y no existen discrepancias. Este estado describe la reconciliación con el archivo; no significa que los valores sean idénticos en todas las muestras ni que la composición de cualquier producto comercial sea igual.
+
+## Alcance y limitación
 
 Foundation Foods incluye datos de muestras individuales y variabilidad natural. El informe conserva los metadatos analíticos publicados por USDA para que NIÚMI pueda distinguir una cantidad reportada de su dispersión y método de derivación. USDA explica que algunos valores cero pueden representar límites de cuantificación (LOQ), no ausencia exacta del nutriente. El validador detiene la exportación ante filas duplicadas o valores debajo del LOQ en vez de promediar o asumir una cifra exacta.
 

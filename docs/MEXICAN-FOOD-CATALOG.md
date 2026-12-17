@@ -1,6 +1,6 @@
 # NIÚMI · Catálogo mexicano offline
 
-## Alcance de la versión 1.1.0
+## Alcance de la versión 1.2.0
 
 `mexican-food-catalog.mjs` es un índice local de nombres, alias y categorías de alimentos comunes en México. Funciona sin red y no incorpora valores de energía ni macronutrientes.
 
@@ -10,7 +10,7 @@ Al copiar un alimento al catálogo personal:
 - El registro no debe utilizarse para cálculos hasta que el usuario capture una porción y datos nutricionales verificables.
 - El origen del nombre se conserva como `catalogOrigin` y la versión del índice como `catalogVersion`.
 
-## Identidad de alimentos\n\nQueso fresco y quesillo/queso Oaxaca se mantienen como entradas distintas. El nombre regional «quesillo» no se usa como alias de queso fresco. Ambas entradas son solo nombres y categorías; no contienen valores nutricionales.\n\n## Política de fuentes
+## Identidad de alimentos\n\nQueso fresco y quesillo/queso Oaxaca se mantienen como entradas distintas. El nombre regional «quesillo» no se usa como alias de queso fresco. Ambas entradas son solo nombres y categorías; no contienen valores nutricionales.\n\n## Nuevas entradas con fuente nutricional disponible\n\nSe añadieron harina de maíz para masa (masa harina), granos de maíz dulce, mango Ataulfo y plátano macho maduro. Sus valores nutricionales se mantienen en la semilla USDA Foundation Foods y se vinculan por FDC ID; el índice mexicano solo resuelve nombres y alias. No se deben confundir la masa harina seca con la masa fresca ni los granos de elote con el elote entero.\n\n## Política de fuentes
 
 No se copian tablas nutricionales mexicanas protegidas o con restricciones de redistribución. El portal LATINFOODS/MEXFOODS recomienda divulgación no comercial, prohíbe la reproducción total o parcial y solicita contacto para usos comerciales. Por ello, NIÚMI no reproduce sus registros ni extrae valores de sus tablas en este índice.
 

@@ -1,6 +1,6 @@
 // Validador reproducible de archivos oficiales USDA Foundation Foods (CSV local, sin red).
 import { parseDelimitedFoodText } from "./food-csv-import.mjs";
-import { USDA_FOUNDATION_FOODS, USDA_FOUNDATION_RELEASE } from "./usda-foundation-foods.mjs";
+import { USDA_FOUNDATION_FOODS, USDA_FOUNDATION_RELEASE, USDA_FOUNDATION_ARCHIVE_SHA256, USDA_FOUNDATION_VERIFICATION_DATE } from "./usda-foundation-foods.mjs";
 
 const NUTRIENTS = Object.freeze({
   1003: { key: "protein", label: "Protein", unit: "g" },
@@ -75,8 +75,14 @@ export function validateUsdaFoundationCsv({ foodCsv, foodNutrientCsv, nutrientCs
     const issues = [];
     if (foodMatches.length !== 1) issues.push({ code: foodMatches.length ? "duplicate-food" : "food-not-found", detail: "food.csv debe contener exactamente una fila para FDC " + id + "." });
     const sourceFood = foodMatches.length === 1 ? foodMatches[0] : null;
-    if (sourceFood && norm(sourceFood.data_type) !== "foundation foods") issues.push({ code: "wrong-data-type", detail: "El registro " + id + " no es Foundation Foods." });
+    if (sourceFood && !["foundation food", "foundation foods"].includes(norm(sourceFood.data_type))) issues.push({ code: "wrong-data-type", detail: "El registro " + id + " no es Foundation Foods." });
     if (sourceFood && !norm(sourceFood.description)) issues.push({ code: "missing-description", detail: "Descripción USDA vacía." });
+    if (sourceFood && expected.sourceDescription && norm(sourceFood.description) !== norm(expected.sourceDescription)) {
+      issues.push({ code: "description-mismatch", expected: expected.sourceDescription, actual: sourceFood.description, detail: "La descripción oficial no coincide con la identidad declarada en la semilla." });
+    }
+    if (sourceFood && expected.recordDate && String(sourceFood.publication_date || "") !== String(expected.recordDate)) {
+      issues.push({ code: "publication-date-mismatch", expected: expected.recordDate, actual: sourceFood.publication_date || null, detail: "La fecha de publicación FDC no coincide con la semilla." });
+    }
     const allRows = nutrientRowsByFood.get(id) ?? [];
     const byNutrient = new Map();
     for (const row of allRows) {
@@ -86,6 +92,7 @@ export function validateUsdaFoundationCsv({ foodCsv, foodNutrientCsv, nutrientCs
     }
     const values = { protein: null, fat: null, carbs: null, fiber: null, sodium: null, calories: null };
     const provenance = {};
+    const energyAlternatives = {};
     const expectedFields = ["protein", "fat", "carbs", "fiber", "sodium", "calories"];
     const idsForField = key => {
       if (key !== "calories") return Object.entries(NUTRIENTS).filter(([, meta]) => meta.key === key).map(([nutrientId]) => nutrientId);
@@ -165,13 +172,56 @@ export function validateUsdaFoundationCsv({ foodCsv, foodNutrientCsv, nutrientCs
         issues.push({ code: "value-mismatch", nutrient: key, expected: Number(expectedValue), actual: amount, tolerance: tolerance[key] ?? DEFAULT_TOLERANCE[key] });
       }
     }
+    const selectedEnergyId = expected.energyBasis === "Atwater specific factors" ? "2048"
+      : expected.energyBasis === "Atwater general factors" ? "2047" : null;
+    for (const nutrientId of ["2047", "2048"]) {
+      if (nutrientId === selectedEnergyId) continue;
+      const rows = byNutrient.get(nutrientId) ?? [];
+      const key = nutrientId === "2047" ? "atwaterGeneral" : "atwaterSpecific";
+      const expectedAlternative = expected.energyAlternatives?.[key];
+      if (!rows.length) {
+        if (expectedAlternative !== undefined && expectedAlternative !== null) {
+          issues.push({ code: "energy-alternative-missing", nutrientId: Number(nutrientId), detail: "Falta una base de energía alternativa declarada en la semilla." });
+        }
+        continue;
+      }
+      if (rows.length !== 1) {
+        issues.push({ code: "duplicate-energy-alternative", nutrientId: Number(nutrientId), detail: "La base de energía alternativa tiene filas duplicadas." });
+        continue;
+      }
+      const alternativeMeta = nutrientMeta.get(nutrientId);
+      if (!alternativeMeta) {
+        issues.push({ code: "energy-alternative-definition-missing", nutrientId: Number(nutrientId), detail: "Falta la definición USDA de la base de energía alternativa." });
+        continue;
+      }
+      if (norm(alternativeMeta.unit_name) !== "kcal") {
+        issues.push({ code: "energy-alternative-wrong-unit", nutrientId: Number(nutrientId), actualUnit: alternativeMeta.unit_name });
+        continue;
+      }
+      const amount = numeric(rows[0].amount);
+      if (!Number.isFinite(amount) || amount < 0) {
+        issues.push({ code: "invalid-energy-alternative", nutrientId: Number(nutrientId), detail: "La energía alternativa no es numérica o es negativa." });
+        continue;
+      }
+      if (expectedAlternative === undefined || expectedAlternative === null) {
+        issues.push({ code: "untracked-energy-alternative", nutrientId: Number(nutrientId), actual: amount, detail: "Existe otra base de energía USDA; debe declararse explícitamente en la semilla." });
+      } else if (!roundEnough(amount, Number(expectedAlternative), tolerance.calories ?? DEFAULT_TOLERANCE.calories)) {
+        issues.push({ code: "energy-alternative-mismatch", nutrientId: Number(nutrientId), expected: Number(expectedAlternative), actual: amount });
+      }
+      energyAlternatives[key] = {
+        nutrientId: Number(nutrientId), amount,
+        rowId: rows[0].id || null,
+        derivationId: rows[0].derivation_id || null,
+        unit: nutrientMeta.get(nutrientId)?.unit_name || null
+      };
+    }
     const sourceRecord = sourceFood ? {
       fdcId: Number(id), description: sourceFood.description, dataType: sourceFood.data_type,
       publicationDate: sourceFood.publication_date || null
     } : null;
     return {
       fdcId: Number(id), expectedName: expected.name, sourceRecord, values, provenance,
-      portions: portionsByFood.get(id) ?? [],
+      portions: portionsByFood.get(id) ?? [], energyAlternatives,
       status: issues.length ? "review" : "matched", issues
     };
   });
@@ -186,7 +236,7 @@ export function validateUsdaFoundationCsv({ foodCsv, foodNutrientCsv, nutrientCs
   return {
     schemaVersion: 1, dataset: "USDA FoodData Central Foundation Foods", release,
     license: "CC0 1.0 Universal", sourceUrl: "https://fdc.nal.usda.gov/download-datasets/",
-    generatedAt: null, status: ok ? "matched" : "review",
+    generatedAt: null, sourceArchiveSha256: USDA_FOUNDATION_ARCHIVE_SHA256, verificationDate: USDA_FOUNDATION_VERIFICATION_DATE, status: ok ? "matched" : "review",
     verificationStatus: ok ? "bulk-verified" : "review-required",
     verificationMethod: "official-bulk-csv-reconciliation", datasetIssues,
     summary: { expectedFoods: results.length, matched: results.filter(item => item.status === "matched").length, review: results.filter(item => item.status !== "matched").length },
@@ -201,6 +251,8 @@ export function buildUsdaFoundationExport(report, { generatedAt = new Date().toI
     verificationStatus: "bulk-verified",
     verificationMethod: "official-bulk-csv-reconciliation",
     verificationRelease: report.release,
+    sourceArchiveSha256: report.sourceArchiveSha256,
+    verificationDate: report.verificationDate,
     license: report.license, sourceUrl: report.sourceUrl, generatedAt,
     nutritionBasis: "per-100g-edible-portion",
     analyticMetadataPolicy: "Preserve USDA data_points, min, max, median, standard_error, derivation_id, acquisition years, footnotes, and LOQ when supplied. Never aggregate sample records or derive missing statistics.",
@@ -209,9 +261,12 @@ export function buildUsdaFoundationExport(report, { generatedAt = new Date().toI
       fdcId: item.fdcId, verificationStatus: "bulk-verified",
       verificationMethod: "official-bulk-csv-reconciliation",
       verificationRelease: report.release,
+      sourceArchiveSha256: report.sourceArchiveSha256,
+      verificationDate: report.verificationDate,
       description: item.sourceRecord.description,
       dataType: item.sourceRecord.dataType, publicationDate: item.sourceRecord.publicationDate,
       nutrients: item.values, nutrientSources: item.provenance,
+      energyAlternatives: { ...item.energyAlternatives },
       portions: item.portions.map(portion => ({ ...portion }))
     }))
   };
