@@ -24,6 +24,7 @@
       <button class="nav-item" data-page="recetas"><svg class="nav-icon" aria-hidden="true"><use href="#i-pot"/></svg>Alimentación</button>
       <button class="nav-item" data-page="ejercicio"><svg class="nav-icon" aria-hidden="true"><use href="#i-dumbbell"/></svg>Actividad</button>
       <button class="nav-item" data-page="hidratacion"><svg class="nav-icon" aria-hidden="true"><use href="#i-drop"/></svg>Bienestar</button>
+      <button class="nav-item" data-page="gamificacion"><svg class="nav-icon" aria-hidden="true"><use href="#i-trophy"/></svg>Gamificación</button>
       <button class="nav-item" data-page="progreso"><svg class="nav-icon" aria-hidden="true"><use href="#i-chart"/></svg>Mi evolución</button>
       <button class="nav-item" data-page="fito"><svg class="nav-icon" aria-hidden="true"><use href="#i-spark"/></svg>Fito</button>
       <details class="nav-more"><summary class="nav-item"><span>＋</span>Más herramientas</summary>
@@ -71,6 +72,7 @@
           <div class="daily-next-action" id="dailyNextAction" aria-live="polite"><b>Preparando tu siguiente paso…</b><p>Los datos faltantes no se estiman automáticamente.</p></div>
           <div class="daily-control-foot"><span id="dashConsistency">Tu constancia aparecerá aquí.</span><button class="link-btn" data-open="progreso">Ver mi evolución →</button></div>
         </section>
+        <section class="panel-card gamification-home" id="dashGamification"><div class="gamification-home-head"><div><p class="eyebrow">TU PROGRESO</p><h3>Tu camino en NIÚMI</h3><p>Construye constancia a tu ritmo.</p></div><span class="gamification-level" id="dashGameLevel">Nivel 1</span></div><div class="gamification-home-stats"><div><strong id="dashGameXP">0 XP</strong><small>Experiencia acumulada</small></div><div><strong id="dashGameWeek">0 / 3</strong><small>Días activos esta semana</small></div><div><strong id="dashGameBadges">0</strong><small>Insignias desbloqueadas</small></div></div><div class="progress game-progress"><i id="dashGameBar"></i></div><div class="gamification-home-foot"><span id="dashGameNext">Empieza con un pequeño paso.</span><button class="link-btn" data-open="gamificacion">Ver misiones y logros →</button></div></section>
         <div class="dashboard-grid">
           <article class="panel-card">
             <div class="panel-head"><div><p class="eyebrow">ACCESOS RÁPIDOS</p><h3>¿Qué quieres registrar?</h3></div></div>
@@ -89,7 +91,7 @@
   </main>
 </div>
 <nav class="mobile-bar">
-  <button data-page="inicio" class="active"><svg class="mobile-icon" aria-hidden="true"><use href="#i-home"/></svg>Inicio</button><button data-page="nutricion"><svg class="mobile-icon" aria-hidden="true"><use href="#i-food"/></svg>Nutrición</button><button data-page="ejercicio"><svg class="mobile-icon" aria-hidden="true"><use href="#i-dumbbell"/></svg>Ejercicio</button><button data-page="fito"><svg class="mobile-icon" aria-hidden="true"><use href="#i-spark"/></svg>Fito</button><button id="mobileMenu"><svg class="mobile-icon" aria-hidden="true"><use href="#i-menu"/></svg>Más</button>
+  <button data-page="inicio" class="active"><svg class="mobile-icon" aria-hidden="true"><use href="#i-home"/></svg>Inicio</button><button data-page="nutricion"><svg class="mobile-icon" aria-hidden="true"><use href="#i-food"/></svg>Nutrición</button><button data-page="ejercicio"><svg class="mobile-icon" aria-hidden="true"><use href="#i-dumbbell"/></svg>Ejercicio</button><button data-page="gamificacion"><svg class="mobile-icon" aria-hidden="true"><use href="#i-trophy"/></svg>Logros</button><button id="mobileMenu"><svg class="mobile-icon" aria-hidden="true"><use href="#i-menu"/></svg>Más</button>
 </nav>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <section class="account-overlay hidden" id="accountOverlay" aria-modal="true" role="dialog" aria-labelledby="accountTitle">
