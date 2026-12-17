@@ -15,9 +15,17 @@ jobs:
         run: |
           set -e
           mkdir -p /tmp/usda-foundation
-          curl --fail --location --retry 3 --retry-delay 2 \
-            "https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_foundation_food_csv_2026-10-29.zip" \
-            --output /tmp/usda-foundation.zip
+          EXPECTED_SHA256="c3158a5d1b758f56ef20ec76d93603d2bf872e739d51f5f3079e3ef46181351a"
+          for attempt in 1 2 3 4 5; do
+            curl --fail --location --retry 2 --retry-delay 2 \
+              "https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_foundation_food_csv_2026-10-29.zip" \
+              --output /tmp/usda-foundation.zip
+            ACTUAL_SHA256="$(sha256sum /tmp/usda-foundation.zip | cut -d' ' -f1)"
+            echo "Attempt $attempt SHA256=$ACTUAL_SHA256"
+            [ "$ACTUAL_SHA256" = "$EXPECTED_SHA256" ] && break
+            sleep 2
+          done
+          [ "$(sha256sum /tmp/usda-foundation.zip | cut -d' ' -f1)" = "$EXPECTED_SHA256" ]
           unzip -q /tmp/usda-foundation.zip -d /tmp/usda-foundation
           echo "Archive bytes: $(stat -c%s /tmp/usda-foundation.zip)"
           sha256sum /tmp/usda-foundation.zip
@@ -32,8 +40,12 @@ jobs:
           echo "FOOD_CSV=$FOOD_CSV"
           if [ -z "$FOOD_CSV" ]; then echo "No food.csv found in archive"; exit 0; fi
           DATA_DIR="$(dirname "$FOOD_CSV")"
+          echo "Food nutrient headers:"
+          head -n 1 "$DATA_DIR/food_nutrient.csv"
           echo "Queso fresco energy rows (2047/2048):"
-          grep -E "2647442,(2047|2048)," "$DATA_DIR/food_nutrient.csv" || true
+          awk -F, '$2=="2647442" && ($3=="2047" || $3=="2048") {print}' "$DATA_DIR/food_nutrient.csv"
+          echo "Mexican-relevant Foundation food descriptions:"
+          grep -iE 'tortilla|nopal|nopales|poblano|tomatillo|masa|plantain|guava|papaya|mango|black beans|pinto beans|refried beans|corn, sweet' "$DATA_DIR/food.csv" | head -n 80 || true
           node scripts/import-usda-foundation.mjs --dir "$DATA_DIR" --out /tmp/usda-foundation-verified.json > /tmp/usda-audit-report.txt 2>&1
           RESULT=$?
           cat /tmp/usda-audit-report.txt
