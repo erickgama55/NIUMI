@@ -21,15 +21,15 @@ const recipeIngredients = recipe => Array.isArray(recipe?.data?.ingredients)
   : [];
 
 const cleanIngredientLabel = raw => String(raw || "")
-  .replace(/\\([^)]*\\)/g, " ")
-  .replace(/^\\s*(?:\\d+(?:[.,]\\d+)?|\\d+\\/\\d+)\\s*(?:g|gr|kg|ml|l|tazas?|cucharadas?|cucharaditas?|piezas?|huevos?|latas?|bolillos?)?\\s*/i, "")
+  .replace(/\([^)]*\)/g, " ")
+  .replace(/^\s*(?:\d+(?:[.,]\d+)?|\d+\/\d+)\s*(?:g|gr|kg|ml|l|tazas?|cucharadas?|cucharaditas?|piezas?|huevos?|latas?|bolillos?)?\s*/i, "")
   .replace(/^de\\s+/i, "").replace(/\\s+/g, " ").trim();
 
 export function buildSmartMealCandidates(meals = []) {
   return meals.map(meal => {
     const ingredients = (meal.ingredients || []).map(raw => {
       const text = String(raw || "");
-      const gramsMatch = text.match(/\\((\\d+(?:[.,]\\d+)?)\\s*g\\)/i) || text.match(/(\\d+(?:[.,]\\d+)?)\\s*g\\b/i);
+      const gramsMatch = text.match(/\((\d+(?:[.,]\d+)?)\s*g\)/i) || text.match(/(\d+(?:[.,]\d+)?)\s*g\b/i);
       const grams = gramsMatch ? Number(gramsMatch[1].replace(",", ".")) : null;
       return { name: cleanIngredientLabel(text), grams };
     }).filter(item => item.name);
@@ -50,7 +50,7 @@ const textOfRecipe = recipe => [
   recipe?.data?.name || "",
   ...(recipeIngredients(recipe).map(item => item.name)),
   ...(recipe?.data?.tags || [])
-].join(" ").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLocaleLowerCase("es-MX");
+].join(" ").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("es-MX");
 
 const allergenMatches = (text, term) => {
   const t = normalizeMenuIngredient(term), aliases = {
