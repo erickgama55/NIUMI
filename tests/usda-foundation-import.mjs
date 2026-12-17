@@ -22,6 +22,8 @@ const expected = [{ fdcId:123, name:"Test food", protein:2, fat:3, carbs:4, calo
 const foodPortionCsv = `id,fdc_id,seq_num,amount,measure_unit_id,portion_description,modifier,gram_weight,data_points,footnote\n1,123,1,1,9999,1 portion,raw,85,3,Measured portion\n2,123,2,1,9999,1 household measure,raw,,1,Weight not reported\n3,123,3,1,9999,Invalid measure,raw,0,1,Zero weight`;
 const report = validateUsdaFoundationCsv({ foodCsv, foodNutrientCsv, nutrientCsv, foodPortionCsv, expectedFoods:expected, release:"2026-10" });
 assert.equal(report.status,"matched");
+assert.equal(report.verificationStatus,"bulk-verified");
+assert.equal(report.verificationMethod,"official-bulk-csv-reconciliation");
 assert.equal(report.results[0].values.fiber,null);
 assert.equal(report.results[0].provenance.calories.nutrientId,2048);
 assert.equal(report.results[0].provenance.protein.dataPoints,4);
@@ -40,7 +42,12 @@ assert.equal(report.results[0].portions[2].weightStatus,"invalid");
 const exported = buildUsdaFoundationExport(report,{generatedAt:"2026-12-16"});
 assert.equal(exported.foods[0].nutrients.fiber,null);
 assert.equal(exported.foods[0].nutrients.calories,50);
-assert.equal(exported.schemaVersion,2);
+assert.equal(exported.schemaVersion,3);
+assert.equal(exported.verificationStatus,"bulk-verified");
+assert.equal(exported.verificationMethod,"official-bulk-csv-reconciliation");
+assert.equal(exported.verificationRelease,"2026-10");
+assert.equal(exported.foods[0].verificationStatus,"bulk-verified");
+assert.equal(exported.foods[0].verificationRelease,"2026-10");
 assert.equal(exported.foods[0].portions[0].gramWeight,85);
 assert.equal(exported.foods[0].portions[1].convertible,false);
 assert.equal(exported.foods[0].nutrientSources.protein.dataPoints,4);
@@ -75,6 +82,7 @@ assert.ok(loqReport.results[0].issues.some(issue=>issue.code==="below-quantifica
 
 const wrongRelease = validateUsdaFoundationCsv({foodCsv,foodNutrientCsv,nutrientCsv,expectedFoods:expected,release:"2025-10"});
 assert.equal(wrongRelease.status,"review");
+assert.equal(wrongRelease.verificationStatus,"review-required");
 assert.equal(wrongRelease.datasetIssues[0].code,"release-mismatch");
 
 const invalidRangeCsv = foodNutrientCsv.replace("1.8,2.2,2.0", "2.2,1.8,2.0");
