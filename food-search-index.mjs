@@ -5,7 +5,7 @@ import { USDA_FOUNDATION_FOODS } from "./usda-foundation-foods.mjs";
 
 export const FOOD_SEARCH_INDEX_VERSION = "1.0.0";
 
-const normalize = value => String(value ?? "").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLocaleLowerCase("es-MX").trim().replace(/\\s+/g, " ");
+const normalize = value => String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("es-MX").trim().replace(/\s+/g, " ");
 
 // Solo coincidencias de identidad suficientemente específicas.
 const USDA_LINKS = Object.freeze({
