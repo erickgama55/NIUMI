@@ -24,9 +24,19 @@ export function resolveFoodQuantityToGrams({ foodName, quantity, unit, equivalen
   if (normalizedUnit === "kg" || normalizedUnit === "kilogramos") return { ok: true, grams: amount * 1000, method: "direct-mass" };
   if (!SUPPORTED_UNITS.has(normalizedUnit)) return { ok: false, code: "UNIT_NOT_SUPPORTED", grams: null };
   const key = normalizeFoodEquivalenceKey(foodName);
-  const match = equivalences.find(item => item?.data?.confirmed === true &&
-    item.data.foodKey === key && item.data.unit === normalizedUnit &&
-    number(item.data.gramsPerUnit) > 0);
+  // Allow only conservative Spanish singular/plural spelling variants.
+  // Exact normalized names always take precedence over a variant.
+  const foodKeys = [...new Set([
+    key,
+    ...(key.endsWith("s") ? [key.slice(0, -1)] : []),
+    ...(key.endsWith("es") ? [key.slice(0, -2)] : []),
+    key ? [key + "s", key + "es"] : []
+  ].flat().filter(Boolean))];
+  const match = foodKeys.map(candidate => equivalences.find(item =>
+    item?.data?.confirmed === true &&
+    item.data.foodKey === candidate && item.data.unit === normalizedUnit &&
+    number(item.data.gramsPerUnit) > 0
+  )).find(Boolean);
   if (!match) return { ok: false, code: "EQUIVALENCE_NOT_FOUND", grams: null, foodName, unit: normalizedUnit };
   const gramsPerUnit = Number(match.data.gramsPerUnit);
   return { ok: true, grams: amount * gramsPerUnit, method: "user-confirmed", equivalenceId: match.id, gramsPerUnit };
