@@ -884,24 +884,33 @@ async function refreshDashboard(){
  const recovery=all.filter(r=>r.kind==="recuperacion").sort((a,b)=>b.createdAt.localeCompare(a.createdAt))[0];
  const integrated=buildIntegratedWellbeing({records:all,profileId:activeProfileId,nutritionTargets:{confirmed:targets?.source==="confirmed-assessment",target:targets},waterGoal,assessment:assessment?.evaluation,recovery:recovery?{...recovery.data,recordedAt:recovery.createdAt}:null,preferences:{...(await getPref("assessmentResponses")||{}),experienceMode:await getPref("experienceMode")||"simple"},now:new Date()});
  const snapshot=integrated.snapshot,action=integrated.nextAction;
- const water=snapshot.water.consumed;$("#dashWater").innerHTML=water===null?"—":water.toLocaleString("es-MX")+' <small>ml</small>';const waterLabel=$("#dashWaterLabel");if(waterLabel)waterLabel.textContent=water===null?"Sin registro hoy":"Registro de hoy";$("#dashMeals").innerHTML=meals.length+' <small>registros</small>';
- $("#dashExercise").innerHTML=ex.length+' <small>sesiones</small>';$("#dashSleep").innerHTML=(snapshot.sleep.hours===null?"—":esc(snapshot.sleep.hours))+' <small>horas</small>';
- $("#waterBar").style.width=waterGoal&&water!==null?Math.min(100,water/waterGoal*100)+"%":"0%";
- $("#mealBar").style.width=Math.min(100,meals.length/4*100)+"%";$("#exerciseBar").style.width=Math.min(100,ex.length/2*100)+"%";
- $("#sleepBar").style.width=Math.min(100,(Number(snapshot.sleep.hours)||0)/8*100)+"%";
+ const water=snapshot.water.consumed,mealCount=snapshot.meals.count,exerciseCount=snapshot.exercise.sessionsToday;
  const set=(id,value)=>{const el=$("#"+id);if(el)el.textContent=value};
+ $("#dashWater").textContent=water===null?"—":water.toLocaleString("es-MX")+" ml";
+ set("dashWaterLabel",water===null?(snapshot.water.missingEntries?"Registro incompleto":"Sin registro hoy"):snapshot.water.target!==null?"Avance de tu referencia personal":"Registro de hoy");
+ $("#dashMeals").innerHTML=mealCount+' <small>registros</small>';
+ set("dashMealsDetail",mealCount===0?"Sin comidas registradas hoy":mealCount===1?"1 comida registrada hoy":mealCount+" comidas registradas hoy");
+ $("#dashExercise").innerHTML=exerciseCount+' <small>sesiones</small>';
+ const daysSince=snapshot.exercise.daysSince;
+ set("dashExerciseDetail",daysSince===null?"Sin actividad registrada":daysSince===0?"Última sesión registrada hoy":daysSince===1?"Última sesión: ayer":"Última sesión hace "+daysSince+" días");
+ $("#dashSleep").innerHTML=(snapshot.sleep.hours===null?"—":esc(snapshot.sleep.hours))+' <small>horas</small>';
+ set("dashSleepCardDetail",snapshot.sleep.hours===null?"Sin registro reciente":"Último registro dentro de las últimas 36 horas");
+ const waterBar=$("#waterBar");
+ if(waterBar){waterBar.style.width=waterGoal&&water!==null?Math.min(100,water/waterGoal*100)+"%":"0%";waterBar.parentElement.dataset.unconfigured=String(!(waterGoal&&water!==null));}
+ const caloriesDetail=snapshot.calories.target===null?"Meta pendiente de confirmar":snapshot.calories.consumed!==null?Math.round(snapshot.calories.consumed)+" kcal registradas de "+Math.round(snapshot.calories.target):snapshot.calories.missingEntries>0?snapshot.calories.known+" kcal conocidas; faltan datos en "+snapshot.calories.missingEntries+" registro(s)":"Sin comidas con calorías registradas";
+ const proteinDetail=snapshot.protein.target===null?"Meta pendiente de confirmar":snapshot.protein.consumed!==null?Math.round(snapshot.protein.consumed)+" g registrados de "+Math.round(snapshot.protein.target):snapshot.protein.missingEntries>0?snapshot.protein.known+" g conocidos; faltan datos en "+snapshot.protein.missingEntries+" registro(s)":"Sin comidas con proteína registrada";
  set("dashCaloriesRemaining",snapshot.calories.remaining===null?"—":Math.round(snapshot.calories.remaining)+" kcal");
- set("dashCaloriesDetail",snapshot.calories.target===null?"Meta pendiente de confirmar":Math.round(snapshot.calories.consumed||0)+" kcal registradas de "+Math.round(snapshot.calories.target));
+ set("dashCaloriesDetail",caloriesDetail);
  set("dashProteinRemaining",snapshot.protein.remaining===null?"—":Math.round(snapshot.protein.remaining)+" g");
- set("dashProteinDetail",snapshot.protein.target===null?"Meta pendiente de confirmar":Math.round(snapshot.protein.consumed||0)+" g registrados de "+Math.round(snapshot.protein.target));
- set("dashWaterProgress",water===null?"Sin registro hoy":waterGoal?water.toLocaleString("es-MX")+" / "+waterGoal.toLocaleString("es-MX")+" ml":water.toLocaleString("es-MX")+" ml");
- set("dashWaterDetail",waterGoal?"Referencia personal configurada":"Sin referencia personal");
- set("dashSleepStatus",snapshot.sleep.hours===null?"—":snapshot.sleep.hours+" h");
- set("dashSleepDetail",snapshot.sleep.hours===null?"Sin registro reciente":snapshot.sleep.hours<6?"Descanso corto registrado":"Último registro de sueño");
+ set("dashProteinDetail",proteinDetail);
+ set("dashWaterProgress",water===null?(snapshot.water.missingEntries>0?"Registro incompleto":"Sin registro hoy"):snapshot.water.target!==null?water.toLocaleString("es-MX")+" / "+snapshot.water.target.toLocaleString("es-MX")+" ml":water.toLocaleString("es-MX")+" ml registrados");
+ set("dashWaterDetail",snapshot.water.missingEntries>0?snapshot.water.known.toLocaleString("es-MX")+" ml conocidos; faltan datos en "+snapshot.water.missingEntries+" registro(s)":snapshot.water.target!==null?"Referencia personal configurada":"Sin referencia personal configurada");
+ set("dashSleepStatus",snapshot.sleep.hours===null?"Sin registro":snapshot.sleep.hours+" h");
+ set("dashSleepDetail",snapshot.sleep.hours===null?"No hay datos recientes":snapshot.sleep.hours<6?"Registro reciente: descanso corto":"Registro reciente disponible");
  const actionHost=$("#dailyNextAction");
  if(actionHost){
-  const dest=action.action==="meal"?"recetas":action.action==="exercise"?"ejercicio":action.action==="review"?"perfil":action.action==="checkin"?"checkin":"recuperacion";
-  const label=action.action==="meal"?"Ver ideas de comida":action.action==="exercise"?"Ver opciones de movimiento":action.action==="review"?"Revisar evaluación":action.action==="checkin"?"Hacer revisión diaria":"Ver recuperación";
+  const dest=action.action==="meal"?"recetas":action.action==="exercise"?"ejercicio":action.action==="review"?"perfil":action.action==="checkin"?"checkin":action.action==="water"?"hidratacion":action.action==="recovery"?"recuperacion":"recuperacion";
+  const label=action.action==="meal"?"Ver ideas de comida":action.action==="exercise"?"Ver opciones de movimiento":action.action==="review"?"Revisar evaluación":action.action==="checkin"?"Hacer revisión diaria":action.action==="water"?"Registrar hidratación":"Ver recuperación";
   let mealSuggestions="";
   if(action.action==="meal"&&snapshot.protein.remaining!==null){
    const mealTypes=["Desayuno","Comida","Cena"],loggedTypes=new Set(meals.map(r=>r.data?.meal)),mealType=mealTypes.find(type=>!loggedTypes.has(type));
