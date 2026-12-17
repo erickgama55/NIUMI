@@ -44,6 +44,25 @@ jobs:
           head -n 1 "$DATA_DIR/food_nutrient.csv"
           echo "Queso fresco energy rows (2047/2048):"
           grep -F '"2647442"' "$DATA_DIR/food_nutrient.csv" | head -n 100 || true
+          node --input-type=module - "$DATA_DIR" <<'NODE'
+          import { readFile } from "node:fs/promises";
+          import { parseDelimitedFoodText } from "./food-csv-import.mjs";
+          const dir = process.argv[2];
+          const readRows = async (file) => {
+            const matrix = parseDelimitedFoodText(await readFile(dir + "/" + file, "utf8"), ",");
+            const headers = matrix[0].map(x => String(x).replace(/^\\uFEFF/, "").trim().toLowerCase());
+            return matrix.slice(1).filter(row => row.some(x => String(x ?? "").trim())).map(row => Object.fromEntries(headers.map((h,i) => [h, String(row[i] ?? "").trim()])));
+          };
+          const foods = await readRows("food.csv");
+          const foodNutrients = await readRows("food_nutrient.csv");
+          const nutrients = await readRows("nutrient.csv");
+          const nutrientNames = new Map(nutrients.map(x => [x.id, {name:x.name,unit:x.unit_name}]));
+          for (const id of ["2710835","2710834","2710826","2710817"]) {
+            const food = foods.find(x => x.fdc_id === id);
+            const rows = foodNutrients.filter(x => x.fdc_id === id && ["1003","1004","1005","1079","1093","2047","2048"].includes(x.nutrient_id));
+            console.log(JSON.stringify({fdcId:id,sourceRecord:food ? {description:food.description,dataType:food.data_type,publicationDate:food.publication_date} : null,nutrients:rows.map(x => ({id:x.nutrient_id,name:nutrientNames.get(x.nutrient_id)?.name,unit:nutrientNames.get(x.nutrient_id)?.unit,amount:x.amount,rowId:x.id,derivationId:x.derivation_id}))}));
+          }
+          NODE
           echo "Mexican-relevant Foundation food descriptions:"
           grep -iE 'tortilla|nopal|nopales|poblano|tomatillo|masa|plantain|guava|papaya|mango|black beans|pinto beans|refried beans|corn, sweet' "$DATA_DIR/food.csv" | head -n 80 || true
           node scripts/import-usda-foundation.mjs --dir "$DATA_DIR" --out /tmp/usda-foundation-verified.json > /tmp/usda-audit-report.txt 2>&1
