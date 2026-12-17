@@ -18,8 +18,8 @@ jobs:
           EXPECTED_SHA256="c3158a5d1b758f56ef20ec76d93603d2bf872e739d51f5f3079e3ef46181351a"
           for attempt in 1 2 3 4 5; do
             curl --fail --location --retry 2 --retry-delay 2 \
-              "https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_foundation_food_csv_2026-10-29.zip" \
-              --output /tmp/usda-foundation.zip
+              "https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_foundation_food_csv_2026-10-29.zip?cacheBust=20261217" \
+              --header "Cache-Control: no-cache" --header "Pragma: no-cache" --output /tmp/usda-foundation.zip
             ACTUAL_SHA256="$(sha256sum /tmp/usda-foundation.zip | cut -d' ' -f1)"
             echo "Attempt $attempt SHA256=$ACTUAL_SHA256"
             [ "$ACTUAL_SHA256" = "$EXPECTED_SHA256" ] && break
