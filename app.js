@@ -6,8 +6,9 @@ import { scaleFood, compareSubstitution, buildEmergencyMeals, auditWeeklyInvento
 import { validateFoodEquivalence, resolveFoodQuantityToGrams } from "./food-equivalences.mjs";
 import { auditFoodCatalog } from "./food-catalog-quality.mjs";
 import { normalizeImportedFoodRows, markImportedFoodDuplicates } from "./food-csv-import.mjs";
-import { searchMexicanFoodCatalog, createPersonalFoodDraft } from "./mexican-food-catalog.mjs";
-import { searchUsdaFoundationFoods, createUsdaFoodRecord } from "./usda-foundation-foods.mjs";
+import { createPersonalFoodDraft } from "./mexican-food-catalog.mjs";
+import { createUsdaFoodRecord } from "./usda-foundation-foods.mjs";
+import { searchFoodIndex } from "./food-search-index.mjs";
 import { generateWeeklyMenu, analyzeWeeklyMenuNeeds, buildWeeklyShoppingList, buildEmergencyWeeklyMeals, buildSmartMealCandidates } from "./weekly-menu-engine.mjs";
 import { buildAdaptiveNutritionTargets } from "./nutrition-engine.mjs";
 import { buildGamificationSnapshot } from "./gamification.mjs";
