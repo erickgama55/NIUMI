@@ -1,1 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="105" fill="#171817"/><rect x="70" y="70" width="372" height="372" rx="75" fill="none" stroke="#c4a66a" stroke-width="8"/><path d="M150 355V157h42l128 139V157h42v198h-40L192 216v139z" fill="#e1c991"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title">
+<title id="title">NIÚMI</title>
+<defs>
+  <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#102b2d"/><stop offset="1" stop-color="#193d3b"/></linearGradient>
+  <linearGradient id="lime" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#d5ff78"/><stop offset="1" stop-color="#8fdc67"/></linearGradient>
+</defs>
+<rect width="512" height="512" rx="116" fill="url(#bg)"/>
+<path d="M118 360V152c0-18 22-26 34-12l208 229V152h48v208c0 18-22 26-34 12L166 143v217z" fill="url(#lime)"/>
+<path d="M360 108c22 0 40 18 40 40" fill="none" stroke="#d5ff78" stroke-width="12" stroke-linecap="round" opacity=".85"/>
+<circle cx="397" cy="112" r="10" fill="#d5ff78"/>
+</svg>
