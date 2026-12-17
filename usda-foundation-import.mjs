@@ -186,7 +186,9 @@ export function validateUsdaFoundationCsv({ foodCsv, foodNutrientCsv, nutrientCs
   return {
     schemaVersion: 1, dataset: "USDA FoodData Central Foundation Foods", release,
     license: "CC0 1.0 Universal", sourceUrl: "https://fdc.nal.usda.gov/download-datasets/",
-    generatedAt: null, status: ok ? "matched" : "review", datasetIssues,
+    generatedAt: null, status: ok ? "matched" : "review",
+    verificationStatus: ok ? "bulk-verified" : "review-required",
+    verificationMethod: "official-bulk-csv-reconciliation", datasetIssues,
     summary: { expectedFoods: results.length, matched: results.filter(item => item.status === "matched").length, review: results.filter(item => item.status !== "matched").length },
     results, extraFdcIds
   };
@@ -195,13 +197,19 @@ export function validateUsdaFoundationCsv({ foodCsv, foodNutrientCsv, nutrientCs
 export function buildUsdaFoundationExport(report, { generatedAt = new Date().toISOString().slice(0, 10) } = {}) {
   if (!report || report.status !== "matched") throw new Error("No se puede exportar: hay discrepancias o registros ambiguos.");
   return {
-    schemaVersion: 2, dataset: report.dataset, release: report.release,
+    schemaVersion: 3, dataset: report.dataset, release: report.release,
+    verificationStatus: "bulk-verified",
+    verificationMethod: "official-bulk-csv-reconciliation",
+    verificationRelease: report.release,
     license: report.license, sourceUrl: report.sourceUrl, generatedAt,
     nutritionBasis: "per-100g-edible-portion",
     analyticMetadataPolicy: "Preserve USDA data_points, min, max, median, standard_error, derivation_id, acquisition years, footnotes, and LOQ when supplied. Never aggregate sample records or derive missing statistics.",
     portionPolicy: "Only positive USDA gram_weight values are convertible; missing or invalid weights remain non-convertible. No volume-to-mass or unit inference is performed.",
     foods: report.results.map(item => ({
-      fdcId: item.fdcId, description: item.sourceRecord.description,
+      fdcId: item.fdcId, verificationStatus: "bulk-verified",
+      verificationMethod: "official-bulk-csv-reconciliation",
+      verificationRelease: report.release,
+      description: item.sourceRecord.description,
       dataType: item.sourceRecord.dataType, publicationDate: item.sourceRecord.publicationDate,
       nutrients: item.values, nutrientSources: item.provenance,
       portions: item.portions.map(portion => ({ ...portion }))

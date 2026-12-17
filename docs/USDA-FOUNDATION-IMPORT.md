@@ -33,9 +33,9 @@ El script compara exclusivamente los FDC IDs ya incluidos en `usda-foundation-fo
 - El CSV oficial debe corresponder exactamente al release `2026-10` fijado en la semilla. Una versión distinta detiene la validación.
 - Lee `food_portion.csv` y conserva cada medida por FDC ID sin fusionar filas. Solo `gram_weight` numérico y positivo se marca como convertible; pesos ausentes o inválidos quedan como no convertibles. `amount`, unidad, descripción, modificador, número de observaciones y nota se conservan como metadatos.
 - No deduce gramos a partir de tazas, piezas, cucharadas, descripciones ni unidades de medida. Tampoco convierte volumen a masa.
-- La exportación JSON solo se escribe si todos los alimentos esperados coinciden.
+- La exportación JSON solo se escribe si todos los alimentos esperados coinciden. El informe de validación y cada alimento exportado incluyen `verificationStatus: "bulk-verified"`, el método `official-bulk-csv-reconciliation` y el release exacto cotejado. Si hay discrepancias, el informe queda `review-required` y no se genera exportación.
 
-## Alcance y limitación
+## Estado de verificación persistente\n\n`source-linked-unreconciled` significa que el registro tiene FDC ID y enlace de fuente, pero todavía no ha pasado por el CSV oficial. `bulk-verified` solo se emite en un informe/exportación creado por este validador cuando todos los alimentos esperados coinciden, el release es exacto y no existen discrepancias. Este estado describe la reconciliación con el archivo; no significa que los valores sean idénticos en todas las muestras ni que la composición de cualquier producto comercial sea igual.\n\n## Alcance y limitación
 
 Foundation Foods incluye datos de muestras individuales y variabilidad natural. El informe conserva los metadatos analíticos publicados por USDA para que NIÚMI pueda distinguir una cantidad reportada de su dispersión y método de derivación. USDA explica que algunos valores cero pueden representar límites de cuantificación (LOQ), no ausencia exacta del nutriente. El validador detiene la exportación ante filas duplicadas o valores debajo del LOQ en vez de promediar o asumir una cifra exacta.
 
