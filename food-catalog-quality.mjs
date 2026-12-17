@@ -41,7 +41,7 @@ function inspectFood(record) {
   const sourceType = sourceTypeMap[data.sourceType] || (["label", "official_database", "manual", "import"].includes(data.sourceType) ? data.sourceType : null);
   const sourceReference = String(data.sourceReference || "").trim();
   const sourceDateText = String(data.sourceDate || "").trim();
-  const sourceDate = sourceDateText && /^\\d{4}-\\d{2}-\\d{2}$/.test(sourceDateText) && !Number.isNaN(Date.parse(sourceDateText + "T00:00:00Z")) ? sourceDateText : null;
+  const sourceDate = sourceDateText && /^\d{4}-\d{2}-\d{2}$/.test(sourceDateText) && !Number.isNaN(Date.parse(sourceDateText + "T00:00:00Z")) ? sourceDateText : null;
   if (!sourceText) issues.push({ code: "SOURCE_MISSING", severity: "warning", field: "source" });
   if (sourceText && !sourceType) issues.push({ code: "SOURCE_TYPE_UNSPECIFIED", severity: "info", field: "sourceType" });
   if (sourceText && sourceType && ["official_database", "import"].includes(sourceType) && !sourceReference) issues.push({ code: "SOURCE_REFERENCE_MISSING", severity: "warning", field: "sourceReference" });
