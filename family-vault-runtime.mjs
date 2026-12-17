@@ -305,7 +305,19 @@ export class FamilyVaultRuntime {
           keyResolver:key=>prepared.keyring.getKey(key),canReadInternalPreference:()=>id==="owner"});
         await facade.allRecords(); await facade.allPreferences(); await facade.allOutbox();
       }
-      prepared.keyring.lock(); prepared.repository.lock();
+      if(!prepared.profileIds.includes(profileId)) {
+        throw new Error("El perfil de destino no existe en el respaldo; restauración cancelada.");
+      }
+      // Authenticate the destination profile before touching the active namespace.
+      // A wrong individual PIN must never leave the old vault replaced.
+      prepared.keyring.lock();
+      const access=profileId==="owner"
+        ? await authenticateFamilyAdmin(prepared.familyAccessState,pin)
+        : await authenticateFamilyProfile(prepared.familyAccessState,profileId,pin);
+      await prepared.base.setPreference("_familyAccessState",access.state);
+      if(!access.authenticated) throw new Error(access.reason==="locked"?"Acceso temporalmente bloqueado.":"PIN del perfil restaurado incorrecto; no se reemplazó la bóveda activa.");
+      prepared.familyAccessState=access.state;
+      await prepared.keyring.unlockProfile(profileId);
       const names=[...Object.values(STORE_MAP),"vaultMeta"];
       const readStores=[...Object.values(RESTORE_STORE_MAP)];
       const readTx=this.db.transaction(readStores,"readonly"),readFinished=transactionDone(readTx);
@@ -330,15 +342,7 @@ export class FamilyVaultRuntime {
         activatedAt:active.activatedAt,activeStoresReplaced:true}});
       await writeFinished;
       this.lock();
-      const current=await this.#prepare(familyVaultKey);
-      const access=profileId==="owner"
-        ? await authenticateFamilyAdmin(current.familyAccessState,pin)
-        : await authenticateFamilyProfile(current.familyAccessState,profileId,pin);
-      await current.base.setPreference("_familyAccessState",access.state);
-      if(!access.authenticated) throw new Error(access.reason==="locked"?"Acceso temporalmente bloqueado.":"PIN del perfil restaurado incorrecto.");
-      current.familyAccessState=access.state;
-      await current.keyring.unlockProfile(profileId);
-      this.#install(current,profileId);
+      this.#install(prepared,profileId);
       return {state:this.state,profileId,counts,restored:true};
     } catch(error) { prepared.keyring.lock(); prepared.repository.lock(); throw error; }
   }

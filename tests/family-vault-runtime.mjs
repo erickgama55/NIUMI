@@ -142,6 +142,22 @@ await assert.rejects(
 );
 assert.equal(runtime.state,"ready","A rejected restore must leave the active vault usable.");
 assert.equal((await runtime.getStorage().allRecords()).length,1);
+const activeBeforeWrongProfilePin=await metaAdapter.readMeta("familyVaultActive");
+const cutoverBeforeWrongProfilePin=await metaAdapter.readMeta("familyVaultCutover");
+const activeRowsBeforeWrongProfilePin=[...db.stores.get("profileVaultRecords").entries()];
+await assert.rejects(
+  ()=>runtime.activateRestore({familyVaultKey:family.key,authorizationPin:"135790",masterPin:"135790",
+    profileId:state.profiles[0].id,pin:"000000"}),
+  /PIN del perfil restaurado incorrecto/
+);
+assert.deepEqual(await metaAdapter.readMeta("familyVaultActive"),activeBeforeWrongProfilePin,
+  "A wrong destination profile PIN must not change the active marker.");
+assert.deepEqual(await metaAdapter.readMeta("familyVaultCutover"),cutoverBeforeWrongProfilePin,
+  "A wrong destination profile PIN must not change cutover metadata.");
+assert.deepEqual([...db.stores.get("profileVaultRecords").entries()],activeRowsBeforeWrongProfilePin,
+  "A wrong destination profile PIN must not replace active records.");
+assert.equal(runtime.state,"ready","A wrong destination profile PIN must preserve the currently unlocked vault.");
+assert.deepEqual((await runtime.getStorage().allRecords()).map(x=>x.data.privateFor),["owner"]);
 const restored=await runtime.activateRestore({
   familyVaultKey:family.key,authorizationPin:"135790",masterPin:"135790",profileId:"owner",pin:"135790"
 });
