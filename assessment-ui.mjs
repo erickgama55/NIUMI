@@ -23,7 +23,7 @@ const GROUPS = [
   ["dailyActivity","Actividad habitual del día","select",["","Principalmente sentado/a","Ligera","Moderada","Físicamente activa"]],
   ["activityLevel","Nivel general de actividad","select",["","sedentary","light","moderate","high"]],
   ["experience","Experiencia con ejercicio","select",["","none","beginner","intermediate","advanced"]],
-  ["exerciseDays","Días disponibles por semana","number"],["exerciseMinutes","Minutos disponibles por sesión","number"],
+  ["exerciseDays","Objetivo de sesiones por semana","number"],["availableDays","¿Qué días puedes entrenar habitualmente? (selección múltiple)","checks",["Lunes","Martes","Miércoles","Jueves","Viernes","Sábado","Domingo"]],["exerciseMinutes","Minutos disponibles por sesión","number"],
   ["exerciseLocation","¿Dónde prefieres entrenar?","select",["","Casa","Gimnasio","Exterior","Combinado"]],
   ["equipment","Equipo disponible","text"],["likedActivities","Actividades que disfrutas","text"],["dislikedActivities","Actividades que prefieres evitar","text"],["limitations","Molestias o limitaciones de movimiento (opcional)","textarea"]]},
  {id:"wellbeing",title:"6. Sueño e hidratación",fields:[

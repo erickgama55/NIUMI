@@ -75,3 +75,23 @@ assert.equal(chooseNextAction(recoveredSleep,{recovery:{recovery:2,recordedAt:"2
 assert.equal(chooseNextAction(recoveredSleep,{recovery:{stress:9,recordedAt:"2026-12-10T08:00:00"},now}).type,"checkin","Stale stress data must not influence today's recommendation.");
 assert.equal(buildRoutineDraft({equipment:"gym",minutes:45,recovery:{stress:8,recordedAt:"2026-12-15T08:00:00"},now}).status,"recovery","High recent stress should reduce routine intensity.");
 assert.equal(buildRoutineDraft({equipment:"gym",minutes:45,recovery:{recovery:2,recordedAt:"2026-12-15T08:00:00"},now}).status,"recovery","Low perceived recovery should reduce routine intensity.");
+
+const scheduleNow=new Date("2026-12-17T12:00:00");
+const exerciseSnapshot=buildDailySnapshot({records:[{kind:"ejercicio",createdAt:"2026-12-14T08:00:00",data:{duration:30}}],now:scheduleNow});
+const weekdayBlocked=chooseNextAction(exerciseSnapshot,{now:scheduleNow,preferences:{availableDays:["Lunes","Martes","Miércoles"]}});
+assert.equal(weekdayBlocked.type,"planned_rest","Do not recommend training on a weekday explicitly marked unavailable.");
+const targetMet=chooseNextAction(exerciseSnapshot,{now:scheduleNow,records:[{kind:"ejercicio",createdAt:"2026-12-14T08:00:00",data:{duration:30}}],preferences:{exerciseDays:1}});
+assert.equal(targetMet.type,"weekly_target_met","Do not recommend extra sessions after the weekly target is already met.");
+const targetFromObjective=chooseNextAction(exerciseSnapshot,{now:scheduleNow,records:[{kind:"ejercicio",createdAt:"2026-12-14T08:00:00",data:{duration:30}},{kind:"objetivos",createdAt:"2026-12-01T08:00:00",data:{area:"Actividad",metric:"sesiones por semana",target:"1",status:"En curso"}}]});
+assert.equal(targetFromObjective.type,"weekly_target_met","Use an explicit active weekly activity objective.");
+const scheduledWeek=[{kind:"ejercicio",createdAt:"2026-12-14T08:00:00",data:{duration:30}},{id:"later",kind:"agenda",createdAt:"2026-12-17T08:00:00",data:{type:"Entrenamiento",date:"2026-12-18",status:"Confirmado"}}];
+const scheduledWeekAction=chooseNextAction(exerciseSnapshot,{now:scheduleNow,records:scheduledWeek,preferences:{exerciseDays:1}});
+assert.equal(scheduledWeekAction.type,"weekly_target_met","A future confirmed session this week counts toward the weekly plan.");
+const doneAgenda=[{kind:"ejercicio",createdAt:"2026-12-14T08:00:00",data:{duration:30}},{id:"done",kind:"agenda",createdAt:"2026-12-17T08:00:00",data:{type:"Entrenamiento",date:"2026-12-16",status:"Realizado"}}];
+const doneAgendaAction=chooseNextAction(exerciseSnapshot,{now:scheduleNow,records:doneAgenda,preferences:{exerciseDays:1}});
+assert.equal(doneAgendaAction.type,"weekly_target_met","A completed agenda training counts toward the weekly target.");
+const otherProfile=[{id:"other",profileId:"b",kind:"agenda",createdAt:"2026-12-17T08:00:00",data:{type:"Entrenamiento",date:"2026-12-18",status:"Confirmado"}}];
+const isolatedAction=chooseNextAction(exerciseSnapshot,{now:scheduleNow,records:otherProfile,preferences:{profileId:"a",exerciseDays:1}});
+assert.notEqual(isolatedAction.type,"weekly_target_met","Another profile's agenda must not count toward this profile's target.");
+const noAvailability=chooseNextAction(exerciseSnapshot,{now:scheduleNow,preferences:{}});
+assert.equal(noAvailability.type,"activity","Missing availability must not be interpreted as an unavailable day.");

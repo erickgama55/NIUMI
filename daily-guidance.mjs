@@ -59,8 +59,31 @@ export function chooseNextAction(snapshot, {assessment=null, recovery=null, pref
     return {type:"safety",title:"Prioriza tu seguridad",message:"Tu evaluación indica que la actividad requiere revisión. Evita una recomendación automática y sigue la orientación profesional.",action:"review"};
   const current=new Date(now), today=dayKey(current);
   const scoped=(records||[]).filter(r=>!preferences.profileId||(r.profileId||"owner")===preferences.profileId);
-  const scheduled=scoped.filter(r=>r.kind==="agenda"&&String(r.data?.date||"").slice(0,10)===today&&/entrenamiento/i.test(String(r.data?.type||""))&&!/cancelad|realizad/i.test(String(r.data?.status||"")));
-  const scheduledItem=scheduled.sort((a,b)=>String(a.data?.time||"").localeCompare(String(b.data?.time||"")))[0];
+  const dateParts=today?.split("-").map(Number)||[];
+  const todayLocal=dateParts.length===3?new Date(dateParts[0],dateParts[1]-1,dateParts[2]):current;
+  const weekStart=new Date(todayLocal.getFullYear(),todayLocal.getMonth(),todayLocal.getDate());
+  weekStart.setDate(weekStart.getDate()-(weekStart.getDay()+6)%7);
+  const weekEnd=new Date(weekStart);weekEnd.setDate(weekEnd.getDate()+7);
+  const weekKey=value=>{const key=String(value||"").slice(0,10);return /^\d{4}-\d{2}-\d{2}$/.test(key)?key:null;};
+  const inCurrentWeek=value=>{const key=weekKey(value);if(!key)return false;const parts=key.split("-").map(Number);const date=new Date(parts[0],parts[1]-1,parts[2]);return date>=weekStart&&date<weekEnd;};
+  const isTraining=r=>r.kind==="agenda"&&/entrenamiento/i.test(String(r.data?.type||""));
+  const agendaTraining=scoped.filter(isTraining);
+  const activeWeekAgenda=agendaTraining.filter(r=>inCurrentWeek(r.data?.date)&&!/cancelad|realizad/i.test(String(r.data?.status||"")));
+  const completedAgenda=agendaTraining.filter(r=>inCurrentWeek(r.data?.date)&&/realizad/i.test(String(r.data?.status||"")));
+  const completedExercise=scoped.filter(r=>r.kind==="ejercicio"&&inCurrentWeek(r.createdAt));
+  const weeklyCompleted=Math.max(completedAgenda.length,completedExercise.length);
+  const weeklyPlanned=activeWeekAgenda.length;
+  const weeklyCount=weeklyCompleted+weeklyPlanned;
+  const availableDays=assessment?.exercise?.availableDays??preferences.availableDays;
+  const dayNames=["domingo","lunes","martes","miercoles","jueves","viernes","sabado"];
+  const todayName=dayNames[todayLocal.getDay()];
+  const normalizedDays=Array.isArray(availableDays)?availableDays.map(value=>String(value).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("es-MX").trim()):null;
+  const availabilityKnown=normalizedDays!==null&&normalizedDays.length>0;
+  const todayAvailable=!availabilityKnown||normalizedDays.includes(todayName);
+  const objectiveTarget=scoped.filter(r=>r.kind==="objetivos"&&/^(actividad|fuerza)$/i.test(String(r.data?.area||""))&&/^en curso$/i.test(String(r.data?.status||""))&&/(sesiones|dias)\s*(por|a la)\s*semana/i.test(String(r.data?.metric||""))).map(r=>Number(String(r.data?.target||"").match(/\d+(?:[.,]\d+)?/)?.[0]?.replace(",","."))).find(value=>Number.isFinite(value)&&value>0);
+  const targetDays=n(assessment?.exercise?.weeklyTargetDays??preferences.exerciseDays??objectiveTarget);
+  const scheduledToday=activeWeekAgenda.filter(r=>weekKey(r.data?.date)===today);
+  const scheduledItem=scheduledToday.sort((a,b)=>String(a.data?.time||"").localeCompare(String(b.data?.time||"")))[0];
   const recoveryIsFresh=isRecordFresh({recordedAt:recovery?.recordedAt},{now,maxAgeHours:36});
   const fatigue=recoveryIsFresh?n(recovery?.fatigue):null, soreness=recoveryIsFresh?n(recovery?.soreness):null, stress=recoveryIsFresh?n(recovery?.stress):null, recoveryQuality=recoveryIsFresh?n(recovery?.recovery):null, sleep=snapshot?.sleep?.hours;
   if((sleep!==null&&sleep!==undefined&&sleep<6)||(fatigue!==null&&fatigue>=7)||(soreness!==null&&soreness>=7)||(stress!==null&&stress>=8)||(recoveryQuality!==null&&recoveryQuality<=2))
@@ -73,6 +96,10 @@ export function chooseNextAction(snapshot, {assessment=null, recovery=null, pref
   if(snapshot?.water?.consumed!==null&&snapshot?.water?.remaining!==null&&snapshot.water.remaining>=250)
     return {type:"hydration",title:"Tu hidratación aún puede avanzar",message:"Te faltan "+Math.round(snapshot.water.remaining)+" ml para alcanzar la referencia personal que configuraste.",action:"water"};
   if(snapshot?.exercise?.daysSince!==null&&snapshot?.exercise?.daysSince>=2){
+    if(targetDays!==null&&weeklyCount>=targetDays)
+      return {type:"weekly_target_met",title:"Tu objetivo semanal de actividad ya está cubierto",message:"Ya tienes registradas o programadas suficientes sesiones para la meta semanal que definiste. Puedes priorizar recuperación o elegir otra área de bienestar.",action:"rest",weeklyCount,targetDays};
+    if(availabilityKnown&&!todayAvailable)
+      return {type:"planned_rest",title:"Hoy no es uno de tus días disponibles",message:"Tu disponibilidad habitual no incluye hoy. Puedes descansar o atender otra prioridad; NIÚMI no te propondrá entrenar en un día que marcaste como no disponible.",action:"rest",availableDays};
     const time=String(preferences.timeAvailable||"");
     const shortTime=/menos de 15|15.?30/i.test(time);
     const activity=String(preferences.likedActivities||"").trim();
