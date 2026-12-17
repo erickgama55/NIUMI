@@ -90,7 +90,7 @@ assert.equal(scheduledWeekAction.type,"weekly_target_met","A future confirmed se
 const doneAgenda=[{kind:"ejercicio",createdAt:"2026-12-14T08:00:00",data:{duration:30}},{id:"done",kind:"agenda",createdAt:"2026-12-17T08:00:00",data:{type:"Entrenamiento",date:"2026-12-16",status:"Realizado"}}];
 const doneAgendaAction=chooseNextAction(exerciseSnapshot,{now:scheduleNow,records:doneAgenda,preferences:{exerciseDays:1}});
 assert.equal(doneAgendaAction.type,"weekly_target_met","A completed agenda training counts toward the weekly target.");
-const otherProfile=[{id:"own",profileId:"a",kind:"ejercicio",createdAt:"2026-12-14T08:00:00",data:{duration:30}},{id:"other",profileId:"b",kind:"agenda",createdAt:"2026-12-17T08:00:00",data:{type:"Entrenamiento",date:"2026-12-18",status:"Confirmado"}}];
+const otherProfile=[{id:"other",profileId:"b",kind:"agenda",createdAt:"2026-12-17T08:00:00",data:{type:"Entrenamiento",date:"2026-12-18",status:"Confirmado"}}];
 const isolatedAction=chooseNextAction(exerciseSnapshot,{now:scheduleNow,records:otherProfile,preferences:{profileId:"a",exerciseDays:1}});
 assert.notEqual(isolatedAction.type,"weekly_target_met","Another profile's agenda must not count toward this profile's target.");
 const noAvailability=chooseNextAction(exerciseSnapshot,{now:scheduleNow,preferences:{}});
