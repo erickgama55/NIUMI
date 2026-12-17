@@ -7,9 +7,15 @@
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#f3f8f5",
+  "background_color": "#10191b",
   "theme_color": "#14272d",
   "icons": [
+    {
+      "src": "/assets/niumi-apple-touch-icon.png?v=3.3.1",
+      "sizes": "180x180",
+      "type": "image/png",
+      "purpose": "any"
+    },
     {
       "src": "/assets/niumi-icon.svg",
       "sizes": "any",
