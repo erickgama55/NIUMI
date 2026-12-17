@@ -27,6 +27,7 @@ El script compara exclusivamente los FDC IDs ya incluidos en `usda-foundation-fo
 - Comprueba unidades: g para macronutrientes/fibra, mg para sodio y kcal para energía.
 - Si aparecen dos bases de energía o más de una fila para el mismo alimento/nutriente, marca el registro como ambiguo. No promedia muestras ni selecciona una arbitrariamente.
 - Los nutrientes ausentes permanecen `null`; nunca se convierten a cero.
+- Conserva `data_points`, `min`, `max`, `median`, `standard_error`, `derivation_id`, años de adquisición, `footnote` y `loq` cuando el CSV los proporcione. No calcula estadísticas faltantes ni combina muestras. Comprueba que los rangos mínimo/máximo sean coherentes y que el error estándar no sea negativo.
 - Conserva el campo `loq` (límite de cuantificación). Si USDA registra cantidad cero con un LOQ positivo, marca el dato como debajo del límite y bloquea la coincidencia para evitar tratarlo como cero exacto.
 - Compara con tolerancias explícitas para diferencias de redondeo. Una discrepancia impide la exportación.
 - El CSV oficial debe corresponder exactamente al release `2026-10` fijado en la semilla. Una versión distinta detiene la validación.
@@ -36,7 +37,7 @@ El script compara exclusivamente los FDC IDs ya incluidos en `usda-foundation-fo
 
 ## Alcance y limitación
 
-Foundation Foods incluye datos de muestras individuales y variabilidad natural. USDA explica que algunos valores cero pueden representar límites de cuantificación (LOQ), no ausencia exacta del nutriente. El validador detiene la exportación ante filas duplicadas o valores debajo del LOQ en vez de promediar o asumir una cifra exacta.
+Foundation Foods incluye datos de muestras individuales y variabilidad natural. El informe conserva los metadatos analíticos publicados por USDA para que NIÚMI pueda distinguir una cantidad reportada de su dispersión y método de derivación. USDA explica que algunos valores cero pueden representar límites de cuantificación (LOQ), no ausencia exacta del nutriente. El validador detiene la exportación ante filas duplicadas o valores debajo del LOQ en vez de promediar o asumir una cifra exacta.
 
 El archivo oficial no se descarga ni se procesa durante el uso de NIÚMI. El comando local requiere también `food_portion.csv` para adjuntar las medidas documentadas al informe. La validación se realiza localmente al ejecutar este comando.
 

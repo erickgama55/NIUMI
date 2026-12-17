@@ -58,6 +58,7 @@ export function validateUsdaFoundationCsv({ foodCsv, foodNutrientCsv, nutrientCs
       gramWeight: validWeight ? gramWeight : null,
       weightStatus: validWeight ? "documented" : (String(row.gram_weight ?? "").trim() ? "invalid" : "unavailable"),
       dataPoints: numeric(row.data_points),
+      minYearAcquired: numeric(row.min_year_acquired),
       footnote: row.footnote || "",
       convertible: validWeight
     });
@@ -123,12 +124,37 @@ export function validateUsdaFoundationCsv({ foodCsv, foodNutrientCsv, nutrientCs
       }
       const amount = numeric(matches[0].amount);
       const loq = numeric(matches[0].loq);
+      const optionalNumeric = field => numeric(matches[0][field]);
+      const analyticMetadata = {
+        foodNutrientRowId: matches[0].id || null,
+        derivationId: matches[0].derivation_id || null,
+        dataPoints: optionalNumeric("data_points"),
+        min: optionalNumeric("min"),
+        max: optionalNumeric("max"),
+        median: optionalNumeric("median"),
+        standardError: optionalNumeric("standard_error"),
+        minYearAcquired: optionalNumeric("min_year_acquired"),
+        maxYearAcquired: optionalNumeric("max_year_acquired"),
+        footnote: matches[0].footnote || ""
+      };
+      for (const field of ["dataPoints", "min", "max", "median", "standardError", "minYearAcquired", "maxYearAcquired"]) {
+        const rawField = field.replace(/[A-Z]/g, letter => "_" + letter.toLowerCase());
+        if (String(matches[0][rawField] ?? "").trim() && !Number.isFinite(analyticMetadata[field])) {
+          issues.push({ code: "invalid-analytic-metadata", nutrient: key, field, detail: "Metadato analítico no numérico: " + field + "." });
+        }
+      }
+      if (Number.isFinite(analyticMetadata.min) && Number.isFinite(analyticMetadata.max) && analyticMetadata.min > analyticMetadata.max) {
+        issues.push({ code: "invalid-analytic-range", nutrient: key, detail: "El mínimo reportado supera al máximo." });
+      }
+      if (Number.isFinite(analyticMetadata.standardError) && analyticMetadata.standardError < 0) {
+        issues.push({ code: "invalid-standard-error", nutrient: key, detail: "El error estándar no puede ser negativo." });
+      }
       if (!Number.isFinite(amount) || amount < 0) {
         issues.push({ code: "invalid-amount", nutrient: key, detail: "Cantidad no numérica o negativa para " + key + "." });
         continue;
       }
       values[key] = amount;
-      provenance[key] = { nutrientId: Number(nutrientId), nutrientName: meta.name, unit: meta.unit_name, loq: Number.isFinite(loq) ? loq : null };
+      provenance[key] = { nutrientId: Number(nutrientId), nutrientName: meta.name, unit: meta.unit_name, loq: Number.isFinite(loq) ? loq : null, ...analyticMetadata };
       if (amount === 0 && Number.isFinite(loq) && loq > 0) {
         issues.push({ code: "below-quantification-limit", nutrient: key, amount, loq, detail: "USDA reporta cero con un límite de cuantificación positivo; no debe interpretarse como cero exacto." });
       }
@@ -172,6 +198,7 @@ export function buildUsdaFoundationExport(report, { generatedAt = new Date().toI
     schemaVersion: 2, dataset: report.dataset, release: report.release,
     license: report.license, sourceUrl: report.sourceUrl, generatedAt,
     nutritionBasis: "per-100g-edible-portion",
+    analyticMetadataPolicy: "Preserve USDA data_points, min, max, median, standard_error, derivation_id, acquisition years, footnotes, and LOQ when supplied. Never aggregate sample records or derive missing statistics.",
     portionPolicy: "Only positive USDA gram_weight values are convertible; missing or invalid weights remain non-convertible. No volume-to-mass or unit inference is performed.",
     foods: report.results.map(item => ({
       fdcId: item.fdcId, description: item.sourceRecord.description,
