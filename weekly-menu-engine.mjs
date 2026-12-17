@@ -223,7 +223,7 @@ export function generateWeeklyMenu({
   mealTypes = ["Desayuno", "Comida", "Cena"], servings = 1, budgetPerDay = null,
   targetsPerMeal = {}, preferences = {}, equivalences = []
 } = {}) {
-  const stock = summarizeMenuInventory(inventory, equivalences);
+  const stock = summarizeMenuInventory(inventory);
   const eligible = recipes.filter(recipe => recipe?.id && recipeIngredients(recipe, equivalences).length && recipeAllowed(recipe, preferences));
   const used = new Set(), ingredientUse = new Map(), proteinUse = new Map(), draft = [];
   const count = Math.max(1, Math.floor(n(servings) || 1));
@@ -283,7 +283,7 @@ export function buildWeeklyShoppingList({ plans = [], recipes = [], inventory = 
 
 /** Emergency suggestions require every ingredient quantity to be known and fully covered. */
 export function buildEmergencyWeeklyMeals({ recipes = [], inventory = [], servings = 1, limit = 10, equivalences = [] } = {}) {
-  const stock = summarizeMenuInventory(inventory, equivalences), count = Math.max(1, Math.floor(n(servings) || 1));
+  const stock = summarizeMenuInventory(inventory), count = Math.max(1, Math.floor(n(servings) || 1));
   return recipes.map(recipe => {
     const ingredients = recipeIngredients(recipe, equivalences);
     if (!ingredients.length || ingredients.some(item => !(item.grams > 0))) return null;
