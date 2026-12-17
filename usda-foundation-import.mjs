@@ -9,7 +9,9 @@ const NUTRIENTS = Object.freeze({
   1079: { key: "fiber", label: "Fiber, total dietary", unit: "g" },
   1093: { key: "sodium", label: "Sodium, Na", unit: "mg" },
   1008: { key: "calories", label: "Energy", unit: "kcal" },
-  2048: { key: "calories", label: "Energy", unit: "kcal" }
+  2047: { key: "calories", label: "Metabolizable Energy (Atwater General Factor)", unit: "kcal" },
+  2048: { key: "calories", label: "Metabolizable Energy (Atwater Specific Factor)", unit: "kcal" },
+  1008: { key: "calories", label: "Legacy Energy", unit: "kcal" }
 });
 const DEFAULT_TOLERANCE = Object.freeze({ calories: 0.02, protein: 0.002, carbs: 0.002, fat: 0.002, fiber: 0.002, sodium: 0.02 });
 const norm = value => String(value ?? "").trim().toLowerCase().replace(/[_\s]+/g, " ");
@@ -66,7 +68,9 @@ export function validateUsdaFoundationCsv({ foodCsv, foodNutrientCsv, nutrientCs
     const idsForField = key => {
       if (key !== "calories") return Object.entries(NUTRIENTS).filter(([, meta]) => meta.key === key).map(([nutrientId]) => nutrientId);
       if (expected.energyBasis === "Atwater specific factors") return ["2048"];
-      if (expected.energyBasis === "USDA reported energy") return ["1008"];
+      if (expected.energyBasis === "Atwater general factors") return ["2047"];
+      if (expected.energyBasis === "USDA reported energy") return ["2047", "2048"];
+      if (expected.energyBasis === "Legacy energy") return ["1008"];
       issues.push({ code: "energy-basis-undefined", nutrient: key, detail: "La semilla debe declarar la base de energía antes de validar calorías." });
       return [];
     };
@@ -97,12 +101,16 @@ export function validateUsdaFoundationCsv({ foodCsv, foodNutrientCsv, nutrientCs
         continue;
       }
       const amount = numeric(matches[0].amount);
+      const loq = numeric(matches[0].loq);
       if (!Number.isFinite(amount) || amount < 0) {
         issues.push({ code: "invalid-amount", nutrient: key, detail: "Cantidad no numérica o negativa para " + key + "." });
         continue;
       }
       values[key] = amount;
-      provenance[key] = { nutrientId: Number(nutrientId), nutrientName: meta.name, unit: meta.unit_name };
+      provenance[key] = { nutrientId: Number(nutrientId), nutrientName: meta.name, unit: meta.unit_name, loq: Number.isFinite(loq) ? loq : null };
+      if (amount === 0 && Number.isFinite(loq) && loq > 0) {
+        issues.push({ code: "below-quantification-limit", nutrient: key, amount, loq, detail: "USDA reporta cero con un límite de cuantificación positivo; no debe interpretarse como cero exacto." });
+      }
       const expectedValue = expected[key];
       if (expectedValue === null || expectedValue === undefined) {
         issues.push({ code: "unexpected-reported-value", nutrient: key, detail: "La semilla deja " + key + " sin informar, pero el CSV contiene un valor." });
