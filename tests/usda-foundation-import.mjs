@@ -19,13 +19,23 @@ const foodNutrientCsv = `fdc_id,nutrient_id,amount,loq
 123,2048,50,
 123,1093,10,`;
 const expected = [{ fdcId:123, name:"Test food", protein:2, fat:3, carbs:4, calories:50, energyBasis:"Atwater specific factors", fiber:null, sodium:10 }];
-const report = validateUsdaFoundationCsv({ foodCsv, foodNutrientCsv, nutrientCsv, expectedFoods:expected, release:"2026-10" });
+const foodPortionCsv = `id,fdc_id,seq_num,amount,measure_unit_id,portion_description,modifier,gram_weight,data_points,footnote\n1,123,1,1,9999,1 portion,raw,85,3,Measured portion\n2,123,2,1,9999,1 household measure,raw,,,1,Weight not reported\n3,123,3,1,9999,Invalid measure,raw,0,1,Zero weight`;
+const report = validateUsdaFoundationCsv({ foodCsv, foodNutrientCsv, nutrientCsv, foodPortionCsv, expectedFoods:expected, release:"2026-10" });
 assert.equal(report.status,"matched");
 assert.equal(report.results[0].values.fiber,null);
 assert.equal(report.results[0].provenance.calories.nutrientId,2048);
+assert.equal(report.results[0].portions.length,3);
+assert.equal(report.results[0].portions[0].gramWeight,85);
+assert.equal(report.results[0].portions[0].convertible,true);
+assert.equal(report.results[0].portions[1].gramWeight,null);
+assert.equal(report.results[0].portions[1].convertible,false);
+assert.equal(report.results[0].portions[2].weightStatus,"invalid");
 const exported = buildUsdaFoundationExport(report,{generatedAt:"2026-12-16"});
 assert.equal(exported.foods[0].nutrients.fiber,null);
 assert.equal(exported.foods[0].nutrients.calories,50);
+assert.equal(exported.schemaVersion,2);
+assert.equal(exported.foods[0].portions[0].gramWeight,85);
+assert.equal(exported.foods[0].portions[1].convertible,false);
 assert.throws(()=>buildUsdaFoundationExport({...report,status:"review"}),/discrepancias/);
 
 const duplicate = validateUsdaFoundationCsv({foodCsv,foodNutrientCsv:foodNutrientCsv+`\n123,1003,2,`,nutrientCsv,expectedFoods:expected});
