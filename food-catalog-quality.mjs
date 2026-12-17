@@ -74,7 +74,7 @@ export function auditFoodCatalog(records = []) {
   const issueCount = foods.reduce((sum, food) => sum + food.issues.length, 0);
   return {
     total: foods.length,
-    complete: foods.filter(food => food.completeMacros && food.portion.massGrams !== null).length,
+    complete: foods.filter(food => food.completeMacros && Number(food.portion.massGrams) > 0).length,
     incomplete: foods.filter(food => !food.completeMacros).length,
     possibleDuplicateGroups: possibleDuplicates.length,
     issueCount,
