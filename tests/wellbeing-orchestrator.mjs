@@ -42,3 +42,30 @@ assert.ok(draft.items.length>0);
 assert.ok(draft.items.every(x=>x.sets===1));
 assert.equal(buildAdaptiveRoutine({assessment:{exercise:{status:"review_required"}}}).status,"review_required");
 console.log("NIÚMI wellbeing orchestrator: PASS");
+
+const weeklyBase=[
+ {id:"done-log",profileId:"a",kind:"ejercicio",createdAt:"2026-12-14T08:00:00Z",data:{duration:30}},
+ {id:"done-agenda",profileId:"a",kind:"agenda",createdAt:"2026-12-14T07:00:00Z",data:{type:"Entrenamiento",date:"2026-12-14",status:"Realizado"}},
+ {id:"planned",profileId:"a",kind:"agenda",createdAt:"2026-12-15T07:00:00Z",data:{type:"Entrenamiento",date:"2026-12-18",status:"Confirmado"}},
+ {id:"cancelled",profileId:"a",kind:"agenda",createdAt:"2026-12-15T07:00:00Z",data:{type:"Entrenamiento",date:"2026-12-19",status:"Cancelado"}},
+ {id:"foreign",profileId:"b",kind:"ejercicio",createdAt:"2026-12-15T08:00:00Z",data:{duration:45}}
+];
+const weeklyPlan=buildIntegratedWellbeing({records:weeklyBase,profileId:"a",assessment:{exercise:{weeklyTargetDays:3,availableDays:["Lunes","Miércoles","Viernes"]}},now}).weeklyTraining;
+assert.equal(weeklyPlan.targetDays,3);
+assert.equal(weeklyPlan.completedDays,1,"A completed session and its Agenda record on the same day count once.");
+assert.equal(weeklyPlan.plannedDays,1,"Only active Agenda sessions count as planned.");
+assert.equal(weeklyPlan.remainingDays,1);
+assert.equal(weeklyPlan.status,"needs_scheduling");
+assert.deepEqual(weeklyPlan.nextAvailableDays.map(x=>x.date),["2026-12-21"],"Only future available days without a completed or scheduled session are suggested.");
+const unknownAvailability=buildIntegratedWellbeing({records:weeklyBase,profileId:"a",assessment:{exercise:{weeklyTargetDays:3}},now}).weeklyTraining;
+assert.equal(unknownAvailability.status,"availability_unknown","Missing availability remains unknown, not unavailable.");
+assert.equal(unknownAvailability.availableDays,null);
+const unknownTarget=buildIntegratedWellbeing({records:weeklyBase,profileId:"a",now}).weeklyTraining;
+assert.equal(unknownTarget.status,"target_unknown","No weekly target must not be inferred from a random record.");
+const objectivePlan=buildIntegratedWellbeing({records:[...weeklyBase,{id:"goal",profileId:"a",kind:"objetivos",createdAt:"2026-12-01T08:00:00Z",data:{area:"Actividad",metric:"sesiones por semana",target:"1",status:"En curso"}}],profileId:"a",now}).weeklyTraining;
+assert.equal(objectivePlan.targetDays,1,"An explicit active weekly activity objective supplies the target.");
+assert.equal(objectivePlan.status,"target_met");
+const routinePlan=buildIntegratedWellbeing({records:[{id:"routine",profileId:"a",kind:"rutinas",createdAt:"2026-12-01T08:00:00Z",data:{frequency:2}}],profileId:"a",now}).weeklyTraining;
+assert.equal(routinePlan.targetDays,2,"A saved structured routine can supply frequency only when no explicit target exists.");
+const safetyPlan=buildIntegratedWellbeing({records:weeklyBase,profileId:"a",assessment:{flags:["exercise_symptoms"],exercise:{weeklyTargetDays:3}},now}).weeklyTraining;
+assert.equal(safetyPlan.status,"review_required","Safety restrictions override weekly planning.");
