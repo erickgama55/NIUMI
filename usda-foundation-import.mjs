@@ -8,7 +8,6 @@ const NUTRIENTS = Object.freeze({
   1005: { key: "carbs", label: "Carbohydrate, by difference", unit: "g" },
   1079: { key: "fiber", label: "Fiber, total dietary", unit: "g" },
   1093: { key: "sodium", label: "Sodium, Na", unit: "mg" },
-  1008: { key: "calories", label: "Energy", unit: "kcal" },
   2047: { key: "calories", label: "Metabolizable Energy (Atwater General Factor)", unit: "kcal" },
   2048: { key: "calories", label: "Metabolizable Energy (Atwater Specific Factor)", unit: "kcal" },
   1008: { key: "calories", label: "Legacy Energy", unit: "kcal" }
