@@ -220,16 +220,19 @@ export class FamilyVaultRuntime {
         const facade=new ProfileEncryptedStorage({base:prepared.base,activeProfileId:()=>id,keyResolver:key=>prepared.keyring.getKey(key),canReadInternalPreference:()=>id==="owner"});
         await facade.allRecords(); await facade.allPreferences(); await facade.allOutbox();
       }
+      if(!prepared.profileIds.includes(profileId)) throw new Error("El perfil solicitado no existe en la bóveda familiar.");
+      // Authenticate and unlock the destination before committing activation metadata.
+      // A wrong individual PIN must leave the verified staging and legacy namespace untouched.
       prepared.keyring.lock();
-      const marker=await commitActivation(this.db,status);
-      if(marker?.status!=="active"||marker.sourceFingerprint!==status.sourceFingerprint) throw new Error("No se pudo confirmar el marcador de activación.");
       const access=profileId==="owner"
         ? await authenticateFamilyAdmin(prepared.familyAccessState,pin)
         : await authenticateFamilyProfile(prepared.familyAccessState,profileId,pin);
       await prepared.base.setPreference("_familyAccessState",access.state);
-      if(!access.authenticated) throw new Error(access.reason==="locked"?"Acceso temporalmente bloqueado.":"PIN del perfil incorrecto.");
+      if(!access.authenticated) throw new Error(access.reason==="locked"?"Acceso temporalmente bloqueado.":"PIN del perfil incorrecto; la bóveda familiar no fue activada.");
       prepared.familyAccessState=access.state;
       await prepared.keyring.unlockProfile(profileId);
+      const marker=await commitActivation(this.db,status);
+      if(marker?.status!=="active"||marker.sourceFingerprint!==status.sourceFingerprint) throw new Error("No se pudo confirmar el marcador de activación.");
       this.#install(prepared,profileId);
       return {state:this.state,profileId,counts};
     } catch(error) { prepared.keyring.lock(); prepared.repository.lock(); throw error; }

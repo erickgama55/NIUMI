@@ -91,6 +91,21 @@ const runtime=new FamilyVaultRuntime({db});
 await assert.rejects(()=>runtime.unlockProfile({familyVaultKey:family.key,profileId:"owner",pin:"135790"}),/activación íntegra/);
 await assert.rejects(()=>runtime.activate({familyVaultKey:family.key,masterPin:"000000",profileId:"owner",pin:"135790"}),/PIN maestro incorrecto/);
 assert.equal((await metaAdapter.readMeta("familyVaultCutover")).status,"verified-not-activated");
+const activeBeforeWrongActivationPin=await metaAdapter.readMeta("familyVaultActive");
+const cutoverBeforeWrongActivationPin=await metaAdapter.readMeta("familyVaultCutover");
+const rowsBeforeWrongActivationPin=[...db.stores.get("profileVaultRecords").entries()];
+await assert.rejects(
+  ()=>runtime.activate({familyVaultKey:family.key,authorizationPin:"135790",masterPin:"135790",
+    profileId:state.profiles[0].id,pin:"000000"}),
+  /PIN del perfil incorrecto; la bóveda familiar no fue activada/
+);
+assert.equal(await metaAdapter.readMeta("familyVaultActive"),activeBeforeWrongActivationPin,
+  "A wrong destination PIN must not create the active marker.");
+assert.deepEqual(await metaAdapter.readMeta("familyVaultCutover"),cutoverBeforeWrongActivationPin,
+  "A wrong destination PIN must preserve verified cutover metadata.");
+assert.deepEqual([...db.stores.get("profileVaultRecords").entries()],rowsBeforeWrongActivationPin,
+  "A wrong destination PIN must not replace or modify staged rows.");
+assert.equal(runtime.state,"locked","A failed activation must leave the runtime locked.");
 const activated=await runtime.activate({familyVaultKey:family.key,authorizationPin:"135790",masterPin:"135790",profileId:"owner",pin:"135790"});
 assert.equal(activated.state,"ready");
 assert.equal(activated.profileId,"owner");
