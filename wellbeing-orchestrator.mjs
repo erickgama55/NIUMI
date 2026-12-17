@@ -9,6 +9,87 @@ const dateValue = value => { const n = Date.parse(value); return Number.isFinite
 const median = values => { const sorted=[...values].sort((a,b)=>a-b); if(!sorted.length)return null; const m=Math.floor(sorted.length/2); return sorted.length%2?sorted[m]:(sorted[m-1]+sorted[m])/2; };
 
 /**
+ * Weekly training coordination from confirmed targets, real logs and Agenda.
+ * Counts calendar days once, so a completed log and its Agenda entry never double count.
+ * Missing targets or availability remain explicitly unknown.
+ */
+export function buildWeeklyTrainingPlan({records=[],profileId="owner",assessment=null,preferences={},now=new Date()}={}) {
+  const scoped=(records||[]).filter(record=>(record.profileId||"owner")===profileId);
+  const exerciseStatus=assessment?.exercise?.status;
+  if(assessment?.flags?.includes("exercise_symptoms")||exerciseStatus==="review_required"||exerciseStatus==="restricted")
+    return {status:"review_required",targetDays:null,completedDays:0,plannedDays:0,remainingDays:null,availableDays:null,nextAvailableDays:[],message:"La evaluación requiere revisión antes de planificar actividad."};
+  const current=new Date(now);
+  const dayKey=value=>{
+    if(typeof value==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(value))return value;
+    const date=new Date(value);
+    return Number.isNaN(date.getTime())?null:String(date.getFullYear()).padStart(4,"0")+"-"+String(date.getMonth()+1).padStart(2,"0")+"-"+String(date.getDate()).padStart(2,"0");
+  };
+  const today=dayKey(current);
+  const parts=today.split("-").map(Number);
+  const monday=new Date(parts[0],parts[1]-1,parts[2]);
+  monday.setDate(monday.getDate()-(monday.getDay()+6)%7);
+  const weekStart=dayKey(monday);
+  const weekEndDate=new Date(monday);weekEndDate.setDate(weekEndDate.getDate()+7);
+  const weekEnd=dayKey(weekEndDate);
+  const inWeek=value=>{const key=dayKey(value);return key!==null&&key>=weekStart&&key<weekEnd;};
+  const completed=new Set();
+  const planned=new Set();
+  for(const record of scoped){
+    if(record.kind==="ejercicio"){
+      const key=dayKey(record.createdAt);
+      if(key&&inWeek(key))completed.add(key);
+    }
+    if(record.kind==="agenda"&&/entrenamiento/i.test(String(record.data?.type||""))){
+      const key=dayKey(record.data?.date);
+      if(!key||!inWeek(key))continue;
+      const status=normalize(record.data?.status);
+      if(status==="realizado")completed.add(key);
+      else if(status!=="cancelado"&&!completed.has(key))planned.add(key);
+    }
+  }
+  for(const key of completed)planned.delete(key);
+  const latestRoutine=scoped.filter(record=>record.kind==="rutinas"&&number(record.data?.frequency)>0)
+    .sort((a,b)=>dateValue(b.updatedAt||b.createdAt)-dateValue(a.updatedAt||a.createdAt))[0];
+  const objectiveTarget=scoped.filter(record=>record.kind==="objetivos"&&/^(actividad|fuerza)$/i.test(String(record.data?.area||""))&&normalize(record.data?.status)==="en curso"&&/(sesiones|dias)\s*(por|a la)\s*semana/i.test(String(record.data?.metric||"")))
+    .map(record=>Number(String(record.data?.target||"").match(/\d+(?:[.,]\d+)?/)?.[0]?.replace(",",".")))
+    .find(value=>Number.isFinite(value)&&value>0);
+  const rawTarget=assessment?.exercise?.weeklyTargetDays??preferences.exerciseDays??objectiveTarget??latestRoutine?.data?.frequency;
+  const targetDays=number(rawTarget);
+  const target=targetDays!==null&&targetDays>0?Math.min(7,Math.max(1,Math.round(targetDays))):null;
+  const rawAvailable=assessment?.exercise?.availableDays??preferences.availableDays;
+  const dayNames=["domingo","lunes","martes","miercoles","jueves","viernes","sabado"];
+  const availableDays=Array.isArray(rawAvailable)?[...new Set(rawAvailable.map(value=>normalize(value)).filter(value=>dayNames.includes(value)))]:null;
+  const availabilityKnown=availableDays!==null&&availableDays.length>0;
+  const dayDates=[];
+  for(let offset=0;offset<7;offset++){
+    const date=new Date(monday);date.setDate(date.getDate()+offset);
+    const key=dayKey(date);
+    if(key<today)continue;
+    const weekday=dayNames[date.getDay()];
+    if(availabilityKnown&&!availableDays.includes(weekday))continue;
+    if(completed.has(key)||planned.has(key))continue;
+    dayDates.push({date:key,day:weekday});
+  }
+  const completedDays=completed.size,plannedDays=planned.size;
+  const remainingDays=target===null?null:Math.max(0,target-completedDays-plannedDays);
+  let status="target_unknown";
+  if(target!==null&&remainingDays===0)status="target_met";
+  else if(target!==null&&remainingDays>0&&availabilityKnown&&dayDates.length===0)status="availability_needs_review";
+  else if(target!==null&&remainingDays>0&&availabilityKnown)status="needs_scheduling";
+  else if(target!==null&&remainingDays>0)status="availability_unknown";
+  const message=target===null
+    ?"Configura un objetivo semanal de sesiones para calcular tu planificación."
+    :status==="target_met"
+      ?"Tu objetivo semanal ya está cubierto entre sesiones realizadas y entrenamientos programados."
+      :status==="availability_needs_review"
+        ?"Quedan sesiones por planificar, pero no hay días disponibles futuros sin ocupar esta semana."
+        :status==="needs_scheduling"
+          ?"Quedan "+remainingDays+" sesión(es) por planificar esta semana."
+          :"El objetivo está definido; falta confirmar tus días habituales para sugerir cuándo entrenar.";
+  return {status,weekStart,weekEnd,targetDays:target,completedDays,plannedDays,remainingDays,availableDays:availabilityKnown?availableDays:null,nextAvailableDays:dayDates,message};
+}
+
+/**
  * One deterministic context for Home, recommendations, Fito and training.
  * It never writes records, changes targets, or mixes profiles.
  */
@@ -29,7 +110,7 @@ export function buildIntegratedWellbeing({records=[], profileId="owner", nutriti
   };
   return {
     profileId, generatedAt:new Date(now).toISOString(), snapshot, nextAction:action,
-    consistency, progress, routineReadiness, mealConstraints,
+    consistency, progress, routineReadiness, weeklyTraining:buildWeeklyTrainingPlan({records:scoped,profileId,assessment,preferences,now}), mealConstraints,
     missingInputs:[
       ...(snapshot.calories.remaining===null?["calories"]:[]),
       ...(snapshot.protein.remaining===null?["protein"]:[]),
