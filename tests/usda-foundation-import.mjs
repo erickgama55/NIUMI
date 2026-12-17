@@ -19,7 +19,7 @@ const foodNutrientCsv = `fdc_id,nutrient_id,amount,loq
 123,2048,50,
 123,1093,10,`;
 const expected = [{ fdcId:123, name:"Test food", protein:2, fat:3, carbs:4, calories:50, energyBasis:"Atwater specific factors", fiber:null, sodium:10 }];
-const foodPortionCsv = `id,fdc_id,seq_num,amount,measure_unit_id,portion_description,modifier,gram_weight,data_points,footnote\n1,123,1,1,9999,1 portion,raw,85,3,Measured portion\n2,123,2,1,9999,1 household measure,raw,,,1,Weight not reported\n3,123,3,1,9999,Invalid measure,raw,0,1,Zero weight`;
+const foodPortionCsv = `id,fdc_id,seq_num,amount,measure_unit_id,portion_description,modifier,gram_weight,data_points,footnote\n1,123,1,1,9999,1 portion,raw,85,3,Measured portion\n2,123,2,1,9999,1 household measure,raw,,1,Weight not reported\n3,123,3,1,9999,Invalid measure,raw,0,1,Zero weight`;
 const report = validateUsdaFoundationCsv({ foodCsv, foodNutrientCsv, nutrientCsv, foodPortionCsv, expectedFoods:expected, release:"2026-10" });
 assert.equal(report.status,"matched");
 assert.equal(report.results[0].values.fiber,null);
