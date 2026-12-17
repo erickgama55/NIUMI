@@ -157,8 +157,10 @@ const autoInventoryNeeds = analyzeWeeklyMenuNeeds({
   inventory: [{ data: { product: "Manzana", quantity: 1, unit: "pieza", status: "Disponible" } }],
   equivalences: confirmedEquivalences
 });
-assert.equal(autoInventoryNeeds.find(item => item.name === "Manzana").availableGrams, 150);
-assert.equal(autoInventoryNeeds.find(item => item.name === "Manzana").missingGrams, 0);
+assert.equal(autoInventoryNeeds.find(item => item.name === "Manzana").availableGrams, 0,
+  "Recipe equivalences must not silently convert inventory quantities.");
+assert.equal(autoInventoryNeeds.find(item => item.name === "Manzana").missingGrams, 150);
+assert.equal(autoInventoryNeeds.find(item => item.name === "Manzana").status, "needs_verification");
 assert.equal(buildEmergencyWeeklyMeals({
   recipes: [pieceRecipe],
   inventory: [
@@ -166,7 +168,15 @@ assert.equal(buildEmergencyWeeklyMeals({
     { data: { product: "Avena", quantity: 40, unit: "g", status: "Disponible" } }
   ],
   servings: 1, equivalences: confirmedEquivalences
-}).length, 1);
+}).length, 0, "Emergency meals must not assume a piece-to-gram inventory conversion.");
+assert.equal(buildEmergencyWeeklyMeals({
+  recipes: [pieceRecipe],
+  inventory: [
+    { data: { product: "Manzana", quantity: 1, unit: "pieza", equivalenceValue: 150, equivalenceUnit: "g", status: "Disponible" } },
+    { data: { product: "Avena", quantity: 40, unit: "g", status: "Disponible" } }
+  ],
+  servings: 1, equivalences: confirmedEquivalences
+}).length, 1, "Emergency meals may use inventory only after its own equivalence is confirmed.");
 const unconfirmedPiece = analyzeWeeklyMenuNeeds({
   plans: [{ data: { recipeId: "piece-meal", servings: 1 } }],
   recipes: [pieceRecipe], inventory: [],
