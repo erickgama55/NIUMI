@@ -69,6 +69,8 @@ export function evaluateAssessment(input = {}) {
     level: beginner ? "beginner" : "adapt_to_reported_experience",
     impact: beginner ? "low" : "individual",
     status: exerciseNeedsReview ? "review_required" : "general_guidance_only",
+    weeklyTargetDays: finite(a.exerciseDays) ? clamp(Number(a.exerciseDays),0,7) : null,
+    availableDays: Array.isArray(a.availableDays) ? a.availableDays.filter(day=>["Lunes","Martes","Miércoles","Jueves","Viernes","Sábado","Domingo"].includes(day)) : null,
     recommendations: exerciseNeedsReview ? [] : beginner
       ? ["Comienza con caminatas cómodas de 5–10 minutos, 2–3 días por semana, si puedes realizarlas sin síntomas.", "Añade pausas breves para levantarte y moverte durante el día.", "Aumenta primero la duración poco a poco; no subas duración e intensidad al mismo tiempo.", "Detén la actividad si aparece dolor de pecho, desmayo, falta de aire intensa o palpitaciones con síntomas."]
       : ["Mantén inicialmente una carga que puedas completar con buena técnica y recuperación.", "Registra duración, esfuerzo percibido y molestias para ajustar progresivamente."],
