@@ -11,7 +11,7 @@ export const USDA_FOUNDATION_FOODS = Object.freeze([
     state:"Pulpa pelada, cruda", portion:"100 g",
     calories:206.0493, protein:1.8125, carbs:8.3235, fat:20.31,
     fiber:null, sodium:0,
-    energyBasis:"Atwater specific factors",
+    energyBasis:"Atwater specific factors", energyAlternatives:{atwaterGeneral:223.334},
     recordDate:"2024-10-31"
   },
   {
@@ -20,7 +20,7 @@ export const USDA_FOUNDATION_FOODS = Object.freeze([
     state:"Cruda, sin piel ni hueso", portion:"100 g",
     calories:112.20227, protein:22.525, carbs:0, fat:1.934,
     fiber:null, sodium:65.75,
-    energyBasis:"Atwater specific factors",
+    energyBasis:"Atwater specific factors", energyAlternatives:{atwaterGeneral:106.034},
     recordDate:"2023-10-26"
   },
   {
