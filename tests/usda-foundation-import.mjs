@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { validateUsdaFoundationCsv, buildUsdaFoundationExport } from "../usda-foundation-import.mjs";
 const foodCsv = "fdc_id,data_type,description,publication_date\n123,foundation foods,Test food,2026-10-01";
-const nutrientCsv = "id,name,unit_name\n1003,Protein,g\n1004,Total lipid (fat),g\n1005,Carbohydrate, by difference,g\n1079,Fiber, total dietary,g\n1093,Sodium, Na,mg\n2048,Energy,kcal";
+const nutrientCsv = "id,name,unit_name\n1003,Protein,g\n1004,Total lipid (fat),g\n1005,"Carbohydrate, by difference",g\n1079,"Fiber, total dietary",g\n1093,"Sodium, Na",mg\n2048,Energy,kcal";
 const foodNutrientCsv = "fdc_id,nutrient_id,amount\n123,1003,2\n123,1004,3\n123,1005,4\n123,2048,50\n123,1093,10";
 const expected = [{ fdcId:123, name:"Test food", protein:2, fat:3, carbs:4, calories:50, fiber:null, sodium:10 }];
 const report = validateUsdaFoundationCsv({ foodCsv, foodNutrientCsv, nutrientCsv, expectedFoods:expected, release:"2026-10" });
