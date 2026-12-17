@@ -126,4 +126,36 @@ assert.equal(detailDraft.draft[0].recipeDetails.steps,"Cocer y servir.");
 assert.equal(detailDraft.draft[0].recipeDetails.ingredients[1].verified,false);
 assert.equal(detailDraft.draft[0].recipeSnapshot.steps,"Cocer y servir.");
 
+
+const confirmedEquivalences = [{
+  id: "eq-apple", kind: "equivalenciasAlimentos",
+  data: { foodName: "Manzana", foodKey: "manzana", unit: "pieza", gramsPerUnit: 150, confirmed: true }
+}];
+const pieceRecipe = recipe("piece-meal", "Avena con manzana", [
+  { name: "Manzana", quantityValue: 1, quantityUnit: "pieza", quantityLabel: "1 pieza" },
+  { name: "Avena", grams: 40 }
+], 1);
+const pieceDraft = generateWeeklyMenu({
+  recipes: [pieceRecipe],
+  inventory: [{ data: { product: "Manzana", quantity: 2, unit: "pieza", equivalenceValue: 150, equivalenceUnit: "g", status: "Disponible" } }],
+  days: ["Lunes"], mealTypes: ["Desayuno"], servings: 1, equivalences: confirmedEquivalences
+});
+assert.equal(pieceDraft.draft[0].recipeDetails.ingredients[0].grams, 150);
+assert.equal(pieceDraft.draft[0].recipeDetails.ingredients[0].verified, true);
+assert.equal(pieceDraft.draft[0].recipeDetails.ingredients[0].equivalenceId, "eq-apple");
+const pieceNeeds = analyzeWeeklyMenuNeeds({
+  plans: [{ data: { recipeId: "piece-meal", servings: 1 } }],
+  recipes: [pieceRecipe],
+  inventory: [{ data: { product: "Manzana", quantity: 1, unit: "pieza", equivalenceValue: 150, equivalenceUnit: "g", status: "Disponible" } }],
+  equivalences: confirmedEquivalences
+});
+assert.equal(pieceNeeds.find(item => item.name === "Manzana").neededGrams, 150);
+assert.equal(pieceNeeds.find(item => item.name === "Manzana").missingGrams, 0);
+const unconfirmedPiece = analyzeWeeklyMenuNeeds({
+  plans: [{ data: { recipeId: "piece-meal", servings: 1 } }],
+  recipes: [pieceRecipe], inventory: [],
+  equivalences: [{ id: "bad", data: { foodKey: "manzana", unit: "pieza", gramsPerUnit: 150, confirmed: false } }]
+});
+assert.equal(unconfirmedPiece.find(item => item.name === "Manzana").status, "needs_recipe_quantity");
+
 console.log("NIÚMI weekly menu engine: PASS");
