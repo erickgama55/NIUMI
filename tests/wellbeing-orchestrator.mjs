@@ -19,10 +19,12 @@ const trendRecords=[
  ...[0,7,14].map((d,i)=>({kind:"progreso",createdAt:new Date(now.getTime()-d*86400000).toISOString(),data:{measure:"Peso (kg)",value:[90,89.5,89][2-i]}}))
 ];
 assert.equal(buildProgressTrend(trendRecords,{now}).status,"trend_available");
+assert.equal(buildProgressTrend(trendRecords.map(r=>({...r,data:{...r.data,measure:"Peso"}})),{now}).status,"trend_available","Weight labels with or without units should be comparable.");
 assert.equal(buildProgressTrend(trendRecords.slice(0,2),{now}).status,"insufficient_data");
 const fito=buildFitoContext({records,profileId:"a",role:"analista",now});
 assert.equal(fito.summary.exercise,0,"Fito must not read another profile's activity.");
 assert.equal(fito.role,"analista");
+assert.match(fito.guidance,/registros de la semana/);
 const foods=[
  {id:"rice",data:{food:"Arroz",portion:"100 g",calories:130,protein:2.7,carbs:28,fat:0.3,cost:4}},
  {id:"quinoa",data:{food:"Quinoa",portion:"100 g",calories:120,protein:4.4,carbs:21,fat:1.9,cost:12}}
