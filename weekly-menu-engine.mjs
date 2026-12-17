@@ -24,18 +24,18 @@ const recipeIngredients = recipe => Array.isArray(recipe?.data?.ingredients)
   : [];
 
 const cleanIngredientLabel = raw => String(raw || "")
-  .replace(/\\([^)]*\\)/g, " ")
-  .replace(/^\\s*(?:\\d+\\/\\d+|\\d+(?:[.,]\\d+)?)\\s*(?:g|gr|kg|ml|l|tazas?|cucharadas?|cucharaditas?|piezas?|latas?)?\\s*/i, "")
-  .replace(/^de\\s+/i, "").replace(/\\s+/g, " ").trim();
+  .replace(/\([^)]*\)/g, " ")
+  .replace(/^\s*(?:\d+\/\d+|\d+(?:[.,]\d+)?)\s*(?:g|gr|kg|ml|l|tazas?|cucharadas?|cucharaditas?|piezas?|latas?)?\s*/i, "")
+  .replace(/^de\s+/i, "").replace(/\s+/g, " ").trim();
 
 export function buildSmartMealCandidates(meals = []) {
   return meals.map(meal => {
     const ingredients = (meal.ingredients || []).map(raw => {
       const text = String(raw || "").trim();
-      const gramsMatch = text.match(/\\((\\d+(?:[.,]\\d+)?)\\s*g\\)/i) || text.match(/(\\d+(?:[.,]\\d+)?)\\s*g\\b/i);
+      const gramsMatch = text.match(/\((\d+(?:[.,]\d+)?)\s*g\)/i) || text.match(/(\d+(?:[.,]\d+)?)\s*g\b/i);
       const grams = gramsMatch ? Number(gramsMatch[1].replace(",", ".")) : null;
-      const prefix = text.match(/^\\s*(\\d+(?:\\/\\d+)?(?:[.,]\\d+)?)\\s+(.+)$/);
-      const quantityLabel = prefix ? prefix[1] + " " + prefix[2].replace(/\\s*\\([^)]*\\)/g, "").trim() : (grams !== null ? grams + " g" : "Cantidad por verificar");
+      const prefix = text.match(/^\s*(\d+(?:\/\d+)?(?:[.,]\d+)?)\s+(.+)$/);
+      const quantityLabel = prefix ? prefix[1] + " " + prefix[2].replace(/\s*\([^)]*\)/g, "").trim() : (grams !== null ? grams + " g" : "Cantidad por verificar");
       return { name: cleanIngredientLabel(text), grams, rawText: text, quantityLabel, quantityStatus: grams !== null ? "verified_mass" : "needs_verification" };
     }).filter(item => item.name);
     return {
