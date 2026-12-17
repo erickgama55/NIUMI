@@ -70,7 +70,7 @@ export function rankMealOptions(mealType, remaining={}, budgetPerMeal=Infinity, 
 export function matchMealInventory(meal, availableIngredients=[]) {
   const normalize=s=>String(s??"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLocaleLowerCase("es-MX");
   const ignored=new Set(["taza","cucharada","cucharadita","pieza","piezas","gramos","agua","del","con","opcional","chico","chica"]);
-  const tokens=s=>normalize(s).split(/[^a-z0-9]+/).map(x=>x.replace(/(es|s)$/,"")).filter(x=>x.length>=4&&!ignored.has(x));
+  const tokens=s=>normalize(s).split(/[^a-z0-9]+/).map(x=>x.replace(/es$/,"").replace(/s$/,"")).filter(x=>x.length>=4&&!ignored.has(x));
   const stock=(Array.isArray(availableIngredients)?availableIngredients:[]).map(x=>typeof x==="string"?x:x?.product||x?.name||"").filter(Boolean);
   const matchedIngredients=[],missingIngredients=[];
   for(const ingredient of meal?.ingredients||[]){
