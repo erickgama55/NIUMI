@@ -3,6 +3,8 @@ import {assessmentPanelMarkup,saveAssessmentDraft} from "../assessment-ui.mjs";
 const html=assessmentPanelMarkup();
 assert.match(html,/id="assessmentForm"/);
 assert.match(html,/Datos personales y medidas/);
+assert.match(html,/data-section-progress="health"/);
+assert.match(html,/0\/6/,"Each section should expose its completion counter.");
 assert.match(html,/Salud y seguridad/);
 assert.match(html,/Alergias alimentarias/);
 assert.match(html,/Guardar y continuar después/);
