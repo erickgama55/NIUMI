@@ -481,8 +481,9 @@ async function commitFoodCsvImport(){
  }finally{if(button)button.disabled=!pendingFoodCsvRows.length}
 }
 function bindFoodCsvImport(){
- $("#foodCsvFile")?.addEventListener("change",event=>prepareFoodCsvImport(event.target.files?.[0]).catch(error=>{renderFoodCsvPreview([], [error.message]);toast(error.message)}));
- $("#foodCsvImport")?.addEventListener("click",()=>commitFoodCsvImport().catch(error=>toast(error.message)));
+ const input=$("#foodCsvFile"),button=$("#foodCsvImport");
+ if(input)input.onchange=event=>prepareFoodCsvImport(event.target.files?.[0]).catch(error=>{renderFoodCsvPreview([], [error.message]);toast(error.message)});
+ if(button)button.onclick=()=>commitFoodCsvImport().catch(error=>toast(error.message));
 }
 async function loadFoodCatalogAudit(){
  const host=$("#foodCatalogAudit");if(!host)return;
