@@ -63,7 +63,13 @@ export function validateUsdaFoundationCsv({ foodCsv, foodNutrientCsv, nutrientCs
     const values = { protein: null, fat: null, carbs: null, fiber: null, sodium: null, calories: null };
     const provenance = {};
     const expectedFields = ["protein", "fat", "carbs", "fiber", "sodium", "calories"];
-    const idsForField = key => key === "calories" ? ["1008", "2048"] : Object.entries(NUTRIENTS).filter(([, meta]) => meta.key === key).map(([nutrientId]) => nutrientId);
+    const idsForField = key => {
+      if (key !== "calories") return Object.entries(NUTRIENTS).filter(([, meta]) => meta.key === key).map(([nutrientId]) => nutrientId);
+      if (expected.energyBasis === "Atwater specific factors") return ["2048"];
+      if (expected.energyBasis === "USDA reported energy") return ["1008"];
+      issues.push({ code: "energy-basis-undefined", nutrient: key, detail: "La semilla debe declarar la base de energía antes de validar calorías." });
+      return [];
+    };
     for (const key of expectedFields) {
       const ids = idsForField(key);
       const presentIds = ids.filter(nutrientId => byNutrient.has(nutrientId));
@@ -114,11 +120,17 @@ export function validateUsdaFoundationCsv({ foodCsv, foodNutrientCsv, nutrientCs
     };
   });
   const extraFdcIds = []; // El archivo completo contiene miles de alimentos fuera del subconjunto auditado.
-  const ok = results.every(result => result.status === "matched");
+  const datasetIssues = release === USDA_FOUNDATION_RELEASE ? [] : [{
+    code: "release-mismatch",
+    expected: USDA_FOUNDATION_RELEASE,
+    actual: release,
+    detail: "El release del CSV debe coincidir con el release fijado en la semilla."
+  }];
+  const ok = datasetIssues.length === 0 && results.every(result => result.status === "matched");
   return {
     schemaVersion: 1, dataset: "USDA FoodData Central Foundation Foods", release,
     license: "CC0 1.0 Universal", sourceUrl: "https://fdc.nal.usda.gov/download-datasets/",
-    generatedAt: null, status: ok ? "matched" : "review",
+    generatedAt: null, status: ok ? "matched" : "review", datasetIssues,
     summary: { expectedFoods: results.length, matched: results.filter(item => item.status === "matched").length, review: results.filter(item => item.status !== "matched").length },
     results, extraFdcIds
   };

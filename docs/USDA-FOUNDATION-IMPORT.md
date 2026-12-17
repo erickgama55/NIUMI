@@ -22,13 +22,13 @@ El script compara exclusivamente los FDC IDs ya incluidos en `usda-foundation-fo
 ## Reglas de integridad
 
 - Requiere una sola fila de `food.csv` por FDC ID y que `data_type` sea Foundation Foods.
-- Usa IDs oficiales de nutrientes: proteína 1003, grasa 1004, carbohidratos 1005, fibra 1079, sodio 1093 y energía 1008 o 2048.
+- Usa IDs oficiales de nutrientes: proteína 1003, grasa 1004, carbohidratos 1005, fibra 1079 y sodio 1093. Para energía exige el ID que corresponda a la base declarada en la semilla: 2048 para Atwater specific factors o 1008 para USDA reported energy; nunca intercambia ambas bases.
 - Comprueba unidades: g para macronutrientes/fibra, mg para sodio y kcal para energía.
 - Si aparecen ambas bases de energía o más de una fila para el mismo alimento/nutriente, marca el registro como ambiguo. No promedia muestras ni selecciona una arbitrariamente.
 - Los nutrientes ausentes permanecen `null`; nunca se convierten a cero.
 - Compara con tolerancias explícitas para diferencias de redondeo. Una discrepancia impide la exportación.
 - La exportación JSON solo se escribe si todos los alimentos esperados coinciden.
-- El CSV oficial debe corresponder al release declarado. La fecha de publicación individual se conserva desde `food.csv`.
+- El CSV oficial debe corresponder exactamente al release `2026-10` fijado en la semilla. Una versión distinta detiene la validación. La fecha de publicación individual se conserva desde `food.csv`.
 
 ## Alcance y limitación
 
