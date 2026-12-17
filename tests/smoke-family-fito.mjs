@@ -178,5 +178,8 @@ assert.ok(rules.includes('match /users/{uid}/consents/fitoIA'));
 assert.ok(rules.includes('allow delete: if false;'));
 assert.ok(html.includes('Crear cuenta (con invitación)'));
 assert.ok(html.includes('Aceptar invitación'));
+assert.ok(app.includes('signedOutByUser=true;vaultLifecycle?.signOut();await signOut(auth);hideVaultShield();showAccount();'), 'Explicit sign-out must return to account access rather than leave the vault shield over the app.');
+assert.ok(app.includes('if(signedOutByUser){hideVaultShield();showAccount();signedOutByUser=false;}'), 'The Firebase signed-out callback must keep the vault shield hidden after an explicit logout.');
+assert.ok(app.includes('onLock:reason=>{if(reason==="signout")hideVaultShield();else showVaultShield();}'), 'Vault lifecycle must distinguish sign-out from privacy-triggered locks.');
 console.log('PASS: invite-only membership wiring, verified identity, UID data isolation, admin-only invitation controls, Fito membership gate, and Firestore rules assertions.');
 console.log('LIMIT: static checks only; deploy rules to Firebase Emulator/Console for authoritative authorization tests.');
