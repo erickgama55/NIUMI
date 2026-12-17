@@ -312,7 +312,7 @@ async function initWeeklyMenu(){
  };
  const showGaps=(gaps,host)=>{
   if(!host)return;
-  host.innerHTML=gaps.length?'<b>Revisión de ingredientes</b>'+gaps.map(x=>'<p>'+esc(x.name)+': '+(x.status==="needs_verification"?"equivalencia pendiente; existencias no verificables":"faltan "+Math.ceil(x.missingGrams)+" g (necesarios "+Math.ceil(x.neededGrams)+" g · disponibles "+Math.floor(x.availableGrams)+" g)")+'</p>').join(""):'No se detectan faltantes en ingredientes con cantidades verificables.';
+  host.innerHTML=gaps.length?'<b>Revisión de ingredientes</b>'+gaps.map(x=>'<p>'+esc(x.name)+': '+(x.status==="needs_verification"?"equivalencia pendiente; existencias no verificables":x.status==="needs_recipe_quantity"?"la receta no especifica gramos suficientes; revisar antes de comprar":"faltan "+Math.ceil(x.missingGrams)+" g (necesarios "+Math.ceil(x.neededGrams)+" g · disponibles "+Math.floor(x.availableGrams)+" g)")+'</p>').join(""):'No se detectan faltantes en ingredientes con cantidades verificables.';
  };
  const addShopping=async gaps=>{
   const measured=gaps.filter(x=>x.status==="missing"&&x.missingGrams>0),now=new Date().toISOString();
@@ -338,7 +338,7 @@ async function initWeeklyMenu(){
   if(budget!==null&&(!Number.isFinite(budget)||budget<0||budget>50000)){toast("El presupuesto debe estar entre $0 y $50,000 MXN.");return;}
   const days=[...document.querySelectorAll("[data-week-day]:checked")].map(x=>x.value),meals=[...document.querySelectorAll("[data-week-meal]:checked")].map(x=>x.value);
   if(!days.length||!meals.length){toast("Selecciona al menos un día y un tiempo de comida.");return;}
-  const foodPattern=$("#smartWeekPattern")?.value||assessment.foodPattern||"",avoid=$("#smartWeekAvoid")?.value||"";
+  const foodPattern=assessment.foodPattern&&assessment.foodPattern!=="unknown"?assessment.foodPattern:($("#smartWeekPattern")?.value||""),avoid=$("#smartWeekAvoid")?.value||"";
   await setPref("weeklyMenuPreferences",{servings,budget,foodPattern,avoidIngredients:avoid});
   const current=await allRecords(),stock=current.filter(r=>r.kind==="inventario");
   const config=await getPref("personalizationConfig")||{},assessment=config.confirmed===true?config.evaluation?.hardConstraints||{}:{},targets=await getPref("nutritionTargets")||{},confirmed=config.confirmed===true&&targets.source==="confirmed-assessment",targetsPerMeal={};
