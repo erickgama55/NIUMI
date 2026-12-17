@@ -4,15 +4,12 @@ import { resolve, join } from "node:path";
 import { validateUsdaFoundationCsv, buildUsdaFoundationExport } from "../usda-foundation-import.mjs";
 
 const args = process.argv.slice(2);
-const value = name => {
-  const index = args.indexOf(name);
-  return index >= 0 ? args[index + 1] : null;
-};
+const value = name => { const index = args.indexOf(name); return index >= 0 ? args[index + 1] : null; };
 const dir = value("--dir");
 const out = value("--out");
 const release = value("--release") || "2026-10";
 if (!dir || !out) {
-  process.stderr.write("Uso: node scripts/import-usda-foundation.mjs --dir <carpeta-csv> --out <archivo-json> [--release 2026-10]\n");
+  process.stderr.write("Uso: node scripts/import-usda-foundation.mjs --dir <carpeta-csv> --out <archivo-json>\n");
   process.exit(2);
 }
 const root = resolve(dir);
