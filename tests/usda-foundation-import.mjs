@@ -24,6 +24,7 @@ const report = validateUsdaFoundationCsv({ foodCsv, foodNutrientCsv, nutrientCsv
 assert.equal(report.status,"matched");
 assert.equal(report.verificationStatus,"bulk-verified");
 assert.equal(report.verificationMethod,"official-bulk-csv-reconciliation");
+assert.equal(report.sourceArchiveSha256,"c3158a5d1b758f56ef20ec76d93603d2bf872e739d51f5f3079e3ef46181351a");
 assert.equal(report.results[0].values.fiber,null);
 assert.equal(report.results[0].provenance.calories.nutrientId,2048);
 assert.equal(report.results[0].sourceRecord.dataType,"foundation_food");
@@ -47,6 +48,7 @@ assert.equal(exported.schemaVersion,3);
 assert.equal(exported.verificationStatus,"bulk-verified");
 assert.equal(exported.verificationMethod,"official-bulk-csv-reconciliation");
 assert.equal(exported.verificationRelease,"2026-10");
+assert.equal(exported.sourceArchiveSha256,"c3158a5d1b758f56ef20ec76d93603d2bf872e739d51f5f3079e3ef46181351a");
 assert.equal(exported.foods[0].verificationStatus,"bulk-verified");
 assert.equal(exported.foods[0].verificationRelease,"2026-10");
 assert.equal(exported.foods[0].portions[0].gramWeight,85);
