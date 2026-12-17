@@ -99,7 +99,7 @@ export function analyzeRecipeAvailability({recipe,inventory=[],servings=null}={}
  const hasMissing=details.some(item=>item.status==="insufficient");
  const perServing=ingredients.map(ingredient=>({name:String(ingredient?.name||"").trim(),grams:num(ingredient?.grams)})).filter(x=>x.name&&x.grams>0);
  let maxServings=perServing.length===ingredients.length&&perServing.length?Infinity:null;
- for(const ingredient of perServing){
+ if(maxServings!==null)for(const ingredient of perServing){
   const stock=inventoryMassForProduct(inventory,ingredient.name);
   if(stock.hasUnmeasurable){maxServings=null;break;}
   maxServings=Math.min(maxServings,Math.floor((stock.grams/(ingredient.grams/baseServings))*100)/100);
