@@ -13,28 +13,44 @@ export function isRecordFresh(record, { now = new Date(), maxAgeHours = 36 } = {
   return Number.isFinite(timestamp) && timestamp <= current && current - timestamp <= maxAgeHours * 3600000;
 }
 export function buildDailySnapshot({records=[], nutritionTargets=null, waterGoal=null, now=new Date()}={}) {
-  const today=dayKey(now), todays=records.filter(r=>dayKey(r.createdAt)===today);
+  const today=dayKey(now),nowMs=new Date(now).getTime();
+  const validRecords=records.filter(r=>{const t=Date.parse(r?.createdAt||"");return Number.isFinite(t)&&t<=nowMs;});
+  const todays=validRecords.filter(r=>dayKey(r.createdAt)===today);
   const meals=todays.filter(r=>r.kind==="nutricion");
   const targets=nutritionTargets?.confirmed===true || nutritionTargets?.status==="confirmed" ? (nutritionTargets.target||nutritionTargets.targets||nutritionTargets) : null;
   const caloriesTarget=n(targets?.calories), proteinTarget=n(targets?.protein);
-  const caloriesLogged=meals.some(r=>n(r.data?.calories)!==null)?sum(meals,"calories"):null;
-  const proteinLogged=meals.some(r=>n(r.data?.protein)!==null)?sum(meals,"protein"):null;
-  const waterRows=todays.filter(r=>r.kind==="hidratacion"),waterLogged=waterRows.length?waterRows.reduce((s,r)=>s+(n(r.data?.amount)||0),0):null;
-  const sleepRows=records.filter(r=>r.kind==="sueno"&&isRecordFresh(r,{now,maxAgeHours:36})).sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)));
-  const lastSleep=sleepRows[0], sleepHours=n(lastSleep?.data?.hours);
-  const exerciseRows=records.filter(r=>r.kind==="ejercicio").sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)));
+  const completeTotal=(rows,key)=>{
+    if(!rows.length)return {value:null,known:0,missing:0,complete:false};
+    const values=rows.map(row=>n(row?.data?.[key]));
+    const known=values.filter(value=>value!==null).reduce((a,b)=>a+b,0);
+    const missing=values.filter(value=>value===null).length;
+    return {value:missing===0?known:null,known,missing,complete:missing===0};
+  };
+  const calories=completeTotal(meals,"calories"),protein=completeTotal(meals,"protein");
+  const waterRows=todays.filter(r=>r.kind==="hidratacion");
+  const waterValues=waterRows.map(r=>n(r.data?.amount));
+  const waterMissing=waterValues.filter(v=>v===null).length;
+  const waterKnown=waterValues.filter(v=>v!==null).reduce((a,b)=>a+b,0);
+  const waterLogged=waterRows.length&&waterMissing===0?waterKnown:null;
+  const sleepRows=validRecords.filter(r=>r.kind==="sueno"&&isRecordFresh(r,{now,maxAgeHours:36})&&n(r.data?.hours)!==null).sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt));
+  const lastSleep=sleepRows[0],sleepHours=n(lastSleep?.data?.hours);
+  const exerciseRows=validRecords.filter(r=>r.kind==="ejercicio").sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt));
   const lastExercise=exerciseRows[0]||null;
+  const exerciseDate=lastExercise?Date.parse(lastExercise.createdAt):null;
+  const daysSince=exerciseDate===null?null:Math.max(0,Math.floor((new Date(now).setHours(0,0,0,0)-new Date(exerciseDate).setHours(0,0,0,0))/86400000));
+  const waterTarget=n(waterGoal);
   const remaining={
-    calories:caloriesTarget!==null&&caloriesLogged!==null?Math.max(0,caloriesTarget-caloriesLogged):null,
-    protein:proteinTarget!==null&&proteinLogged!==null?Math.max(0,proteinTarget-proteinLogged):null
+    calories:caloriesTarget!==null&&calories.value!==null?Math.max(0,caloriesTarget-calories.value):null,
+    protein:proteinTarget!==null&&protein.value!==null?Math.max(0,proteinTarget-protein.value):null
   };
   return {
-    date:today, generatedAt:new Date(now).toISOString(), calories:{consumed:caloriesLogged,target:caloriesTarget,remaining:remaining.calories},
-    protein:{consumed:proteinLogged,target:proteinTarget,remaining:remaining.protein},
-    water:{consumed:waterLogged,target:n(waterGoal)},
+    date:today,generatedAt:new Date(now).toISOString(),
+    calories:{consumed:calories.value,known:calories.known,missingEntries:calories.missing,complete:calories.complete,target:caloriesTarget,remaining:remaining.calories},
+    protein:{consumed:protein.value,known:protein.known,missingEntries:protein.missing,complete:protein.complete,target:proteinTarget,remaining:remaining.protein},
+    water:{consumed:waterLogged,known:waterKnown,missingEntries:waterMissing,complete:waterRows.length>0&&waterMissing===0,target:waterTarget,remaining:waterTarget!==null&&waterLogged!==null?Math.max(0,waterTarget-waterLogged):null},
+    meals:{count:meals.length},
     sleep:{hours:sleepHours,recordedAt:lastSleep?.createdAt||null},
-    exercise:{lastAt:lastExercise?.createdAt||null,daysSince:lastExercise?Math.max(0,Math.floor((new Date(now).setHours(0,0,0,0)-new Date(lastExercise.createdAt).setHours(0,0,0,0))/86400000)):null},
-    mealsLogged:meals.length
+    exercise:{sessionsToday:todays.filter(r=>r.kind==="ejercicio").length,lastAt:lastExercise?.createdAt||null,daysSince}
   };
 }
 export function chooseNextAction(snapshot, {assessment=null, recovery=null}={}) {
@@ -47,6 +63,8 @@ export function chooseNextAction(snapshot, {assessment=null, recovery=null}={}) 
     return {type:"recovery",title:"Hoy conviene priorizar recuperación",message:"Los datos recientes sugieren bajar la exigencia. Puedes elegir descanso o movilidad suave si te resulta cómoda.",action:"recovery"};
   if(snapshot?.protein?.remaining!==null&&snapshot?.protein?.remaining>=25)
     return {type:"nutrition",title:`Te faltan ${Math.round(snapshot.protein.remaining)} g de proteína`,message:"Puedes completar tu objetivo con una comida o colación que encaje con tus preferencias y lo que tienes disponible.",action:"meal"};
+  if(snapshot?.water?.remaining!==null&&snapshot.water.remaining>=250)
+    return {type:"hydration",title:"Tu hidratación aún puede avanzar",message:`Te faltan ${Math.round(snapshot.water.remaining)} ml para alcanzar la referencia personal que configuraste.`,action:"water"};
   if(snapshot?.exercise?.daysSince!==null&&snapshot?.exercise?.daysSince>=2)
     return {type:"activity",title:"Retoma el movimiento a tu ritmo",message:"Si te sientes bien y tu evaluación permite ejercicio, una sesión breve de 10–20 minutos puede ser suficiente.",action:"exercise"};
   if(snapshot?.exercise?.daysSince===0)
