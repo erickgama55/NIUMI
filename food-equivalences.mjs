@@ -1,7 +1,7 @@
 // Equivalencias por alimento confirmadas por el usuario. No incluye conversiones universales estimadas.
 export const normalizeFoodEquivalenceKey = value => String(value || "")
-  .normalize("NFD").replace(/[\\u0300-\\u036f]/g, "")
-  .trim().toLocaleLowerCase("es-MX").replace(/\\s+/g, " ");
+  .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+  .trim().toLocaleLowerCase("es-MX").replace(/\s+/g, " ");
 
 const number = value => value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value)) ? Number(value) : null;
 const SUPPORTED_UNITS = new Set(["pieza", "unidad", "taza", "cucharada", "cucharadita", "porcion", "rebanada", "hoja", "diente", "lata", "bolsa"]);
