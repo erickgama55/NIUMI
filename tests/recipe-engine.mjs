@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {scaleFood,compareSubstitution,buildEmergencyMeals,calculateRecipeTotals,auditWeeklyInventory} from "../recipe-engine.mjs";
+import {scaleFood,compareSubstitution,buildEmergencyMeals,calculateRecipeTotals,auditWeeklyInventory,analyzeRecipeAvailability} from "../recipe-engine.mjs";
 const food=(id,name,calories,protein,cost)=>({id,data:{food:name,portion:"100 g",calories,protein,carbs:0,fat:0,cost}});
 const chicken=food("c","Pollo",165,31,30),egg=food("e","Huevo",143,13,22),beans=food("b","Frijoles cocidos",127,8.7,12);
 assert.equal(scaleFood(chicken,150).protein,46.5);
@@ -14,4 +14,22 @@ const gaps=auditWeeklyInventory({plans,recipes,inventory});
 assert.equal(gaps.length,2);const beanGap=gaps.find(x=>x.name==="Frijoles"),chickenGap=gaps.find(x=>x.name==="Pollo");assert.equal(beanGap.needed,160);assert.equal(beanGap.available,50);assert.equal(beanGap.missing,110);assert.equal(chickenGap.missing,100);assert.equal(chickenGap.costEstimate,30);
 const weighted=auditWeeklyInventory({plans,recipes,inventory:[{data:{product:"Pollo",quantity:0.1,unit:"kg",cost:20,status:"Disponible"}},{data:{product:"Pollo",quantity:0.1,unit:"kg",cost:40,status:"Disponible"}}]});assert.equal(weighted.find(x=>x.name==="Pollo").costEstimate,30);
 assert.equal(auditWeeklyInventory({plans,recipes,inventory:[{data:{product:"Pollo",quantity:0.2,unit:"kg",cost:60,status:"Disponible"}},{data:{product:"Frijoles",quantity:200,unit:"g",status:"Agotado"}}]}).length,2);
+
+const availabilityRecipe={id:"portion-test",data:{name:"Arroz con pollo",servings:2,ingredients:[{name:"Arroz",grams:300},{name:"Pollo",grams:400},{name:"Aceite",grams:20}]}};
+const availabilityStock=[
+ {data:{product:"Arroz",quantity:0.5,unit:"kg",status:"Disponible"}},
+ {data:{product:"Pollo",quantity:0.3,unit:"kg",status:"Disponible"}},
+ {data:{product:"Aceite",quantity:1,unit:"botella",status:"Disponible"}}
+];
+const availability=analyzeRecipeAvailability({recipe:availabilityRecipe,inventory:availabilityStock,servings:1});
+assert.equal(availability.ingredients.find(x=>x.name==="Arroz").status,"sufficient");
+assert.equal(availability.ingredients.find(x=>x.name==="Pollo").status,"insufficient");
+assert.equal(availability.ingredients.find(x=>x.name==="Pollo").missing,100);
+assert.equal(availability.ingredients.find(x=>x.name==="Aceite").status,"unknown","Unconfigured package units must remain unknown.");
+assert.equal(availability.canPrepare,false);
+assert.equal(availability.maxServings,null,"Unknown stock equivalence must prevent a confident maximum-serving estimate.");
+const knownAvailability=analyzeRecipeAvailability({recipe:{id:"simple",data:{servings:2,ingredients:[{name:"Arroz",grams:300},{name:"Pollo",grams:400}]}},inventory:availabilityStock,servings:1});
+assert.equal(knownAvailability.maxServings,1.5);
+assert.equal(knownAvailability.canPrepare,true);
+
 console.log("NIÚMI recipe engine: PASS");
