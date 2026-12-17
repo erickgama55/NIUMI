@@ -36,12 +36,13 @@ export function buildWeeklyTrainingPlan({records=[],profileId="owner",assessment
   const planned=new Set();
   for(const record of scoped){
     if(record.kind==="ejercicio"){
+      const timestamp=dateValue(record.createdAt);
       const key=dayKey(record.createdAt);
-      if(key&&inWeek(key))completed.add(key);
+      if(timestamp!==null&&timestamp<=current.getTime()&&key&&inWeek(key))completed.add(key);
     }
     if(record.kind==="agenda"&&/entrenamiento/i.test(String(record.data?.type||""))){
       const key=dayKey(record.data?.date);
-      if(!key||!inWeek(key))continue;
+      if(!key||!inWeek(key)||key<today)continue;
       const status=normalize(record.data?.status);
       if(status==="realizado")completed.add(key);
       else if(status!=="cancelado"&&!completed.has(key))planned.add(key);
@@ -50,7 +51,7 @@ export function buildWeeklyTrainingPlan({records=[],profileId="owner",assessment
   for(const key of completed)planned.delete(key);
   const latestRoutine=scoped.filter(record=>record.kind==="rutinas"&&number(record.data?.frequency)>0)
     .sort((a,b)=>dateValue(b.updatedAt||b.createdAt)-dateValue(a.updatedAt||a.createdAt))[0];
-  const objectiveTarget=scoped.filter(record=>record.kind==="objetivos"&&/^(actividad|fuerza)$/i.test(String(record.data?.area||""))&&normalize(record.data?.status)==="en curso"&&/(sesiones|dias)\s*(por|a la)\s*semana/i.test(String(record.data?.metric||"")))
+  const objectiveTarget=scoped.filter(record=>record.kind==="objetivos"&&/^(actividad|fuerza)$/i.test(String(record.data?.area||""))&&normalize(record.data?.status)==="en curso"&&/(sesiones|dias)\s*(por|a la)\s*semana/i.test(normalize(record.data?.metric||"")))
     .map(record=>Number(String(record.data?.target||"").match(/\d+(?:[.,]\d+)?/)?.[0]?.replace(",",".")))
     .find(value=>Number.isFinite(value)&&value>0);
   const rawTarget=assessment?.exercise?.weeklyTargetDays??preferences.exerciseDays??objectiveTarget??latestRoutine?.data?.frequency;
