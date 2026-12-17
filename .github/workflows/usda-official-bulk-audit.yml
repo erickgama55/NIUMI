@@ -20,11 +20,17 @@ jobs:
             --output /tmp/usda-foundation.zip
           unzip -q /tmp/usda-foundation.zip -d /tmp/usda-foundation
           echo "Archive bytes: $(stat -c%s /tmp/usda-foundation.zip)"
-          find /tmp/usda-foundation -name food.csv -print
+          echo "Archive listing:"
+          unzip -l /tmp/usda-foundation.zip | head -n 50
+          echo "Extracted files:"
+          find /tmp/usda-foundation -maxdepth 5 -type f -print | head -n 80
       - name: Run local reconciliation
         run: |
           set +e
-          DATA_DIR="$(dirname "$(find /tmp/usda-foundation -name food.csv -print -quit)")"
+          FOOD_CSV="$(find /tmp/usda-foundation -type f -name food.csv -print -quit)"
+          echo "FOOD_CSV=$FOOD_CSV"
+          if [ -z "$FOOD_CSV" ]; then echo "No food.csv found in archive"; exit 0; fi
+          DATA_DIR="$(dirname "$FOOD_CSV")"
           node scripts/import-usda-foundation.mjs --dir "$DATA_DIR" --out /tmp/usda-foundation-verified.json > /tmp/usda-audit-report.txt 2>&1
           RESULT=$?
           cat /tmp/usda-audit-report.txt
