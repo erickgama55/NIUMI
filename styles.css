@@ -429,3 +429,10 @@ body[data-experience-mode="simple"] .history-tools,
 body[data-experience-mode="simple"] .page-grid>.module-card .history-tools{display:none}
 body[data-experience-mode="simple"] .medical-note{display:block}
 @media(max-width:700px){.nav-more .nav-item{padding-left:16px}}
+
+/* NIÚMI · progressive disclosure: the simple mode keeps essential actions; advanced mode exposes deeper analysis. */
+body[data-experience-mode="simple"] [data-advanced-only]{display:none!important}
+body[data-experience-mode="advanced"] [data-simple-only]{display:none!important}
+body[data-compact-forms="true"] .form-grid{gap:10px}
+body[data-compact-forms="true"] .field{margin-bottom:8px}
+body[data-experience-mode="advanced"] .module-card [data-advanced-only]{display:block}
