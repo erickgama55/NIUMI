@@ -151,6 +151,22 @@ const pieceNeeds = analyzeWeeklyMenuNeeds({
 });
 assert.equal(pieceNeeds.find(item => item.name === "Manzana").neededGrams, 150);
 assert.equal(pieceNeeds.find(item => item.name === "Manzana").missingGrams, 0);
+const autoInventoryNeeds = analyzeWeeklyMenuNeeds({
+  plans: [{ data: { recipeId: "piece-meal", servings: 1 } }],
+  recipes: [pieceRecipe],
+  inventory: [{ data: { product: "Manzana", quantity: 1, unit: "pieza", status: "Disponible" } }],
+  equivalences: confirmedEquivalences
+});
+assert.equal(autoInventoryNeeds.find(item => item.name === "Manzana").availableGrams, 150);
+assert.equal(autoInventoryNeeds.find(item => item.name === "Manzana").missingGrams, 0);
+assert.equal(buildEmergencyWeeklyMeals({
+  recipes: [pieceRecipe],
+  inventory: [
+    { data: { product: "Manzana", quantity: 1, unit: "pieza", status: "Disponible" } },
+    { data: { product: "Avena", quantity: 40, unit: "g", status: "Disponible" } }
+  ],
+  servings: 1, equivalences: confirmedEquivalences
+}).length, 1);
 const unconfirmedPiece = analyzeWeeklyMenuNeeds({
   plans: [{ data: { recipeId: "piece-meal", servings: 1 } }],
   recipes: [pieceRecipe], inventory: [],
