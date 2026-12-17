@@ -52,3 +52,19 @@ assert.equal(buildRoutineDraft({equipment:"gym",minutes:45,assessment:{exercise:
 console.log("NIÚMI daily guidance: PASS");
 
 assert.equal(buildRoutineDraft({equipment:"gym",minutes:45,recovery:{fatigue:9,recordedAt:"2026-12-13T00:00:00"},now}).status,"draft","Stale recovery data must not reduce a new routine.");
+
+const contextualNow=new Date("2026-12-17T12:00:00");
+const emptyDay=buildDailySnapshot({records:[],nutritionTargets:{confirmed:true,target:{calories:1800,protein:120}},waterGoal:2000,now:contextualNow});
+const emptyAction=chooseNextAction(emptyDay,{now:contextualNow,preferences:{readiness:"Quiero empezar poco a poco"}});
+assert.equal(emptyAction.type,"checkin","An empty day must not be described as failed nutrition or hydration goals.");
+assert.match(emptyAction.message,/no significa que hayas incumplido/);
+const agenda=[{id:"train-1",profileId:"a",kind:"agenda",createdAt:"2026-12-17T08:00:00",data:{title:"Gimnasio",type:"Entrenamiento",date:"2026-12-17",time:"18:30",status:"Confirmado"}}];
+const planned=chooseNextAction(buildDailySnapshot({records:agenda,now:contextualNow}),{records:agenda,preferences:{profileId:"a"},now:contextualNow});
+assert.equal(planned.type,"planned_training");
+assert.match(planned.message,/18:30/);
+const cancelled=agenda.map(r=>({...r,data:{...r.data,status:"Cancelado"}}));
+assert.notEqual(chooseNextAction(buildDailySnapshot({records:cancelled,now:contextualNow}),{records:cancelled,preferences:{profileId:"a"},now:contextualNow}).type,"planned_training");
+const restricted=chooseNextAction(emptyDay,{assessment:{exercise:{status:"restricted"}},records:agenda,now:contextualNow});
+assert.equal(restricted.type,"safety","Safety review must override planned training.");
+const withFood=buildDailySnapshot({records:[{kind:"nutricion",createdAt:"2026-12-17T09:00:00",data:{calories:400,protein:20}}],nutritionTargets:{confirmed:true,target:{calories:1800,protein:120}},now:contextualNow});
+assert.equal(chooseNextAction(withFood,{now:contextualNow}).type,"nutrition");

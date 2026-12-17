@@ -15,7 +15,7 @@ const median = values => { const sorted=[...values].sort((a,b)=>a-b); if(!sorted
 export function buildIntegratedWellbeing({records=[], profileId="owner", nutritionTargets=null, waterGoal=null, assessment=null, recovery=null, preferences={}, now=new Date()}={}) {
   const scoped=(records||[]).filter(record => (record.profileId || "owner") === profileId);
   const snapshot=buildDailySnapshot({records:scoped,nutritionTargets,waterGoal,now});
-  const action=chooseNextAction(snapshot,{assessment,recovery});
+  const action=chooseNextAction(snapshot,{assessment,recovery,preferences,records:scoped,now});
   const consistency=buildConsistencySummary(scoped,{windowDays:7,now});
   const progress=buildProgressTrend(scoped,{now});
   const routineReadiness=assessment?.exercise?.status==="review_required" || assessment?.exercise?.status==="restricted" ? "review_required" : "general_guidance_only";
