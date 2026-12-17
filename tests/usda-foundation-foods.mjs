@@ -1,0 +1,16 @@
+import assert from "node:assert/strict";
+import { USDA_FOUNDATION_FOODS, USDA_FOUNDATION_RELEASE, searchUsdaFoundationFoods, createUsdaFoodRecord } from "../usda-foundation-foods.mjs";
+assert.equal(USDA_FOUNDATION_RELEASE,"2026-10");
+assert.equal(USDA_FOUNDATION_FOODS.length,4);
+assert.equal(searchUsdaFoundationFoods("poblano")[0].fdcId,2747662);
+assert.equal(searchUsdaFoundationFoods("pollo")[0].fdcId,2646170);
+assert.equal(searchUsdaFoundationFoods("",{category:"Lácteos"}).length,1);
+const chicken=createUsdaFoodRecord("usda-2646170");
+assert.equal(chicken.portion,"100 g");
+assert.equal(chicken.protein,22.525);
+assert.equal(chicken.sourceFoodId,"2646170");
+assert.equal(chicken.sourceType,"official_database");
+assert.equal(chicken.fiber,"","Unreported nutrients remain empty, not zero.");
+assert.equal(chicken.nutritionBasis,"per-100g-edible-portion");
+assert.throws(()=>createUsdaFoodRecord("missing"),/no encontrado/);
+console.log("NIÚMI USDA Foundation Foods seed: PASS");
