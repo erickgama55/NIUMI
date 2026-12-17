@@ -36,7 +36,7 @@ Cada alimento conserva:
 - Fecha de consulta y, cuando está documentada, fecha de publicación del registro.
 - Base de energía cuando está identificada.
 
-Los ocho registros fueron cotejados contra el CSV oficial USDA Foundation Foods 2026-10 v2. Se verificaron FDC ID, tipo `foundation_food`, descripción, fecha de publicación, valores nutricionales, unidades y base energética. El archivo oficial usado tuvo SHA-256 `c3158a5d1b758f56ef20ec76d93603d2bf872e739d51f5f3079e3ef46181351a`. El estado persistido es `bulk-verified`; las dos bases energéticas publicadas para queso fresco, masa harina, mango Ataulfo, maíz dulce y plátano macho se conservan por separado, con una base primaria explícita.
+Los ocho registros fueron cotejados contra el CSV oficial USDA Foundation Foods 2026-10 v2. Se verificaron FDC ID, tipo `foundation_food`, descripción, fecha de publicación, valores nutricionales, unidades y base energética. El archivo oficial usado tuvo SHA-256 `c3158a5d1b758f56ef20ec76d93603d2bf872e739d51f5f3079e3ef46181351a`. El estado persistido es `bulk-verified`; las dos bases energéticas publicadas para aguacate, pollo, queso fresco, masa harina, mango Ataulfo, maíz dulce y plátano macho se conservan por separado, con una base primaria explícita.
 
 ## Límites importantes
 
