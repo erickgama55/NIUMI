@@ -174,4 +174,23 @@ const unconfirmedPiece = analyzeWeeklyMenuNeeds({
 });
 assert.equal(unconfirmedPiece.find(item => item.name === "Manzana").status, "needs_recipe_quantity");
 
-console.log("NIÚMI weekly menu engine: PASS");
+
+const parsedQuantities = buildSmartMealCandidates([{
+  id: "quantity-parser", meal: "Desayuno", name: "Prueba de cantidades",
+  ingredients: ["1 manzana", "1/2 taza de frijoles", "2 huevos", "1 pizca de sal", "40 g de avena"]
+}])[0].data.ingredients;
+assert.equal(parsedQuantities.find(item => item.name === "manzana").quantityValue, 1);
+assert.equal(parsedQuantities.find(item => item.name === "manzana").quantityUnit, "pieza");
+assert.equal(parsedQuantities.find(item => item.name === "frijoles").quantityValue, 0.5);
+assert.equal(parsedQuantities.find(item => item.name === "frijoles").quantityUnit, "taza");
+assert.equal(parsedQuantities.find(item => item.name === "huevos").quantityUnit, "pieza");
+assert.equal(parsedQuantities.find(item => item.name === "sal").quantityUnit, null, "Unknown measures must not be reinterpreted as pieces.");
+assert.equal(parsedQuantities.find(item => item.name === "avena").grams, 40);
+const parsedAppleRecipe = { id: "smart:apple", data: { name: "Manzana", servings: 1, ingredients: [parsedQuantities.find(item => item.name === "manzana")] } };
+const parsedAppleDraft = generateWeeklyMenu({
+  recipes: [parsedAppleRecipe], days: ["Lunes"], mealTypes: ["Desayuno"], servings: 1,
+  equivalences: confirmedEquivalences
+});
+assert.equal(parsedAppleDraft.draft[0].recipeDetails.ingredients[0].grams, 150);
+assert.equal(parsedAppleDraft.draft[0].recipeDetails.ingredients[0].verified, true);
+\nconsole.log("NIÚMI weekly menu engine: PASS");
