@@ -88,7 +88,7 @@ assert.equal(dualEnergy.status,"matched");
 assert.equal(dualEnergy.results[0].energyAlternatives.atwaterGeneral.amount,49.5);
 const badAlternativeUnit = validateUsdaFoundationCsv({
   foodCsv, nutrientCsv:nutrientCsv.replace("2047,\"Metabolizable Energy (Atwater General Factor)\",kcal","2047,\"Metabolizable Energy (Atwater General Factor)\",g"),
-  foodNutrientCsv:foodNutrientCsv + "\\n506,123,2047,49.5,,1,,,,,,,,",
+  foodNutrientCsv:foodNutrientCsv + "\n506,123,2047,49.5,,1,,,,,,,,",
   expectedFoods:[{...expected[0],energyAlternatives:{atwaterGeneral:49.5}}]
 });
 assert.ok(badAlternativeUnit.results[0].issues.some(issue=>issue.code==="energy-alternative-wrong-unit"));
