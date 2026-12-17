@@ -2,6 +2,8 @@
 // Valores por 100 g de porción comestible. Datos públicos CC0 1.0.
 // Solo se incluyen nutrientes expresamente reportados; null significa no informado, nunca cero.
 export const USDA_FOUNDATION_RELEASE = "2026-10";
+export const USDA_FOUNDATION_ARCHIVE_SHA256 = "c3158a5d1b758f56ef20ec76d93603d2bf872e739d51f5f3079e3ef46181351a";
+export const USDA_FOUNDATION_VERIFICATION_DATE = "2026-12-17";
 export const USDA_FOUNDATION_FOODS = Object.freeze([
   {
     id:"usda-2710824", fdcId:2710824, name:"Aguacate Hass, pulpa cruda", sourceDescription:"Avocado, Hass, peeled, raw",
@@ -107,8 +109,8 @@ export function createUsdaFoodRecord(foodId,{capturedAt=new Date().toISOString()
     verificationStatus:"bulk-verified",
     verificationMethod:"official-bulk-csv-reconciliation",
     verificationRelease:USDA_FOUNDATION_RELEASE,
-    verificationArchiveSha256:"c3158a5d1b758f56ef20ec76d93603d2bf872e739d51f5f3079e3ef46181351a",
-    verificationDate:"2026-12-17",
+    verificationArchiveSha256:USDA_FOUNDATION_ARCHIVE_SHA256,
+    verificationDate:USDA_FOUNDATION_VERIFICATION_DATE,
     verificationNote:"Cotejado contra el CSV oficial USDA Foundation Foods 2026-10 v2, con coincidencia de FDC ID, tipo, descripción, fecha y nutrientes reportados."
   };
 }
