@@ -37,3 +37,8 @@ body{background:var(--ui-bg);color:var(--ui-text);transition:background-color .2
 @media(max-width:700px){.sidebar{z-index:20}.drawer-backdrop{display:block}.sidebar.open{box-shadow:18px 0 55px rgba(0,0,0,.25)}.theme-toggle{width:32px;height:32px}.top-actions{gap:9px}.content{padding-bottom:calc(100px + env(safe-area-inset-bottom))}}
 @media(min-width:701px){.drawer-backdrop{display:none!important}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+
+#dynamicPage.page-enter{animation:niumiPageIn .32s cubic-bezier(.2,.75,.25,1) both}
+:root[data-theme="dark"] .chat-box,:root[data-theme="dark"] .bubble,:root[data-theme="dark"] .quick-grid button{background:var(--ui-card);border-color:var(--ui-line);color:var(--ui-text)}
+:root[data-theme="dark"] .bubble.user{background:#263b34;border-color:#405b4b}
+:root[data-theme="dark"] .insight-card{background:linear-gradient(135deg,#1c302d,#182729)}
