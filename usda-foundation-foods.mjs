@@ -28,7 +28,7 @@ export const USDA_FOUNDATION_FOODS = Object.freeze([
     calories:298, protein:18.9, carbs:3, fat:23.4,
     fiber:null, sodium:626,
     energyBasis:"USDA reported energy",
-    recordDate:null
+    recordDate:"2023-10-26"
   },
   {
     id:"usda-2747662", fdcId:2747662, name:"Chile poblano sin semillas, crudo",
@@ -64,6 +64,8 @@ export function createUsdaFoodRecord(foodId,{capturedAt="2026-12-16"}={}){
     nutritionBasis:"per-100g-edible-portion",
     energyBasis:food.energyBasis,
     catalogOrigin:"usda-foundation-foods",
-    nutritionStatus:"source-documented"
+    nutritionStatus:"source-documented",
+    verificationStatus:"source-linked-unreconciled",
+    verificationNote:"El registro tiene enlace y FDC ID identificados, pero aún no se ha cotejado contra el CSV oficial del release indicado. No tratar como verificación por archivo masivo."
   };
 }
