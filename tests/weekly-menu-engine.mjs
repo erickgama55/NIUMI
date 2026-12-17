@@ -194,4 +194,19 @@ const parsedAppleDraft = generateWeeklyMenu({
 assert.equal(parsedAppleDraft.draft[0].recipeDetails.ingredients[0].grams, 150);
 assert.equal(parsedAppleDraft.draft[0].recipeDetails.ingredients[0].verified, true);
 
+
+const accentedPortion = buildSmartMealCandidates([{
+  id: "accented-portion", meal: "Comida", name: "Arroz",
+  ingredients: ["1 porción de arroz", "1 kg de arroz"]
+}])[0].data.ingredients;
+assert.equal(accentedPortion.find(item => item.quantityUnit === "kg").name, "arroz");
+assert.equal(accentedPortion.find(item => item.quantityUnit === "kg").grams, 1000);
+assert.equal(accentedPortion.find(item => item.quantityUnit === "kg").quantityStatus, "verified_mass");
+assert.equal(accentedPortion.find(item => item.quantityUnit === "porcion").quantityValue, 1);
+const directMassDraft = generateWeeklyMenu({
+  recipes: [{ id: "kg-rice", data: { name: "Arroz", servings: 1, ingredients: [accentedPortion.find(item => item.quantityUnit === "kg")] } }],
+  days: ["Lunes"], mealTypes: ["Comida"], servings: 1
+});
+assert.equal(directMassDraft.draft[0].recipeDetails.ingredients[0].grams, 1000);
+
 console.log("NIÚMI weekly menu engine: PASS");

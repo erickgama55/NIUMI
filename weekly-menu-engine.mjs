@@ -32,7 +32,7 @@ const recipeIngredients = (recipe, equivalences = []) => Array.isArray(recipe?.d
         ...item, name, grams,
         rawText: String(item?.rawText || item?.quantityLabel || "").trim(),
         quantityLabel: String(item?.quantityLabel || item?.rawText || (grams !== null ? grams + " g" : "Cantidad por verificar")).trim(),
-        quantityStatus: grams !== null ? (storedGrams !== null ? "verified_mass" : "user_confirmed_equivalence") : "needs_verification",
+        quantityStatus: resolved?.method === "user-confirmed" ? "user_confirmed_equivalence" : grams !== null ? "verified_mass" : "needs_verification",
         equivalenceId: resolved?.ok ? resolved.equivalenceId : (item?.equivalenceId || null)
       };
     }).filter(item => item.name)
@@ -40,7 +40,7 @@ const recipeIngredients = (recipe, equivalences = []) => Array.isArray(recipe?.d
 
 const cleanIngredientLabel = raw => String(raw || "")
   .replace(/\([^)]*\)/g, " ")
-  .replace(/^\s*(?:\d+\/\d+|\d+(?:[.,]\d+)?)\s*(?:g|gr|kg|ml|l|tazas?|cucharadas?|cucharaditas?|piezas?|pzas?|unidades?|porciones?|rebanadas?|hojas?|dientes?|latas?|bolsas?|pizcas?|puñados?|chorritos?|ramitas?|manojos?|trozos?|pedazos?)?\s*/i, "")
+  .replace(/^\s*(?:\d+\/\d+|\d+(?:[.,]\d+)?)\s*(?:g|gr|kg|ml|l|tazas?|cucharadas?|cucharaditas?|piezas?|pzas?|unidades?|porciones?|porción|rebanadas?|hojas?|dientes?|latas?|bolsas?|pizcas?|puñados?|chorritos?|ramitas?|manojos?|trozos?|pedazos?)?\s*/i, "")
   .replace(/^de\s+/i, "").replace(/\s+/g, " ").trim();
 
 const parseRecipeAmount = token => {
@@ -56,14 +56,14 @@ const recipeUnitAliases = new Map([
   ["g","g"],["gr","g"],["gramo","g"],["gramos","g"],["kg","kg"],["kilogramo","kg"],["kilogramos","kg"],
   ["pieza","pieza"],["piezas","pieza"],["pza","pieza"],["pzas","pieza"],["unidad","unidad"],["unidades","unidad"],
   ["taza","taza"],["tazas","taza"],["cucharada","cucharada"],["cucharadas","cucharada"],
-  ["cucharadita","cucharadita"],["cucharaditas","cucharadita"],["porcion","porcion"],["porciones","porcion"],
+  ["cucharadita","cucharadita"],["cucharaditas","cucharadita"],["porcion","porcion"],["porción","porcion"],["porciones","porcion"],
   ["rebanada","rebanada"],["rebanadas","rebanada"],["hoja","hoja"],["hojas","hoja"],
   ["diente","diente"],["dientes","diente"],["lata","lata"],["latas","lata"],["bolsa","bolsa"],["bolsas","bolsa"]
 ]);
 const parseRecipeQuantity = (prefix, grams) => {
   if (!prefix) return { quantityValue: grams, quantityUnit: grams === null ? null : "g" };
   const quantityValue = parseRecipeAmount(prefix[1]), remainder = prefix[2].trim();
-  const explicit = remainder.match(/^(g|gr|gramos?|kg|kilogramos?|pzas?|piezas?|unidades?|tazas?|cucharadas?|cucharaditas?|porciones?|rebanadas?|hojas?|dientes?|latas?|bolsas?)\b(?:\s+de)?\s+(.+)$/i);
+  const explicit = remainder.match(/^(g|gr|gramos?|kg|kilogramos?|pzas?|piezas?|unidades?|tazas?|cucharadas?|cucharaditas?|porciones?|porción|rebanadas?|hojas?|dientes?|latas?|bolsas?)(?:\s+de)?\s+(.+)$/i);
   if (explicit) {
     const unitToken = explicit[1].toLocaleLowerCase("es-MX");
     const quantityUnit = recipeUnitAliases.get(unitToken) || null;
@@ -71,7 +71,7 @@ const parseRecipeQuantity = (prefix, grams) => {
   }
   // A bare count such as "1 manzana" or "2 huevos" is a piece count,
   // not a gram estimate. Unknown measures (pizca, puñado, chorrito...) stay unresolved.
-  if (/^(?:pizca|puñado|chorrito|ramita|manojo|trozo|pedazo|chorro)\b/i.test(remainder)) return { quantityValue, quantityUnit: null };
+  if (/^(?:pizca|puñado|chorrito|ramita|manojo|trozo|pedazo|chorro)(?:\s|$)/i.test(remainder)) return { quantityValue, quantityUnit: null };
   if (!/\bde\b/i.test(remainder)) return { quantityValue, quantityUnit: "pieza" };
   return { quantityValue, quantityUnit: null };
 };
@@ -80,8 +80,10 @@ export function buildSmartMealCandidates(meals = []) {
   return meals.map(meal => {
     const ingredients = (meal.ingredients || []).map(raw => {
       const text = String(raw || "").trim();
-      const gramsMatch = text.match(/\((\d+(?:[.,]\d+)?)\s*g\)/i) || text.match(/(\d+(?:[.,]\d+)?)\s*g\b/i);
-      const grams = gramsMatch ? Number(gramsMatch[1].replace(",", ".")) : null;
+      const gramsMatch = text.match(/\((\d+(?:[.,]\d+)?)\s*(kg|kilogramos?|g|gr|gramos?)\)/i) || text.match(/(\d+(?:[.,]\d+)?)\s*(kg|kilogramos?|g|gr|gramos?)\b/i);
+      const grams = gramsMatch
+        ? Number(gramsMatch[1].replace(",", ".")) * (/^k/i.test(gramsMatch[2]) ? 1000 : 1)
+        : null;
       const prefix = text.match(/^\s*(\d+(?:\/\d+)?(?:[.,]\d+)?)\s+(.+)$/);
       const parsed = parseRecipeQuantity(prefix, grams);
       const quantityLabel = prefix ? prefix[1] + " " + prefix[2].replace(/\s*\([^)]*\)/g, "").trim() : (grams !== null ? grams + " g" : "Cantidad por verificar");
