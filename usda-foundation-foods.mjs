@@ -84,11 +84,13 @@ export function searchUsdaFoundationFoods(query="",{category=""}={}){
   return USDA_FOUNDATION_FOODS.filter(food=>(!c||normalize(food.category)===c)&&(!q||[food.name,food.category,...food.aliases].some(value=>normalize(value).includes(q))))
     .map(food=>({...food,aliases:[...food.aliases]}));
 }
-export function createUsdaFoodRecord(foodId,{capturedAt="2026-12-16"}={}){
+export function createUsdaFoodRecord(foodId,{capturedAt=new Date().toISOString().slice(0,10)}={}){
   const food=USDA_FOUNDATION_FOODS.find(item=>item.id===String(foodId));
   if(!food)throw new Error("Alimento USDA no encontrado.");
   return {
     food:food.name,brand:"",state:food.state,portion:food.portion,
+    sourceRecordDescription:food.sourceDescription,
+    energyAlternatives:{...(food.energyAlternatives??{})},
     calories:food.calories,protein:food.protein,carbs:food.carbs,fat:food.fat,
     fiber:food.fiber===null?"":food.fiber,sodium:food.sodium===null?"":food.sodium,
     source:"USDA FoodData Central · Foundation Foods · CC0 1.0",
