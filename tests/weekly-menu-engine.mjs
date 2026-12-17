@@ -193,4 +193,5 @@ const parsedAppleDraft = generateWeeklyMenu({
 });
 assert.equal(parsedAppleDraft.draft[0].recipeDetails.ingredients[0].grams, 150);
 assert.equal(parsedAppleDraft.draft[0].recipeDetails.ingredients[0].verified, true);
-\nconsole.log("NIÚMI weekly menu engine: PASS");
+
+console.log("NIÚMI weekly menu engine: PASS");
