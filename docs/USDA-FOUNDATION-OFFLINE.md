@@ -16,7 +16,11 @@
 | 2710824 | Aguacate Hass, pulpa pelada cruda | 206.0493 | 1.8125 | 8.3235 | 20.31 |
 | 2646170 | Pechuga de pollo cruda, sin piel ni hueso | 112.20227 | 22.525 | 0 | 1.934 |
 | 2647442 | Queso fresco sólido (referencia USDA) | 297.608 | 18.8848 | 2.9572 | 23.36 |
-| 2747662 | Chile poblano sin semillas, crudo | 27.9906 | 1.425625 | 5.143175 | 0.1906 |\n| 2710835 | Harina de maíz para masa (masa harina) | 366.03011 | 7.5625 | 76.6895 | 4.34 |\n| 2710834 | Mango Ataulfo, pulpa cruda | 70.638801 | 0.6875 | 17.3962 | 0.6813 |\n| 2710826 | Granos de maíz dulce amarillo y blanco, crudos | 72.85765625 | 2.789375 | 14.689625 | 1.626 |\n| 2710817 | Plátano macho maduro, crudo | 122.789661 | 1.15625 | 30.95215 | 0.8933 |
+| 2747662 | Chile poblano sin semillas, crudo | 27.9906 | 1.425625 | 5.143175 | 0.1906 |
+| 2710835 | Harina de maíz para masa (masa harina) | 366.03011 | 7.5625 | 76.6895 | 4.34 |
+| 2710834 | Mango Ataulfo, pulpa cruda | 70.638801 | 0.6875 | 17.3962 | 0.6813 |
+| 2710826 | Granos de maíz dulce amarillo y blanco, crudos | 72.85765625 | 2.789375 | 14.689625 | 1.626 |
+| 2710817 | Plátano macho maduro, crudo | 122.789661 | 1.15625 | 30.95215 | 0.8933 |
 
 Los valores no reportados permanecen vacíos. No se derivan nutrientes cuando la fuente no los aporta. Las calorías conservan la base energética USDA declarada por registro; cuando USDA publica ambas bases Atwater, se conserva la alternativa en metadatos y no se mezclan.
 
@@ -51,8 +55,12 @@ Los ocho registros fueron cotejados contra el CSV oficial USDA Foundation Foods 
 - FDC 2710824: https://fdc.nal.usda.gov/food-details/2710824/nutrients
 - FDC 2646170: https://fdc.nal.usda.gov/food-details/2646170/nutrients
 - FDC 2647442: https://fdc.nal.usda.gov/food-details/2647442/nutrients
-- FDC 2747662: https://fdc.nal.usda.gov/food-details/2747662/nutrients\n- FDC 2710835: https://fdc.nal.usda.gov/food-details/2710835/nutrients\n- FDC 2710834: https://fdc.nal.usda.gov/food-details/2710834/nutrients\n- FDC 2710826: https://fdc.nal.usda.gov/food-details/2710826/nutrients\n- FDC 2710817: https://fdc.nal.usda.gov/food-details/2710817/nutrients
+- FDC 2747662: https://fdc.nal.usda.gov/food-details/2747662/nutrients
+- FDC 2710835: https://fdc.nal.usda.gov/food-details/2710835/nutrients
+- FDC 2710834: https://fdc.nal.usda.gov/food-details/2710834/nutrients
+- FDC 2710826: https://fdc.nal.usda.gov/food-details/2710826/nutrients
+- FDC 2710817: https://fdc.nal.usda.gov/food-details/2710817/nutrients
 
-## Próxima validación
+## Auditoría reproducible
 
-Importar el CSV oficial de octubre de 2026, regenerar la selección mediante FDC IDs y comparar cada nutriente contra esta semilla. No se ampliará el conjunto hasta tener esa validación reproducible. La fecha de publicación de FDC 2647442 se registra como 2023-10-26; las fechas de publicación no equivalen a la fecha de consulta ni al release del dataset.
+El CSV oficial se descargó desde la página de USDA y se validó localmente con el importador. El release corresponde a octubre de 2026, versión v2 corregida el 19/11/2026. La fecha de publicación de FDC 2647442 es 2023-10-26; las fechas de publicación no equivalen a la fecha de consulta ni al release del dataset.
