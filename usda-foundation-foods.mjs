@@ -4,16 +4,16 @@
 export const USDA_FOUNDATION_RELEASE = "2026-10";
 export const USDA_FOUNDATION_FOODS = Object.freeze([
   {
-    id:"usda-2710824", fdcId:2710824, name:"Aguacate Hass, pulpa cruda",
+    id:"usda-2710824", fdcId:2710824, name:"Aguacate Hass, pulpa cruda", sourceDescription:"Avocado, Hass, peeled, raw",
     category:"Frutas", aliases:["aguacate hass"],
     state:"Pulpa pelada, cruda", portion:"100 g",
-    calories:206, protein:1.81, carbs:8.32, fat:20.3,
-    fiber:null, sodium:null,
+    calories:206.0493, protein:1.8125, carbs:8.3235, fat:20.31,
+    fiber:null, sodium:0,
     energyBasis:"Atwater specific factors",
     recordDate:"2024-10-31"
   },
   {
-    id:"usda-2646170", fdcId:2646170, name:"Pechuga de pollo cruda, sin piel ni hueso",
+    id:"usda-2646170", fdcId:2646170, name:"Pechuga de pollo cruda, sin piel ni hueso", sourceDescription:"Chicken, breast, boneless, skinless, raw",
     category:"Carnes y aves", aliases:["pollo pechuga cruda"],
     state:"Cruda, sin piel ni hueso", portion:"100 g",
     calories:112.20227, protein:22.525, carbs:0, fat:1.934,
@@ -22,22 +22,59 @@ export const USDA_FOUNDATION_FOODS = Object.freeze([
     recordDate:"2023-10-26"
   },
   {
-    id:"usda-2647442", fdcId:2647442, name:"Queso fresco sólido (referencia USDA)",
+    id:"usda-2647442", fdcId:2647442, name:"Queso fresco sólido (referencia USDA)", sourceDescription:"Cheese, queso fresco, solid",
     category:"Lácteos", aliases:[],
     state:"Sólido", portion:"100 g",
-    calories:298, protein:18.9, carbs:3, fat:23.4,
-    fiber:null, sodium:626,
-    energyBasis:"USDA reported energy",
+    calories:297.608, protein:18.8848, carbs:2.9572, fat:23.36,
+    fiber:null, sodium:626.5,
+    energyBasis:"Atwater general factors",
+    energyAlternatives:{atwaterSpecific:297.41686},
     recordDate:"2023-10-26"
   },
   {
-    id:"usda-2747662", fdcId:2747662, name:"Chile poblano sin semillas, crudo",
+    id:"usda-2747662", fdcId:2747662, name:"Chile poblano sin semillas, crudo", sourceDescription:"Peppers, poblano, seeded, raw",
     category:"Verduras", aliases:["poblano crudo"],
     state:"Sin semillas, crudo", portion:"100 g",
-    calories:28, protein:1.425625, carbs:5.143175, fat:0.1906,
+    calories:27.9906, protein:1.425625, carbs:5.143175, fat:0.1906,
     fiber:2.07, sodium:0,
-    energyBasis:"USDA reported energy",
+    energyBasis:"Atwater general factors",
     recordDate:"2025-12-18"
+  },
+  {
+    id:"usda-2710835", fdcId:2710835, name:"Harina de maíz para masa (masa harina)", sourceDescription:"Corn flour, masa harina, white or yellow, dry, raw",
+    category:"Cereales y derivados", aliases:["masa harina","harina para tortillas"],
+    state:"Harina seca de maíz blanco o amarillo", portion:"100 g",
+    calories:366.03011, protein:7.5625, carbs:76.6895, fat:4.34,
+    fiber:7.038, sodium:2.733,
+    energyBasis:"Atwater specific factors", energyAlternatives:{atwaterGeneral:376.068},
+    recordDate:"2024-10-31"
+  },
+  {
+    id:"usda-2710834", fdcId:2710834, name:"Mango Ataulfo, pulpa cruda", sourceDescription:"Mango, Ataulfo, peeled, raw",
+    category:"Frutas", aliases:["mango ataulfo"],
+    state:"Pelado, sin hueso, crudo", portion:"100 g",
+    calories:70.638801, protein:0.6875, carbs:17.3962, fat:0.6813,
+    fiber:1.289, sodium:0,
+    energyBasis:"Atwater specific factors", energyAlternatives:{atwaterGeneral:78.4665},
+    recordDate:"2024-10-31"
+  },
+  {
+    id:"usda-2710826", fdcId:2710826, name:"Granos de maíz dulce amarillo y blanco, crudos", sourceDescription:"Corn, sweet, yellow and white kernels,  fresh, raw",
+    category:"Cereales y derivados", aliases:["granos de elote","elote desgranado","maiz dulce en grano"],
+    state:"Granos frescos crudos", portion:"100 g",
+    calories:72.85765625, protein:2.789375, carbs:14.689625, fat:1.626,
+    fiber:2.428, sodium:0,
+    energyBasis:"Atwater specific factors", energyAlternatives:{atwaterGeneral:84.55},
+    recordDate:"2024-10-31"
+  },
+  {
+    id:"usda-2710817", fdcId:2710817, name:"Plátano macho maduro, crudo", sourceDescription:"Plantains, ripe, raw",
+    category:"Frutas", aliases:["platano macho maduro","plátano macho"],
+    state:"Maduro, crudo", portion:"100 g",
+    calories:122.789661, protein:1.15625, carbs:30.95215, fat:0.8933,
+    fiber:2.125, sodium:0,
+    energyBasis:"Atwater specific factors", energyAlternatives:{atwaterGeneral:136.4733},
+    recordDate:"2024-10-31"
   }
 ].map(food=>Object.freeze({...food,aliases:Object.freeze(food.aliases)})));
 
@@ -65,7 +102,11 @@ export function createUsdaFoodRecord(foodId,{capturedAt="2026-12-16"}={}){
     energyBasis:food.energyBasis,
     catalogOrigin:"usda-foundation-foods",
     nutritionStatus:"source-documented",
-    verificationStatus:"source-linked-unreconciled",
-    verificationNote:"El registro tiene enlace y FDC ID identificados, pero aún no se ha cotejado contra el CSV oficial del release indicado. No tratar como verificación por archivo masivo."
+    verificationStatus:"bulk-verified",
+    verificationMethod:"official-bulk-csv-reconciliation",
+    verificationRelease:USDA_FOUNDATION_RELEASE,
+    verificationArchiveSha256:"c3158a5d1b758f56ef20ec76d93603d2bf872e739d51f5f3079e3ef46181351a",
+    verificationDate:"2026-12-17",
+    verificationNote:"Cotejado contra el CSV oficial USDA Foundation Foods 2026-10 v2, con coincidencia de FDC ID, tipo, descripción, fecha y nutrientes reportados."
   };
 }
