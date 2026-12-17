@@ -1,6 +1,6 @@
 import { parseAppleHealthExport } from "./apple-health-import.mjs";
 import { assessmentPanelMarkup, bindAssessmentPanel } from "./assessment-ui.mjs";
-import { rankMealOptions, remainingTargets, SMART_MEALS } from "./smart-meals.mjs";
+import { rankMealOptions, remainingTargets, SMART_MEALS, matchMealInventory } from "./smart-meals.mjs";
 import { buildDailySnapshot, chooseNextAction, buildConsistencySummary, buildRoutineDraft, isRecordFresh } from "./daily-guidance.mjs";
 import { scaleFood, compareSubstitution, buildEmergencyMeals, auditWeeklyInventory } from "./recipe-engine.mjs";
 import { buildAdaptiveNutritionTargets } from "./nutrition-engine.mjs";
@@ -694,9 +694,25 @@ async function refreshDashboard(){
  set("dashSleepStatus",snapshot.sleep.hours===null?"—":snapshot.sleep.hours+" h");
  set("dashSleepDetail",snapshot.sleep.hours===null?"Sin registro reciente":snapshot.sleep.hours<6?"Descanso corto registrado":"Último registro de sueño");
  const actionHost=$("#dailyNextAction");
- if(actionHost){const dest=action.action==="meal"?"recetas":action.action==="exercise"?"ejercicio":action.action==="review"?"perfil":action.action==="checkin"?"checkin":"recuperacion";
- const label=action.action==="meal"?"Ver ideas de comida":action.action==="exercise"?"Ver opciones de movimiento":action.action==="review"?"Revisar evaluación":action.action==="checkin"?"Hacer revisión diaria":"Ver recuperación";
- actionHost.innerHTML='<span class="daily-action-type">'+esc(action.title)+'</span><p>'+esc(action.message)+'</p><button class="btn btn-outline" type="button" data-open="'+dest+'">'+label+' →</button>';}
+ if(actionHost){
+  const dest=action.action==="meal"?"recetas":action.action==="exercise"?"ejercicio":action.action==="review"?"perfil":action.action==="checkin"?"checkin":"recuperacion";
+  const label=action.action==="meal"?"Ver ideas de comida":action.action==="exercise"?"Ver opciones de movimiento":action.action==="review"?"Revisar evaluación":action.action==="checkin"?"Hacer revisión diaria":"Ver recuperación";
+  let mealSuggestions="";
+  if(action.action==="meal"&&snapshot.protein.remaining!==null){
+   const mealTypes=["Desayuno","Comida","Cena"],loggedTypes=new Set(meals.map(r=>r.data?.meal)),mealType=mealTypes.find(type=>!loggedTypes.has(type));
+   if(mealType){
+    const inventory=all.filter(r=>r.kind==="inventario"&&r.data?.status==="Disponible").map(r=>r.data?.product).filter(Boolean);
+    const config=assessment?.confirmed===true?assessment.evaluation?.hardConstraints||{}:{};
+    const overrides=await getPref("smartMealCostOverrides")||{};
+    const options=rankMealOptions(mealType,{calories:snapshot.calories.remaining,protein:snapshot.protein.remaining},Infinity,"",overrides,config);
+    const ranked=options.map(meal=>({...meal,stockMatch:matchMealInventory(meal,inventory)})).sort((a,b)=>b.stockMatch.matchedCount-a.stockMatch.matchedCount||a.score-b.score).slice(0,2);
+    if(ranked.length){
+     mealSuggestions='<div class="dashboard-meal-suggestions"><b>Ideas para '+esc(mealType.toLocaleLowerCase("es-MX"))+'</b>'+ranked.map(meal=>'<article class="dashboard-meal-option"><strong>'+esc(meal.name)+'</strong><span>'+meal.protein+' g de proteína · '+meal.kcal+' kcal · '+meal.minutes+' min</span><small>'+(meal.stockMatch.hasInventory?meal.stockMatch.matchedCount+' de '+meal.stockMatch.totalIngredients+' ingredientes coinciden con tu inventario disponible':'Sin existencias registradas para comparar')+'</small></article>').join("")+'</div>';
+    }
+   }
+  }
+  actionHost.innerHTML='<span class="daily-action-type">'+esc(action.title)+'</span><p>'+esc(action.message)+'</p>'+mealSuggestions+'<button class="btn btn-outline" type="button" data-open="'+dest+'">'+label+' →</button>';
+ }
  const game=buildGamificationSnapshot(all,{now:new Date(),profileId:activeProfileId});set("dashGameLevel","Nivel "+game.level);set("dashGameXP",game.xp.toLocaleString("es-MX")+" XP");set("dashGameWeek",game.weekActiveDays+" / "+game.weekGoal);set("dashGameBadges",game.unlockedBadges+" / "+game.totalBadges);const gameBar=$("#dashGameBar");if(gameBar)gameBar.style.width=game.levelProgress+"%";set("dashGameNext",game.xpToNext?game.xpToNext+" XP para el siguiente nivel":"¡Nuevo nivel alcanzado!");
  const consistency=buildConsistencySummary(all,{windowDays:7,now:new Date()});set("dashConsistency",consistency.message);
  const recent=all.sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,5);

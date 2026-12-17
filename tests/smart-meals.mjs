@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { SMART_MEALS, rankMealOptions, remainingTargets } from "../smart-meals.mjs";
+import { SMART_MEALS, rankMealOptions, remainingTargets, matchMealInventory } from "../smart-meals.mjs";
 
 for (const meal of ["Desayuno","Comida","Cena"]) {
   const all=SMART_MEALS.filter(x=>x.meal===meal);
@@ -31,3 +31,13 @@ assert.equal(remaining.carbs,null,"Un macro desconocido no debe tratarse como ce
 assert.equal(remaining.fat,40);
 assert.equal(remainingTargets({},{}).calories,null);
 console.log("Smart meals: 18 opciones, seis por tiempo de comida, filtros, presupuesto, precios editables y macros desconocidos verificados.");
+
+const stockMatch=matchMealInventory(SMART_MEALS.find(m=>m.id==="b01"),["Huevo","Frijoles","Tortillas","Jitomate"]);
+assert.equal(stockMatch.matchedCount,4,"El inventario debe reconocer coincidencias por nombre y plural.");
+assert.equal(stockMatch.totalIngredients,6);
+assert.equal(stockMatch.coverage,67);
+assert.equal(stockMatch.hasInventory,true);
+const emptyMatch=matchMealInventory(SMART_MEALS.find(m=>m.id==="b01"),[]);
+assert.equal(emptyMatch.matchedCount,0);
+assert.equal(emptyMatch.hasInventory,false,"Sin inventario no se deben afirmar coincidencias.");
+console.log("Meal inventory matching: PASS");
