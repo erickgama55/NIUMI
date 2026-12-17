@@ -53,7 +53,7 @@ assert.equal(exported.foods[0].portions[0].gramWeight,85);
 assert.equal(exported.foods[0].portions[1].convertible,false);
 assert.equal(exported.foods[0].nutrientSources.protein.dataPoints,4);
 assert.equal(exported.foods[0].nutrientSources.protein.min,1.8);
-assert.equal(exported.foods[0].energyAlternatives.atwaterGeneral,undefined);
+assert.deepEqual(exported.foods[0].energyAlternatives,{});
 assert.throws(()=>buildUsdaFoundationExport({...report,status:"review"}),/discrepancias/);
 
 const duplicate = validateUsdaFoundationCsv({foodCsv,foodNutrientCsv:foodNutrientCsv+`\n506,123,1003,2,,1,4,1.8,2.2,2.0,0.1,2022,2024,`,nutrientCsv,expectedFoods:expected});
@@ -84,6 +84,12 @@ const dualEnergy = validateUsdaFoundationCsv({
 });
 assert.equal(dualEnergy.status,"matched");
 assert.equal(dualEnergy.results[0].energyAlternatives.atwaterGeneral.amount,49.5);
+const badAlternativeUnit = validateUsdaFoundationCsv({
+  foodCsv, nutrientCsv:nutrientCsv.replace("2047,\"Metabolizable Energy (Atwater General Factor)\",kcal","2047,\"Metabolizable Energy (Atwater General Factor)\",g"),
+  foodNutrientCsv:foodNutrientCsv + "\\n506,123,2047,49.5,,1,,,,,,,,",
+  expectedFoods:[{...expected[0],energyAlternatives:{atwaterGeneral:49.5}}]
+});
+assert.ok(badAlternativeUnit.results[0].issues.some(issue=>issue.code==="energy-alternative-wrong-unit"));
 const missingEnergyAlternative = validateUsdaFoundationCsv({
   foodCsv, nutrientCsv, foodNutrientCsv:foodNutrientCsv + "\n506,123,2047,49.5,,1,,,,,,,,",
   expectedFoods:expected
