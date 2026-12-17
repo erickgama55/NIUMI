@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {scaleFood,compareSubstitution,buildEmergencyMeals,calculateRecipeTotals,auditWeeklyInventory,analyzeRecipeAvailability} from "../recipe-engine.mjs";
+import {scaleFood,compareSubstitution,buildEmergencyMeals,calculateRecipeTotals,auditWeeklyInventory,analyzeRecipeAvailability,suggestRecipeSubstitutions} from "../recipe-engine.mjs";
 const food=(id,name,calories,protein,cost)=>({id,data:{food:name,portion:"100 g",calories,protein,carbs:0,fat:0,cost}});
 const chicken=food("c","Pollo",165,31,30),egg=food("e","Huevo",143,13,22),beans=food("b","Frijoles cocidos",127,8.7,12);
 assert.equal(scaleFood(chicken,150).protein,46.5);
@@ -36,4 +36,13 @@ assert.equal(partialUnknown.maxServings,null,"An unmeasured stock row must preve
 const incompleteRecipe=analyzeRecipeAvailability({recipe:{id:"incomplete",data:{servings:1,ingredients:[{name:"Arroz",grams:100},{name:"Ingrediente",grams:null}]}},inventory:availabilityStock});
 assert.equal(incompleteRecipe.maxServings,null,"Missing recipe quantities must prevent a precise maximum-serving claim.");
 
+
+const tofu=food("tofu","Tofu",80,10,18),cheese=food("cheese","Queso",300,20,35);
+const subStock=[{data:{product:"Tofu",quantity:0.2,unit:"kg",status:"Disponible"}},{data:{product:"Queso",quantity:50,unit:"g",status:"Disponible"}}];
+const suggestions=suggestRecipeSubstitutions({original:chicken,foods:[chicken,tofu,cheese],inventory:subStock,grams:100});
+assert.deepEqual(suggestions.map(x=>x.foodId),["tofu"]);
+assert.equal(suggestions[0].replacement.protein,10);
+assert.equal(suggestions[0].delta.protein,-21);
+assert.equal(suggestRecipeSubstitutions({original:chicken,foods:[tofu],inventory:[{data:{product:"Tofu",quantity:1,unit:"botella",status:"Disponible"}}],grams:100}).length,0);
+assert.equal(suggestRecipeSubstitutions({original:chicken,foods:[tofu],inventory:subStock,grams:250}).length,0);
 console.log("NIÚMI recipe engine: PASS");
