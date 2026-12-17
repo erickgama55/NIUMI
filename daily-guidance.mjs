@@ -53,22 +53,39 @@ export function buildDailySnapshot({records=[], nutritionTargets=null, waterGoal
     exercise:{sessionsToday:todays.filter(r=>r.kind==="ejercicio").length,lastAt:lastExercise?.createdAt||null,daysSince}
   };
 }
-export function chooseNextAction(snapshot, {assessment=null, recovery=null}={}) {
+export function chooseNextAction(snapshot, {assessment=null, recovery=null, preferences={}, records=[], now=snapshot?.generatedAt||new Date()}={}) {
   const flags=assessment?.flags||[];
-  if(flags.includes("exercise_symptoms")||assessment?.exercise?.status==="review_required")
+  if(flags.includes("exercise_symptoms")||assessment?.exercise?.status==="review_required"||assessment?.exercise?.status==="restricted")
     return {type:"safety",title:"Prioriza tu seguridad",message:"Tu evaluación indica que la actividad requiere revisión. Evita una recomendación automática y sigue la orientación profesional.",action:"review"};
-  const recoveryIsFresh=isRecordFresh({recordedAt:recovery?.recordedAt},{now:snapshot?.generatedAt||new Date(),maxAgeHours:36});
+  const current=new Date(now), today=dayKey(current);
+  const scoped=(records||[]).filter(r=>(r.profileId||"owner")===(preferences.profileId||"owner"));
+  const scheduled=scoped.filter(r=>r.kind==="agenda"&&dayKey(r.data?.date)===today&&/entrenamiento/i.test(String(r.data?.type||""))&&!/cancelad|realizad/i.test(String(r.data?.status||"")));
+  const scheduledItem=scheduled.sort((a,b)=>String(a.data?.time||"").localeCompare(String(b.data?.time||"")))[0];
+  const recoveryIsFresh=isRecordFresh({recordedAt:recovery?.recordedAt},{now,maxAgeHours:36});
   const fatigue=recoveryIsFresh?n(recovery?.fatigue):null, soreness=recoveryIsFresh?n(recovery?.soreness):null, sleep=snapshot?.sleep?.hours;
   if((sleep!==null&&sleep!==undefined&&sleep<6)||(fatigue!==null&&fatigue>=8)||(soreness!==null&&soreness>=8))
     return {type:"recovery",title:"Hoy conviene priorizar recuperación",message:"Los datos recientes sugieren bajar la exigencia. Puedes elegir descanso o movilidad suave si te resulta cómoda.",action:"recovery"};
-  if(snapshot?.protein?.remaining!==null&&snapshot?.protein?.remaining>=25)
-    return {type:"nutrition",title:`Te faltan ${Math.round(snapshot.protein.remaining)} g de proteína`,message:"Puedes completar tu objetivo con una comida o colación que encaje con tus preferencias y lo que tienes disponible.",action:"meal"};
-  if(snapshot?.water?.remaining!==null&&snapshot.water.remaining>=250)
-    return {type:"hydration",title:"Tu hidratación aún puede avanzar",message:`Te faltan ${Math.round(snapshot.water.remaining)} ml para alcanzar la referencia personal que configuraste.`,action:"water"};
-  if(snapshot?.exercise?.daysSince!==null&&snapshot?.exercise?.daysSince>=2)
-    return {type:"activity",title:"Retoma el movimiento a tu ritmo",message:"Si te sientes bien y tu evaluación permite ejercicio, una sesión breve de 10–20 minutos puede ser suficiente.",action:"exercise"};
+  if(scheduledItem)
+    return {type:"planned_training",title:"Tienes entrenamiento programado hoy",message:"Tu agenda incluye entrenamiento"+(scheduledItem.data?.time?" a las "+scheduledItem.data.time:"")+". Valora cómo te sientes antes de comenzar y ajusta la sesión si hace falta.",action:"exercise",scheduledId:scheduledItem.id};
+  const mealCount=snapshot?.meals?.count||0;
+  if(mealCount>0&&snapshot?.protein?.remaining!==null&&snapshot?.protein?.remaining>=25)
+    return {type:"nutrition",title:"Te faltan "+Math.round(snapshot.protein.remaining)+" g de proteína",message:"Puedes completar tu objetivo con una comida o colación que encaje con tus preferencias y lo que tienes disponible.",action:"meal"};
+  if(snapshot?.water?.consumed!==null&&snapshot?.water?.remaining!==null&&snapshot.water.remaining>=250)
+    return {type:"hydration",title:"Tu hidratación aún puede avanzar",message:"Te faltan "+Math.round(snapshot.water.remaining)+" ml para alcanzar la referencia personal que configuraste.",action:"water"};
+  if(snapshot?.exercise?.daysSince!==null&&snapshot?.exercise?.daysSince>=2){
+    const time=String(preferences.timeAvailable||"");
+    const shortTime=/menos de 15|15.?30/i.test(time);
+    const activity=String(preferences.likedActivities||"").trim();
+    const avoid=String(preferences.dislikedActivities||"").trim();
+    const suggestion=activity?activity.split(/[,;\n]/)[0].trim():avoid? "una caminata cómoda o movilidad suave":"movimiento suave";
+    return {type:"activity",title:"Retoma el movimiento a tu ritmo",message:(shortTime?"Si hoy tienes unos minutos, ":"")+(suggestion||"movimiento suave")+" puede ser una opción breve, siempre que tu evaluación y recuperación lo permitan.",action:"exercise"};
+  }
   if(snapshot?.exercise?.daysSince===0)
     return {type:"rest",title:"Ya registraste actividad hoy",message:"Puedes descansar; la recuperación también forma parte del progreso.",action:"rest"};
+  if(mealCount===0&&snapshot?.water?.consumed===null)
+    return {type:"checkin",title:"Aún no hay registros de hoy",message:"Esto no significa que hayas incumplido tus objetivos. Cuando quieras, registra una comida, agua o cómo te sientes para que NIÚMI pueda orientarte con datos reales.",action:"checkin"};
+  if(preferences.readiness==="Aún estoy explorando"||preferences.readiness==="Quiero empezar poco a poco"||preferences.preferredCoaching==="Pasos pequeños y sencillos")
+    return {type:"gentle_start",title:"Empieza con un paso pequeño",message:"Elige una acción sencilla que encaje con tu tiempo y energía de hoy. No necesitas cambiar todo de una vez.",action:"checkin"};
   return {type:"neutral",title:"¿Qué puedes hacer ahora?",message:"Registra cómo te sientes o elige una acción pequeña. No hay que completar todo para que el día cuente.",action:"checkin"};
 }
 export function buildProgressSummary(records=[], {windowDays=28, now=new Date()}={}) {
