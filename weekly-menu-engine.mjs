@@ -134,7 +134,7 @@ export function analyzeWeeklyMenuNeeds({ plans = [], recipes = [], inventory = [
       needs.set(key, item);
     }
   }
-  const stock = summarizeMenuInventory(inventory);
+  const stock = summarizeMenuInventory(inventory, equivalences);
   return [...needs.entries()].map(([key, need]) => {
     const available = stock.get(key) || { grams: 0, hasUnknownQuantity: false };
     const missingGrams = Math.max(0, need.neededGrams - available.grams);
