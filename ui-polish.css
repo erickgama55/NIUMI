@@ -1,0 +1,44 @@
+/* NIÚMI UI polish · responsive drawer, motion and persistent dark theme */
+:root{color-scheme:light;--ui-bg:#f3f8f5;--ui-card:#fff;--ui-text:#183033;--ui-muted:#75847f;--ui-line:#dce8e1;--ui-accent:#a9e96d;--ui-accent-ink:#183b31;--ui-sidebar:#102d30;--ui-field:#fff;--ui-shadow:0 16px 42px rgba(22,48,42,.08)}
+:root[data-theme="dark"]{color-scheme:dark;--paper:#10191b;--ivory:#1a292a;--ink:#e9f0eb;--ink2:#d9e5df;--gold:#b9ee79;--gold2:#c9f58c;--stone:#83938d;--muted:#9baba4;--line:#2a3c3b;--white:#172426;--green:#9dcf83;--red:#e18d83;--ui-bg:#10191b;--ui-card:#182729;--ui-text:#edf4ef;--ui-muted:#a0b0a8;--ui-line:#304443;--ui-accent:#b9ef79;--ui-accent-ink:#17342d;--ui-sidebar:#0b2023;--ui-field:#1a2b2d;--ui-shadow:0 16px 42px rgba(0,0,0,.22)}
+body{background:var(--ui-bg);color:var(--ui-text);transition:background-color .28s ease,color .28s ease}
+.sidebar{background:var(--ui-sidebar);transition:transform .28s cubic-bezier(.2,.8,.2,1),background-color .28s ease}
+.brand-mark{width:42px;height:42px;border:0;border-radius:12px;overflow:hidden;background:transparent}
+.brand-mark img{display:block;width:100%;height:100%;object-fit:cover}
+.main,.topbar,.content,.mobile-bar,.stat-card,.panel-card,.module-card,.settings-card,.tile,.trend-panel,.account-card,.field input,.field select,.field textarea,.history-tools input{transition:background-color .25s ease,border-color .25s ease,color .25s ease,box-shadow .25s ease}
+.topbar,.mobile-bar{background:color-mix(in srgb,var(--ui-bg) 90%,transparent);border-color:var(--ui-line)}
+.stat-card,.panel-card,.module-card,.settings-card,.tile,.trend-panel{background:var(--ui-card);border-color:var(--ui-line);box-shadow:var(--ui-shadow)}
+.hero-copy,.page-head p:not(.eyebrow),.module-card p,.settings-card p,.stat-card p,.recent-row small,.medical-note,.muted{color:var(--ui-muted)}
+.crumb,.crumb b,.section-head h2,.page-head h2,.panel-head h3,.module-card h3,.settings-card h3{color:var(--ui-text)}
+.date-pill,.pill{background:var(--ui-card);border-color:var(--ui-line);color:var(--ui-muted)}
+.progress,.mini-progress{background:color-mix(in srgb,var(--ui-line) 78%,transparent)}
+.quick-grid button,.field input,.field select,.field textarea,.history-tools input,.chat-input,.account-card input{background:var(--ui-field);border-color:var(--ui-line);color:var(--ui-text)}
+.quick-grid button,.list-item,.data-table th,.data-table td,.toggle-row,.recent-row{border-color:var(--ui-line);color:var(--ui-text)}
+.chart-placeholder{background:var(--ui-card);border-color:var(--ui-line);color:var(--ui-muted)}
+.notice{background:color-mix(in srgb,var(--ui-accent) 12%,var(--ui-card));color:var(--ui-text)}
+.notice.warn{background:color-mix(in srgb,#bd6d60 14%,var(--ui-card));color:var(--ui-text)}
+.notice.ok{background:color-mix(in srgb,#83b779 14%,var(--ui-card));color:var(--ui-text)}
+.btn-outline,.mini-btn{background:var(--ui-card);border-color:var(--ui-line);color:var(--ui-text)}
+.dark-card{background:var(--ui-sidebar);border:1px solid var(--ui-line)}
+.account-card{background:var(--ui-card);border-color:var(--ui-line);color:var(--ui-text)}
+.account-card h2,.account-copy,.account-foot,.account-card label{color:var(--ui-text)}
+.account-status{background:var(--ui-bg);color:var(--ui-text)}
+.hero-seal{border-color:var(--ui-line);color:var(--ui-accent-ink)}
+/* Drawer backdrop exists only while the mobile drawer is open. */
+.drawer-backdrop{position:fixed;inset:0;z-index:19;background:rgba(4,14,15,.48);opacity:0;visibility:hidden;pointer-events:none;transition:opacity .25s ease,visibility .25s ease;backdrop-filter:blur(2px)}
+.drawer-backdrop.is-visible{opacity:1;visibility:visible;pointer-events:auto}
+.theme-toggle{width:34px;height:34px;display:grid;place-items:center;border:1px solid var(--ui-line);border-radius:50%;background:var(--ui-card);color:var(--ui-text);font-size:16px;line-height:1;transition:transform .2s ease,background .2s ease}
+.theme-toggle:active{transform:scale(.92)}
+.theme-toggle:focus-visible{outline:2px solid var(--ui-accent);outline-offset:3px}
+.page{animation:niumiPageIn .32s cubic-bezier(.2,.75,.25,1) both}
+@keyframes niumiPageIn{from{opacity:0;transform:translateY(12px) scale(.995);filter:blur(2px)}to{opacity:1;transform:translateY(0) scale(1);filter:blur(0)}}
+.stat-card,.panel-card,.module-card,.tile,.btn,.nav-item{transition:transform .2s ease,box-shadow .2s ease,background-color .25s ease,border-color .25s ease,color .25s ease}
+@media(hover:hover){.stat-card:hover,.tile:hover{transform:translateY(-3px);box-shadow:var(--ui-shadow)}}
+@media(max-width:700px){.sidebar{z-index:20}.drawer-backdrop{display:block}.sidebar.open{box-shadow:18px 0 55px rgba(0,0,0,.25)}.theme-toggle{width:32px;height:32px}.top-actions{gap:9px}.content{padding-bottom:calc(100px + env(safe-area-inset-bottom))}}
+@media(min-width:701px){.drawer-backdrop{display:none!important}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+
+#dynamicPage.page-enter{animation:niumiPageIn .32s cubic-bezier(.2,.75,.25,1) both}
+:root[data-theme="dark"] .chat-box,:root[data-theme="dark"] .bubble,:root[data-theme="dark"] .quick-grid button{background:var(--ui-card);border-color:var(--ui-line);color:var(--ui-text)}
+:root[data-theme="dark"] .bubble.user{background:#263b34;border-color:#405b4b}
+:root[data-theme="dark"] .insight-card{background:linear-gradient(135deg,#1c302d,#182729)}
