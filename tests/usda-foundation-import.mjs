@@ -56,20 +56,20 @@ assert.ok(mismatch.results[0].issues.some(issue=>issue.code==="value-mismatch"))
 
 const wrongEnergyId = validateUsdaFoundationCsv({
   foodCsv, nutrientCsv,
-  foodNutrientCsv: foodNutrientCsv.replace("123,2048,50,", "123,1008,50,"),
+  foodNutrientCsv: foodNutrientCsv.replace("504,123,2048,50,", "504,123,1008,50,"),
   expectedFoods: expected
 });
 assert.ok(wrongEnergyId.results[0].issues.some(issue=>issue.code==="nutrient-missing" && issue.nutrient==="calories"));
 
 const generalEnergy = validateUsdaFoundationCsv({
   foodCsv, nutrientCsv,
-  foodNutrientCsv: foodNutrientCsv.replace("123,2048,50,", "123,2047,50,"),
+  foodNutrientCsv: foodNutrientCsv.replace("504,123,2048,50,", "504,123,2047,50,"),
   expectedFoods:[{...expected[0],energyBasis:"Atwater general factors"}]
 });
 assert.equal(generalEnergy.status,"matched");
 assert.equal(generalEnergy.results[0].provenance.calories.nutrientId,2047);
 
-const loqCsv = foodNutrientCsv.replace("123,1093,10,", "123,1093,0,0.03");
+const loqCsv = foodNutrientCsv.replace("505,123,1093,10,,", "505,123,1093,0,0.03,");
 const loqReport = validateUsdaFoundationCsv({foodCsv,nutrientCsv,foodNutrientCsv:loqCsv,expectedFoods:[{...expected[0],sodium:0}]});
 assert.ok(loqReport.results[0].issues.some(issue=>issue.code==="below-quantification-limit" && issue.loq===0.03));
 
