@@ -15,33 +15,32 @@ const inventoryMass = row => {
 
 const recipeIngredients = recipe => Array.isArray(recipe?.data?.ingredients)
   ? recipe.data.ingredients.map(item => ({
+      ...item,
       name: String(item?.name || item?.food || "").trim(),
-      grams: n(item?.grams)
+      grams: n(item?.grams),
+      rawText: String(item?.rawText || item?.quantityLabel || "").trim(),
+      quantityLabel: String(item?.quantityLabel || item?.rawText || (n(item?.grams) !== null ? item.grams + " g" : "Cantidad por verificar")).trim()
     })).filter(item => item.name)
   : [];
 
 const cleanIngredientLabel = raw => String(raw || "")
-  .replace(/\([^)]*\)/g, " ")
-  .replace(/^\s*(?:\d+\/\d+|\d+(?:[.,]\d+)?)\s*(?:g|gr|kg|ml|l|tazas?|cucharadas?|cucharaditas?|piezas?|latas?)?\s*/i, "")
-  .replace(/^de\s+/i, "").replace(/\s+/g, " ").trim();
+  .replace(/\\([^)]*\\)/g, " ")
+  .replace(/^\\s*(?:\\d+\\/\\d+|\\d+(?:[.,]\\d+)?)\\s*(?:g|gr|kg|ml|l|tazas?|cucharadas?|cucharaditas?|piezas?|latas?)?\\s*/i, "")
+  .replace(/^de\\s+/i, "").replace(/\\s+/g, " ").trim();
 
 export function buildSmartMealCandidates(meals = []) {
   return meals.map(meal => {
     const ingredients = (meal.ingredients || []).map(raw => {
-      const text = String(raw || "");
-      const gramsMatch = text.match(/\((\d+(?:[.,]\d+)?)\s*g\)/i) || text.match(/(\d+(?:[.,]\d+)?)\s*g\b/i);
+      const text = String(raw || "").trim();
+      const gramsMatch = text.match(/\\((\\d+(?:[.,]\\d+)?)\\s*g\\)/i) || text.match(/(\\d+(?:[.,]\\d+)?)\\s*g\\b/i);
       const grams = gramsMatch ? Number(gramsMatch[1].replace(",", ".")) : null;
-      return { name: cleanIngredientLabel(text), grams };
+      const prefix = text.match(/^\\s*(\\d+(?:\\/\\d+)?(?:[.,]\\d+)?)\\s+(.+)$/);
+      const quantityLabel = prefix ? prefix[1] + " " + prefix[2].replace(/\\s*\\([^)]*\\)/g, "").trim() : (grams !== null ? grams + " g" : "Cantidad por verificar");
+      return { name: cleanIngredientLabel(text), grams, rawText: text, quantityLabel, quantityStatus: grams !== null ? "verified_mass" : "needs_verification" };
     }).filter(item => item.name);
     return {
-      id: "smart:" + meal.id,
-      source: "niumi-library",
-      data: {
-        name: meal.name, servings: 1, ingredients, calories: meal.kcal,
-        protein: meal.protein, carbs: meal.carbs, fat: meal.fat,
-        cost: meal.cost, prepMinutes: meal.minutes, tags: meal.tags || [],
-        mealType: meal.meal, steps: meal.steps || ""
-      }
+      id: "smart:" + meal.id, source: "niumi-library",
+      data: { name: meal.name, servings: 1, ingredients, calories: meal.kcal, protein: meal.protein, carbs: meal.carbs, fat: meal.fat, cost: meal.cost, prepMinutes: meal.minutes, tags: meal.tags || [], mealType: meal.meal, steps: meal.steps || "" }
     };
   }).filter(recipe => recipe.data.ingredients.length);
 }
@@ -210,7 +209,15 @@ export function generateWeeklyMenu({
         dish: choice.recipe.data.name || "Receta", servings: count,
         estimatedCost: choice.cost, inventoryCoverage: Math.round(choice.metrics.coverage * 100),
         nutritionPerServing: choice.nutrition, source: choice.recipe.source || "personal-recipe",
-        recipeSnapshot: choice.recipe.source === "niumi-library" ? choice.recipe.data : null,
+        recipeSnapshot: choice.recipe.data,
+        recipeDetails: {
+          name: choice.recipe.data.name || "Receta",
+          servings: recipeServings(choice.recipe),
+          ingredients: recipeIngredients(choice.recipe).map(item => ({ name: item.name, grams: item.grams, quantityLabel: item.quantityLabel || item.rawText || (item.grams > 0 ? item.grams + " g" : "Cantidad por verificar"), verified: item.grams > 0 })),
+          steps: String(choice.recipe.data.steps || choice.recipe.data.instructions || "").trim(),
+          prepMinutes: n(choice.recipe.data.prepMinutes),
+          nutritionPerServing: choice.nutrition
+        },
         quantityVerificationNeeded: choice.metrics.unknownQuantityCount > 0
       });
     }
