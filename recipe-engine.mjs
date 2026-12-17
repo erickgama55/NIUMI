@@ -68,3 +68,42 @@ export function auditWeeklyInventory({plans=[],recipes=[],inventory=[]}={}){
   return {name:need.name,needed:need.needed,available:stock.available,missing,costEstimate:costPerGram===null?null:missing*costPerGram};
  }).filter(x=>x.missing>0);
 }
+
+const inventoryMassForProduct=(inventory,productName)=>{
+ const key=normalizeName(productName),rows=inventory.filter(row=>row.data?.status==="Disponible"&&normalizeName(row.data?.product)===key);
+ let grams=0,hasUnmeasurable=false;
+ for(const row of rows){const value=gramsFromStock(row);if(value===null)hasUnmeasurable=true;else grams+=value;}
+ return {grams,hasUnmeasurable,rows:rows.length};
+};
+
+/**
+ * Compares a recipe's ingredient requirements with the active profile's available stock.
+ * Ingredient grams are interpreted as the amount for the recipe's base serving count.
+ * Unknown piece/package equivalences remain unknown; quantities are never guessed.
+ */
+export function analyzeRecipeAvailability({recipe,inventory=[],servings=null}={}){
+ const baseServings=num(recipe?.data?.servings)||1;
+ const requestedServings=num(servings)||baseServings;
+ const validServings=requestedServings>0?requestedServings:baseServings;
+ const factor=validServings/baseServings;
+ const ingredients=Array.isArray(recipe?.data?.ingredients)?recipe.data.ingredients:[];
+ const details=ingredients.map(ingredient=>{
+  const name=String(ingredient?.name||"").trim(),perRecipe=num(ingredient?.grams);
+  if(!name||perRecipe===null||perRecipe<=0)return {name:name||"Ingrediente sin nombre",required:null,available:null,missing:null,status:"unknown",reason:"recipe_quantity_missing"};
+  const required=perRecipe*factor,stock=inventoryMassForProduct(inventory,name);
+  const missing=Math.max(0,required-stock.grams);
+  const status=stock.grams>=required?"sufficient":stock.hasUnmeasurable?"unknown":"insufficient";
+  return {name,required,available:stock.grams,missing:status==="unknown"?null:missing,status,unit:"g",stockRows:stock.rows,reason:status==="unknown"?"inventory_equivalence_required":null};
+ });
+ const hasUnknown=details.some(item=>item.status==="unknown");
+ const hasMissing=details.some(item=>item.status==="insufficient");
+ const perServing=ingredients.map(ingredient=>({name:String(ingredient?.name||"").trim(),grams:num(ingredient?.grams)})).filter(x=>x.name&&x.grams>0);
+ let maxServings=perServing.length?Infinity:null;
+ for(const ingredient of perServing){
+  const stock=inventoryMassForProduct(inventory,ingredient.name);
+  if(stock.hasUnmeasurable&&stock.grams<=0){maxServings=null;break;}
+  maxServings=Math.min(maxServings,Math.floor((stock.grams/(ingredient.grams/baseServings))*100)/100);
+ }
+ if(maxServings===Infinity)maxServings=null;
+ return {recipeId:recipe?.id||null,recipeName:recipe?.data?.name||recipe?.data?.title||"Receta",baseServings,requestedServings:validServings,ingredients:details,canPrepare:!hasUnknown&&!hasMissing&&details.length>0,maxServings,hasUnknown,hasMissing,inventoryChanged:false};
+}
