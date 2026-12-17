@@ -20,6 +20,71 @@ const recipeIngredients = recipe => Array.isArray(recipe?.data?.ingredients)
     })).filter(item => item.name)
   : [];
 
+const cleanIngredientLabel = raw => String(raw || "")
+  .replace(/\([^)]*\)/g, " ")
+  .replace(/^\s*(?:\d+\/\d+|\d+(?:[.,]\d+)?)\s*(?:g|gr|kg|ml|l|tazas?|cucharadas?|cucharaditas?|piezas?|latas?)?\s*/i, "")
+  .replace(/^de\s+/i, "").replace(/\s+/g, " ").trim();
+
+export function buildSmartMealCandidates(meals = []) {
+  return meals.map(meal => {
+    const ingredients = (meal.ingredients || []).map(raw => {
+      const text = String(raw || "");
+      const gramsMatch = text.match(/\((\d+(?:[.,]\d+)?)\s*g\)/i) || text.match(/(\d+(?:[.,]\d+)?)\s*g\b/i);
+      const grams = gramsMatch ? Number(gramsMatch[1].replace(",", ".")) : null;
+      return { name: cleanIngredientLabel(text), grams };
+    }).filter(item => item.name);
+    return {
+      id: "smart:" + meal.id,
+      source: "niumi-library",
+      data: {
+        name: meal.name, servings: 1, ingredients, calories: meal.kcal,
+        protein: meal.protein, carbs: meal.carbs, fat: meal.fat,
+        cost: meal.cost, prepMinutes: meal.minutes, tags: meal.tags || [],
+        mealType: meal.meal, steps: meal.steps || ""
+      }
+    };
+  }).filter(recipe => recipe.data.ingredients.length);
+}
+
+const textOfRecipe = recipe => [
+  recipe?.data?.name || "",
+  ...(recipeIngredients(recipe).map(item => item.name)),
+  ...(recipe?.data?.tags || [])
+].join(" ").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("es-MX");
+
+const allergenMatches = (text, term) => {
+  const t = normalizeMenuIngredient(term), aliases = {
+    leche: ["leche","lactosa","yogur","queso","panela","oaxaca","mantequilla","crema"], milk: ["leche","lactosa","yogur","queso","panela","oaxaca","mantequilla","crema"], dairy: ["leche","lactosa","yogur","queso","panela","oaxaca","mantequilla","crema"],
+    lactosa: ["leche","lactosa","yogur","queso","panela","oaxaca","mantequilla","crema"],
+    huevo: ["huevo","huevos"], egg: ["huevo","huevos"],
+    cacahuate: ["cacahuate","cacahuates","mani"],
+    mani: ["cacahuate","cacahuates","mani"],
+    pescado: ["atun","pescado"], fish: ["atun","pescado"],
+    mariscos: ["camaron","mariscos","crustaceos"],
+    gluten: ["trigo","harina de trigo","pan","bolillo","tostada"]
+  };
+  const key = Object.keys(aliases).find(k => t.includes(k));
+  return key ? aliases[key].some(alias => text.includes(normalizeMenuIngredient(alias))) : text.includes(t);
+};
+
+const recipeAllowed = (recipe, preferences) => {
+  const text = textOfRecipe(recipe), tags = (recipe?.data?.tags || []).map(tag => normalizeMenuIngredient(tag));
+  const blocked = [...(preferences.allergies || []), ...(preferences.intolerances || [])];
+  if (blocked.some(term => allergenMatches(text, term))) return false;
+  if ((preferences.dislikedFoods || []).some(term => text.includes(normalizeMenuIngredient(term)))) return false;
+  if ((preferences.avoidIngredients || []).some(term => text.includes(normalizeMenuIngredient(term)))) return false;
+  const minutes = n(recipe?.data?.prepMinutes);
+  if (n(preferences.maxCookingMinutes) !== null && minutes !== null && minutes > Number(preferences.maxCookingMinutes)) return false;
+  if (preferences.foodPattern === "vegan" && !tags.includes("vegano")) return false;
+  if (preferences.foodPattern === "vegetarian" && !tags.some(tag => ["vegetariano","vegetariana","vegano"].includes(tag))) return false;
+  return true;
+};
+
+const mainProtein = recipe => {
+  const text = textOfRecipe(recipe);
+  return ["pollo","res","cerdo","atun","pescado","huevo","legumbres","queso"].find(term => text.includes(term)) || "otro";
+};
+
 const recipeServings = recipe => Math.max(1, n(recipe?.data?.servings) || 1);
 
 export function summarizeMenuInventory(inventory = []) {
@@ -42,13 +107,13 @@ export function analyzeWeeklyMenuNeeds({ plans = [], recipes = [], inventory = [
   const recipeMap = new Map(recipes.map(recipe => [recipe.id, recipe]));
   const needs = new Map();
   for (const plan of plans) {
-    const recipe = recipeMap.get(plan.data?.recipeId);
+    const recipe = recipeMap.get(plan.data?.recipeId) || (plan.data?.recipeSnapshot ? { id: plan.data.recipeId, data: plan.data.recipeSnapshot } : null);
     if (!recipe) continue;
     const servings = Math.max(1, n(plan.data?.servings) || 1);
     const factor = servings / recipeServings(recipe);
     for (const ingredient of recipeIngredients(recipe)) {
-      if (!(ingredient.grams > 0)) continue;
       const key = normalizeMenuIngredient(ingredient.name);
+      if (!(ingredient.grams > 0)) { const item = needs.get(key) || { name: ingredient.name, neededGrams: 0, plannedMeals: 0, needsRecipeQuantity: true }; item.needsRecipeQuantity = true; needs.set(key, item); continue; }
       const item = needs.get(key) || { name: ingredient.name, neededGrams: 0, plannedMeals: 0 };
       item.neededGrams += ingredient.grams * factor;
       item.plannedMeals += 1;
@@ -62,7 +127,7 @@ export function analyzeWeeklyMenuNeeds({ plans = [], recipes = [], inventory = [
     return {
       ...need, availableGrams: available.grams, missingGrams,
       hasUnknownQuantity: available.hasUnknownQuantity,
-      status: available.hasUnknownQuantity ? "needs_verification" : missingGrams > 0 ? "missing" : "covered"
+      status: need.needsRecipeQuantity ? "needs_recipe_quantity" : available.hasUnknownQuantity ? "needs_verification" : missingGrams > 0 ? "missing" : "covered"
     };
   }).sort((a, b) => b.missingGrams - a.missingGrams || a.name.localeCompare(b.name, "es"));
 }
@@ -71,7 +136,7 @@ const recipeCost = (recipe, stock, servings = 1) => {
   const direct = n(recipe?.data?.cost);
   if (direct !== null) return direct * servings / recipeServings(recipe);
   const ingredients = recipeIngredients(recipe);
-  if (!ingredients.length || ingredients.some(item => !(item.grams > 0))) return null;
+  if (!ingredients.length || ingredients.some(item => !(item.grams > 0)) || !recipeAllowed(recipe, {})) return null;
   const factor = servings / recipeServings(recipe);
   const costs = ingredients.map(item => {
     const row = stock.get(normalizeMenuIngredient(item.name));
@@ -93,12 +158,13 @@ const recipeNutrition = recipe => {
 const candidateMetrics = (recipe, stock, servings = 1) => {
   const ingredients = recipeIngredients(recipe);
   const measurable = ingredients.filter(item => item.grams > 0);
+  const unknownQuantityCount = ingredients.filter(item => !(item.grams > 0)).length;
   const coverage = measurable.length ? measurable.filter(item => {
     const row = stock.get(normalizeMenuIngredient(item.name));
     return row && !row.hasUnknownQuantity && row.grams >= item.grams * servings / recipeServings(recipe);
   }).length / measurable.length : 0;
   const names = measurable.map(item => normalizeMenuIngredient(item.name));
-  return { coverage, ingredientNames: names };
+  return { coverage, ingredientNames: names, unknownQuantityCount };
 };
 
 /** Creates a draft only. It never saves plans or changes inventory. */
@@ -108,40 +174,44 @@ export function generateWeeklyMenu({
   targetsPerMeal = {}, preferences = {}
 } = {}) {
   const stock = summarizeMenuInventory(inventory);
-  const eligible = recipes.filter(recipe => recipe?.id && recipeIngredients(recipe).length && (!preferences.foodPattern || (Array.isArray(recipe.data?.tags) && recipe.data.tags.some(tag => String(tag).toLowerCase() === (preferences.foodPattern === "vegan" ? "vegano" : "vegetariano")))));
-  const used = new Set(), ingredientUse = new Map(), draft = [];
+  const eligible = recipes.filter(recipe => recipe?.id && recipeIngredients(recipe).length && recipeAllowed(recipe, preferences));
+  const used = new Set(), ingredientUse = new Map(), proteinUse = new Map(), draft = [];
   const count = Math.max(1, Math.floor(n(servings) || 1));
   for (const day of days) {
     let dayCost = 0;
     for (const meal of mealTypes) {
       const target = targetsPerMeal[meal] || {};
-      const ranked = eligible.map(recipe => {
+      const ranked = eligible.filter(recipe => !recipe.data?.mealType || recipe.data.mealType === meal).map(recipe => {
         const metrics = candidateMetrics(recipe, stock, count);
         const nutrition = recipeNutrition(recipe);
-        let score = (1 - metrics.coverage) * 45;
-        if (used.has(recipe.id)) score += 28;
+        let score = (1 - metrics.coverage) * 45 + metrics.unknownQuantityCount * 7;
+        if (used.has(recipe.id)) score += 1000;
         const repeatPenalty = metrics.ingredientNames.reduce((sum, key) => sum + (ingredientUse.get(key) || 0), 0);
         score -= Math.min(12, repeatPenalty * 1.5);
+        const protein = mainProtein(recipe), proteinRepeats = proteinUse.get(protein) || 0;
+        if (protein !== "otro") score += proteinRepeats * 9;
         const scaledCost = recipeCost(recipe, stock, count);
         if (Number.isFinite(budgetPerDay) && scaledCost !== null && scaledCost + dayCost > budgetPerDay) score += (scaledCost + dayCost - budgetPerDay) * 0.8;
         for (const key of ["calories", "protein", "carbs", "fat"]) {
           const goal = n(target[key]), actual = nutrition[key];
           if (goal !== null && actual !== null) score += Math.abs(actual * count - goal) / Math.max(1, goal) * (key === "protein" ? 12 : 5);
         }
-        const avoid = (preferences.avoidIngredients || []).map(normalizeMenuIngredient);
-        if (metrics.ingredientNames.some(name => avoid.some(term => term && name.includes(term)))) score += 10000;
+        
         return { recipe, metrics, nutrition, cost: scaledCost, score };
       }).sort((a, b) => a.score - b.score);
       const choice = ranked.find(item => item.score < 10000) || ranked[0];
       if (!choice) continue;
       used.add(choice.recipe.id);
+      const selectedProtein = mainProtein(choice.recipe); proteinUse.set(selectedProtein, (proteinUse.get(selectedProtein) || 0) + 1);
       if (choice.cost !== null) dayCost += choice.cost;
       for (const key of choice.metrics.ingredientNames) ingredientUse.set(key, (ingredientUse.get(key) || 0) + 1);
       draft.push({
         id: choice.recipe.id + ":" + draft.length, day, meal, recipeId: choice.recipe.id,
         dish: choice.recipe.data.name || "Receta", servings: count,
         estimatedCost: choice.cost, inventoryCoverage: Math.round(choice.metrics.coverage * 100),
-        nutritionPerServing: choice.nutrition
+        nutritionPerServing: choice.nutrition, source: choice.recipe.source || "personal-recipe",
+        recipeSnapshot: choice.recipe.source === "niumi-library" ? choice.recipe.data : null,
+        quantityVerificationNeeded: choice.metrics.unknownQuantityCount > 0
       });
     }
   }
@@ -150,7 +220,7 @@ export function generateWeeklyMenu({
 
 /** Aggregates repeated ingredients across all planned meals before comparing stock. */
 export function buildWeeklyShoppingList({ plans = [], recipes = [], inventory = [] } = {}) {
-  return analyzeWeeklyMenuNeeds({ plans, recipes, inventory }).filter(item => item.missingGrams > 0 || item.hasUnknownQuantity);
+  return analyzeWeeklyMenuNeeds({ plans, recipes, inventory }).filter(item => item.missingGrams > 0 || item.hasUnknownQuantity || item.needsRecipeQuantity);
 }
 
 /** Emergency suggestions require every ingredient quantity to be known and fully covered. */

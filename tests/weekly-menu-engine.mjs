@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {
   analyzeWeeklyMenuNeeds, buildWeeklyShoppingList, buildEmergencyWeeklyMeals,
-  generateWeeklyMenu, summarizeMenuInventory
+  generateWeeklyMenu, summarizeMenuInventory, buildSmartMealCandidates
 } from "../weekly-menu-engine.mjs";
 
 const recipe = (id, name, ingredients, servings = 2, macros = {}) => ({
@@ -69,5 +69,47 @@ const pricedStock = [
 ];
 const pricedDraft = generateWeeklyMenu({ recipes: [costlessRecipe], inventory: pricedStock, days: ["Lunes"], mealTypes: ["Comida"], servings: 2 });
 assert.equal(pricedDraft.draft[0].estimatedCost, 27, "Inventory unit prices should estimate a recipe cost when the recipe has no saved cost.");
+
+
+const library = buildSmartMealCandidates([
+  { id: "lunch1", meal: "Comida", name: "Tazón de frijoles", kcal: 400, protein: 20, carbs: 60, fat: 8, cost: 18, minutes: 15, tags: ["vegano"], ingredients: ["3/4 taza de frijoles cocidos (90 g)", "1 jitomate", "2 tortillas"] },
+  { id: "breakfast1", meal: "Desayuno", name: "Huevos con frijoles", kcal: 350, protein: 22, carbs: 30, fat: 12, cost: 16, minutes: 10, tags: ["vegetariano"], ingredients: ["2 huevos", "1/2 taza de frijoles cocidos (80 g)"] },
+  { id: "breakfast2", meal: "Desayuno", name: "Avena con manzana", kcal: 300, protein: 8, carbs: 55, fat: 6, cost: 10, minutes: 8, tags: ["vegano"], ingredients: ["40 g de avena", "1 manzana"] }
+]);
+assert.equal(library[0].data.ingredients[0].name, "frijoles cocidos");
+assert.equal(library[0].data.ingredients[0].grams, 90);
+assert.equal(library[0].data.ingredients[1].grams, null, "Unknown gram quantities must remain unknown.");
+assert.ok(library.find(item => item.id === "smart:breakfast1").data.ingredients.some(item => item.name === "huevos"), "Ingredient names must not be stripped when the unit word is also the food.");
+const libraryDraft = generateWeeklyMenu({
+  recipes: library, inventory: [{ data: { product: "frijoles cocidos", quantity: 0.5, unit: "kg", status: "Disponible" } }],
+  days: ["Lunes", "Martes"], mealTypes: ["Desayuno"], servings: 1
+});
+assert.equal(libraryDraft.draft.length, 2);
+assert.ok(libraryDraft.draft.every(item => item.source === "niumi-library" && item.recipeSnapshot));
+assert.notEqual(libraryDraft.draft[0].recipeId, libraryDraft.draft[1].recipeId, "The planner should diversify library suggestions before repeating.");
+const blockedByAllergy = generateWeeklyMenu({
+  recipes: library, days: ["Lunes"], mealTypes: ["Desayuno"], servings: 1,
+  preferences: { allergies: ["huevo"] }
+});
+assert.equal(blockedByAllergy.draft[0].dish, "Avena con manzana");
+const veganOnly = generateWeeklyMenu({
+  recipes: library, days: ["Lunes"], mealTypes: ["Desayuno"], servings: 1,
+  preferences: { foodPattern: "vegan" }
+});
+assert.equal(veganOnly.draft[0].dish, "Avena con manzana");
+const fastOnly = generateWeeklyMenu({
+  recipes: library, days: ["Lunes"], mealTypes: ["Desayuno"], servings: 1,
+  preferences: { maxCookingMinutes: 5 }
+});
+assert.equal(fastOnly.draft.length, 0, "Recipes exceeding the profile cooking-time limit must be excluded.");
+const libraryNeeds = analyzeWeeklyMenuNeeds({
+  plans: [{ data: { recipeId: "smart:lunch1", recipeSnapshot: library[0].data, servings: 1 } }],
+  recipes: [], inventory: []
+});
+assert.ok(libraryNeeds.some(item => item.status === "needs_recipe_quantity"), "Unquantified ingredients must be flagged, not silently ignored.");
+assert.ok(buildWeeklyShoppingList({
+  plans: [{ data: { recipeId: "smart:lunch1", recipeSnapshot: library[0].data, servings: 1 } }],
+  recipes: [], inventory: []
+}).some(item => item.status === "needs_recipe_quantity"));
 
 console.log("NIÚMI weekly menu engine: PASS");
