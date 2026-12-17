@@ -59,7 +59,7 @@ export function chooseNextAction(snapshot, {assessment=null, recovery=null, pref
     return {type:"safety",title:"Prioriza tu seguridad",message:"Tu evaluación indica que la actividad requiere revisión. Evita una recomendación automática y sigue la orientación profesional.",action:"review"};
   const current=new Date(now), today=dayKey(current);
   const scoped=(records||[]).filter(r=>(r.profileId||"owner")===(preferences.profileId||"owner"));
-  const scheduled=scoped.filter(r=>r.kind==="agenda"&&dayKey(r.data?.date)===today&&/entrenamiento/i.test(String(r.data?.type||""))&&!/cancelad|realizad/i.test(String(r.data?.status||"")));
+  const scheduled=scoped.filter(r=>r.kind==="agenda"&&(String(r.data?.date||"").slice(0,10)===today||dayKey(r.data?.date)===today)&&/entrenamiento/i.test(String(r.data?.type||""))&&!/cancelad|realizad/i.test(String(r.data?.status||"")));
   const scheduledItem=scheduled.sort((a,b)=>String(a.data?.time||"").localeCompare(String(b.data?.time||"")))[0];
   const recoveryIsFresh=isRecordFresh({recordedAt:recovery?.recordedAt},{now,maxAgeHours:36});
   const fatigue=recoveryIsFresh?n(recovery?.fatigue):null, soreness=recoveryIsFresh?n(recovery?.soreness):null, sleep=snapshot?.sleep?.hours;
