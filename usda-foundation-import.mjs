@@ -1,0 +1,141 @@
+// Validador reproducible de archivos oficiales USDA Foundation Foods (CSV local, sin red).
+import { parseDelimitedFoodText } from "./food-csv-import.mjs";
+import { USDA_FOUNDATION_FOODS, USDA_FOUNDATION_RELEASE } from "./usda-foundation-foods.mjs";
+
+const NUTRIENTS = Object.freeze({
+  1003: { key: "protein", label: "Protein", unit: "g" },
+  1004: { key: "fat", label: "Total lipid (fat)", unit: "g" },
+  1005: { key: "carbs", label: "Carbohydrate, by difference", unit: "g" },
+  1079: { key: "fiber", label: "Fiber, total dietary", unit: "g" },
+  1093: { key: "sodium", label: "Sodium, Na", unit: "mg" },
+  1008: { key: "calories", label: "Energy", unit: "kcal" },
+  2048: { key: "calories", label: "Energy", unit: "kcal" }
+});
+const DEFAULT_TOLERANCE = Object.freeze({ calories: 0.02, protein: 0.002, carbs: 0.002, fat: 0.002, fiber: 0.002, sodium: 0.02 });
+const norm = value => String(value ?? "").trim().toLowerCase().replace(/\s+/g, " ");
+const field = (row, key) => row[headerIndex(row.__headers, key)] ?? "";
+function headerIndex(headers, key) { return headers.findIndex(value => norm(value) === key); }
+function rowsFromCsv(input, required, label) {
+  const matrix = parseDelimitedFoodText(input, ",");
+  if (!matrix.length) throw new Error(label + ": archivo vacío.");
+  const headers = matrix[0].map(value => String(value).replace(/^\uFEFF/, "").trim().toLowerCase());
+  const missing = required.filter(name => !headers.includes(name));
+  if (missing.length) throw new Error(label + ": faltan columnas " + missing.join(", "));
+  return matrix.slice(1).filter(row => row.some(cell => String(cell ?? "").trim() !== "")).map(cells => {
+    const record = {};
+    headers.forEach((name, index) => { record[name] = String(cells[index] ?? "").trim(); });
+    return record;
+  });
+}
+const numeric = value => value === "" || value === null || value === undefined ? null : Number(value);
+const roundEnough = (a, b, tolerance) => Number.isFinite(a) && Number.isFinite(b) && Math.abs(a - b) <= tolerance;
+
+export function validateUsdaFoundationCsv({ foodCsv, foodNutrientCsv, nutrientCsv, expectedFoods = USDA_FOUNDATION_FOODS, release = USDA_FOUNDATION_RELEASE, tolerance = {} }) {
+  const foods = rowsFromCsv(foodCsv, ["fdc_id", "data_type", "description", "publication_date"], "food.csv");
+  const foodNutrients = rowsFromCsv(foodNutrientCsv, ["fdc_id", "nutrient_id", "amount"], "food_nutrient.csv");
+  const nutrients = rowsFromCsv(nutrientCsv, ["id", "name", "unit_name"], "nutrient.csv");
+  const nutrientMeta = new Map(nutrients.map(row => [String(row.id), row]));
+  const foodById = new Map();
+  for (const row of foods) {
+    const id = String(row.fdc_id);
+    if (!foodById.has(id)) foodById.set(id, []);
+    foodById.get(id).push(row);
+  }
+  const nutrientRowsByFood = new Map();
+  for (const row of foodNutrients) {
+    const id = String(row.fdc_id);
+    if (!nutrientRowsByFood.has(id)) nutrientRowsByFood.set(id, []);
+    nutrientRowsByFood.get(id).push(row);
+  }
+  const results = expectedFoods.map(expected => {
+    const id = String(expected.fdcId);
+    const foodMatches = foodById.get(id) ?? [];
+    const issues = [];
+    if (foodMatches.length !== 1) issues.push({ code: foodMatches.length ? "duplicate-food" : "food-not-found", detail: "food.csv debe contener exactamente una fila para FDC " + id + "." });
+    const sourceFood = foodMatches.length === 1 ? foodMatches[0] : null;
+    if (sourceFood && norm(sourceFood.data_type) !== "foundation foods") issues.push({ code: "wrong-data-type", detail: "El registro " + id + " no es Foundation Foods." });
+    if (sourceFood && !norm(sourceFood.description)) issues.push({ code: "missing-description", detail: "Descripción USDA vacía." });
+    const allRows = nutrientRowsByFood.get(id) ?? [];
+    const byNutrient = new Map();
+    for (const row of allRows) {
+      const nutrientId = String(row.nutrient_id);
+      if (!byNutrient.has(nutrientId)) byNutrient.set(nutrientId, []);
+      byNutrient.get(nutrientId).push(row);
+    }
+    const values = { protein: null, fat: null, carbs: null, fiber: null, sodium: null, calories: null };
+    const provenance = {};
+    const expectedFields = ["protein", "fat", "carbs", "fiber", "sodium", "calories"];
+    const idsForField = key => key === "calories" ? ["1008", "2048"] : Object.entries(NUTRIENTS).filter(([, meta]) => meta.key === key).map(([nutrientId]) => nutrientId);
+    for (const key of expectedFields) {
+      const ids = idsForField(key);
+      const presentIds = ids.filter(nutrientId => byNutrient.has(nutrientId));
+      if (presentIds.length > 1) {
+        issues.push({ code: "ambiguous-energy-basis", nutrient: key, detail: "Se encontraron varias bases de energía para FDC " + id + "." });
+        continue;
+      }
+      if (!presentIds.length) {
+        if (expected[key] !== null && expected[key] !== undefined) issues.push({ code: "nutrient-missing", nutrient: key, detail: "Falta el nutriente " + key + " en el CSV oficial." });
+        continue;
+      }
+      const nutrientId = presentIds[0], matches = byNutrient.get(nutrientId);
+      if (matches.length !== 1) {
+        issues.push({ code: "duplicate-nutrient", nutrient: key, detail: "FDC " + id + " tiene " + matches.length + " filas para nutriente " + nutrientId + "; no se promedian muestras." });
+        continue;
+      }
+      const meta = nutrientMeta.get(nutrientId);
+      if (!meta) {
+        issues.push({ code: "nutrient-definition-missing", nutrient: key, detail: "No existe definición para nutriente " + nutrientId + "." });
+        continue;
+      }
+      const expectedUnit = NUTRIENTS[nutrientId].unit;
+      if (norm(meta.unit_name) !== expectedUnit) {
+        issues.push({ code: "wrong-unit", nutrient: key, detail: "Unidad " + meta.unit_name + " inesperada; se esperaba " + expectedUnit + "." });
+        continue;
+      }
+      const amount = numeric(matches[0].amount);
+      if (!Number.isFinite(amount) || amount < 0) {
+        issues.push({ code: "invalid-amount", nutrient: key, detail: "Cantidad no numérica o negativa para " + key + "." });
+        continue;
+      }
+      values[key] = amount;
+      provenance[key] = { nutrientId: Number(nutrientId), nutrientName: meta.name, unit: meta.unit_name };
+      const expectedValue = expected[key];
+      if (expectedValue === null || expectedValue === undefined) {
+        issues.push({ code: "unexpected-reported-value", nutrient: key, detail: "La semilla deja " + key + " sin informar, pero el CSV contiene un valor." });
+      } else if (!roundEnough(amount, Number(expectedValue), tolerance[key] ?? DEFAULT_TOLERANCE[key])) {
+        issues.push({ code: "value-mismatch", nutrient: key, expected: Number(expectedValue), actual: amount, tolerance: tolerance[key] ?? DEFAULT_TOLERANCE[key] });
+      }
+    }
+    const sourceRecord = sourceFood ? {
+      fdcId: Number(id), description: sourceFood.description, dataType: sourceFood.data_type,
+      publicationDate: sourceFood.publication_date || null
+    } : null;
+    return {
+      fdcId: Number(id), expectedName: expected.name, sourceRecord, values, provenance,
+      status: issues.length ? "review" : "matched", issues
+    };
+  });
+  const extraFdcIds = [...foodById.keys()].filter(id => expectedFoods.some(food => String(food.fdcId) === id) === false && expectedFoods.length === 0);
+  const ok = results.every(result => result.status === "matched");
+  return {
+    schemaVersion: 1, dataset: "USDA FoodData Central Foundation Foods", release,
+    license: "CC0 1.0 Universal", sourceUrl: "https://fdc.nal.usda.gov/download-datasets/",
+    generatedAt: null, status: ok ? "matched" : "review",
+    summary: { expectedFoods: results.length, matched: results.filter(item => item.status === "matched").length, review: results.filter(item => item.status !== "matched").length },
+    results, extraFdcIds
+  };
+}
+
+export function buildUsdaFoundationExport(report, { generatedAt = new Date().toISOString().slice(0, 10) } = {}) {
+  if (!report || report.status !== "matched") throw new Error("No se puede exportar: hay discrepancias o registros ambiguos.");
+  return {
+    schemaVersion: 1, dataset: report.dataset, release: report.release,
+    license: report.license, sourceUrl: report.sourceUrl, generatedAt,
+    nutritionBasis: "per-100g-edible-portion",
+    foods: report.results.map(item => ({
+      fdcId: item.fdcId, description: item.sourceRecord.description,
+      dataType: item.sourceRecord.dataType, publicationDate: item.sourceRecord.publicationDate,
+      nutrients: item.values, nutrientSources: item.provenance
+    }))
+  };
+}
