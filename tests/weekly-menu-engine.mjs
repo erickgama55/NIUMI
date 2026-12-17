@@ -112,4 +112,18 @@ assert.ok(buildWeeklyShoppingList({
   recipes: [], inventory: []
 }).some(item => item.status === "needs_recipe_quantity"));
 
+
+const detailed = buildSmartMealCandidates([{id:"detail",meal:"Desayuno",name:"Avena de prueba",kcal:300,protein:12,carbs:50,fat:6,cost:10,minutes:8,ingredients:["1/2 taza de avena (40 g)","2 huevos","1 manzana chica"],steps:"Cocer y servir."}])[0];
+assert.equal(detailed.data.ingredients[0].grams,40);
+assert.equal(detailed.data.ingredients[0].quantityStatus,"verified_mass");
+assert.equal(detailed.data.ingredients[1].grams,null,"Unit counts must not be converted to grams without an explicit equivalence.");
+assert.equal(detailed.data.ingredients[1].quantityLabel,"2 huevos");
+assert.equal(detailed.data.ingredients[2].grams,null);
+assert.equal(detailed.data.steps,"Cocer y servir.");
+const detailDraft = generateWeeklyMenu({recipes:[detailed],days:["Lunes"],mealTypes:["Desayuno"],servings:1});
+assert.equal(detailDraft.draft[0].recipeDetails.ingredients.length,3);
+assert.equal(detailDraft.draft[0].recipeDetails.steps,"Cocer y servir.");
+assert.equal(detailDraft.draft[0].recipeDetails.ingredients[1].verified,false);
+assert.equal(detailDraft.draft[0].recipeSnapshot.steps,"Cocer y servir.");
+
 console.log("NIÚMI weekly menu engine: PASS");
