@@ -79,6 +79,7 @@ const library = buildSmartMealCandidates([
 assert.equal(library[0].data.ingredients[0].name, "frijoles cocidos");
 assert.equal(library[0].data.ingredients[0].grams, 90);
 assert.equal(library[0].data.ingredients[1].grams, null, "Unknown gram quantities must remain unknown.");
+assert.ok(library.find(item => item.id === "smart:breakfast1").data.ingredients.some(item => item.name === "huevos"), "Ingredient names must not be stripped when the unit word is also the food.");
 const libraryDraft = generateWeeklyMenu({
   recipes: library, inventory: [{ data: { product: "frijoles cocidos", quantity: 0.5, unit: "kg", status: "Disponible" } }],
   days: ["Lunes", "Martes"], mealTypes: ["Desayuno"], servings: 1
