@@ -68,3 +68,10 @@ const restricted=chooseNextAction(emptyDay,{assessment:{exercise:{status:"restri
 assert.equal(restricted.type,"safety","Safety review must override planned training.");
 const withFood=buildDailySnapshot({records:[{kind:"nutricion",createdAt:"2026-12-17T09:00:00",data:{calories:400,protein:20}}],nutritionTargets:{confirmed:true,target:{calories:1800,protein:120}},now:contextualNow});
 assert.equal(chooseNextAction(withFood,{now:contextualNow}).type,"nutrition");
+
+const recoveredSleep=buildDailySnapshot({records:[{kind:"sueno",createdAt:"2026-12-15T07:00:00",data:{hours:7}}],now});
+assert.equal(chooseNextAction(recoveredSleep,{recovery:{stress:8,recordedAt:"2026-12-15T08:00:00"},now}).type,"recovery","High recent stress should prioritize recovery.");
+assert.equal(chooseNextAction(recoveredSleep,{recovery:{recovery:2,recordedAt:"2026-12-15T08:00:00"},now}).type,"recovery","Low perceived recovery should prioritize recovery.");
+assert.equal(chooseNextAction(recoveredSleep,{recovery:{stress:9,recordedAt:"2026-12-10T08:00:00"},now}).type,"activity","Stale stress data must not influence today's recommendation.");
+assert.equal(buildRoutineDraft({equipment:"gym",minutes:45,recovery:{stress:8,recordedAt:"2026-12-15T08:00:00"},now}).status,"recovery","High recent stress should reduce routine intensity.");
+assert.equal(buildRoutineDraft({equipment:"gym",minutes:45,recovery:{recovery:2,recordedAt:"2026-12-15T08:00:00"},now}).status,"recovery","Low perceived recovery should reduce routine intensity.");
