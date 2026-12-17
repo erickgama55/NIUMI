@@ -8,8 +8,8 @@ const nutrientCsv = `id,name,unit_name
 1005,"Carbohydrate, by difference",g
 1079,"Fiber, total dietary",g
 1093,"Sodium, Na",mg
-2048,Energy,kcal`;
-const foodNutrientCsv = `fdc_id,nutrient_id,amount
+2047,"Metabolizable Energy (Atwater General Factor)",kcal\n2048,"Metabolizable Energy (Atwater Specific Factor)",kcal\n1008,"Legacy Energy",kcal`;
+const foodNutrientCsv = `fdc_id,nutrient_id,amount,loq
 123,1003,2
 123,1004,3
 123,1005,4
@@ -34,7 +34,7 @@ const wrongEnergyId = validateUsdaFoundationCsv({
   expectedFoods: expected
 });
 assert.ok(wrongEnergyId.results[0].issues.some(issue=>issue.code==="nutrient-missing" && issue.nutrient==="calories"));
-const wrongRelease = validateUsdaFoundationCsv({foodCsv,foodNutrientCsv,nutrientCsv,expectedFoods:expected,release:"2025-10"});
+const generalEnergy = validateUsdaFoundationCsv({foodCsv,nutrientCsv,foodNutrientCsv:foodNutrientCsv.replace("123,2048,50", "123,2047,50"),expectedFoods:[{...expected[0],energyBasis:"Atwater general factors"}]});\nassert.equal(generalEnergy.status,"matched");\nconst loqCsv = foodNutrientCsv.replace("123,1093,10,", "123,1093,0,0.03");\nconst loqReport = validateUsdaFoundationCsv({foodCsv,nutrientCsv,foodNutrientCsv:loqCsv,expectedFoods:[{...expected[0],sodium:0}]});\nassert.ok(loqReport.results[0].issues.some(issue=>issue.code==="below-quantification-limit" && issue.loq===0.03));\nconst wrongRelease = validateUsdaFoundationCsv({foodCsv,foodNutrientCsv,nutrientCsv,expectedFoods:expected,release:"2025-10"});
 assert.equal(wrongRelease.status,"review");
 assert.equal(wrongRelease.datasetIssues[0].code,"release-mismatch");
 console.log("NIÚMI USDA Foundation CSV validator: PASS");
