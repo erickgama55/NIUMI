@@ -6,7 +6,7 @@ import { validateUsdaFoundationCsv, buildUsdaFoundationExport } from "../usda-fo
 const args = process.argv.slice(2);
 const value = name => { const index = args.indexOf(name); return index >= 0 ? args[index + 1] : null; };
 const dir = value("--dir");
-const out = value("--out");
+const out = value("--out");\nconst release = value("--release") || "2026-10";
 if (!dir || !out) {
   process.stderr.write("Uso: node scripts/import-usda-foundation.mjs --dir <carpeta-csv> --out <archivo-json>\n");
   process.exit(2);
@@ -17,7 +17,7 @@ const [foodCsv, foodNutrientCsv, nutrientCsv] = await Promise.all([
   readFile(join(root, "food_nutrient.csv"), "utf8"),
   readFile(join(root, "nutrient.csv"), "utf8")
 ]);
-const report = validateUsdaFoundationCsv({ foodCsv, foodNutrientCsv, nutrientCsv });
+const report = validateUsdaFoundationCsv({ foodCsv, foodNutrientCsv, nutrientCsv, release });
 process.stdout.write(JSON.stringify(report, null, 2) + "\n");
 if (report.status !== "matched") {
   process.stderr.write("Validación detenida: no se generó exportación. Revisa discrepancias y filas duplicadas.\n");
