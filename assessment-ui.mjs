@@ -53,7 +53,7 @@ function control(field, values={}) {
 export function assessmentPanelMarkup(){
  return `<article class="module-card assessment-panel"><div class="assessment-top"><div><p class="eyebrow">EVALUACIÓN PERSONAL · NIÚMI</p><h3>Configura tu punto de partida</h3><p class="muted">Responde a tu ritmo. Puedes guardar y continuar después; las preguntas opcionales no bloquean el uso de la aplicación.</p></div><span class="pill" id="assessmentProgress">0 de 7 secciones</span></div>
  <div class="notice">Tus respuestas pertenecen al perfil activo. NIÚMI las utiliza para preparar propuestas, no para diagnosticar. Las alergias y restricciones se tratarán como límites estrictos.</div>
- <form id="assessmentForm">${GROUPS.map((g,i)=>`<details class="assessment-section" ${i===0?"open":""}><summary>${g.title}</summary><div class="form-grid">${g.fields.map(f=>control(f)).join("")}</div><p class="field-hint">Si no conoces una respuesta, déjala vacía. No se interpretará como “no”.</p></details>`).join("")}
+ <form id="assessmentForm">${GROUPS.map((g,i)=>`<details class="assessment-section" data-assessment-section="${g.id}" ${i===0?"open":""}><summary><span>${g.title}</span><span class="assessment-section-progress" data-section-progress="${g.id}">0/${g.fields.length}</span></summary><div class="form-grid">${g.fields.map(f=>control(f)).join("")}</div><p class="field-hint">Si no conoces una respuesta, déjala vacía. No se interpretará como “no”.</p></details>`).join("")}
  <div class="btn-row"><button class="btn btn-outline" type="button" id="assessmentSave">Guardar y continuar después</button><button class="btn btn-gold" type="submit">Evaluar mis respuestas</button></div></form>
  <div id="assessmentResult" class="assessment-result" aria-live="polite"><p class="muted">Cuando termines, NIÚMI mostrará qué datos pudo utilizar y qué falta revisar.</p></div>
  </article>`;
@@ -96,7 +96,7 @@ export async function bindAssessmentPanel({getPref,setPref,toast=()=>{}}){
  form.dataset.bound="1";
  const draft=await getPref("assessmentDraft")||{},responses=await getPref("assessmentResponses")||draft;
  hydrate(form,responses);
- const progress=()=>{const filled=GROUPS.filter(g=>g.fields.some(([name,,type])=>type==="checks"?form.querySelectorAll(`input[name="${name}"]:checked`).length>0:String(form.elements.namedItem(name)?.value||"").trim()!=="")).length;const el=document.querySelector("#assessmentProgress");if(el)el.textContent=`${filled} de 7 secciones`;};
+ const progress=()=>{const completed=GROUPS.map(g=>{const count=g.fields.filter(([name,,type])=>type==="checks"?form.querySelectorAll(`input[name="${name}"]:checked`).length>0:String(form.elements.namedItem(name)?.value||"").trim()!=="").length;const badge=form.querySelector(`[data-section-progress="${g.id}"]`);if(badge)badge.textContent=`${count}/${g.fields.length}`;return count>0;});const filled=completed.filter(Boolean).length;const el=document.querySelector("#assessmentProgress");if(el)el.textContent=`${filled} de 7 secciones iniciadas`;};
  form.addEventListener("input",progress);form.addEventListener("change",progress);progress();
  const save=async()=>saveAssessmentDraft(readForm(form),{getPref,setPref});
  document.querySelector("#assessmentSave").addEventListener("click",async()=>{await save();toast("Evaluación guardada en este perfil. Puedes continuar después.");});
