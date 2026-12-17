@@ -43,7 +43,7 @@ jobs:
           echo "Food nutrient headers:"
           head -n 1 "$DATA_DIR/food_nutrient.csv"
           echo "Queso fresco energy rows (2047/2048):"
-          awk -F, '$2=="2647442" && ($3=="2047" || $3=="2048") {print}' "$DATA_DIR/food_nutrient.csv"
+          awk -F, '{gsub(/"/,""); if ($2=="2647442" && ($3=="2047" || $3=="2048")) print}' "$DATA_DIR/food_nutrient.csv"
           echo "Mexican-relevant Foundation food descriptions:"
           grep -iE 'tortilla|nopal|nopales|poblano|tomatillo|masa|plantain|guava|papaya|mango|black beans|pinto beans|refried beans|corn, sweet' "$DATA_DIR/food.csv" | head -n 80 || true
           node scripts/import-usda-foundation.mjs --dir "$DATA_DIR" --out /tmp/usda-foundation-verified.json > /tmp/usda-audit-report.txt 2>&1
