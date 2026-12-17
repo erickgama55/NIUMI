@@ -13,12 +13,13 @@ if (!dir || !out) {
   process.exit(2);
 }
 const root = resolve(dir);
-const [foodCsv, foodNutrientCsv, nutrientCsv] = await Promise.all([
+const [foodCsv, foodNutrientCsv, nutrientCsv, foodPortionCsv] = await Promise.all([
   readFile(join(root, "food.csv"), "utf8"),
   readFile(join(root, "food_nutrient.csv"), "utf8"),
-  readFile(join(root, "nutrient.csv"), "utf8")
+  readFile(join(root, "nutrient.csv"), "utf8"),
+  readFile(join(root, "food_portion.csv"), "utf8")
 ]);
-const report = validateUsdaFoundationCsv({ foodCsv, foodNutrientCsv, nutrientCsv, release });
+const report = validateUsdaFoundationCsv({ foodCsv, foodNutrientCsv, nutrientCsv, foodPortionCsv, release });
 process.stdout.write(JSON.stringify(report, null, 2) + "\n");
 if (report.status !== "matched") {
   process.stderr.write("Validación detenida: no se generó exportación. Revisa discrepancias y filas duplicadas.\n");

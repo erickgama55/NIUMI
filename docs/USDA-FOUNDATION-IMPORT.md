@@ -6,7 +6,7 @@ Este flujo coteja la semilla actual con los CSV oficiales, sin API, claves, depe
 
 1. Descarga Foundation Foods desde https://fdc.nal.usda.gov/download-datasets/.
 2. Selecciona el CSV Foundation Foods de octubre de 2026 (versión v2, corregida el 19/11/2026).
-3. Descomprime el archivo y ubica `food.csv`, `food_nutrient.csv` y `nutrient.csv`.
+3. Descomprime el archivo y ubica `food.csv`, `food_nutrient.csv`, `nutrient.csv` y `food_portion.csv`.
 4. Conserva el nombre y fecha exactos de la descarga. La semilla de NIÚMI está fijada al release `2026-10`.
 
 ## Ejecutar
@@ -30,13 +30,15 @@ El script compara exclusivamente los FDC IDs ya incluidos en `usda-foundation-fo
 - Conserva el campo `loq` (límite de cuantificación). Si USDA registra cantidad cero con un LOQ positivo, marca el dato como debajo del límite y bloquea la coincidencia para evitar tratarlo como cero exacto.
 - Compara con tolerancias explícitas para diferencias de redondeo. Una discrepancia impide la exportación.
 - El CSV oficial debe corresponder exactamente al release `2026-10` fijado en la semilla. Una versión distinta detiene la validación.
+- Lee `food_portion.csv` y conserva cada medida por FDC ID sin fusionar filas. Solo `gram_weight` numérico y positivo se marca como convertible; pesos ausentes o inválidos quedan como no convertibles. `amount`, unidad, descripción, modificador, número de observaciones y nota se conservan como metadatos.
+- No deduce gramos a partir de tazas, piezas, cucharadas, descripciones ni unidades de medida. Tampoco convierte volumen a masa.
 - La exportación JSON solo se escribe si todos los alimentos esperados coinciden.
 
 ## Alcance y limitación
 
 Foundation Foods incluye datos de muestras individuales y variabilidad natural. USDA explica que algunos valores cero pueden representar límites de cuantificación (LOQ), no ausencia exacta del nutriente. El validador detiene la exportación ante filas duplicadas o valores debajo del LOQ en vez de promediar o asumir una cifra exacta.
 
-El archivo oficial no se descarga ni se procesa durante el uso de NIÚMI. La validación se realiza localmente al ejecutar este comando.
+El archivo oficial no se descarga ni se procesa durante el uso de NIÚMI. El comando local requiere también `food_portion.csv` para adjuntar las medidas documentadas al informe. La validación se realiza localmente al ejecutar este comando.
 
 ## Licencia y referencias
 

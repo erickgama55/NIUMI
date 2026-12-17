@@ -8,7 +8,6 @@ const NUTRIENTS = Object.freeze({
   1005: { key: "carbs", label: "Carbohydrate, by difference", unit: "g" },
   1079: { key: "fiber", label: "Fiber, total dietary", unit: "g" },
   1093: { key: "sodium", label: "Sodium, Na", unit: "mg" },
-  1008: { key: "calories", label: "Energy", unit: "kcal" },
   2047: { key: "calories", label: "Metabolizable Energy (Atwater General Factor)", unit: "kcal" },
   2048: { key: "calories", label: "Metabolizable Energy (Atwater Specific Factor)", unit: "kcal" },
   1008: { key: "calories", label: "Legacy Energy", unit: "kcal" }
@@ -30,16 +29,38 @@ function rowsFromCsv(input, required, label) {
 const numeric = value => value === "" || value === null || value === undefined ? null : Number(value);
 const roundEnough = (a, b, tolerance) => Number.isFinite(a) && Number.isFinite(b) && Math.abs(a - b) <= tolerance;
 
-export function validateUsdaFoundationCsv({ foodCsv, foodNutrientCsv, nutrientCsv, expectedFoods = USDA_FOUNDATION_FOODS, release = USDA_FOUNDATION_RELEASE, tolerance = {} }) {
+export function validateUsdaFoundationCsv({ foodCsv, foodNutrientCsv, nutrientCsv, foodPortionCsv = "", expectedFoods = USDA_FOUNDATION_FOODS, release = USDA_FOUNDATION_RELEASE, tolerance = {} }) {
   const foods = rowsFromCsv(foodCsv, ["fdc_id", "data_type", "description", "publication_date"], "food.csv");
   const foodNutrients = rowsFromCsv(foodNutrientCsv, ["fdc_id", "nutrient_id", "amount"], "food_nutrient.csv");
   const nutrients = rowsFromCsv(nutrientCsv, ["id", "name", "unit_name"], "nutrient.csv");
+  const foodPortions = foodPortionCsv ? rowsFromCsv(foodPortionCsv, ["fdc_id", "gram_weight"], "food_portion.csv") : [];
   const nutrientMeta = new Map(nutrients.map(row => [String(row.id), row]));
   const foodById = new Map();
   for (const row of foods) {
     const id = String(row.fdc_id);
     if (!foodById.has(id)) foodById.set(id, []);
     foodById.get(id).push(row);
+  }
+  const portionsByFood = new Map();
+  for (const row of foodPortions) {
+    const id = String(row.fdc_id);
+    if (!portionsByFood.has(id)) portionsByFood.set(id, []);
+    const gramWeight = numeric(row.gram_weight);
+    const amount = numeric(row.amount);
+    const validWeight = Number.isFinite(gramWeight) && gramWeight > 0;
+    portionsByFood.get(id).push({
+      sourceRowId: row.id || null,
+      sequence: numeric(row.seq_num),
+      amount: Number.isFinite(amount) ? amount : null,
+      measureUnitId: row.measure_unit_id || null,
+      description: row.portion_description || "",
+      modifier: row.modifier || "",
+      gramWeight: validWeight ? gramWeight : null,
+      weightStatus: validWeight ? "documented" : (String(row.gram_weight ?? "").trim() ? "invalid" : "unavailable"),
+      dataPoints: numeric(row.data_points),
+      footnote: row.footnote || "",
+      convertible: validWeight
+    });
   }
   const nutrientRowsByFood = new Map();
   for (const row of foodNutrients) {
@@ -124,6 +145,7 @@ export function validateUsdaFoundationCsv({ foodCsv, foodNutrientCsv, nutrientCs
     } : null;
     return {
       fdcId: Number(id), expectedName: expected.name, sourceRecord, values, provenance,
+      portions: portionsByFood.get(id) ?? [],
       status: issues.length ? "review" : "matched", issues
     };
   });
@@ -147,13 +169,15 @@ export function validateUsdaFoundationCsv({ foodCsv, foodNutrientCsv, nutrientCs
 export function buildUsdaFoundationExport(report, { generatedAt = new Date().toISOString().slice(0, 10) } = {}) {
   if (!report || report.status !== "matched") throw new Error("No se puede exportar: hay discrepancias o registros ambiguos.");
   return {
-    schemaVersion: 1, dataset: report.dataset, release: report.release,
+    schemaVersion: 2, dataset: report.dataset, release: report.release,
     license: report.license, sourceUrl: report.sourceUrl, generatedAt,
     nutritionBasis: "per-100g-edible-portion",
+    portionPolicy: "Only positive USDA gram_weight values are convertible; missing or invalid weights remain non-convertible. No volume-to-mass or unit inference is performed.",
     foods: report.results.map(item => ({
       fdcId: item.fdcId, description: item.sourceRecord.description,
       dataType: item.sourceRecord.dataType, publicationDate: item.sourceRecord.publicationDate,
-      nutrients: item.values, nutrientSources: item.provenance
+      nutrients: item.values, nutrientSources: item.provenance,
+      portions: item.portions.map(portion => ({ ...portion }))
     }))
   };
 }
