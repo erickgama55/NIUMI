@@ -27,11 +27,12 @@ export function summarizeMenuInventory(inventory = []) {
   for (const row of inventory.filter(item => item?.data?.status === "Disponible")) {
     const key = normalizeMenuIngredient(row.data?.product);
     if (!key) continue;
-    const current = stock.get(key) || { name: String(row.data.product), grams: 0, hasUnknownQuantity: false, rows: 0 };
+    const current = stock.get(key) || { name: String(row.data.product), grams: 0, hasUnknownQuantity: false, rows: 0, costTotal: 0, costQuantity: 0 };
     const grams = inventoryMass(row);
     if (grams === null) current.hasUnknownQuantity = true;
-    else current.grams += grams;
+    else { current.grams += grams; const cost = n(row.data?.cost); if (cost !== null && grams > 0) { current.costTotal += cost; current.costQuantity += grams; } }
     current.rows += 1;
+    current.costPerGram = current.costQuantity > 0 ? current.costTotal / current.costQuantity : null;
     stock.set(key, current);
   }
   return stock;
@@ -66,12 +67,17 @@ export function analyzeWeeklyMenuNeeds({ plans = [], recipes = [], inventory = [
   }).sort((a, b) => b.missingGrams - a.missingGrams || a.name.localeCompare(b.name, "es"));
 }
 
-const recipeCost = recipe => {
+const recipeCost = (recipe, stock, servings = 1) => {
   const direct = n(recipe?.data?.cost);
-  if (direct !== null) return direct;
+  if (direct !== null) return direct * servings / recipeServings(recipe);
   const ingredients = recipeIngredients(recipe);
-  const costs = ingredients.map(item => n(item.cost));
-  return costs.length && costs.every(value => value !== null) ? costs.reduce((sum, value) => sum + value, 0) : null;
+  if (!ingredients.length || ingredients.some(item => !(item.grams > 0))) return null;
+  const factor = servings / recipeServings(recipe);
+  const costs = ingredients.map(item => {
+    const row = stock.get(normalizeMenuIngredient(item.name));
+    return row?.costPerGram === null || row?.costPerGram === undefined ? null : item.grams * factor * row.costPerGram;
+  });
+  return costs.every(value => value !== null) ? costs.reduce((sum, value) => sum + value, 0) : null;
 };
 
 const recipeNutrition = recipe => {
@@ -116,8 +122,7 @@ export function generateWeeklyMenu({
         if (used.has(recipe.id)) score += 28;
         const repeatPenalty = metrics.ingredientNames.reduce((sum, key) => sum + (ingredientUse.get(key) || 0), 0);
         score -= Math.min(12, repeatPenalty * 1.5);
-        const cost = recipeCost(recipe);
-        const scaledCost = cost === null ? null : cost * count / recipeServings(recipe);
+        const scaledCost = recipeCost(recipe, stock, count);
         if (Number.isFinite(budgetPerDay) && scaledCost !== null && scaledCost + dayCost > budgetPerDay) score += (scaledCost + dayCost - budgetPerDay) * 0.8;
         for (const key of ["calories", "protein", "carbs", "fat"]) {
           const goal = n(target[key]), actual = nutrition[key];

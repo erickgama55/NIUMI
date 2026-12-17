@@ -61,4 +61,13 @@ assert.equal(draft.draft.length, 2);
 assert.ok(draft.draft.every(item => item.servings === 2 && item.recipeId));
 assert.equal(draft.draft[0].dish !== draft.draft[1].dish, true, "The draft should avoid repeating a recipe when alternatives exist.");
 assert.equal(draft.draft[0].estimatedCost, 50);
+
+const costlessRecipe = { id: "costless", data: { name: "Arroz con pollo", servings: 2, ingredients: [{ name: "Pollo", grams: 200 }, { name: "Arroz", grams: 100 }] } };
+const pricedStock = [
+  { data: { product: "Pollo", quantity: 1, unit: "kg", cost: 120, status: "Disponible" } },
+  { data: { product: "Arroz", quantity: 1, unit: "kg", cost: 30, status: "Disponible" } }
+];
+const pricedDraft = generateWeeklyMenu({ recipes: [costlessRecipe], inventory: pricedStock, days: ["Lunes"], mealTypes: ["Comida"], servings: 2 });
+assert.equal(pricedDraft.draft[0].estimatedCost, 27, "Inventory unit prices should estimate a recipe cost when the recipe has no saved cost.");
+
 console.log("NIÚMI weekly menu engine: PASS");
