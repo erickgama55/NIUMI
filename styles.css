@@ -436,3 +436,6 @@ body[data-experience-mode="advanced"] [data-simple-only]{display:none!important}
 body[data-compact-forms="true"] .form-grid{gap:10px}
 body[data-compact-forms="true"] .field{margin-bottom:8px}
 body[data-experience-mode="advanced"] .module-card [data-advanced-only]{display:block}
+
+/* Dashboard: do not show progress bars without a user-confirmed target. */
+.stat-card .progress[data-unconfigured="true"]{display:none}

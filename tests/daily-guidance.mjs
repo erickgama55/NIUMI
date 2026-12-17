@@ -10,7 +10,24 @@ const records=[
  {kind:"progreso",createdAt:"2026-12-14T07:00:00",data:{measure:"Peso (kg)",value:"89.5"}}
 ];
 const snap=buildDailySnapshot({records,nutritionTargets:{confirmed:true,target:{calories:1800,protein:120}},waterGoal:2000,now});
-assert.equal(snap.calories.remaining,1000);assert.equal(snap.protein.remaining,75);assert.equal(snap.water.consumed,750);assert.equal(buildDailySnapshot({records:[],now}).water.consumed,null,"No water records must remain unknown, not zero.");
+assert.equal(snap.calories.remaining,1000);assert.equal(snap.protein.remaining,75);assert.equal(snap.water.consumed,750);
+assert.equal(snap.meals.count,1);
+assert.equal(snap.exercise.sessionsToday,0);
+const partial=buildDailySnapshot({records:[
+ {kind:"nutricion",createdAt:"2026-12-15T08:00:00",data:{calories:500,protein:25}},
+ {kind:"nutricion",createdAt:"2026-12-15T09:00:00",data:{calories:"",protein:15}},
+ {kind:"hidratacion",createdAt:"2026-12-15T10:00:00",data:{amount:300}},
+ {kind:"hidratacion",createdAt:"2026-12-15T11:00:00",data:{}}
+],nutritionTargets:{confirmed:true,target:{calories:1800,protein:120}},waterGoal:2000,now});
+assert.equal(partial.calories.consumed,null,"Incomplete meal logs must not be presented as a complete calorie total.");
+assert.equal(partial.calories.known,500);
+assert.equal(partial.calories.missingEntries,1);
+assert.equal(partial.protein.consumed,40,"A nutrient may be complete even if another nutrient is missing.");
+assert.equal(partial.water.consumed,null,"Incomplete hydration entries must not be presented as a complete total.");
+assert.equal(partial.water.known,300);
+assert.equal(partial.calories.remaining,null,"Do not calculate remaining calories from incomplete entries.");
+assert.equal(partial.water.remaining,null,"Do not calculate remaining hydration from incomplete entries.");
+assert.equal(chooseNextAction(buildDailySnapshot({records:[{kind:"hidratacion",createdAt:"2026-12-15T09:00:00",data:{amount:500}}],waterGoal:2000,now})).type,"hydration","Hydration can be the next action when a personal reference exists.");assert.equal(buildDailySnapshot({records:[],now}).water.consumed,null,"No water records must remain unknown, not zero.");
 assert.equal(chooseNextAction(snap).type,"recovery","Recent sleep takes priority over protein and activity.");
 assert.equal(isRecordFresh({createdAt:"2026-12-13T00:00:00"},{now, maxAgeHours:36}),false,"Recovery records older than 36 hours expire.");
 const staleSleep=buildDailySnapshot({records:records.map(r=>r.kind==="sueno"?{...r,createdAt:"2026-12-12T07:00:00"}:r),now});
