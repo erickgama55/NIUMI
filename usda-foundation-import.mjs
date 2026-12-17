@@ -189,6 +189,15 @@ export function validateUsdaFoundationCsv({ foodCsv, foodNutrientCsv, nutrientCs
         issues.push({ code: "duplicate-energy-alternative", nutrientId: Number(nutrientId), detail: "La base de energía alternativa tiene filas duplicadas." });
         continue;
       }
+      const alternativeMeta = nutrientMeta.get(nutrientId);
+      if (!alternativeMeta) {
+        issues.push({ code: "energy-alternative-definition-missing", nutrientId: Number(nutrientId), detail: "Falta la definición USDA de la base de energía alternativa." });
+        continue;
+      }
+      if (norm(alternativeMeta.unit_name) !== "kcal") {
+        issues.push({ code: "energy-alternative-wrong-unit", nutrientId: Number(nutrientId), actualUnit: alternativeMeta.unit_name });
+        continue;
+      }
       const amount = numeric(rows[0].amount);
       if (!Number.isFinite(amount) || amount < 0) {
         issues.push({ code: "invalid-energy-alternative", nutrientId: Number(nutrientId), detail: "La energía alternativa no es numérica o es negativa." });
