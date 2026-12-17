@@ -33,7 +33,7 @@ jobs:
           if [ -z "$FOOD_CSV" ]; then echo "No food.csv found in archive"; exit 0; fi
           DATA_DIR="$(dirname "$FOOD_CSV")"
           echo "Queso fresco energy rows (2047/2048):"
-          grep -E "^[^,]+,2647442,(2047|2048)," "$DATA_DIR/food_nutrient.csv" || true
+          grep -E "2647442,(2047|2048)," "$DATA_DIR/food_nutrient.csv" || true
           node scripts/import-usda-foundation.mjs --dir "$DATA_DIR" --out /tmp/usda-foundation-verified.json > /tmp/usda-audit-report.txt 2>&1
           RESULT=$?
           cat /tmp/usda-audit-report.txt
