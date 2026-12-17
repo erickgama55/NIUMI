@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { validateUsdaFoundationCsv, buildUsdaFoundationExport } from "../usda-foundation-import.mjs";
 
 const foodCsv = `fdc_id,data_type,description,publication_date
-123,foundation_foods,Test food,2026-10-01`;
+123,foundation_food,Test food,2026-10-01`;
 const nutrientCsv = `id,name,unit_name
 1003,Protein,g
 1004,Total lipid (fat),g
@@ -18,7 +18,7 @@ const foodNutrientCsv = `id,fdc_id,nutrient_id,amount,loq,derivation_id,data_poi
 503,123,1005,4,,1,4,3.8,4.2,4.0,0.1,2022,2024,
 504,123,2048,50,,1,4,49,51,50,0.5,2022,2024,
 505,123,1093,10,,1,4,9,11,10,0.5,2022,2024,`;
-const expected = [{ fdcId:123, name:"Test food", protein:2, fat:3, carbs:4, calories:50, energyBasis:"Atwater specific factors", fiber:null, sodium:10 }];
+const expected = [{ fdcId:123, name:"Test food", sourceDescription:"Test food", recordDate:"2026-10-01", protein:2, fat:3, carbs:4, calories:50, energyBasis:"Atwater specific factors", fiber:null, sodium:10 }];
 const foodPortionCsv = `id,fdc_id,seq_num,amount,measure_unit_id,portion_description,modifier,gram_weight,data_points,footnote\n1,123,1,1,9999,1 portion,raw,85,3,Measured portion\n2,123,2,1,9999,1 household measure,raw,,1,Weight not reported\n3,123,3,1,9999,Invalid measure,raw,0,1,Zero weight`;
 const report = validateUsdaFoundationCsv({ foodCsv, foodNutrientCsv, nutrientCsv, foodPortionCsv, expectedFoods:expected, release:"2026-10" });
 assert.equal(report.status,"matched");
@@ -26,6 +26,7 @@ assert.equal(report.verificationStatus,"bulk-verified");
 assert.equal(report.verificationMethod,"official-bulk-csv-reconciliation");
 assert.equal(report.results[0].values.fiber,null);
 assert.equal(report.results[0].provenance.calories.nutrientId,2048);
+assert.equal(report.results[0].sourceRecord.dataType,"foundation_food");
 assert.equal(report.results[0].provenance.protein.dataPoints,4);
 assert.equal(report.results[0].provenance.protein.min,1.8);
 assert.equal(report.results[0].provenance.protein.max,2.2);
@@ -75,6 +76,22 @@ const generalEnergy = validateUsdaFoundationCsv({
 });
 assert.equal(generalEnergy.status,"matched");
 assert.equal(generalEnergy.results[0].provenance.calories.nutrientId,2047);
+const dualEnergy = validateUsdaFoundationCsv({
+  foodCsv, nutrientCsv,
+  foodNutrientCsv: foodNutrientCsv + "\\n506,123,2047,49.5,,1,,,,,,,,",
+  expectedFoods:[{...expected[0],energyAlternatives:{atwaterGeneral:49.5}}]
+});
+assert.equal(dualEnergy.status,"matched");
+assert.equal(dualEnergy.results[0].energyAlternatives.atwaterGeneral.amount,49.5);
+const missingEnergyAlternative = validateUsdaFoundationCsv({
+  foodCsv, nutrientCsv, foodNutrientCsv:foodNutrientCsv + "\\n506,123,2047,49.5,,1,,,,,,,,",
+  expectedFoods:expected
+});
+assert.ok(missingEnergyAlternative.results[0].issues.some(issue=>issue.code==="untracked-energy-alternative"));
+const badDescription = validateUsdaFoundationCsv({foodCsv,foodNutrientCsv,nutrientCsv,expectedFoods:[{...expected[0],sourceDescription:"Other food"}]});
+assert.ok(badDescription.results[0].issues.some(issue=>issue.code==="description-mismatch"));
+const badPublicationDate = validateUsdaFoundationCsv({foodCsv,foodNutrientCsv,nutrientCsv,expectedFoods:[{...expected[0],recordDate:"2026-10-02"}]});
+assert.ok(badPublicationDate.results[0].issues.some(issue=>issue.code==="publication-date-mismatch"));
 
 const loqCsv = foodNutrientCsv.replace("505,123,1093,10,,", "505,123,1093,0,0.03,");
 const loqReport = validateUsdaFoundationCsv({foodCsv,nutrientCsv,foodNutrientCsv:loqCsv,expectedFoods:[{...expected[0],sodium:0}]});
