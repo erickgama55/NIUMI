@@ -37,7 +37,8 @@ function inspectFood(record) {
     else if (parsed < 0) issues.push({ code: "NUTRIENT_NEGATIVE", severity: "error", field: key });
   }
   const sourceText = String(data.source || "").trim();
-  const sourceType = ["label", "official_database", "manual", "import"].includes(data.sourceType) ? data.sourceType : null;
+  const sourceTypeMap = { "Etiqueta del producto": "label", "Base de datos oficial": "official_database", "Captura manual": "manual", "Importación": "import" };
+  const sourceType = sourceTypeMap[data.sourceType] || (["label", "official_database", "manual", "import"].includes(data.sourceType) ? data.sourceType : null);
   const sourceReference = String(data.sourceReference || "").trim();
   const sourceDateText = String(data.sourceDate || "").trim();
   const sourceDate = sourceDateText && /^\\d{4}-\\d{2}-\\d{2}$/.test(sourceDateText) && !Number.isNaN(Date.parse(sourceDateText + "T00:00:00Z")) ? sourceDateText : null;
