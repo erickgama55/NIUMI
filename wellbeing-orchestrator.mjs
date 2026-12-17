@@ -43,7 +43,7 @@ export function buildIntegratedWellbeing({records=[], profileId="owner", nutriti
 /** A conservative trend: at least three comparable measurements over 14 days. */
 export function buildProgressTrend(records=[],{metric="Peso (kg)",windowDays=90,now=new Date()}={}) {
   const end=new Date(now).getTime(),start=end-windowDays*86400000,key=normalize(metric);
-  const rows=(records||[]).filter(r=>r.kind==="progreso"&&normalize(r.data?.measure)===key&&finite(r.data?.value))
+  const rows=(records||[]).filter(r=>r.kind==="progreso"&&(key.includes("peso")?/peso/.test(normalize(r.data?.measure)):normalize(r.data?.measure)===key)&&finite(r.data?.value))
     .map(r=>({date:r.data?.date||r.createdAt,value:Number(r.data.value),timestamp:dateValue(r.data?.date||r.createdAt)}))
     .filter(r=>r.timestamp!==null&&r.timestamp>=start&&r.timestamp<=end)
     .sort((a,b)=>a.timestamp-b.timestamp);
@@ -96,8 +96,20 @@ export function buildFitoContext({records=[],profileId="owner",role="orientador"
   };
   const normalizedRole=normalize(role).replace(/[^a-z]/g,"");
   const selected=roleMap[normalizedRole]||roleMap.orientador;
+  const activeRole=normalizedRole in roleMap?normalizedRole:"orientador";
+  const guidance=activeRole==="analista"
+    ? `En los registros de la semana: ${meals} comidas, ${exercise} sesiones de actividad, ${hydration} registros de hidratación y ${averageSleep===null?"sin promedio de sueño":averageSleep.toFixed(1)+" h promedio de sueño"}. Esto resume capturas, no toda tu actividad real.`
+    : activeRole==="planificador"
+      ? `Para organizar el siguiente paso, toma en cuenta el tiempo disponible (${preferences.timeAvailable??"sin especificar"}), los días que elegiste (${(preferences.availableDays||[]).join(", ")||"sin especificar"}) y tus alimentos/preferencias. No propongas una carga que contradiga tu evaluación.`
+      : activeRole==="acompanante"
+        ? "Lo que registraste es información útil, no una calificación. Los días sin registros no borran avances; elige un paso pequeño que puedas sostener."
+        : !safe
+          ? "Tu evaluación requiere revisión antes de sugerir ejercicio. Podemos revisar alimentación, descanso y organización sin indicar actividad física."
+          : averageSleep!==null&&averageSleep<6
+            ? "Tus registros recientes muestran poco sueño. Hoy conviene priorizar recuperación y evitar aumentar la exigencia."
+            : "Revisa una necesidad concreta del día y elige una acción pequeña que encaje con tu objetivo, preferencias y recursos.";
   return {
-    profileId,role:normalizedRole in roleMap?normalizedRole:"orientador",purpose:selected,
+    profileId,role:activeRole,purpose:selected,guidance,
     summary:{meals,exercise,hydration,sleepRecords:sleep.length,averageSleep:averageSleep===null?null:Math.round(averageSleep*10)/10},
     safety:{exerciseAllowedForGeneralGuidance:safe,requiresReview:!safe,flags:assessment?.flags||[]},
     constraints:{dislikes:preferences.dislikes||[],availableDays:preferences.availableDays||[],timeAvailable:preferences.timeAvailable??null},
