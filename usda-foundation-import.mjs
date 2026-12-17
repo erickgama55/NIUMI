@@ -1,6 +1,6 @@
 // Validador reproducible de archivos oficiales USDA Foundation Foods (CSV local, sin red).
 import { parseDelimitedFoodText } from "./food-csv-import.mjs";
-import { USDA_FOUNDATION_FOODS, USDA_FOUNDATION_RELEASE } from "./usda-foundation-foods.mjs";
+import { USDA_FOUNDATION_FOODS, USDA_FOUNDATION_RELEASE, USDA_FOUNDATION_ARCHIVE_SHA256, USDA_FOUNDATION_VERIFICATION_DATE } from "./usda-foundation-foods.mjs";
 
 const NUTRIENTS = Object.freeze({
   1003: { key: "protein", label: "Protein", unit: "g" },
@@ -236,7 +236,7 @@ export function validateUsdaFoundationCsv({ foodCsv, foodNutrientCsv, nutrientCs
   return {
     schemaVersion: 1, dataset: "USDA FoodData Central Foundation Foods", release,
     license: "CC0 1.0 Universal", sourceUrl: "https://fdc.nal.usda.gov/download-datasets/",
-    generatedAt: null, status: ok ? "matched" : "review",
+    generatedAt: null, sourceArchiveSha256: USDA_FOUNDATION_ARCHIVE_SHA256, verificationDate: USDA_FOUNDATION_VERIFICATION_DATE, status: ok ? "matched" : "review",
     verificationStatus: ok ? "bulk-verified" : "review-required",
     verificationMethod: "official-bulk-csv-reconciliation", datasetIssues,
     summary: { expectedFoods: results.length, matched: results.filter(item => item.status === "matched").length, review: results.filter(item => item.status !== "matched").length },
