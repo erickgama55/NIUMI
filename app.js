@@ -6,8 +6,9 @@ import { scaleFood, compareSubstitution, buildEmergencyMeals, auditWeeklyInvento
 import { validateFoodEquivalence, resolveFoodQuantityToGrams } from "./food-equivalences.mjs";
 import { auditFoodCatalog } from "./food-catalog-quality.mjs";
 import { normalizeImportedFoodRows, markImportedFoodDuplicates } from "./food-csv-import.mjs";
-import { searchMexicanFoodCatalog, createPersonalFoodDraft } from "./mexican-food-catalog.mjs";
-import { searchUsdaFoundationFoods, createUsdaFoodRecord } from "./usda-foundation-foods.mjs";
+import { createPersonalFoodDraft } from "./mexican-food-catalog.mjs";
+import { createUsdaFoodRecord } from "./usda-foundation-foods.mjs";
+import { searchFoodIndex } from "./food-search-index.mjs";
 import { generateWeeklyMenu, analyzeWeeklyMenuNeeds, buildWeeklyShoppingList, buildEmergencyWeeklyMeals, buildSmartMealCandidates } from "./weekly-menu-engine.mjs";
 import { buildAdaptiveNutritionTargets } from "./nutrition-engine.mjs";
 import { buildGamificationSnapshot } from "./gamification.mjs";
@@ -414,8 +415,8 @@ function foodCatalogPanel(){return `<article class="module-card"><h3>Importar al
 function renderMexicanFoodIndex(){
  const host=$("#mexicanFoodIndexResults");if(!host)return;
  const query=$("#mexicanFoodSearch")?.value||"",filters={category:$("#mexicanFoodCategory")?.value||""};
- const foods=[...searchMexicanFoodCatalog(query,filters),...searchUsdaFoundationFoods(query,filters)];
- host.innerHTML=foods.length?foods.map(food=>'<div class="list-item"><div class="record-copy"><b>'+esc(food.name)+'</b><small>'+esc(food.category)+'</small><small>'+(food.fdcId?'Datos nutricionales USDA · '+esc(food.state)+' · por 100 g':'Solo referencia de nombre · nutrientes pendientes')+'</small></div><button class="btn btn-outline" type="button" data-add-mexican-food="'+esc(food.id)+'">Agregar a mi catálogo</button></div>').join(""):'<p class="muted">No encontré alimentos con esos filtros.</p>';
+ const foods=searchFoodIndex(query,filters);
+ host.innerHTML=foods.length?foods.map(food=>'<div class="list-item"><div class="record-copy"><b>'+esc(food.name)+'</b><small>'+esc(food.category)+'</small><small>'+(food.fdcId?'USDA Foundation Foods · FDC #'+esc(food.fdcId)+' · '+esc(food.state)+' · por 100 g · fuente verificada':'Solo referencia de nombre · nutrientes pendientes de verificación')+'</small></div><button class="btn btn-outline" type="button" data-add-mexican-food="'+esc(food.id)+'">Agregar a mi catálogo</button></div>').join(""):'<p class="muted">No encontré alimentos con esos filtros.</p>';
 }
 function bindMexicanFoodIndex(){
  $("#mexicanFoodSearch")?.addEventListener("input",renderMexicanFoodIndex);

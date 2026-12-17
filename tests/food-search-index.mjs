@@ -1,0 +1,24 @@
+import assert from "node:assert/strict";
+import { searchFoodIndex, getFoodIndexEntryById, FOOD_SEARCH_INDEX_VERSION } from "../food-search-index.mjs";
+
+assert.equal(FOOD_SEARCH_INDEX_VERSION, "1.0.0");
+const masa = searchFoodIndex("masa harina");
+assert.equal(masa.length, 1, "Mexican alias and USDA record must resolve to one result.");
+assert.equal(masa[0].id, "usda-2710835");
+assert.equal(masa[0].fdcId, 2710835);
+assert.equal(masa[0].catalogId, "masa-harina");
+assert.equal(masa[0].verificationStatus, "bulk-verified");
+assert.equal(searchFoodIndex("elote desgranado")[0].fdcId, 2710826);
+assert.equal(searchFoodIndex("mango ataulfo").length, 1);
+assert.equal(searchFoodIndex("plátano macho").length, 1);
+assert.equal(searchFoodIndex("poblano").length, 1);
+assert.equal(searchFoodIndex("pollo pechuga").length, 1);
+assert.equal(searchFoodIndex("queso fresco").length, 1);
+assert.equal(searchFoodIndex("quesillo")[0].id, "quesillo-oaxaca", "Quesillo must not be merged with queso fresco.");
+assert.equal(searchFoodIndex("aguacate").some(food => food.fdcId === 2710824), true, "Hass-specific USDA record remains searchable without relabeling generic avocado.");
+assert.equal(searchFoodIndex("nopal")[0].nutritionAvailable, false);
+assert.equal(searchFoodIndex("nopal")[0].fdcId, null);
+assert.equal(searchFoodIndex("", { category: "Frutas" }).every(food => food.category === "Frutas"), true);
+assert.equal(getFoodIndexEntryById("usda-2646170").fdcId, 2646170);
+assert.equal(getFoodIndexEntryById("missing"), null);
+console.log("NIÚMI unified Mexican + USDA food search: PASS");
