@@ -10,6 +10,12 @@ assert.equal(valid.ok,true);
 const equivalences=[{id:"eq-egg",kind:"foodEquivalence",data:valid.value}];
 assert.deepEqual(resolveFoodQuantityToGrams({foodName:"Huevo",quantity:2,unit:"pieza",equivalences}),{ok:true,grams:100,method:"user-confirmed",equivalenceId:"eq-egg",gramsPerUnit:50});
 assert.equal(resolveFoodQuantityToGrams({foodName:"Aguacate",quantity:1,unit:"pieza",equivalences}).code,"EQUIVALENCE_NOT_FOUND");
+assert.equal(resolveFoodQuantityToGrams({foodName:"huevos",quantity:2,unit:"pieza",equivalences}).grams,100,
+  "Plural recipe names should reuse the confirmed singular food equivalence.");
+const frijolEquivalences=[{id:"eq-bean",data:{foodKey:"frijol",unit:"taza",gramsPerUnit:180,confirmed:true}}];
+assert.equal(resolveFoodQuantityToGrams({foodName:"frijoles",quantity:0.5,unit:"taza",equivalences:frijolEquivalences}).grams,90);
+const appleEquivalences=[{id:"eq-apple",data:{foodKey:"manzana",unit:"pieza",gramsPerUnit:150,confirmed:true}}];
+assert.equal(resolveFoodQuantityToGrams({foodName:"manzanas",quantity:1,unit:"pieza",equivalences:appleEquivalences}).grams,150);
 assert.equal(resolveFoodQuantityToGrams({foodName:"Huevo",quantity:2,unit:"taza",equivalences}).code,"EQUIVALENCE_NOT_FOUND");
 assert.equal(resolveFoodQuantityToGrams({foodName:"Huevo",quantity:100,unit:"g",equivalences}).grams,100);
 assert.equal(resolveFoodQuantityToGrams({foodName:"Huevo",quantity:0,unit:"pieza",equivalences}).code,"QUANTITY_INVALID");
