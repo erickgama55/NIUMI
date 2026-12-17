@@ -115,7 +115,7 @@ export function validateUsdaFoundationCsv({ foodCsv, foodNutrientCsv, nutrientCs
       status: issues.length ? "review" : "matched", issues
     };
   });
-  const extraFdcIds = [...foodById.keys()].filter(id => expectedFoods.some(food => String(food.fdcId) === id) === false && expectedFoods.length === 0);
+  const extraFdcIds = []; // El archivo completo contiene miles de alimentos fuera del subconjunto auditado.
   const ok = results.every(result => result.status === "matched");
   return {
     schemaVersion: 1, dataset: "USDA FoodData Central Foundation Foods", release,
