@@ -10,9 +10,13 @@ const KIND_RULES={
 };
 const dateKey=value=>{const d=value instanceof Date?value:new Date(value);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`};
 const validRecord=r=>r&&r.id&&r.kind&&r.createdAt&&KIND_RULES[r.kind];
-export function buildGamificationSnapshot(records,{now=new Date()}={}){
+export function buildGamificationSnapshot(records,{now=new Date(),profileId}={}){
   const unique=new Map();
-  for(const r of records||[])if(validRecord(r)&&!unique.has(String(r.id)))unique.set(String(r.id),r);
+  for(const r of records||[]){
+    const recordProfile=r.profileId||"owner";
+    if(profileId!==undefined&&recordProfile!==profileId)continue;
+    if(validRecord(r)&&!unique.has(String(r.id)))unique.set(String(r.id),r);
+  }
   const rows=[...unique.values()].sort((a,b)=>Date.parse(a.createdAt)-Date.parse(b.createdAt));
   const byDay=new Map();
   for(const r of rows){const day=dateKey(r.createdAt);if(!byDay.has(day))byDay.set(day,[]);byDay.get(day).push(r)}
