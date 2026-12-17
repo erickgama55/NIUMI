@@ -892,7 +892,10 @@ async function refreshDashboard(){
  set("dashMealsDetail",mealCount===0?"Sin comidas registradas hoy":mealCount===1?"1 comida registrada hoy":mealCount+" comidas registradas hoy");
  $("#dashExercise").innerHTML=exerciseCount+' <small>sesiones</small>';
  const daysSince=snapshot.exercise.daysSince;
- set("dashExerciseDetail",daysSince===null?"Sin actividad registrada":daysSince===0?"Última sesión registrada hoy":daysSince===1?"Última sesión: ayer":"Última sesión hace "+daysSince+" días");
+ const weeklyTraining=integrated.weeklyTraining;
+ const weeklyCount=weeklyTraining.completedDays+weeklyTraining.plannedDays;
+ const weeklyLabel=weeklyTraining.targetDays===null?"Objetivo semanal sin configurar":weeklyTraining.status==="target_met"?"Meta semanal cubierta: "+weeklyCount+"/"+weeklyTraining.targetDays:weeklyTraining.status==="availability_unknown"?"Semana: "+weeklyCount+"/"+weeklyTraining.targetDays+" · falta disponibilidad":weeklyTraining.status==="availability_needs_review"?"Semana: "+weeklyCount+"/"+weeklyTraining.targetDays+" · revisa días disponibles":"Semana: "+weeklyCount+"/"+weeklyTraining.targetDays+" · faltan "+weeklyTraining.remainingDays;
+ set("dashExerciseDetail",(daysSince===null?"Sin actividad registrada":daysSince===0?"Última sesión registrada hoy":daysSince===1?"Última sesión: ayer":"Última sesión hace "+daysSince+" días")+" · "+weeklyLabel);
  $("#dashSleep").innerHTML=(snapshot.sleep.hours===null?"—":esc(snapshot.sleep.hours))+' <small>horas</small>';
  set("dashSleepCardDetail",snapshot.sleep.hours===null?"Sin registro reciente":"Último registro dentro de las últimas 36 horas");
  const waterBar=$("#waterBar");
