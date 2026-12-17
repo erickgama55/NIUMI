@@ -85,6 +85,12 @@ function hydrate(form,data={}){
   else if(nodes.length===1)nodes[0].value=(reverseMap[value]||value||"");
  }
 }
+export async function saveAssessmentDraft(value,{getPref,setPref}) {
+ await setPref("assessmentDraft",value);
+ const current=await getPref("personalizationConfig")||{};
+ if(current.confirmed===true)await setPref("personalizationConfig",{...current,status:"pending",confirmed:false,invalidatedAt:new Date().toISOString(),invalidationReason:"La evaluación cambió; requiere nueva revisión y confirmación."});
+ return value;
+}
 export async function bindAssessmentPanel({getPref,setPref,toast=()=>{}}){
  const form=document.querySelector("#assessmentForm");if(!form||form.dataset.bound==="1")return;
  form.dataset.bound="1";
@@ -92,10 +98,10 @@ export async function bindAssessmentPanel({getPref,setPref,toast=()=>{}}){
  hydrate(form,responses);
  const progress=()=>{const filled=GROUPS.filter(g=>g.fields.some(([name,,type])=>type==="checks"?form.querySelectorAll(`input[name="${name}"]:checked`).length>0:String(form.elements.namedItem(name)?.value||"").trim()!=="")).length;const el=document.querySelector("#assessmentProgress");if(el)el.textContent=`${filled} de 7 secciones`;};
  form.addEventListener("input",progress);form.addEventListener("change",progress);progress();
- const save=async()=>{const value=readForm(form);await setPref("assessmentDraft",value);await setPref("assessmentResponses",value);const current=await getPref("personalizationConfig")||{};if(current.confirmed===true)await setPref("personalizationConfig",{...current,status:"pending",confirmed:false,invalidatedAt:new Date().toISOString(),invalidationReason:"La evaluación cambió; requiere nueva revisión y confirmación."});return value;};
+ const save=async()=>saveAssessmentDraft(readForm(form),{getPref,setPref});
  document.querySelector("#assessmentSave").addEventListener("click",async()=>{await save();toast("Evaluación guardada en este perfil. Puedes continuar después.");});
  form.addEventListener("submit",async event=>{
-  event.preventDefault();const value=await save();const evaluation=evaluateAssessment(value);
+  event.preventDefault();const value=await save();await setPref("assessmentResponses",value);const evaluation=evaluateAssessment(value);
   await setPref("personalizationConfig",{status:evaluation.status,confirmed:false,evaluation,updatedAt:new Date().toISOString()});
   const host=document.querySelector("#assessmentResult");
   const energy=evaluation.energy.value===null?"Pendiente":`${evaluation.energy.value.toLocaleString("es-MX")} kcal/día (estimación)`;

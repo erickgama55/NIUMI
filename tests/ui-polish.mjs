@@ -19,3 +19,7 @@ assert.ok(js.includes('backdrop.addEventListener("click",closeDrawer)'));
 assert.ok(sw.includes('"/ui-polish.css","/ui-polish.mjs"'));
 assert.ok(logo.includes('linearGradient') && logo.includes('NIÚMI'));
 console.log("NIÚMI UI polish: theme persistence, drawer dismissal, reduced-motion transitions, offline assets and logo: PASS");
+
+assert.ok(js.includes('event.key==="Tab"'),"Mobile navigation must keep keyboard focus inside the open drawer.");
+assert.ok(js.includes('menuToggle?.focus({preventScroll:true})'),"Closing the drawer must return focus to its trigger.");
+assert.ok(css.includes('body.drawer-open{overflow:hidden}'),"The page behind the mobile drawer must not scroll.");

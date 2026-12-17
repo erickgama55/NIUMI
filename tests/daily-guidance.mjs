@@ -33,3 +33,5 @@ assert.equal(buildRoutineDraft({equipment:"gym",minutes:45,recovery:{soreness:7,
 assert.equal(buildRoutineDraft({equipment:"gym",minutes:45,recovery:{sleepHours:5.5,sleepRecordedAt:"2026-12-15T07:00:00"},now}).status,"recovery");
 assert.equal(buildRoutineDraft({equipment:"gym",minutes:45,assessment:{exercise:{status:"review_required"}},now}).status,"review_required");
 console.log("NIÚMI daily guidance: PASS");
+
+assert.equal(buildRoutineDraft({equipment:"gym",minutes:45,recovery:{fatigue:9,recordedAt:"2026-12-13T00:00:00"},now}).status,"draft","Stale recovery data must not reduce a new routine.");

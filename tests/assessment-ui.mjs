@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {assessmentPanelMarkup} from "../assessment-ui.mjs";
+import {assessmentPanelMarkup,saveAssessmentDraft} from "../assessment-ui.mjs";
 const html=assessmentPanelMarkup();
 assert.match(html,/id="assessmentForm"/);
 assert.match(html,/Datos personales y medidas/);
@@ -10,3 +10,14 @@ assert.match(html,/Evaluar mis respuestas/);
 assert.match(html,/id="assessmentResult"/);
 assert.match(html,/Tus respuestas pertenecen/);
 console.log("NIÚMI assessment UI markup: OK");
+
+const prefs=new Map([["personalizationConfig",{confirmed:true,status:"confirmed",evaluation:{safe:true}}],["assessmentResponses",{primaryGoal:"old-confirmed"}]]);
+const writes=[];
+const getPref=async key=>prefs.get(key);
+const setPref=async (key,value)=>{writes.push(key);prefs.set(key,value);};
+const draft={primaryGoal:"fat_loss",weightKg:90};
+await saveAssessmentDraft(draft,{getPref,setPref});
+assert.deepEqual(prefs.get("assessmentDraft"),draft);
+assert.deepEqual(prefs.get("assessmentResponses"),{primaryGoal:"old-confirmed"},"Saving a draft must not replace submitted assessment responses.");
+assert.equal(prefs.get("personalizationConfig").confirmed,false,"Editing a confirmed assessment invalidates its confirmation.");
+assert.deepEqual(writes,["assessmentDraft","personalizationConfig"]);
