@@ -64,7 +64,7 @@ export function chooseNextAction(snapshot, {assessment=null, recovery=null, pref
   const weekStart=new Date(todayLocal.getFullYear(),todayLocal.getMonth(),todayLocal.getDate());
   weekStart.setDate(weekStart.getDate()-(weekStart.getDay()+6)%7);
   const weekEnd=new Date(weekStart);weekEnd.setDate(weekEnd.getDate()+7);
-  const weekKey=value=>{const key=String(value||"").slice(0,10);return /^\\d{4}-\\d{2}-\\d{2}$/.test(key)?key:null;};
+  const weekKey=value=>{const key=String(value||"").slice(0,10);return /^\d{4}-\d{2}-\d{2}$/.test(key)?key:null;};
   const inCurrentWeek=value=>{const key=weekKey(value);if(!key)return false;const parts=key.split("-").map(Number);const date=new Date(parts[0],parts[1]-1,parts[2]);return date>=weekStart&&date<weekEnd;};
   const isTraining=r=>r.kind==="agenda"&&/entrenamiento/i.test(String(r.data?.type||""));
   const agendaTraining=scoped.filter(isTraining);
@@ -77,10 +77,10 @@ export function chooseNextAction(snapshot, {assessment=null, recovery=null, pref
   const availableDays=assessment?.exercise?.availableDays??preferences.availableDays;
   const dayNames=["domingo","lunes","martes","miercoles","jueves","viernes","sabado"];
   const todayName=dayNames[todayLocal.getDay()];
-  const normalizedDays=Array.isArray(availableDays)?availableDays.map(value=>String(value).normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLocaleLowerCase("es-MX").trim()):null;
+  const normalizedDays=Array.isArray(availableDays)?availableDays.map(value=>String(value).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("es-MX").trim()):null;
   const availabilityKnown=normalizedDays!==null&&normalizedDays.length>0;
   const todayAvailable=!availabilityKnown||normalizedDays.includes(todayName);
-  const objectiveTarget=scoped.filter(r=>r.kind==="objetivos"&&/^(actividad|fuerza)$/i.test(String(r.data?.area||""))&&/^en curso$/i.test(String(r.data?.status||""))&&/(sesiones|dias)\\s*(por|a la)\\s*semana/i.test(String(r.data?.metric||""))).map(r=>Number(String(r.data?.target||"").match(/\\d+(?:[.,]\\d+)?/)?.[0]?.replace(",","."))).find(value=>Number.isFinite(value)&&value>0);
+  const objectiveTarget=scoped.filter(r=>r.kind==="objetivos"&&/^(actividad|fuerza)$/i.test(String(r.data?.area||""))&&/^en curso$/i.test(String(r.data?.status||""))&&/(sesiones|dias)\s*(por|a la)\s*semana/i.test(String(r.data?.metric||""))).map(r=>Number(String(r.data?.target||"").match(/\d+(?:[.,]\d+)?/)?.[0]?.replace(",","."))).find(value=>Number.isFinite(value)&&value>0);
   const targetDays=n(assessment?.exercise?.weeklyTargetDays??preferences.exerciseDays??objectiveTarget);
   const scheduledToday=activeWeekAgenda.filter(r=>weekKey(r.data?.date)===today);
   const scheduledItem=scheduledToday.sort((a,b)=>String(a.data?.time||"").localeCompare(String(b.data?.time||"")))[0];
