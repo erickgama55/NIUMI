@@ -1,0 +1,46 @@
+name: USDA official bulk audit
+on:
+  push:
+    branches:
+      - audit/usda-foundation-official-csv
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Download official USDA Foundation Foods CSV
+        run: |
+          set -e
+          mkdir -p /tmp/usda-foundation
+          curl --fail --location --retry 3 --retry-delay 2 \
+            "https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_foundation_food_csv_2026-10-29.zip" \
+            --output /tmp/usda-foundation.zip
+          unzip -q /tmp/usda-foundation.zip -d /tmp/usda-foundation
+          echo "Archive bytes: $(stat -c%s /tmp/usda-foundation.zip)"
+          find /tmp/usda-foundation -name food.csv -print
+      - name: Run local reconciliation
+        run: |
+          set +e
+          DATA_DIR="$(dirname "$(find /tmp/usda-foundation -name food.csv -print -quit)")"
+          node scripts/import-usda-foundation.mjs --dir "$DATA_DIR" --out /tmp/usda-foundation-verified.json > /tmp/usda-audit-report.txt 2>&1
+          RESULT=$?
+          cat /tmp/usda-audit-report.txt
+          echo "VALIDATOR_EXIT_CODE=$RESULT"
+          if [ -f /tmp/usda-foundation-verified.json ]; then
+            echo "EXPORT_CREATED=true"
+          else
+            echo "EXPORT_CREATED=false"
+          fi
+          exit 0
+      - name: Upload audit report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: usda-foundation-audit-report
+          path: |
+            /tmp/usda-audit-report.txt
+            /tmp/usda-foundation-verified.json
+          if-no-files-found: warn
