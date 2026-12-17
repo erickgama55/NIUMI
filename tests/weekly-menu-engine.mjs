@@ -199,9 +199,9 @@ const accentedPortion = buildSmartMealCandidates([{
   id: "accented-portion", meal: "Comida", name: "Arroz",
   ingredients: ["1 porción de arroz", "1 kg de arroz"]
 }])[0].data.ingredients;
-assert.equal(accentedPortion.find(item => item.name === "arroz").quantityUnit, "kg");
-assert.equal(accentedPortion.find(item => item.name === "arroz").grams, 1000);
-assert.equal(accentedPortion.find(item => item.name === "arroz").quantityStatus, "verified_mass");
+assert.equal(accentedPortion.find(item => item.quantityUnit === "kg").name, "arroz");
+assert.equal(accentedPortion.find(item => item.quantityUnit === "kg").grams, 1000);
+assert.equal(accentedPortion.find(item => item.quantityUnit === "kg").quantityStatus, "verified_mass");
 assert.equal(accentedPortion.find(item => item.quantityUnit === "porcion").quantityValue, 1);
 const directMassDraft = generateWeeklyMenu({
   recipes: [{ id: "kg-rice", data: { name: "Arroz", servings: 1, ingredients: [accentedPortion.find(item => item.quantityUnit === "kg")] } }],
