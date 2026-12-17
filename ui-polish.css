@@ -42,3 +42,30 @@ body{background:var(--ui-bg);color:var(--ui-text);transition:background-color .2
 :root[data-theme="dark"] .chat-box,:root[data-theme="dark"] .bubble,:root[data-theme="dark"] .quick-grid button{background:var(--ui-card);border-color:var(--ui-line);color:var(--ui-text)}
 :root[data-theme="dark"] .bubble.user{background:#263b34;border-color:#405b4b}
 :root[data-theme="dark"] .insight-card{background:linear-gradient(135deg,#1c302d,#182729)}
+
+/* Gamification · calm progress, accessible contrast and responsive cards */
+.gamification-home{margin:16px 0 4px;background:linear-gradient(135deg,var(--ui-card),color-mix(in srgb,var(--ui-accent) 9%,var(--ui-card)))}
+.gamification-home-head,.gamification-home-foot,.game-hero-top,.game-level-meta{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.gamification-home-head h3,.game-hero h3{margin:0;color:var(--ui-text);font:700 19px Manrope}
+.gamification-home-head p:not(.eyebrow),.game-hero p{margin:6px 0 0;color:var(--ui-muted);font-size:12px}
+.gamification-level{padding:9px 13px;border-radius:999px;background:var(--ui-sidebar);color:#d7f4b0;font-weight:700;font-size:12px;white-space:nowrap}
+.gamification-home-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:19px 0 13px}
+.gamification-home-stats strong,.gamification-home-stats small{display:block}.gamification-home-stats strong{font:700 19px Manrope;color:var(--ui-text)}.gamification-home-stats small{font-size:10px;color:var(--ui-muted);margin-top:3px}
+.game-progress{height:7px}.game-progress i,.game-level-track .progress i,.game-week-progress i{background:var(--ui-accent);border-radius:99px}
+.gamification-home-foot{margin-top:12px;color:var(--ui-muted);font-size:11px;flex-wrap:wrap}
+.game-hero{background:linear-gradient(130deg,var(--ui-sidebar),#24433b);color:#f3f8f4;border:0}
+.game-hero h3,.game-hero p{color:#f3f8f4}.game-hero .eyebrow{color:#c4ed94}
+.game-emblem{width:64px;height:64px;border-radius:20px;display:grid;place-items:center;background:#ffffff18;border:1px solid #ffffff32}
+.game-trophy{width:34px;height:34px;fill:none;stroke:#c8f28f;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.game-level-track{margin-top:23px}.game-level-meta{font-size:11px;margin-bottom:9px;color:#e2eee5}.game-level-track .progress{height:8px;background:#ffffff2a}.game-level-track .progress i{display:block;height:100%}
+.game-stats-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:13px 0}.game-stats-grid .tile b{font-size:21px}
+.game-section{margin-top:13px}.game-section .panel-head{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px}.game-section .panel-head h3{margin:0;color:var(--ui-text);font:650 17px Manrope}
+.game-missions{display:grid;gap:8px}.game-mission{display:grid;grid-template-columns:30px 1fr auto;align-items:center;gap:11px;padding:12px;border:1px solid var(--ui-line);border-radius:13px;background:var(--ui-bg)}
+.game-mission-check{width:27px;height:27px;border-radius:50%;display:grid;place-items:center;background:var(--ui-card);color:var(--ui-muted);font-weight:800}.game-mission.is-done .game-mission-check{background:#bce98a;color:#17372c}
+.game-mission b,.game-mission small{display:block}.game-mission b{font-size:12px;color:var(--ui-text)}.game-mission small{font-size:10px;color:var(--ui-muted);margin-top:3px}.game-mission strong,.game-award{font-size:11px;color:var(--ui-accent-ink);white-space:nowrap}
+.game-week-progress{height:8px;margin:15px 0}
+.game-badges{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.game-badge{min-width:0;display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:14px 9px;border:1px solid var(--ui-line);border-radius:14px;background:var(--ui-bg)}
+.badge-art{width:48px;height:48px;display:grid;place-items:center;border-radius:16px;background:var(--ui-card);color:var(--ui-muted)}.badge-art svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.game-badge.unlocked .badge-art{background:#d9f4bd;color:#28533b}.game-badge b{font-size:11px;color:var(--ui-text)}.game-badge small{font-size:9px;line-height:1.4;color:var(--ui-muted)}.game-badge em{font-size:9px;font-style:normal;color:var(--ui-muted)}.game-badge.unlocked em{color:#5d9c55;font-weight:700}
+@media(max-width:700px){.gamification-home-stats{gap:7px}.gamification-home-stats strong{font-size:16px}.gamification-home-foot{align-items:flex-start}.game-stats-grid{gap:7px}.game-stats-grid .tile{padding:12px 9px}.game-stats-grid .tile b{font-size:17px}.game-badges{grid-template-columns:repeat(2,minmax(0,1fr))}.game-mission{grid-template-columns:27px 1fr auto;gap:8px;padding:10px}.game-mission strong{font-size:10px}.mobile-bar button{font-size:8px}}
