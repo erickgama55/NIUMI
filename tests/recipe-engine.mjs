@@ -31,5 +31,9 @@ assert.equal(availability.maxServings,null,"Unknown stock equivalence must preve
 const knownAvailability=analyzeRecipeAvailability({recipe:{id:"simple",data:{servings:2,ingredients:[{name:"Arroz",grams:300},{name:"Pollo",grams:400}]}},inventory:availabilityStock,servings:1});
 assert.equal(knownAvailability.maxServings,1.5);
 assert.equal(knownAvailability.canPrepare,true);
+const partialUnknown=analyzeRecipeAvailability({recipe:availabilityRecipe,inventory:[...availabilityStock,{data:{product:"Aceite",quantity:100,unit:"g",status:"Disponible"}}],servings:2});
+assert.equal(partialUnknown.maxServings,null,"An unmeasured stock row must prevent a precise maximum-serving claim.");
+const incompleteRecipe=analyzeRecipeAvailability({recipe:{id:"incomplete",data:{servings:1,ingredients:[{name:"Arroz",grams:100},{name:"Ingrediente",grams:null}]}},inventory:availabilityStock});
+assert.equal(incompleteRecipe.maxServings,null,"Missing recipe quantities must prevent a precise maximum-serving claim.");
 
 console.log("NIÚMI recipe engine: PASS");
