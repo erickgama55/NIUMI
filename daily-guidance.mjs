@@ -62,8 +62,8 @@ export function chooseNextAction(snapshot, {assessment=null, recovery=null, pref
   const scheduled=scoped.filter(r=>r.kind==="agenda"&&String(r.data?.date||"").slice(0,10)===today&&/entrenamiento/i.test(String(r.data?.type||""))&&!/cancelad|realizad/i.test(String(r.data?.status||"")));
   const scheduledItem=scheduled.sort((a,b)=>String(a.data?.time||"").localeCompare(String(b.data?.time||"")))[0];
   const recoveryIsFresh=isRecordFresh({recordedAt:recovery?.recordedAt},{now,maxAgeHours:36});
-  const fatigue=recoveryIsFresh?n(recovery?.fatigue):null, soreness=recoveryIsFresh?n(recovery?.soreness):null, sleep=snapshot?.sleep?.hours;
-  if((sleep!==null&&sleep!==undefined&&sleep<6)||(fatigue!==null&&fatigue>=8)||(soreness!==null&&soreness>=8))
+  const fatigue=recoveryIsFresh?n(recovery?.fatigue):null, soreness=recoveryIsFresh?n(recovery?.soreness):null, stress=recoveryIsFresh?n(recovery?.stress):null, recoveryQuality=recoveryIsFresh?n(recovery?.recovery):null, sleep=snapshot?.sleep?.hours;
+  if((sleep!==null&&sleep!==undefined&&sleep<6)||(fatigue!==null&&fatigue>=7)||(soreness!==null&&soreness>=7)||(stress!==null&&stress>=8)||(recoveryQuality!==null&&recoveryQuality<=2))
     return {type:"recovery",title:"Hoy conviene priorizar recuperación",message:"Los datos recientes sugieren bajar la exigencia. Puedes elegir descanso o movilidad suave si te resulta cómoda.",action:"recovery"};
   if(scheduledItem)
     return {type:"planned_training",title:"Tienes entrenamiento programado hoy",message:"Tu agenda incluye entrenamiento"+(scheduledItem.data?.time?" a las "+scheduledItem.data.time:"")+". Valora cómo te sientes antes de comenzar y ajusta la sesión si hace falta.",action:"exercise",scheduledId:scheduledItem.id};
@@ -108,8 +108,8 @@ export function buildRoutineDraft({equipment="none",minutes=20,experience="begin
     return {status:"review_required",duration,items:[],message:"La evaluación requiere revisión antes de generar una rutina."};
   const recoveryFresh=isRecordFresh({recordedAt:recovery?.recordedAt},{now,maxAgeHours:36});
   const sleepFresh=isRecordFresh({recordedAt:recovery?.sleepRecordedAt},{now,maxAgeHours:36});
-  const sleep=sleepFresh?n(recovery?.sleepHours):null,fatigue=recoveryFresh?n(recovery?.fatigue):null,soreness=recoveryFresh?n(recovery?.soreness):null;
-  const recoveryMode=(sleep!==null&&sleep<6)||(fatigue!==null&&fatigue>=7)||(soreness!==null&&soreness>=7);
+  const sleep=sleepFresh?n(recovery?.sleepHours):null,fatigue=recoveryFresh?n(recovery?.fatigue):null,soreness=recoveryFresh?n(recovery?.soreness):null,stress=recoveryFresh?n(recovery?.stress):null,recoveryQuality=recoveryFresh?n(recovery?.recovery):null;
+  const recoveryMode=(sleep!==null&&sleep<6)||(fatigue!==null&&fatigue>=7)||(soreness!==null&&soreness>=7)||(stress!==null&&stress>=8)||(recoveryQuality!==null&&recoveryQuality<=2);
   if(recoveryMode)return {status:"recovery",duration:Math.min(duration,20),equipment:"none",goal,items:[{name:"Respiración tranquila",sets:1,reps:"2–3 min",rest:"según comodidad"},{name:"Movilidad suave de hombros y cadera",sets:1,reps:"3–5 min",rest:"sin forzar"},{name:"Paseo cómodo o marcha suave (opcional)",sets:1,reps:"5–10 min",rest:"detener si hay molestias"}],message:"Hoy conviene reducir la exigencia por los datos de recuperación. Esto no es una obligación ni una prescripción; elige solo lo que resulte cómodo."};
   const catalog={
     none:[["Marcha en sitio","2","45 s","30 s"],["Sentarse y levantarse de una silla","2","8–10","45 s"],["Empuje a pared","2","8–10","45 s"],["Movilidad de cadera y hombros","2","45 s","30 s"]],
