@@ -115,7 +115,7 @@ export function generateWeeklyMenu({
         let score = (1 - metrics.coverage) * 45;
         if (used.has(recipe.id)) score += 28;
         const repeatPenalty = metrics.ingredientNames.reduce((sum, key) => sum + (ingredientUse.get(key) || 0), 0);
-        score += repeatPenalty * 1.5;
+        score -= Math.min(12, repeatPenalty * 1.5);
         const cost = recipeCost(recipe);
         const scaledCost = cost === null ? null : cost * count / recipeServings(recipe);
         if (Number.isFinite(budgetPerDay) && scaledCost !== null && scaledCost + dayCost > budgetPerDay) score += (scaledCost + dayCost - budgetPerDay) * 0.8;
