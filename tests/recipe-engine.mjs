@@ -21,7 +21,7 @@ const availabilityStock=[
  {data:{product:"Pollo",quantity:0.3,unit:"kg",status:"Disponible"}},
  {data:{product:"Aceite",quantity:1,unit:"botella",status:"Disponible"}}
 ];
-const availability=analyzeRecipeAvailability({recipe:availabilityRecipe,inventory:availabilityStock,servings:1});
+const availability=analyzeRecipeAvailability({recipe:availabilityRecipe,inventory:availabilityStock,servings:2});
 assert.equal(availability.ingredients.find(x=>x.name==="Arroz").status,"sufficient");
 assert.equal(availability.ingredients.find(x=>x.name==="Pollo").status,"insufficient");
 assert.equal(availability.ingredients.find(x=>x.name==="Pollo").missing,100);
