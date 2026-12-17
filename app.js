@@ -315,7 +315,7 @@ async function initWeeklyMenu(){
   host.innerHTML=gaps.length?'<b>Revisión de ingredientes</b>'+gaps.map(x=>'<p>'+esc(x.name)+': '+(x.status==="needs_verification"?"equivalencia pendiente; existencias no verificables":"faltan "+Math.ceil(x.missingGrams)+" g (necesarios "+Math.ceil(x.neededGrams)+" g · disponibles "+Math.floor(x.availableGrams)+" g)")+'</p>').join(""):'No se detectan faltantes en ingredientes con cantidades verificables.';
  };
  const addShopping=async gaps=>{
-  const measured=gaps.filter(x=>x.missingGrams>0),now=new Date().toISOString();
+  const measured=gaps.filter(x=>x.status==="missing"&&x.missingGrams>0),now=new Date().toISOString();
   for(const gap of measured)await saveRecord({id:crypto.randomUUID?crypto.randomUUID():String(Date.now()+Math.random()),kind:"listaCompras",data:{item:gap.name,category:"Otro",quantity:Math.ceil(gap.missingGrams)+" g",cost:"",priority:"Media",status:"Pendiente",notes:"Generado desde menú semanal; cantidad basada en existencias medibles."},createdAt:now,updatedAt:now,source:"local"});
   toast(measured.length?"Lista de compras creada con "+measured.length+" faltantes medibles.":"No hay faltantes medibles; revisa las equivalencias pendientes.");
  };
@@ -323,7 +323,7 @@ async function initWeeklyMenu(){
   const rows=await allRecords(),plans=rows.filter(r=>r.kind==="plansemanal"&&(!date?.value||r.data.weekOf===date.value));
   lastAuditGaps=buildWeeklyShoppingList({plans,recipes,inventory:rows.filter(r=>r.kind==="inventario")});
   showGaps(lastAuditGaps,$("#weeklyShoppingGaps"));
-  const btn=$("#createShoppingFromAudit");if(btn)btn.disabled=!lastAuditGaps.some(x=>x.missingGrams>0);
+  const btn=$("#createShoppingFromAudit");if(btn)btn.disabled=!lastAuditGaps.some(x=>x.status==="missing"&&x.missingGrams>0);
  };
  $("#auditWeeklyMenu")?.addEventListener("click",audit);
  $("#createShoppingFromAudit")?.addEventListener("click",()=>addShopping(lastAuditGaps));
@@ -351,7 +351,7 @@ async function initWeeklyMenu(){
   const preview=lastDraft.map(x=>({data:{recipeId:x.recipeId,servings:x.servings}}));
   const gaps=analyzeWeeklyMenuNeeds({plans:preview,recipes,inventory:stock});showGaps(gaps,$("#smartWeeklyGaps"));
   if($("#saveSmartWeekDraft"))$("#saveSmartWeekDraft").disabled=!lastDraft.length;
-  if($("#smartWeekShopping"))$("#smartWeekShopping").disabled=!gaps.some(x=>x.missingGrams>0);
+  if($("#smartWeekShopping"))$("#smartWeekShopping").disabled=!gaps.some(x=>x.status==="missing"&&x.missingGrams>0);
   if(context&&result.estimatedTotalCost!==null)context.textContent+=" · Costo estimado total: $"+result.estimatedTotalCost.toFixed(2)+" MXN.";
  };
  $("#generateWeeklyDraft")?.addEventListener("click",generate);
