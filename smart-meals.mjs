@@ -67,6 +67,21 @@ export function rankMealOptions(mealType, remaining={}, budgetPerMeal=Infinity, 
   }).sort((a,b)=>a.score-b.score);
   return scored.slice(0,5);
 }
+export function matchMealInventory(meal, availableIngredients=[]) {
+  const normalize=s=>String(s??"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLocaleLowerCase("es-MX");
+  const ignored=new Set(["taza","cucharada","cucharadita","pieza","piezas","gramos","agua","del","con","opcional","chico","chica"]);
+  const tokens=s=>normalize(s).split(/[^a-z0-9]+/).map(x=>x.replace(/es$/,"").replace(/s$/,"")).filter(x=>x.length>=4&&!ignored.has(x));
+  const stock=(Array.isArray(availableIngredients)?availableIngredients:[]).map(x=>typeof x==="string"?x:x?.product||x?.name||"").filter(Boolean);
+  const matchedIngredients=[],missingIngredients=[];
+  for(const ingredient of meal?.ingredients||[]){
+    const needed=tokens(ingredient);
+    const found=stock.some(item=>{const have=tokens(item);return needed.some(token=>have.includes(token)||have.some(other=>other.length>=5&&(other.includes(token)||token.includes(other))))});
+    (found?matchedIngredients:missingIngredients).push(ingredient);
+  }
+  const total=(meal?.ingredients||[]).length;
+  return {matchedIngredients,missingIngredients,matchedCount:matchedIngredients.length,totalIngredients:total,coverage:total?Math.round(matchedIngredients.length/total*100):0,hasInventory:stock.length>0};
+}
+
 export function remainingTargets(target={},consumed={}) {
   const out={};
   for(const key of ["calories","protein","carbs","fat"]){
