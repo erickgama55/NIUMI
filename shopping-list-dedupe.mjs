@@ -1,6 +1,6 @@
 export const normalizeShoppingItemKey = value => String(value || "")
-  .normalize("NFD").replace(/[\\u0300-\\u036f]/g, "")
-  .trim().toLocaleLowerCase("es-MX").replace(/\\s+/g, " ");
+  .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+  .trim().toLocaleLowerCase("es-MX").replace(/\s+/g, " ");
 
 export function filterNewShoppingItems(existingRecords = [], candidates = [], originKey) {
   const origin = String(originKey || "").trim();
