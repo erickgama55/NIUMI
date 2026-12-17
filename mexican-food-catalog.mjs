@@ -1,7 +1,7 @@
 // NIÚMI · Índice offline de alimentos de uso común en México.
 // Este índice organiza nombres y categorías; deliberadamente NO contiene valores nutricionales.
 // Cada alimento debe curarse con una fuente nutricional verificable antes de usarse en cálculos.
-export const MEXICAN_FOOD_CATALOG_VERSION = "1.0.0";
+export const MEXICAN_FOOD_CATALOG_VERSION = "1.1.0";
 export const MEXICAN_FOOD_CATALOG = [
   ["maiz-tortilla","Tortilla de maíz","Cereales y derivados",["tortilla","tortilla de maiz"]],
   ["maiz-elote","Elote / maíz dulce","Cereales y derivados",["elote","maiz dulce"]],
@@ -30,7 +30,8 @@ export const MEXICAN_FOOD_CATALOG = [
   ["pollo-pechuga","Pechuga de pollo","Carnes y aves",["pollo","pechuga"]],
   ["res-magra","Carne de res magra","Carnes y aves",["res","bistec"]],
   ["cerdo-lomo","Lomo de cerdo","Carnes y aves",["cerdo","puerco"]],
-  ["queso-fresco","Queso fresco","Lácteos",["quesillo"]],
+  ["queso-fresco","Queso fresco","Lácteos",["queso fresco"]],
+  ["quesillo-oaxaca","Quesillo / queso Oaxaca","Lácteos",["quesillo","queso oaxaca","quesillo oaxaqueño"]],
   ["leche-entera","Leche entera","Lácteos",[]],
   ["yogur-natural","Yogur natural sin azúcar","Lácteos",["yogurt natural"]]
 ].map(([id,name,category,aliases]) => Object.freeze({id,name,category,aliases:Object.freeze(aliases)}));
