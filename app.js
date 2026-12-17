@@ -307,7 +307,7 @@ async function calculateNutrition(){const assessmentResponses=await getPref("ass
 function gamificationPage(){return `<div class="page-head"><div><p class="eyebrow">NIÚMI · CONSTANCIA, NO PERFECCIÓN</p><h2>Gamificación</h2><p>Reconoce los pasos que sí das. No pierdes puntos por descansar ni por tener un día difícil.</p></div><span class="pill">PROGRESO PERSONAL</span></div><div id="gamificationContent"><div class="empty-inline">Calculando tu progreso…</div></div>`;}
 async function renderGamificationPage(){
  const host=$("#gamificationContent");if(!host)return;
- const all=await allRecords(),g=buildGamificationSnapshot(all,{now:new Date()});
+ const all=await allRecords(),g=buildGamificationSnapshot(all,{now:new Date(),profileId:activeProfileId});
  const pct=Math.round(g.levelProgress);
  host.innerHTML=`<section class="game-hero module-card"><div class="game-hero-top"><div><p class="eyebrow">TU NIVEL ACTUAL</p><h3>Nivel ${g.level} · ${esc(g.levelName)}</h3><p>${g.xp.toLocaleString("es-MX")} XP acumulados</p></div><div class="game-emblem"><svg class="game-trophy"><use href="#i-trophy"/></svg></div></div><div class="game-level-track"><div class="game-level-meta"><b>Progreso al siguiente nivel</b><span>${g.xpToNext} XP restantes</span></div><div class="progress"><i style="width:${pct}%"></i></div></div></section>
  <div class="game-stats-grid"><article class="tile"><span>Experiencia total</span><b>${g.xp.toLocaleString("es-MX")} XP</b></article><article class="tile"><span>Días activos · 7 días</span><b>${g.weekActiveDays} / 7</b></article><article class="tile"><span>Insignias obtenidas</span><b>${g.unlockedBadges} / ${g.totalBadges}</b></article></div>
