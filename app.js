@@ -672,16 +672,16 @@ async function loadHistory(key){let el=$("#history-"+key);if(!el)return;let sear
 async function refreshDashboard(){
  if(!db)return;
  const all=await allRecords(),today=localDateKey(new Date()),tod=all.filter(r=>localDateKey(r.createdAt)===today);
- const water=tod.filter(r=>r.kind==="hidratacion").reduce((s,r)=>s+(Number(r.data.amount)||0),0),waterGoal=Number(await getPref("waterGoal"))||null;
+ const waterGoal=Number(await getPref("waterGoal"))||null;
  const meals=tod.filter(r=>r.kind==="nutricion"),ex=tod.filter(r=>r.kind==="ejercicio");
  const sleep=all.filter(r=>r.kind==="sueno").sort((a,b)=>b.createdAt.localeCompare(a.createdAt))[0];
  const targets=await getPref("nutritionTargets"),assessment=await getPref("personalizationConfig");
  const recovery=all.filter(r=>r.kind==="recuperacion").sort((a,b)=>b.createdAt.localeCompare(a.createdAt))[0];
  const snapshot=buildDailySnapshot({records:all,nutritionTargets:{confirmed:targets?.source==="confirmed-assessment",target:targets},waterGoal,now:new Date()});
  const action=chooseNextAction(snapshot,{assessment:assessment?.evaluation,recovery:recovery?{...recovery.data,recordedAt:recovery.createdAt}:null});
- $("#dashWater").innerHTML=water+' <small>ml</small>';$("#dashMeals").innerHTML=meals.length+' <small>registros</small>';
+ const water=snapshot.water.consumed;$("#dashWater").innerHTML=water===null?"—":water.toLocaleString("es-MX")+' <small>ml</small>';const waterLabel=$("#dashWaterLabel");if(waterLabel)waterLabel.textContent=water===null?"Sin registro hoy":"Registro de hoy";$("#dashMeals").innerHTML=meals.length+' <small>registros</small>';
  $("#dashExercise").innerHTML=ex.length+' <small>sesiones</small>';$("#dashSleep").innerHTML=(snapshot.sleep.hours===null?"—":esc(snapshot.sleep.hours))+' <small>horas</small>';
- $("#waterBar").style.width=waterGoal?Math.min(100,water/waterGoal*100)+"%":"0%";
+ $("#waterBar").style.width=waterGoal&&water!==null?Math.min(100,water/waterGoal*100)+"%":"0%";
  $("#mealBar").style.width=Math.min(100,meals.length/4*100)+"%";$("#exerciseBar").style.width=Math.min(100,ex.length/2*100)+"%";
  $("#sleepBar").style.width=Math.min(100,(Number(snapshot.sleep.hours)||0)/8*100)+"%";
  const set=(id,value)=>{const el=$("#"+id);if(el)el.textContent=value};
@@ -689,7 +689,7 @@ async function refreshDashboard(){
  set("dashCaloriesDetail",snapshot.calories.target===null?"Meta pendiente de confirmar":Math.round(snapshot.calories.consumed||0)+" kcal registradas de "+Math.round(snapshot.calories.target));
  set("dashProteinRemaining",snapshot.protein.remaining===null?"—":Math.round(snapshot.protein.remaining)+" g");
  set("dashProteinDetail",snapshot.protein.target===null?"Meta pendiente de confirmar":Math.round(snapshot.protein.consumed||0)+" g registrados de "+Math.round(snapshot.protein.target));
- set("dashWaterProgress",waterGoal?water.toLocaleString("es-MX")+" / "+waterGoal.toLocaleString("es-MX")+" ml":water.toLocaleString("es-MX")+" ml");
+ set("dashWaterProgress",water===null?"Sin registro hoy":waterGoal?water.toLocaleString("es-MX")+" / "+waterGoal.toLocaleString("es-MX")+" ml":water.toLocaleString("es-MX")+" ml");
  set("dashWaterDetail",waterGoal?"Referencia personal configurada":"Sin referencia personal");
  set("dashSleepStatus",snapshot.sleep.hours===null?"—":snapshot.sleep.hours+" h");
  set("dashSleepDetail",snapshot.sleep.hours===null?"Sin registro reciente":snapshot.sleep.hours<6?"Descanso corto registrado":"Último registro de sueño");
