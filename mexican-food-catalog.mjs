@@ -1,11 +1,13 @@
 // NIÚMI · Índice offline de alimentos de uso común en México.
 // Este índice organiza nombres y categorías; deliberadamente NO contiene valores nutricionales.
 // Cada alimento debe curarse con una fuente nutricional verificable antes de usarse en cálculos.
-export const MEXICAN_FOOD_CATALOG_VERSION = "1.1.0";
+export const MEXICAN_FOOD_CATALOG_VERSION = "1.2.0";
 export const MEXICAN_FOOD_CATALOG = [
   ["maiz-tortilla","Tortilla de maíz","Cereales y derivados",["tortilla","tortilla de maiz"]],
   ["maiz-elote","Elote / maíz dulce","Cereales y derivados",["elote","maiz dulce"]],
   ["maiz-masa","Masa de maíz nixtamalizado","Cereales y derivados",["masa","masa de maiz","nixtamal"]],
+  ["masa-harina","Harina de maíz para masa (masa harina)","Cereales y derivados",["masa harina","harina para tortillas"]],
+  ["maiz-grano-dulce","Granos de maíz dulce amarillo y blanco","Cereales y derivados",["granos de elote","elote desgranado","maiz dulce en grano"]],
   ["arroz-blanco","Arroz blanco","Cereales y derivados",["arroz"]],
   ["avena","Avena","Cereales y derivados",["avena"]],
   ["frijol-negro","Frijol negro cocido","Leguminosas",["frijol negro","frijoles negros"]],
@@ -25,6 +27,8 @@ export const MEXICAN_FOOD_CATALOG = [
   ["papaya","Papaya","Frutas",[]],
   ["platano","Plátano","Frutas",["banana"]],
   ["mango","Mango","Frutas",[]],
+  ["mango-ataulfo","Mango Ataulfo","Frutas",["mango ataulfo"]],
+  ["platano-macho-maduro","Plátano macho maduro","Frutas",["platano macho maduro","plátano macho"]],
   ["guayaba","Guayaba","Frutas",[]],
   ["huevo-gallina","Huevo de gallina","Huevo y derivados",["huevo","huevos"]],
   ["pollo-pechuga","Pechuga de pollo","Carnes y aves",["pollo","pechuga"]],
