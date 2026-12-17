@@ -47,7 +47,7 @@ assert.equal(exported.foods[0].nutrientSources.protein.dataPoints,4);
 assert.equal(exported.foods[0].nutrientSources.protein.min,1.8);
 assert.throws(()=>buildUsdaFoundationExport({...report,status:"review"}),/discrepancias/);
 
-const duplicate = validateUsdaFoundationCsv({foodCsv,foodNutrientCsv:foodNutrientCsv+`\n123,1003,2,`,nutrientCsv,expectedFoods:expected});
+const duplicate = validateUsdaFoundationCsv({foodCsv,foodNutrientCsv:foodNutrientCsv+`\n506,123,1003,2,,1,4,1.8,2.2,2.0,0.1,2022,2024,`,nutrientCsv,expectedFoods:expected});
 assert.equal(duplicate.status,"review");
 assert.ok(duplicate.results[0].issues.some(issue=>issue.code==="duplicate-nutrient"));
 
