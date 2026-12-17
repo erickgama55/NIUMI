@@ -22,7 +22,7 @@ const recipeIngredients = recipe => Array.isArray(recipe?.data?.ingredients)
 
 const cleanIngredientLabel = raw => String(raw || "")
   .replace(/\([^)]*\)/g, " ")
-  .replace(/^\s*(?:\d+(?:[.,]\d+)?|\d+\/\d+)\s*(?:g|gr|kg|ml|l|tazas?|cucharadas?|cucharaditas?|piezas?|huevos?|latas?|bolillos?)?\s*/i, "")
+  .replace(/^\s*(?:\d+(?:[.,]\d+)?|\d+\/\d+)\s*(?:g|gr|kg|ml|l|tazas?|cucharadas?|cucharaditas?|piezas?|latas?)?\s*/i, "")
   .replace(/^de\s+/i, "").replace(/\s+/g, " ").trim();
 
 export function buildSmartMealCandidates(meals = []) {
