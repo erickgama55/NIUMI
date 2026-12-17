@@ -54,12 +54,12 @@ const textOfRecipe = recipe => [
 
 const allergenMatches = (text, term) => {
   const t = normalizeMenuIngredient(term), aliases = {
-    leche: ["leche","lactosa","yogur","queso","panela","oaxaca","mantequilla","crema"],
+    leche: ["leche","lactosa","yogur","queso","panela","oaxaca","mantequilla","crema"], milk: ["leche","lactosa","yogur","queso","panela","oaxaca","mantequilla","crema"], dairy: ["leche","lactosa","yogur","queso","panela","oaxaca","mantequilla","crema"],
     lactosa: ["leche","lactosa","yogur","queso","panela","oaxaca","mantequilla","crema"],
-    huevo: ["huevo","huevos"],
+    huevo: ["huevo","huevos"], egg: ["huevo","huevos"],
     cacahuate: ["cacahuate","cacahuates","mani"],
     mani: ["cacahuate","cacahuates","mani"],
-    pescado: ["atun","pescado"],
+    pescado: ["atun","pescado"], fish: ["atun","pescado"],
     mariscos: ["camaron","mariscos","crustaceos"],
     gluten: ["trigo","harina de trigo","pan","bolillo","tostada"]
   };
@@ -174,14 +174,14 @@ export function generateWeeklyMenu({
   targetsPerMeal = {}, preferences = {}
 } = {}) {
   const stock = summarizeMenuInventory(inventory);
-  const eligible = recipes.filter(recipe => recipe?.id && recipeIngredients(recipe).length && recipeAllowed(recipe, preferences) && (!recipe.data?.mealType || recipe.data.mealType === undefined));
+  const eligible = recipes.filter(recipe => recipe?.id && recipeIngredients(recipe).length && recipeAllowed(recipe, preferences));
   const used = new Set(), ingredientUse = new Map(), proteinUse = new Map(), draft = [];
   const count = Math.max(1, Math.floor(n(servings) || 1));
   for (const day of days) {
     let dayCost = 0;
     for (const meal of mealTypes) {
       const target = targetsPerMeal[meal] || {};
-      const ranked = eligible.map(recipe => {
+      const ranked = eligible.filter(recipe => !recipe.data?.mealType || recipe.data.mealType === meal).map(recipe => {
         const metrics = candidateMetrics(recipe, stock, count);
         const nutrition = recipeNutrition(recipe);
         let score = (1 - metrics.coverage) * 45 + metrics.unknownQuantityCount * 7;
@@ -220,7 +220,7 @@ export function generateWeeklyMenu({
 
 /** Aggregates repeated ingredients across all planned meals before comparing stock. */
 export function buildWeeklyShoppingList({ plans = [], recipes = [], inventory = [] } = {}) {
-  return analyzeWeeklyMenuNeeds({ plans, recipes, inventory }).filter(item => item.missingGrams > 0 || item.hasUnknownQuantity);
+  return analyzeWeeklyMenuNeeds({ plans, recipes, inventory }).filter(item => item.missingGrams > 0 || item.hasUnknownQuantity || item.needsRecipeQuantity);
 }
 
 /** Emergency suggestions require every ingredient quantity to be known and fully covered. */
