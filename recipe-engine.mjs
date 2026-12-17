@@ -13,6 +13,26 @@ export function compareSubstitution(original,replacement){
  const delta={};for(const k of nutrientKeys)delta[k]=a[k]===null||b[k]===null?null:b[k]-a[k];
  return {original:a,replacement:b,delta,complete:nutrientKeys.every(k=>delta[k]!==null),costDelta:a.cost===null||b.cost===null?null:b.cost-a.cost};
 }
+/** Suggests measured alternatives that are actually available in the active profile. */
+export function suggestRecipeSubstitutions({original,foods=[],inventory=[],grams=0,limit=4}={}){
+ const amount=num(grams);if(!original||!(amount>0))return [];
+ const base=scaleFood({...original,grams:amount},amount),keys=nutrientKeys;
+ const norm=s=>normalizeName(s).replace(/[^a-z0-9 ]/g,""),stock=new Map();
+ for(const row of inventory.filter(r=>r.data?.status==="Disponible")){
+  const key=norm(row.data?.product);if(!key)continue;
+  const mass=gramsFromStock(row),entry=stock.get(key)||{grams:0,unknown:false};
+  if(mass===null)entry.unknown=true;else entry.grams+=mass;stock.set(key,entry);
+ }
+ return foods.filter(f=>f?.id&&f.id!==original.id&&norm(f.data?.food)!==norm(original.data?.food)).map(food=>{
+  const available=stock.get(norm(food.data?.food));if(!available||available.unknown||available.grams<amount)return null;
+  const replacement=scaleFood({...food,grams:amount},amount);
+  if(keys.some(k=>base[k]===null||replacement[k]===null))return null;
+  const delta=Object.fromEntries(keys.map(k=>[k,replacement[k]-base[k]]));
+  const score=keys.reduce((sum,k)=>sum+Math.abs(delta[k])/Math.max(10,Math.abs(base[k]))*(k==="protein"?1.5:1),0);
+  return {foodId:food.id,name:food.data.food,grams:amount,availableGrams:available.grams,original:base,replacement,delta,costDelta:base.cost===null||replacement.cost===null?null:replacement.cost-base.cost,nutrientSimilarity:Math.round(Math.max(0,100-score*25)),score};
+ }).filter(Boolean).sort((a,b)=>a.score-b.score).slice(0,Math.max(1,limit));
+}
+
 export function buildEmergencyMeals({foods=[],availableIds=[],limit=5}={}){
  const available=new Set(availableIds),stock=foods.filter(f=>available.has(f.id));
  if(!stock.length)return [];
