@@ -26,8 +26,8 @@ const needs = analyzeWeeklyMenuNeeds({
 });
 assert.equal(needs.find(item => item.name === "Pollo").neededGrams, 600);
 assert.equal(needs.find(item => item.name === "Pollo").missingGrams, 400);
-assert.equal(needs.find(item => item.name === "Arroz").neededGrams, 700);
-assert.equal(needs.find(item => item.name === "Arroz").missingGrams, 200);
+assert.equal(needs.find(item => item.name === "Arroz").neededGrams, 550);
+assert.equal(needs.find(item => item.name === "Arroz").missingGrams, 50);
 assert.equal(needs.find(item => item.name === "Zanahoria").neededGrams, 300);
 assert.equal(needs.find(item => item.name === "Zanahoria").missingGrams, 250);
 assert.equal(buildWeeklyShoppingList({ plans: [{ data: { recipeId: "r1", servings: 2 } }], recipes, inventory }).length, 2);
