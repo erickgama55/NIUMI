@@ -909,8 +909,8 @@ async function refreshDashboard(){
  set("dashSleepDetail",snapshot.sleep.hours===null?"No hay datos recientes":snapshot.sleep.hours<6?"Registro reciente: descanso corto":"Registro reciente disponible");
  const actionHost=$("#dailyNextAction");
  if(actionHost){
-  const dest=action.action==="meal"?"recetas":action.action==="exercise"?"ejercicio":action.action==="review"?"perfil":action.action==="checkin"?"checkin":action.action==="water"?"hidratacion":action.action==="recovery"?"recuperacion":"recuperacion";
-  const label=action.action==="meal"?"Ver ideas de comida":action.action==="exercise"?"Ver opciones de movimiento":action.action==="review"?"Revisar evaluación":action.action==="checkin"?"Hacer revisión diaria":action.action==="water"?"Registrar hidratación":"Ver recuperación";
+  const dest=action.type==="planned_training"?"agenda":action.action==="meal"?"recetas":action.action==="exercise"?"ejercicio":action.action==="review"?"perfil":action.action==="checkin"?"checkin":action.action==="water"?"hidratacion":action.action==="recovery"?"recuperacion":"recuperacion";
+  const label=action.type==="planned_training"?"Abrir entrenamiento en Agenda":action.action==="meal"?"Ver ideas de comida":action.action==="exercise"?"Ver opciones de movimiento":action.action==="review"?"Revisar evaluación":action.action==="checkin"?"Hacer revisión diaria":action.action==="water"?"Registrar hidratación":"Ver recuperación";
   let mealSuggestions="";
   if(action.action==="meal"&&snapshot.protein.remaining!==null){
    const mealTypes=["Desayuno","Comida","Cena"],loggedTypes=new Set(meals.map(r=>r.data?.meal)),mealType=mealTypes.find(type=>!loggedTypes.has(type));
