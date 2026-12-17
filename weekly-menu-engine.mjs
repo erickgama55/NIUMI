@@ -40,7 +40,7 @@ const recipeIngredients = (recipe, equivalences = []) => Array.isArray(recipe?.d
 
 const cleanIngredientLabel = raw => String(raw || "")
   .replace(/\([^)]*\)/g, " ")
-  .replace(/^\s*(?:\d+\/\d+|\d+(?:[.,]\d+)?)\s*(?:g|gr|kg|ml|l|tazas?|cucharadas?|cucharaditas?|piezas?|pzas?|unidades?|porciones?|rebanadas?|hojas?|dientes?|latas?|bolsas?|pizcas?|puñados?|chorritos?|ramitas?|manojos?|trozos?|pedazos?)?\s*/i, "")
+  .replace(/^\s*(?:\d+\/\d+|\d+(?:[.,]\d+)?)\s*(?:g|gr|kg|ml|l|tazas?|cucharadas?|cucharaditas?|piezas?|pzas?|unidades?|porciones?|porción|rebanadas?|hojas?|dientes?|latas?|bolsas?|pizcas?|puñados?|chorritos?|ramitas?|manojos?|trozos?|pedazos?)?\s*/i, "")
   .replace(/^de\s+/i, "").replace(/\s+/g, " ").trim();
 
 const parseRecipeAmount = token => {
