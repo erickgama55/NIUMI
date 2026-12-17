@@ -32,7 +32,7 @@ Cada alimento conserva:
 - Fecha de consulta y, cuando está documentada, fecha de publicación del registro.
 - Base de energía cuando está identificada.
 
-La selección y transcripción de esta primera semilla se contrastó con páginas que exponen los registros y sus FDC IDs; los enlaces persistentes apuntan a las fichas oficiales USDA para auditoría. Antes de ampliar la semilla, se debe regenerar el subconjunto desde el archivo oficial CSV de Foundation Foods y cotejar automáticamente cada valor/ID, en lugar de copiar valores de sitios secundarios.
+La identidad, el nombre descriptivo, los FDC IDs y las fechas de publicación se contrastaron con páginas que exponen los registros USDA; los enlaces persistentes apuntan a las fichas oficiales para auditoría. Sin embargo, los valores de esta semilla todavía no han sido cotejados de forma reproducible contra el CSV oficial descargado. Por eso, cada registro se etiqueta `source-linked-unreconciled`: tiene una fuente y un FDC ID enlazados, pero no debe confundirse con una validación por archivo masivo. El campo `verificationStatus` cambiará a `bulk-verified` únicamente después de que el validador local exporte un informe `matched` desde el release oficial exacto. No ampliar nutrientes ni marcar como verificado antes de ese paso.
 
 ## Límites importantes
 
@@ -55,4 +55,4 @@ La selección y transcripción de esta primera semilla se contrastó con página
 
 ## Próxima validación
 
-Importar el CSV oficial de octubre de 2026, regenerar la selección mediante FDC IDs y comparar cada nutriente contra esta semilla. No se ampliará el conjunto hasta tener esa validación reproducible.
+Importar el CSV oficial de octubre de 2026, regenerar la selección mediante FDC IDs y comparar cada nutriente contra esta semilla. No se ampliará el conjunto hasta tener esa validación reproducible. La fecha de publicación de FDC 2647442 se registra como 2023-10-26; las fechas de publicación no equivalen a la fecha de consulta ni al release del dataset.
