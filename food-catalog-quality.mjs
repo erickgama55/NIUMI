@@ -38,8 +38,18 @@ function inspectFood(record) {
   }
   const sourceText = String(data.source || "").trim();
   const sourceType = ["label", "official_database", "manual", "import"].includes(data.sourceType) ? data.sourceType : null;
+  const sourceReference = String(data.sourceReference || "").trim();
+  const sourceDateText = String(data.sourceDate || "").trim();
+  const sourceDate = sourceDateText && /^\\d{4}-\\d{2}-\\d{2}$/.test(sourceDateText) && !Number.isNaN(Date.parse(sourceDateText + "T00:00:00Z")) ? sourceDateText : null;
   if (!sourceText) issues.push({ code: "SOURCE_MISSING", severity: "warning", field: "source" });
   if (sourceText && !sourceType) issues.push({ code: "SOURCE_TYPE_UNSPECIFIED", severity: "info", field: "sourceType" });
+  if (sourceText && sourceType && ["official_database", "import"].includes(sourceType) && !sourceReference) issues.push({ code: "SOURCE_REFERENCE_MISSING", severity: "warning", field: "sourceReference" });
+  if (sourceDateText && !sourceDate) issues.push({ code: "SOURCE_DATE_INVALID", severity: "warning", field: "sourceDate" });
+  if (sourceDate && Date.parse(sourceDate + "T00:00:00Z") > Date.now() + 86400000) issues.push({ code: "SOURCE_DATE_IN_FUTURE", severity: "warning", field: "sourceDate" });
+
+  const per100g = portion.massGrams !== null ? Object.fromEntries(NUTRIENTS.map(key => [key, values[key] === null || values[key] < 0 ? null : Number((values[key] * 100 / portion.massGrams).toFixed(3))])) : null;
+  const per100ml = portion.volumeMl !== null ? Object.fromEntries(NUTRIENTS.map(key => [key, values[key] === null || values[key] < 0 ? null : Number((values[key] * 100 / portion.volumeMl).toFixed(3))])) : null;
+  const traceability = !sourceText ? "missing" : !sourceType ? "unclassified" : ["official_database", "import"].includes(sourceType) && !sourceReference ? "reference-needed" : "documented";
 
   return {
     id: record?.id || null,
@@ -53,6 +63,12 @@ function inspectFood(record) {
     completeMacros: NUTRIENTS.every(key => values[key] !== null && values[key] >= 0),
     source: sourceText || null,
     sourceType,
+    sourceReference: sourceReference || null,
+    sourceDate,
+    traceability,
+    nutritionBasis: portion.massGrams !== null ? "per-reference-mass" : portion.volumeMl !== null ? "per-reference-volume" : "unverified-reference",
+    per100g,
+    per100ml,
     issues
   };
 }
@@ -75,6 +91,8 @@ export function auditFoodCatalog(records = []) {
   return {
     total: foods.length,
     complete: foods.filter(food => food.completeMacros && Number(food.portion.massGrams) > 0).length,
+    traceable: foods.filter(food => food.traceability === "documented").length,
+    sourceReferenceNeeded: foods.filter(food => food.traceability === "reference-needed").length,
     incomplete: foods.filter(food => !food.completeMacros).length,
     possibleDuplicateGroups: possibleDuplicates.length,
     issueCount,
