@@ -63,7 +63,7 @@ const recipeUnitAliases = new Map([
 const parseRecipeQuantity = (prefix, grams) => {
   if (!prefix) return { quantityValue: grams, quantityUnit: grams === null ? null : "g" };
   const quantityValue = parseRecipeAmount(prefix[1]), remainder = prefix[2].trim();
-  const explicit = remainder.match(/^(g|gr|gramos?|kg|kilogramos?|pzas?|piezas?|unidades?|tazas?|cucharadas?|cucharaditas?|porciones?|porción|rebanadas?|hojas?|dientes?|latas?|bolsas?)\b(?:\s+de)?\s+(.+)$/i);
+  const explicit = remainder.match(/^(g|gr|gramos?|kg|kilogramos?|pzas?|piezas?|unidades?|tazas?|cucharadas?|cucharaditas?|porciones?|porción|rebanadas?|hojas?|dientes?|latas?|bolsas?)(?:\s+de)?\s+(.+)$/i);
   if (explicit) {
     const unitToken = explicit[1].toLocaleLowerCase("es-MX");
     const quantityUnit = recipeUnitAliases.get(unitToken) || null;
@@ -71,7 +71,7 @@ const parseRecipeQuantity = (prefix, grams) => {
   }
   // A bare count such as "1 manzana" or "2 huevos" is a piece count,
   // not a gram estimate. Unknown measures (pizca, puñado, chorrito...) stay unresolved.
-  if (/^(?:pizca|puñado|chorrito|ramita|manojo|trozo|pedazo|chorro)\b/i.test(remainder)) return { quantityValue, quantityUnit: null };
+  if (/^(?:pizca|puñado|chorrito|ramita|manojo|trozo|pedazo|chorro)(?:\s|$)/i.test(remainder)) return { quantityValue, quantityUnit: null };
   if (!/\bde\b/i.test(remainder)) return { quantityValue, quantityUnit: "pieza" };
   return { quantityValue, quantityUnit: null };
 };
