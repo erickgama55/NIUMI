@@ -38,6 +38,9 @@ assert.match(app, /mealWeeklyBudget/, 'Meal planning must persist the weekly foo
 assert.match(app, /data-smart-eat/, 'Meal cards must allow explicit meal registration');
 assert.match(sw, /"\/smart-meals\.mjs"/, 'Service worker must cache the smart meal catalog');
 assert.match(css, /\.smart-meal-card/, 'Smart meal cards must have responsive styles');
+assert.match(app, /let dashboardRefreshSequence=0;[\s\S]*?const refreshId=\+\+dashboardRefreshSequence,profileId=activeProfileId,now=new Date\(\)/, 'Dashboard refreshes must capture request order, profile and a consistent timestamp');
+assert.match(app, /if\(refreshId!==dashboardRefreshSequence\|\|profileId!==activeProfileId\)return/, 'Outdated dashboard refreshes must not render over newer profile data');
+assert.match(app, /Promise\.all\(\[[\s\S]*?getPref\("smartMealCostOverrides"\)/, 'Dashboard preferences must be loaded before rendering to avoid asynchronous stale writes');
 assert.match(app, /function initQuickActions\(\)/, 'Universal quick registration must initialize');
 assert.match(app, /await initQuickActions\(\)/, 'Quick registration must be initialized during app startup');
 assert.match(app, /quickActionRecent/, 'Quick registration must expose recent records for reuse');
