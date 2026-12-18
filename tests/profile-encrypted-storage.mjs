@@ -51,8 +51,27 @@ await assert.rejects(()=>storage.getPreference("profile:paty:settings"),/otro pe
 await assert.rejects(()=>storage.setPreference("profile:paty:settings",{theme:"light"}),/otro perfil/);
 assert.throws(()=>storage.getPreferenceMeta("profile:paty:settings"),/otro perfil/);
 await assert.rejects(()=>storage.saveRecord({...original,id:"bad",profileId:"paty"}),/otro perfil/);
+const beforeImport={records:await base.allRecords(),preferences:await base.allPreferences(),outbox:await base.allOutbox()};
+const importResult=await storage.importBatch({
+  records:[{id:"batch-r1",kind:"nutricion",profileId:"erick",data:{food:"frijol"}}],
+  preferences:[{key:"profile:erick:imported-settings",value:{units:"metric"}}]
+});
+assert.deepEqual(importResult,{records:1,preferences:1});
+assert.deepEqual((await storage.getRecord("batch-r1")).data,{food:"frijol"});
+assert.deepEqual(await storage.getPreference("profile:erick:imported-settings"),{units:"metric"});
+assert.ok((await storage.allOutbox()).length>=beforeImport.outbox.length+2);
+const beforeFailedImport={records:await base.allRecords(),preferences:await base.allPreferences(),outbox:await base.allOutbox()};
+base.failAtomic=true;
+await assert.rejects(()=>storage.importBatch({
+  records:[{id:"batch-fail",kind:"nutricion",profileId:"erick",data:{food:"arroz"}}],
+  preferences:[{key:"profile:erick:failed-settings",value:{units:"imperial"}}]
+}),/simulated atomic transaction failure/);
+assert.deepEqual(await base.allRecords(),beforeFailedImport.records);
+assert.deepEqual(await base.allPreferences(),beforeFailedImport.preferences);
+assert.deepEqual(await base.allOutbox(),beforeFailedImport.outbox);
+base.failAtomic=false;
 const outbox=await storage.allOutbox();
-assert.equal(outbox.length,2);
+assert.equal(outbox.length,4,"The original and imported record/preference operations must all be queued.");
 const beforeAtomic={records:await base.allRecords(),outbox:await base.allOutbox()};
 base.failAtomic=true;
 await assert.rejects(()=>storage.saveRecord({id:"atomic-fail",kind:"nutricion",profileId:"erick",data:{food:"arroz"}}),/simulated atomic transaction failure/);

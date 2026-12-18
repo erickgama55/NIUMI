@@ -89,6 +89,54 @@ export class ProfileEncryptedStorage {
     }
     return value;
   }
+  async importBatch({records=[],preferences=[]}={}) {
+    const active=this.activeProfileId();
+    assertProfileId(active);
+    if(!Array.isArray(records)||!Array.isArray(preferences)) throw new TypeError("Lote de importación inválido.");
+    const recordIds=new Set(),preferenceKeys=new Set(),puts=[];
+    const key=await this.#key(active);
+    const now=new Date().toISOString();
+    for(const record of records) {
+      if(!record||typeof record.id!=="string"||!record.id.trim()||typeof record.kind!=="string"||
+         !record.kind.trim()||!record.data||typeof record.data!=="object"||Array.isArray(record.data)||
+         (record.profileId&&record.profileId!==active)||record.familyEncrypted===true) {
+        throw new Error("El lote contiene un registro inválido o de otro perfil.");
+      }
+      if(recordIds.has(record.id)) throw new Error("El lote contiene identificadores de registro duplicados.");
+      recordIds.add(record.id);
+      const value={...record,profileId:active};
+      const updatedAt=value.updatedAt||value.createdAt||now;
+      const storedId=physicalId(active,value.id);
+      const packet=await encryptFamilyProfileValue(active,"records",value.id,value,key);
+      const stored={id:storedId,logicalId:value.id,kind:ENCRYPTED_KIND,profileId:active,familyEncrypted:true,
+        data:{[PREF_MARKER]:packet},createdAt:value.createdAt||now,updatedAt,source:"profile-encrypted"};
+      puts.push({kind:"records",item:stored});
+      puts.push({kind:"outbox",item:await this.#encodeOutbox({
+        opId:`record:${value.id}`,entity:"record",action:"upsert",id:value.id,profileId:active,
+        payload:stored,updatedAt,createdAt:now
+      },active)});
+    }
+    for(const pref of preferences) {
+      if(!pref||typeof pref.key!=="string"||!pref.key.trim()||
+         parseProfilePreferenceKey(pref.key)!==active||pref.key.startsWith("_")||pref.key==="pendingDeletes"||
+         !Object.prototype.hasOwnProperty.call(pref,"value")) {
+        throw new Error("El lote contiene una preferencia inválida o de otro perfil.");
+      }
+      if(preferenceKeys.has(pref.key)) throw new Error("El lote contiene preferencias duplicadas.");
+      preferenceKeys.add(pref.key);
+      const updatedAt=pref.updatedAt||now;
+      const packet=await encryptFamilyProfileValue(active,"preferences",pref.key,pref.value,key);
+      const row={key:pref.key,value:{[PREF_MARKER]:true,packet},updatedAt};
+      puts.push({kind:"preferences",item:row});
+      puts.push({kind:"outbox",item:await this.#encodeOutbox({
+        opId:`preference:${pref.key}`,entity:"preference",action:"upsert",id:pref.key,
+        profileId:active,payload:row,updatedAt,createdAt:now
+      },active)});
+    }
+    if(!puts.length) return {records:0,preferences:0};
+    await this.base.applyProfileMutation({puts});
+    return {records:records.length,preferences:preferences.length};
+  }
   async getRecord(id) {
     const active = this.activeProfileId();
     const stored = await this.base.getRecord(physicalId(active,id));
