@@ -236,6 +236,7 @@ const recoveryBase=[
  {id:"recovery-1",profileId:"profile-a",kind:"recuperacion",createdAt:"2026-12-16T08:00:00Z",data:{fatigue:8,soreness:7,stress:8,recovery:2,rest:"Parcial"}},
  {id:"recovery-2",profileId:"profile-a",kind:"recuperacion",createdAt:"2026-12-17T08:00:00Z",data:{fatigue:8,soreness:7,stress:8,recovery:2}},
  {id:"sleep-low",profileId:"profile-a",kind:"sueno",createdAt:"2026-12-17T06:00:00Z",data:{hours:5.5,quality:2}},
+ {id:"sleep-low-2",profileId:"profile-a",kind:"sueno",createdAt:"2026-12-15T06:00:00Z",data:{hours:5,quality:1}},
  {id:"foreign-recovery",profileId:"profile-b",kind:"recuperacion",createdAt:"2026-12-17T08:00:00Z",data:{fatigue:10,soreness:10,stress:10,recovery:1}},
  {id:"old-recovery",profileId:"profile-a",kind:"recuperacion",createdAt:"2026-11-01T08:00:00Z",data:{fatigue:10,soreness:10,stress:10,recovery:1}}
 ];
