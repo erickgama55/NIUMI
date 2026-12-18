@@ -46,3 +46,19 @@ export function buildDailyReview({records=[],profileId="owner",date=new Date(),n
 
 /** Stable ID lets reopening/editing the same profile/day update one review instead of creating duplicates. */
 export function dailyReviewRecordId(profileId,date){return `daily-review:${String(profileId||"owner")}:${String(date||"")}`;}
+
+const HOME_ACTIONS={
+ nutrition:{page:"nutricion",action:"Completa los datos de tus comidas.",button:"Revisar nutrición"},
+ water:{page:"hidratacion",action:"Registra el agua o las bebidas que sí tomaste.",button:"Revisar hidratación"},
+ movement:{page:"ejercicio",action:"Si hiciste actividad, puedes registrarla. No se asume que hayas estado inactivo.",button:"Revisar actividad"},
+ sleep:{page:"sueno",action:"Añade tu registro de sueño cuando tengas el dato.",button:"Registrar sueño"},
+ recovery:{page:"recuperacion",action:"Registra cómo te sientes físicamente si deseas hacerlo.",button:"Revisar recuperación"},
+ wellbeing:{page:"checkin",action:"Guarda tu percepción personal y cierra la revisión del día.",button:"Cerrar revisión"}
+};
+/** Home checklist: only unresolved areas become optional shortcuts. */
+export function buildDailyReviewDashboard({records=[],profileId="owner",now=new Date()}={}){
+ const review=buildDailyReview({records,profileId,date:now,now});
+ const actions=review.areas.filter(area=>area.status!=="registered").map(area=>({...area,...HOME_ACTIONS[area.id]}));
+ const total=review.areas.length,done=review.counts.registered;
+ return {date:review.date,total,done,percent:total?Math.round(done/total*100):0,counts:review.counts,complete:done===total,actions,review};
+}
