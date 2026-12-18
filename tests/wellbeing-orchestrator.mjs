@@ -69,3 +69,54 @@ const routinePlan=buildIntegratedWellbeing({records:[{id:"routine",profileId:"a"
 assert.equal(routinePlan.targetDays,2,"A saved structured routine can supply frequency only when no explicit target exists.");
 const safetyPlan=buildIntegratedWellbeing({records:weeklyBase,profileId:"a",assessment:{flags:["exercise_symptoms"],exercise:{weeklyTargetDays:3}},now}).weeklyTraining;
 assert.equal(safetyPlan.status,"review_required","Safety restrictions override weekly planning.");
+
+import {buildWeeklyTrainingAgendaDraft,materializeWeeklyTrainingAgendaDraft} from "../weekly-training-agenda.mjs";
+const agendaNow=new Date("2026-12-17T12:00:00Z");
+const agendaDraft=buildWeeklyTrainingAgendaDraft({
+ records:[],
+ profileId:"profile-a",
+ assessment:{exercise:{weeklyTargetDays:3,availableDays:["Jueves","Viernes","Sábado","Domingo"]}},
+ now:agendaNow
+});
+assert.equal(agendaDraft.status,"ready");
+assert.equal(agendaDraft.sessions.length,3);
+assert.ok(agendaDraft.sessions.every(item=>item.type==="Entrenamiento"&&item.status==="Pendiente"&&item.time===""));
+assert.equal(agendaDraft.sessions[0].date,"2026-12-17");
+assert.equal(agendaDraft.sessions[0].location,"","No location or time is invented.");
+const noAvailabilityDraft=buildWeeklyTrainingAgendaDraft({records:[],profileId:"profile-a",assessment:{exercise:{weeklyTargetDays:2}},now:agendaNow});
+assert.equal(noAvailabilityDraft.status,"availability_unknown");
+assert.equal(noAvailabilityDraft.sessions.length,0);
+const noTargetDraft=buildWeeklyTrainingAgendaDraft({records:[],profileId:"profile-a",now:agendaNow});
+assert.equal(noTargetDraft.status,"target_unknown");
+const unsafeDraft=buildWeeklyTrainingAgendaDraft({records:[],profileId:"profile-a",assessment:{flags:["exercise_symptoms"],exercise:{weeklyTargetDays:2,availableDays:["Jueves"]}},now:agendaNow});
+assert.equal(unsafeDraft.status,"review_required");
+const recoveryDraft=buildWeeklyTrainingAgendaDraft({
+ records:[{id:"fatigue",profileId:"profile-a",kind:"recuperacion",createdAt:"2026-12-17T08:00:00Z",data:{fatigue:8}}],
+ profileId:"profile-a",
+ assessment:{exercise:{weeklyTargetDays:2,availableDays:["Jueves","Viernes"]}},
+ now:agendaNow
+});
+assert.equal(recoveryDraft.status,"recovery_review");
+assert.equal(recoveryDraft.sessions.length,0,"Fresh recovery concerns block new session proposals.");
+const occupiedRecords=[
+ {id:"same-day-log",profileId:"profile-a",kind:"ejercicio",createdAt:"2026-12-17T07:00:00Z",data:{}},
+ {id:"same-day-agenda",profileId:"profile-a",kind:"agenda",createdAt:"2026-12-16T08:00:00Z",data:{type:"Entrenamiento",date:"2026-12-18",status:"Confirmado"}},
+ {id:"foreign-log",profileId:"profile-b",kind:"ejercicio",createdAt:"2026-12-17T07:00:00Z",data:{}}
+];
+const materialized=materializeWeeklyTrainingAgendaDraft({draft:agendaDraft,records:occupiedRecords,profileId:"profile-a",now:agendaNow,idFactory:(()=>{let id=0;return()=>`created-${++id}`;})()});
+assert.equal(materialized.length,1,"Existing activity and active Agenda entries prevent duplicate dates.");
+assert.equal(materialized[0].data.date,"2026-12-19");
+assert.equal(materialized[0].profileId,"profile-a");
+assert.equal(materialized[0].kind,"agenda");
+assert.equal(materialized[0].data.status,"Pendiente");
+assert.equal(materializeWeeklyTrainingAgendaDraft({draft:noAvailabilityDraft,records:[],profileId:"profile-a",now:agendaNow}).length,0,"A draft that was not ready cannot be materialized.");
+assert.equal(occupiedRecords.length,3,"Draft generation and materialization never mutate existing records.");
+console.log("NIÚMI weekly training Agenda confirmation: PASS");
+
+const blankRecoveryDraft=buildWeeklyTrainingAgendaDraft({
+ records:[{id:"blank-recovery",profileId:"profile-a",kind:"recuperacion",createdAt:"2026-12-17T08:00:00Z",data:{fatigue:"",soreness:"",stress:"",recovery:""}}],
+ profileId:"profile-a",
+ assessment:{exercise:{weeklyTargetDays:1,availableDays:["Jueves","Viernes"]}},
+ now:agendaNow
+});
+assert.equal(blankRecoveryDraft.status,"ready","Blank recovery metrics remain unknown, not a zero score.");
