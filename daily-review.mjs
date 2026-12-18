@@ -22,19 +22,21 @@ export function buildDailyReview({records=[],profileId="owner",date=new Date(),n
  const waterMissing=water.filter(record=>number(record.data?.amount)===null).length;
  const sumKnown=(rows,field)=>rows.reduce((sum,record)=>sum+(number(record.data?.[field])??0),0);
  const review=scoped.filter(record=>record.kind==="checkin"&&record.data?.date===key).sort((a,b)=>timestamp(b)-timestamp(a))[0]||null;
+ const sleepKnown=Boolean(sleep&&number(sleep.data?.hours)!==null);
+ const recoveryKnown=Boolean(recovery&&["fatigue","soreness","stress","recovery"].some(field=>number(recovery.data?.[field])!==null));
  const areas=[
   {id:"nutrition",label:"Nutrición",status:status(meals.length>0,nutrientMissing===0),detail:meals.length?(`${meals.length} comida(s) · ${nutrientMissing?nutrientMissing+" con nutrientes pendientes":"nutrientes registrados"}`):"No hay comidas registradas."},
   {id:"water",label:"Hidratación",status:status(water.length>0,waterMissing===0),detail:water.length?(`${water.length} registro(s) · ${waterMissing?waterMissing+" sin cantidad":"cantidades registradas"}`):"No hay líquidos registrados."},
   {id:"movement",label:"Movimiento",status:status(exercise.length>0),detail:exercise.length?`${exercise.length} sesión(es) de ejercicio registradas.`:"No hay sesiones registradas; no significa que no hayas hecho actividad."},
-  {id:"sleep",label:"Sueño",status:status(Boolean(sleep)),detail:sleep?(sleepSame?"Registro del día seleccionado.":"Último registro dentro de las últimas 36 horas."):"Sin registro disponible para esta revisión."},
-  {id:"recovery",label:"Recuperación",status:status(Boolean(recovery)),detail:recovery?(recoverySame?"Registro del día seleccionado.":"Último registro dentro de las últimas 36 horas."):"Sin registro disponible para esta revisión."},
+  {id:"sleep",label:"Sueño",status:status(Boolean(sleep),sleepKnown),detail:sleep?(sleepSame?"Registro del día seleccionado.":"Último registro dentro de las últimas 36 horas."):"Sin registro disponible para esta revisión."},
+  {id:"recovery",label:"Recuperación",status:status(Boolean(recovery),recoveryKnown),detail:recovery?(recoverySame?"Registro del día seleccionado.":"Último registro dentro de las últimas 36 horas."):"Sin registro disponible para esta revisión."},
   {id:"wellbeing",label:"Estado general",status:status(Boolean(review)),detail:review?"Revisión personal guardada.":"Aún no has guardado tu percepción del día."}
  ];
  const values=areas.reduce((out,area)=>{out[area.status]=(out[area.status]||0)+1;return out;},{});
  return {
   date:key,profileId,areas,counts:{registered:values.registered||0,pending:values.pending||0,noData:values.no_data||0},
-  nutrition:{meals:meals.length,caloriesKnown:meals.length?sumKnown(meals,"calories"):null,proteinKnown:meals.length?sumKnown(meals,"protein"):null,caloriesComplete:meals.length>0&&meals.every(r=>number(r.data?.calories)!==null),proteinComplete:meals.length>0&&meals.every(r=>number(r.data?.protein)!==null),missingEntries:nutrientMissing},
-  hydration:{entries:water.length,ml:water.length?sumKnown(water,"amount"):null,missingEntries:waterMissing},
+  nutrition:{meals:meals.length,caloriesKnownEntries:meals.filter(r=>number(r.data?.calories)!==null).length,proteinKnownEntries:meals.filter(r=>number(r.data?.protein)!==null).length,caloriesKnown:meals.some(r=>number(r.data?.calories)!==null)?sumKnown(meals,"calories"):null,proteinKnown:meals.some(r=>number(r.data?.protein)!==null)?sumKnown(meals,"protein"):null,caloriesComplete:meals.length>0&&meals.every(r=>number(r.data?.calories)!==null),proteinComplete:meals.length>0&&meals.every(r=>number(r.data?.protein)!==null),missingEntries:nutrientMissing},
+  hydration:{entries:water.length,knownEntries:water.filter(r=>number(r.data?.amount)!==null).length,ml:water.some(r=>number(r.data?.amount)!==null)?sumKnown(water,"amount"):null,missingEntries:waterMissing},
   movement:{sessions:exercise.length},
   sleep:sleep?{hours:number(sleep.data?.hours),recordedAt:sleep.createdAt,source:sleepSame?"same_day":"recent_36h"}:null,
   recovery:recovery?{fatigue:number(recovery.data?.fatigue),soreness:number(recovery.data?.soreness),stress:number(recovery.data?.stress),quality:number(recovery.data?.recovery),recordedAt:recovery.createdAt,source:recoverySame?"same_day":"recent_36h"}:null,
