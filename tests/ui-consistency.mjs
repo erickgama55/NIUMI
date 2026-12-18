@@ -53,6 +53,7 @@ assert.match(css, /\.quick-action-sheet/, 'Quick registration sheet must be styl
 assert.match(html, /id="sidebarBackdrop"/, 'Mobile navigation must provide an outside-tap backdrop');
 assert.match(app, /document\.createElement\("button"\).*document\.body\.append\(backdrop\)/, "Opening the mobile sidebar must create a fresh backdrop node");
 assert.match(app, /if\(!open\)backdrop\?\.remove\(\)/, "Closing the mobile sidebar must remove the backdrop node from the DOM");
+assert.match(app, /sidebar\.style\.transform=open\?"translateX\(0\)":"translateX\(-105%\)"/, "Mobile drawer must receive an explicit transform when opened or closed");
 assert.match(app, /document\.addEventListener\("click",e=>\{const nav=e\.target\.closest\("#sidebar \\[data-page\\]"\);if\(!nav\)return;e\.preventDefault\(\);e\.stopImmediatePropagation\(\);navigate\(nav\.dataset\.page\)\},true\)/, "Sidebar navigation must be handled first in document capture phase");
 assert.match(css, /\.sidebar-backdrop\[hidden\]\{display:none!important\}/, "A closed sidebar backdrop must never remain rendered");
 assert.match(css, /backdrop-filter:none;-webkit-backdrop-filter:none/, "Mobile sidebar backdrop must avoid the iOS WebKit stale blur compositing bug");
