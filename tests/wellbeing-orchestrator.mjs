@@ -120,3 +120,26 @@ const blankRecoveryDraft=buildWeeklyTrainingAgendaDraft({
  now:agendaNow
 });
 assert.equal(blankRecoveryDraft.status,"ready","Blank recovery metrics remain unknown, not a zero score.");
+
+import {attachRoutineToAgendaEntry,readAgendaRoutineSnapshot} from "../agenda-routine-link.mjs";
+const savedRoutine={
+ id:"routine-profile-a",profileId:"profile-a",kind:"rutinas",createdAt:"2026-12-01T10:00:00Z",updatedAt:"2026-12-10T10:00:00Z",
+ data:{name:"Tren inferior A",goal:"Fuerza",frequency:2,exercises:[
+  {name:"Sentadilla",sets:3,reps:"8–10",rest:90,load:20},
+  {name:"Prensa",sets:3,reps:"10–12",rest:75,load:""}
+ ]}
+};
+const agendaTraining={id:"agenda-session",profileId:"profile-a",kind:"agenda",createdAt:"2026-12-17T10:00:00Z",data:{title:"Entrenamiento · sesión 1",type:"Entrenamiento",date:"2026-12-18",status:"Pendiente"}};
+const linkedEntry=attachRoutineToAgendaEntry({entry:agendaTraining,routine:savedRoutine,profileId:"profile-a"});
+assert.equal(linkedEntry.data.routineId,savedRoutine.id);
+assert.equal(linkedEntry.data.routineName,"Tren inferior A");
+assert.equal(linkedEntry.data.routineSnapshot.exercises.length,2);
+assert.equal(linkedEntry.data.routineSnapshot.exercises[0].load,20);
+assert.equal("load" in linkedEntry.data.routineSnapshot.exercises[1],false,"An unspecified load remains unspecified.");
+assert.equal(readAgendaRoutineSnapshot(linkedEntry).exercises[1].name,"Prensa");
+assert.equal(agendaTraining.data.routineId,undefined,"Linking never mutates the Agenda source record.");
+assert.equal(savedRoutine.data.exercises.length,2,"Linking never changes the saved routine.");
+assert.throws(()=>attachRoutineToAgendaEntry({entry:agendaTraining,routine:{...savedRoutine,profileId:"profile-b"},profileId:"profile-a"}),/perfil activo/,"Routines from another family profile cannot be linked.");
+assert.throws(()=>attachRoutineToAgendaEntry({entry:agendaTraining,routine:{...savedRoutine,data:{...savedRoutine.data,exercises:[]}},profileId:"profile-a"}),/no contiene ejercicios/);
+assert.throws(()=>attachRoutineToAgendaEntry({entry:{...agendaTraining,data:{...agendaTraining.data,type:"Consulta profesional"}},routine:savedRoutine,profileId:"profile-a"}),/solo puedes asignar/);
+console.log("NIÚMI Agenda routine assignment: PASS");
