@@ -2,6 +2,8 @@ import { buildWeeklyTrainingPlan } from "./wellbeing-orchestrator.mjs";
 
 const normalize = value => String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("es-MX").trim();
 const timestamp = value => { const parsed=Date.parse(value); return Number.isFinite(parsed)?parsed:null; };
+const hasNumber = value => value!==null&&value!==undefined&&value!==""&&Number.isFinite(Number(value));
+const localDayKey = value => { if(typeof value==="string"&&/^\\d{4}-\\d{2}-\\d{2}$/.test(value))return value; const date=new Date(value); return Number.isNaN(date.getTime())?"":date.getFullYear()+"-"+String(date.getMonth()+1).padStart(2,"0")+"-"+String(date.getDate()).padStart(2,"0"); };
 
 /**
  * Creates a read-only proposal. It never persists Agenda entries.
@@ -44,7 +46,7 @@ export function materializeWeeklyTrainingAgendaDraft({draft,records=[],profileId
   const occupied=new Set();
   for(const record of scoped){
     if(record.kind==="ejercicio"){
-      const key=String(record.createdAt||"").slice(0,10);
+      const key=localDayKey(record.createdAt);
       if(key)occupied.add(key);
     }
     if(record.kind==="agenda"&&/entrenamiento/i.test(String(record.data?.type||""))&&normalize(record.data?.status)!=="cancelado"){
