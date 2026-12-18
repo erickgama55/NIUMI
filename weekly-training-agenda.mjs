@@ -3,7 +3,7 @@ import { buildWeeklyTrainingPlan } from "./wellbeing-orchestrator.mjs";
 const normalize = value => String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("es-MX").trim();
 const timestamp = value => { const parsed=Date.parse(value); return Number.isFinite(parsed)?parsed:null; };
 const hasNumber = value => value!==null&&value!==undefined&&value!==""&&Number.isFinite(Number(value));
-const localDayKey = value => { if(typeof value==="string"&&/^\\d{4}-\\d{2}-\\d{2}$/.test(value))return value; const date=new Date(value); return Number.isNaN(date.getTime())?"":date.getFullYear()+"-"+String(date.getMonth()+1).padStart(2,"0")+"-"+String(date.getDate()).padStart(2,"0"); };
+const localDayKey = value => { if(typeof value==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(value))return value; const date=new Date(value); return Number.isNaN(date.getTime())?"":date.getFullYear()+"-"+String(date.getMonth()+1).padStart(2,"0")+"-"+String(date.getDate()).padStart(2,"0"); };
 
 /**
  * Creates a read-only proposal. It never persists Agenda entries.
@@ -21,11 +21,11 @@ export function buildWeeklyTrainingAgendaDraft({records=[],profileId="owner",ass
   const recovery=scoped.filter(row=>row.kind==="recuperacion"&&fresh(row)).sort((a,b)=>timestamp(b.createdAt)-timestamp(a.createdAt))[0];
   const sleep=scoped.filter(row=>row.kind==="sueno"&&fresh(row)).sort((a,b)=>timestamp(b.createdAt)-timestamp(a.createdAt))[0];
   const recoveryData=recovery?.data||{},sleepHours=Number(sleep?.data?.hours);
-  const recoveryConcern=(Number.isFinite(Number(recoveryData.fatigue))&&Number(recoveryData.fatigue)>=7)
-    ||(Number.isFinite(Number(recoveryData.soreness))&&Number(recoveryData.soreness)>=7)
-    ||(Number.isFinite(Number(recoveryData.stress))&&Number(recoveryData.stress)>=8)
-    ||(Number.isFinite(Number(recoveryData.recovery))&&Number(recoveryData.recovery)<=2)
-    ||(sleep&&Number.isFinite(sleepHours)&&sleepHours<6);
+  const recoveryConcern=(hasNumber(recoveryData.fatigue)&&Number(recoveryData.fatigue)>=7)
+    ||(hasNumber(recoveryData.soreness)&&Number(recoveryData.soreness)>=7)
+    ||(hasNumber(recoveryData.stress)&&Number(recoveryData.stress)>=8)
+    ||(hasNumber(recoveryData.recovery)&&Number(recoveryData.recovery)<=2)
+    ||(sleep&&hasNumber(sleep.data?.hours)&&sleepHours<6);
   if(recoveryConcern)return {status:"recovery_review",plan,sessions:[],message:"Tus registros recientes sugieren priorizar recuperación. No se propondrán sesiones nuevas ahora; revisa cómo te sientes y vuelve a generar la propuesta."};
   const sessions=plan.nextAvailableDays.slice(0,plan.remainingDays).map((day,index)=>({
     title:"Entrenamiento · sesión "+(index+1),
