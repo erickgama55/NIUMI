@@ -69,8 +69,25 @@
             <article><span>Hidratación</span><strong id="dashWaterProgress">—</strong><small id="dashWaterDetail">Sin referencia personal</small></article>
             <article><span>Descanso</span><strong id="dashSleepStatus">—</strong><small id="dashSleepDetail">Sin registro reciente</small></article>
           </div>
+          <div class="daily-progress-grid" aria-label="Progreso de objetivos nutricionales">
+            <div class="daily-progress-item"><div><span>Calorías registradas</span><b id="dashCaloriesProgressLabel">Sin datos completos</b></div><div class="progress" data-unconfigured="true"><i id="dashCaloriesBar"></i></div></div>
+            <div class="daily-progress-item"><div><span>Proteína registrada</span><b id="dashProteinProgressLabel">Sin datos completos</b></div><div class="progress" data-unconfigured="true"><i id="dashProteinBar"></i></div></div>
+          </div>
           <div class="daily-next-action" id="dailyNextAction" aria-live="polite"><b>Preparando tu siguiente paso…</b><p>Los datos faltantes no se estiman automáticamente.</p></div>
           <div class="daily-control-foot"><span id="dashConsistency">Tu constancia aparecerá aquí.</span><button class="link-btn" data-open="progreso">Ver mi evolución →</button></div>
+        </section>
+        <section class="panel-card dashboard-recovery" aria-labelledby="dashboardRecoveryTitle">
+          <div class="dashboard-recovery-head"><div><p class="eyebrow">ACTIVIDAD Y RECUPERACIÓN</p><h3 id="dashboardRecoveryTitle">Cómo estás recuperándote</h3><p>Datos recientes del perfil activo; no son un diagnóstico ni una orden de entrenamiento.</p></div><span class="date-pill" id="dashRecoveryStatus">Consultando</span></div>
+          <div class="dashboard-recovery-grid">
+            <article><span>Fatiga</span><b id="dashRecoveryFatigue">—</b></article>
+            <article><span>Dolor muscular</span><b id="dashRecoverySoreness">—</b></article>
+            <article><span>Recuperación</span><b id="dashRecoveryQuality">—</b></article>
+            <article><span>Estrés</span><b id="dashRecoveryStress">—</b></article>
+            <article><span>Sesiones reales · 7 días</span><b id="dashTrainingSessions">—</b></article>
+            <article><span>Volumen calculable · 7 días</span><b id="dashTrainingVolume">—</b></article>
+          </div>
+          <p class="dashboard-recovery-detail" id="dashRecoveryDetail">Aún no hay datos suficientes para contextualizar tu recuperación.</p>
+          <button class="link-btn" type="button" data-open="ejercicio">Revisar actividad y recuperación →</button>
         </section>
         <section class="panel-card gamification-home" id="dashGamification"><div class="gamification-home-head"><div><p class="eyebrow">TU PROGRESO</p><h3>Tu camino en NIÚMI</h3><p>Construye constancia a tu ritmo.</p></div><span class="gamification-level" id="dashGameLevel">Nivel 1</span></div><div class="gamification-home-stats"><div><strong id="dashGameXP">0 XP</strong><small>Experiencia acumulada</small></div><div><strong id="dashGameWeek">0 / 3</strong><small>Días activos esta semana</small></div><div><strong id="dashGameBadges">0</strong><small>Insignias desbloqueadas</small></div></div><div class="progress game-progress"><i id="dashGameBar"></i></div><div class="gamification-home-foot"><span id="dashGameNext">Empieza con un pequeño paso.</span><button class="link-btn" data-open="gamificacion">Ver misiones y logros →</button></div></section>
         <div class="dashboard-grid">
