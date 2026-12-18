@@ -512,3 +512,14 @@ body[data-experience-mode="advanced"] .module-card [data-advanced-only]{display:
 .home-review-footer p{font-size:10px;color:var(--muted);line-height:1.5;margin:0;max-width:420px}
 .home-review-footer .btn{white-space:nowrap}
 @media(max-width:620px){.home-review-row{align-items:flex-start;flex-direction:column}.home-review-link{padding:2px 0;text-align:left}.home-review-summary{grid-template-columns:1fr}.home-review-summary small{grid-column:auto}}
+
+
+/* Mobile navigation drawer: backdrop, scroll lock and safe-area behavior */
+.sidebar-backdrop{display:none}
+@media(max-width:700px){
+ .sidebar-backdrop:not([hidden]){display:block;position:fixed;inset:0;z-index:19;border:0;padding:0;background:#10251f88;backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px)}
+ body.sidebar-open{overflow:hidden;touch-action:none}
+ .sidebar{z-index:20;overscroll-behavior:contain}
+ .sidebar .side-scroll{min-height:0;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+ .mobile-bar{padding-bottom:calc(7px + env(safe-area-inset-bottom))}
+}
