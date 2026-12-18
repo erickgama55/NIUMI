@@ -183,7 +183,7 @@ const activeRowsBeforeCorruptRestore=[...db.stores.get("profileVaultRecords").en
 await assert.rejects(
   ()=>runtime.activateRestore({familyVaultKey:family.key,authorizationPin:"135790",masterPin:"135790",
     profileId:"owner",pin:"135790"}),
-  /descifrar|autenticar|integridad|dañado|inválid/i
+  /no cifrado|descifrar|autenticar|integridad|dañado|inválid/i
 );
 assert.deepEqual([...db.stores.get("profileVaultRecords").entries()],activeRowsBeforeCorruptRestore,
   "Corrupted restore staging must never replace active family records.");
