@@ -24,5 +24,5 @@ assert.ok(logo.includes('linearGradient') && logo.includes('NIÚMI'));
 console.log("NIÚMI UI polish: theme persistence, single drawer ownership, reduced-motion transitions, offline assets and logo: PASS");
 
 
-assert.ok(app.includes('if(!open&&drawerMode)$("#menuToggle")?.focus({preventScroll:true})'),"Closing the drawer must return focus to its trigger.");
+assert.ok(app.includes('if(!open)$("#menuToggle")?.focus({preventScroll:true})'),"Closing the drawer must return focus to its trigger.");
 assert.ok(css.includes("@media(max-width:700px)"),"Mobile styling must remain responsive.");
