@@ -1118,6 +1118,8 @@ async function refreshDashboard(){
  const daysSince=snapshot.exercise.daysSince;
  const weeklyTraining=integrated.weeklyTraining;
  const weeklyCount=weeklyTraining.completedDays+weeklyTraining.plannedDays;
+ const weeklyProgress=weeklyTraining.targetDays===null?null:Math.max(0,Math.min(100,Math.round(weeklyCount/weeklyTraining.targetDays*100)));
+ const exerciseBar=$("#exerciseBar");if(exerciseBar){exerciseBar.style.width=weeklyProgress===null?"0%":weeklyProgress+"%";exerciseBar.parentElement.dataset.unconfigured=String(weeklyProgress===null);exerciseBar.parentElement.setAttribute("aria-label",weeklyProgress===null?"Objetivo semanal sin configurar":weeklyCount+" de "+weeklyTraining.targetDays+" sesiones semanales realizadas o programadas");}
  const weeklyLabel=weeklyTraining.targetDays===null?"Objetivo semanal sin configurar":weeklyTraining.status==="target_met"?"Meta semanal cubierta: "+weeklyCount+"/"+weeklyTraining.targetDays:weeklyTraining.status==="availability_unknown"?"Semana: "+weeklyCount+"/"+weeklyTraining.targetDays+" · falta disponibilidad":weeklyTraining.status==="availability_needs_review"?"Semana: "+weeklyCount+"/"+weeklyTraining.targetDays+" · revisa días disponibles":"Semana: "+weeklyCount+"/"+weeklyTraining.targetDays+" · faltan "+weeklyTraining.remainingDays;
  set("dashExerciseDetail",(daysSince===null?"Sin actividad registrada":daysSince===0?"Última sesión registrada hoy":daysSince===1?"Última sesión: ayer":"Última sesión hace "+daysSince+" días")+" · "+weeklyLabel);
  $("#dashSleep").innerHTML=(snapshot.sleep.hours===null?"—":esc(snapshot.sleep.hours))+' <small>horas</small>';
