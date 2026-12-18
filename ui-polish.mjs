@@ -6,4 +6,3 @@ let savedTheme="light";try{savedTheme=localStorage.getItem(themeKey)==="dark"?"d
 const themeButton=document.createElement("button");themeButton.type="button";themeButton.id="themeToggle";themeButton.className="theme-toggle";themeButton.addEventListener("click",()=>{const next=root.dataset.theme==="dark"?"light":"dark";applyTheme(next);try{localStorage.setItem(themeKey,next)}catch{}});
 if(topActions)topActions.insertBefore(themeButton,topActions.firstChild);
 applyTheme(savedTheme);
-syncDrawer();
