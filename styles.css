@@ -514,16 +514,30 @@ body[data-experience-mode="advanced"] .module-card [data-advanced-only]{display:
 @media(max-width:620px){.home-review-row{align-items:flex-start;flex-direction:column}.home-review-link{padding:2px 0;text-align:left}.home-review-summary{grid-template-columns:1fr}.home-review-summary small{grid-column:auto}}
 
 
-/* Mobile navigation drawer: backdrop, scroll lock and safe-area behavior */
-.sidebar-backdrop{display:none}
+/* Mobile navigation drawer: repeatable entrance motion without delaying hidden-state changes. */
+.sidebar[hidden]{display:none!important}
+.sidebar[hidden]{visibility:hidden!important;pointer-events:none!important}
+.sidebar-backdrop[hidden]{display:none!important}
 @media(max-width:700px){
- .sidebar-backdrop:not([hidden]){display:block;position:fixed;inset:0;z-index:19;border:0;padding:0;background:#10251f88;backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px)}
- body.sidebar-open{overflow:hidden}
+ .sidebar-backdrop{position:fixed;inset:0;z-index:19;border:0;padding:0;background:rgba(16,37,31,.48);backdrop-filter:none;-webkit-backdrop-filter:none;opacity:1}
  .sidebar{z-index:20;overscroll-behavior:contain}
+ .sidebar.open{animation:niumi-drawer-enter .28s cubic-bezier(.22,.8,.25,1) both}
+ .sidebar-backdrop:not([hidden]){display:block;animation:niumi-backdrop-enter .22s ease both}
+ @keyframes niumi-drawer-enter{
+  from{transform:translateX(-105%)}
+  to{transform:translateX(0)}
+ }
+ @keyframes niumi-backdrop-enter{
+  from{opacity:0}
+  to{opacity:1}
+ }
+ body.sidebar-open{overflow:hidden}
  .sidebar .side-scroll{min-height:0;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
  .mobile-bar{padding-bottom:calc(7px + env(safe-area-inset-bottom))}
 }
-
+@media(prefers-reduced-motion:reduce){
+ .sidebar.open,.sidebar-backdrop:not([hidden]){animation:none!important}
+}
 
 /* Quick-entry forms: prevent iOS input zoom and keep controls reachable above the keyboard */
 @media(max-width:700px){

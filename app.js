@@ -825,8 +825,24 @@ async function loadModuleInsights(key){
  else if(key==="nutricion"){detail="Comidas registradas esta semana";metric=String(week.length);secondary="Los campos nutricionales vacíos no se interpretan como cero";}
  const latest=all[0];host.innerHTML=`<article class="module-card insight-card"><div><p class="eyebrow">RESUMEN DE TU ACTIVIDAD</p><h3>${esc(detail)}</h3><strong class="insight-value">${esc(metric)}</strong><p class="muted">${esc(secondary)}</p></div><div class="insight-foot">${latest?`Último registro: ${new Date(latest.createdAt).toLocaleDateString("es-MX")}`:"Aún no hay registros en este módulo."}</div></article>`;
 }
-function setSidebarOpen(open){const sidebar=$("#sidebar"),backdrop=$("#sidebarBackdrop");if(!sidebar)return;sidebar.classList.toggle("open",open);document.body.classList.toggle("sidebar-open",open);if(backdrop)backdrop.hidden=!open;["#menuToggle","#mobileMenu"].forEach(sel=>{const button=$(sel);if(button)button.setAttribute("aria-expanded",String(open))});if(!open)$("#menuToggle")?.focus({preventScroll:true});}
-function navigate(key){if(authBooting)return;if(!labels[key])key="inicio";$("#pageTitle").textContent=labels[key];$("#page-inicio").classList.toggle("hidden",key!=="inicio");$("#dynamicPage").classList.toggle("hidden",key==="inicio");if(key!=="inicio"){$("#dynamicPage").innerHTML=pageTemplate(key);bindPage(key);loadHistory(key);loadModuleInsights(key);if(key==="alimentos")loadFoodCatalogAudit()}$("[data-page]").forEach(b=>b.classList.toggle("active",b.dataset.page===key));setSidebarOpen(false);window.scrollTo({top:0,behavior:"smooth"});if(key==="inicio")refreshDashboard()}
+function setSidebarOpen(open){
+  const sidebar=$("#sidebar");
+  if(!sidebar)return;
+  const mobile=window.matchMedia("(max-width:700px)").matches;
+  const drawerMode=mobile||sidebar.classList.contains("open")||open;
+  if(!drawerMode)return;
+  const backdrop=$("#sidebarBackdrop");
+  sidebar.classList.toggle("open",open);
+  sidebar.hidden=!open;
+  if(backdrop)backdrop.hidden=!open;
+  document.body.classList.toggle("sidebar-open",open);
+  ["#menuToggle","#mobileMenu"].forEach(sel=>{
+    const button=$(sel);
+    if(button)button.setAttribute("aria-expanded",String(open));
+  });
+  if(!open)$("#menuToggle")?.focus({preventScroll:true});
+}
+function navigate(key){if(authBooting)return;if(!labels[key])key="inicio";setSidebarOpen(false);$("#pageTitle").textContent=labels[key];$("#page-inicio").classList.toggle("hidden",key!=="inicio");$("#dynamicPage").classList.toggle("hidden",key==="inicio");if(key!=="inicio"){$("#dynamicPage").innerHTML=pageTemplate(key);bindPage(key);loadHistory(key);loadModuleInsights(key);if(key==="alimentos")loadFoodCatalogAudit()}$("[data-page]").forEach(b=>b.classList.toggle("active",b.dataset.page===key));window.scrollTo({top:0,behavior:"smooth"});if(key==="inicio")refreshDashboard()}
 function refreshCurrentPage(){if(authBooting)return;const active=document.querySelector("[data-page].active");const key=active?.dataset.page;if(key&&key!=="inicio")navigate(key)}
 async function fitoLocalReply(message){
  const q=message.toLowerCase(),records=await allRecords(),today=localDateKey(new Date()),since=Date.now()-7*86400000,week=records.filter(r=>Date.parse(r.createdAt)>=since),fmt=n=>Number(n).toLocaleString("es-MX",{maximumFractionDigits:1});
@@ -1472,7 +1488,7 @@ async function initQuickActions(){
  form.addEventListener("submit",async e=>{e.preventDefault();if(!currentKind||!validateForm(form))return;const btn=form.querySelector('[type="submit"]');btn.disabled=true;try{const kind=currentKind,now=new Date().toISOString(),data=Object.fromEntries(new FormData(form).entries());await saveRecord({id:crypto.randomUUID?crypto.randomUUID():String(Date.now()+Math.random()),kind,data,createdAt:now,updatedAt:now,source:"local"});close();drafts.delete(kind);toast("Registro guardado.");await refreshDashboard();loadHistory(kind);loadModuleInsights(kind);if(kind==="nutricion")loadNutritionTools();if(kind==="hidratacion")loadHydrationTools();if(kind==="ejercicio")loadExerciseInsights();if(kind==="progreso")loadProgressTrend()}catch(err){toast("No se pudo guardar: "+err.message)}finally{btn.disabled=false}});
 }
 
-function bindGlobal(){document.addEventListener("click",e=>{const useFood=e.target.closest("[data-use-food]");if(useFood){e.preventDefault();let id=useFood.dataset.useFood;getRecord(id).then(r=>{navigate("nutricion");let d=r?.data||{},set=(n,v)=>{let x=document.querySelector(`#dynamicPage [name="${n}"]`);if(x&&v!==undefined&&v!=="")x.value=v};set("food",d.food);set("portion",d.portion);set("calories",d.calories);set("protein",d.protein);set("carbs",d.carbs);set("fat",d.fat);toast("Alimento cargado en el registro. Completa la comida y guarda.")});return}if(e.target.closest("#sidebarBackdrop")){setSidebarOpen(false);return}const page=e.target.closest("[data-page]");if(page){e.preventDefault();navigate(page.dataset.page);return}const open=e.target.closest("[data-open]");if(open){e.preventDefault();navigate(open.dataset.open);return}});["#menuToggle","#mobileMenu"].forEach(sel=>{const el=$(sel);if(el)el.addEventListener("click",()=>setSidebarOpen(!$("#sidebar").classList.contains("open")))});document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("#sidebar")?.classList.contains("open"))setSidebarOpen(false)});const avatar=$("#avatarBtn");if(avatar)avatar.addEventListener("click",()=>navigate("perfil"));}
+function bindGlobal(){document.addEventListener("click",e=>{const path=typeof e.composedPath==="function"?e.composedPath():[];const nav=path.find(node=>node instanceof Element&&node.matches("#sidebar [data-page]"))||e.target.closest?.("#sidebar [data-page]");if(!nav)return;e.preventDefault();e.stopImmediatePropagation();navigate(nav.dataset.page)},true);document.addEventListener("click",e=>{const useFood=e.target.closest("[data-use-food]");if(useFood){e.preventDefault();let id=useFood.dataset.useFood;getRecord(id).then(r=>{navigate("nutricion");let d=r?.data||{},set=(n,v)=>{let x=document.querySelector(`#dynamicPage [name="${n}"]`);if(x&&v!==undefined&&v!=="")x.value=v};set("food",d.food);set("portion",d.portion);set("calories",d.calories);set("protein",d.protein);set("carbs",d.carbs);set("fat",d.fat);toast("Alimento cargado en el registro. Completa la comida y guarda.")});return}if(e.target.closest("#sidebarBackdrop")){setSidebarOpen(false);return}const page=e.target.closest("[data-page]");if(page){e.preventDefault();navigate(page.dataset.page);return}const open=e.target.closest("[data-open]");if(open){e.preventDefault();navigate(open.dataset.open);return}});["#menuToggle","#mobileMenu"].forEach(sel=>{const el=$(sel);if(el)el.addEventListener("click",()=>setSidebarOpen(!$("#sidebar").classList.contains("open")))});document.addEventListener("keydown",e=>{if(e.key==="Escape"&&$("#sidebar")?.classList.contains("open"))setSidebarOpen(false)});const avatar=$("#avatarBtn");if(avatar)avatar.addEventListener("click",()=>navigate("perfil"));}
 
 function setCloudStatus(message) {
   const el = $("#accountStatus");

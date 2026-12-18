@@ -24,9 +24,6 @@ body{background:var(--ui-bg);color:var(--ui-text);transition:background-color .2
 .account-card h2,.account-copy,.account-foot,.account-card label{color:var(--ui-text)}
 .account-status{background:var(--ui-bg);color:var(--ui-text)}
 .hero-seal{border-color:var(--ui-line);color:var(--ui-accent-ink)}
-/* Drawer backdrop exists only while the mobile drawer is open. */
-.drawer-backdrop{position:fixed;inset:0;z-index:19;background:rgba(4,14,15,.48);opacity:0;visibility:hidden;pointer-events:none;transition:opacity .25s ease,visibility .25s ease;backdrop-filter:blur(2px)}
-.drawer-backdrop.is-visible{opacity:1;visibility:visible;pointer-events:auto}
 .theme-toggle{width:34px;height:34px;display:grid;place-items:center;border:1px solid var(--ui-line);border-radius:50%;background:var(--ui-card);color:var(--ui-text);font-size:16px;line-height:1;transition:transform .2s ease,background .2s ease}
 .theme-toggle:active{transform:scale(.92)}
 .theme-toggle:focus-visible{outline:2px solid var(--ui-accent);outline-offset:3px}
@@ -34,8 +31,7 @@ body{background:var(--ui-bg);color:var(--ui-text);transition:background-color .2
 @keyframes niumiPageIn{from{opacity:0;transform:translateY(12px) scale(.995);filter:blur(2px)}to{opacity:1;transform:translateY(0) scale(1);filter:blur(0)}}
 .stat-card,.panel-card,.module-card,.tile,.btn,.nav-item{transition:transform .2s ease,box-shadow .2s ease,background-color .25s ease,border-color .25s ease,color .25s ease}
 @media(hover:hover){.stat-card:hover,.tile:hover{transform:translateY(-3px);box-shadow:var(--ui-shadow)}}
-@media(max-width:700px){.sidebar{z-index:20}.drawer-backdrop{display:block}.sidebar.open{box-shadow:18px 0 55px rgba(0,0,0,.25)}.theme-toggle{width:32px;height:32px}.top-actions{gap:9px}.content{padding-bottom:calc(100px + env(safe-area-inset-bottom))}}
-@media(min-width:701px){.drawer-backdrop{display:none!important}}
+@media(max-width:700px){.sidebar{z-index:20}.sidebar.open{box-shadow:18px 0 55px rgba(0,0,0,.25)}.theme-toggle{width:32px;height:32px}.top-actions{gap:9px}.content{padding-bottom:calc(100px + env(safe-area-inset-bottom))}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 
 #dynamicPage.page-enter{animation:niumiPageIn .32s cubic-bezier(.2,.75,.25,1) both}
@@ -69,5 +65,3 @@ body{background:var(--ui-bg);color:var(--ui-text);transition:background-color .2
 .badge-art{width:48px;height:48px;display:grid;place-items:center;border-radius:16px;background:var(--ui-card);color:var(--ui-muted)}.badge-art svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .game-badge.unlocked .badge-art{background:#d9f4bd;color:#28533b}.game-badge b{font-size:11px;color:var(--ui-text)}.game-badge small{font-size:9px;line-height:1.4;color:var(--ui-muted)}.game-badge em{font-size:9px;font-style:normal;color:var(--ui-muted)}.game-badge.unlocked em{color:#5d9c55;font-weight:700}
 @media(max-width:700px){.gamification-home-stats{gap:7px}.gamification-home-stats strong{font-size:16px}.gamification-home-foot{align-items:flex-start}.game-stats-grid{gap:7px}.game-stats-grid .tile{padding:12px 9px}.game-stats-grid .tile b{font-size:17px}.game-badges{grid-template-columns:repeat(2,minmax(0,1fr))}.game-mission{grid-template-columns:27px 1fr auto;gap:8px;padding:10px}.game-mission strong{font-size:10px}.mobile-bar button{font-size:8px}}
-
-@media(max-width:700px){body.drawer-open{overflow:hidden}}

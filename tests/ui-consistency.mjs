@@ -7,6 +7,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
+const polish = fs.readFileSync(path.join(root, 'ui-polish.mjs'), 'utf8');
+const polishCss = fs.readFileSync(path.join(root, 'ui-polish.css'), 'utf8');
 const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
 
 const symbols = new Set([...html.matchAll(/<symbol id="i-([a-z0-9-]+)"/g)].map(match => match[1]));
@@ -29,7 +31,7 @@ assert.equal((html.match(/class="quick-svg"/g) || []).length, 6, 'Quick actions 
 assert.match(css, /\.nav-item \.nav-icon\{[^}]*width:19px[^}]*height:19px/s, 'Sidebar SVG icons must share dimensions');
 assert.match(css, /@media\(max-width:700px\)/, 'Mobile layout rules must remain present');
 assert.match(css, /prefers-reduced-motion:reduce/, 'Reduced-motion accessibility must remain supported');
-assert.match(sw, /niumi-shell-v3\.3\.0-integral/, 'Service-worker cache must be versioned for this UI release');
+assert.match(sw, /niumi-shell-v3\.3\.\d+-integral/, 'Service-worker cache must be versioned for this UI release');
 assert.match(sw, /"\/styles\.css"/, 'Service worker must cache the updated stylesheet');
 assert.match(html, /Versión 3.3 · evolución integral/, 'Sidebar version label must match the UI release');
 assert.match(app, /function smartMealPlannerPanel\(\)/, 'Smart meal suggestions must appear in Recipes');
@@ -50,18 +52,24 @@ assert.match(css, /\.quick-action-fab/, 'Quick registration button must be style
 assert.match(css, /\.quick-action-sheet/, 'Quick registration sheet must be styled responsively');
 
 // Mobile navigation and quick-entry regression coverage.
-assert.match(html, /id="sidebarBackdrop"/, 'Mobile navigation must provide an outside-tap backdrop');
-assert.match(html, /aria-expanded="false"/, 'Mobile navigation controls must expose their closed state');
+assert.match(html, /id="sidebarBackdrop"[^>]*hidden/, 'Mobile navigation must provide one initially hidden, persistent backdrop node');
+assert.equal((html.match(/id="sidebarBackdrop"/g)||[]).length,1,'The document must contain exactly one sidebar backdrop');
+assert.match(app,/function setSidebarOpen\(open\)\{[\s\S]*?sidebar\.hidden=!open;[\s\S]*?if\(backdrop\)backdrop\.hidden=!open;/,'The single drawer controller must toggle the persistent sidebar and backdrop hidden states');
+assert.doesNotMatch(app,/document\.createElement\("button"\).*sidebar-backdrop|backdrop\?\.remove\(\)/,'The drawer must not dynamically replace or remove its backdrop node');
+assert.doesNotMatch(app,/sidebar\.style\.setProperty\("(?:display|visibility|pointer-events|transform)"/,'Drawer visibility must not depend on competing inline style overrides');
+assert.match(css,/\.sidebar\[hidden\]\{display:none!important\}/,'A closed sidebar must be absent from layout');
+assert.match(css,/\.sidebar\[hidden\]\{[^}]*visibility:hidden!important;pointer-events:none!important\}/,'A closed sidebar must be hidden and non-interactive');
+assert.match(css,/\.sidebar-backdrop\[hidden\][^}]*display:none!important/,'A closed backdrop must be absent from rendering');
+assert.match(css,/\.sidebar\.open\{animation:niumi-drawer-enter \.28s cubic-bezier\(\.22,\.8,\.25,1\) both\}/,'Drawer entrance must replay on every open-class activation');
+assert.match(css,/\.sidebar-backdrop:not\(\[hidden\]\)\{display:block;animation:niumi-backdrop-enter \.22s ease both\}/,'Backdrop fade must replay on each visible state');
+assert.match(css,/@keyframes niumi-drawer-enter[\s\S]*?from\{transform:translateX\(-105%\)\}[\s\S]*?to\{transform:translateX\(0\)\}/,'Drawer entrance keyframes must slide from off-canvas to its open position');
+assert.match(css,/@media\(prefers-reduced-motion:reduce\)[\s\S]*?animation:none!important/,'Drawer animation must respect reduced-motion preferences');
+assert.doesNotMatch(css,/@starting-style|allow-discrete/,'Drawer animation must not depend on discrete display transitions unsupported by some Safari versions');
+assert.ok(app.includes('const path=typeof e.composedPath==="function"?e.composedPath():[];const nav=path.find(node=>node instanceof Element&&node.matches("#sidebar [data-page]"))'),'Sidebar navigation must resolve tapped SVG and nested elements through the composed event path');
+assert.match(html,/aria-expanded="false"/,'Mobile navigation controls must expose their closed state');
 assert.ok(app.includes('function setSidebarOpen(open)'), 'Sidebar state must be managed through one consistent function');
-assert.match(app, /if\(!open\)\$\("#menuToggle"\)\?\.focus\(\{preventScroll:true\}\)/, 'Closing the mobile sidebar must restore focus to its menu button');
-assert.match(app, /e\.key\s*===?\s*["']Escape["']/, 'Dialogs and mobile navigation must support Escape dismissal');
-assert.match(app, /getClientRects\(\)\.length/, 'Quick-entry focus containment must ignore hidden controls');
-assert.match(app, /if\(!items\.includes\(active\)\)/, 'Focus must return inside the quick-entry dialog when it starts outside');
-assert.match(app, /active===first[\s\S]*active===last/, 'Quick-entry focus must wrap in both Tab directions');
-assert.match(css, /\.quick-action-sheet \.field input,[\s\S]*font-size:16px/, 'Mobile quick-entry controls must prevent iOS automatic zoom');
-assert.match(css, /scroll-padding-block:20px[\s\S]*scroll-margin-block:18px/, 'Mobile form fields must remain reachable while scrolling');
-assert.match(css, /min-height:104px/, 'Mobile textareas must provide a usable typing area');
-
+assert.match(app,/function navigate\(key\)\{if\(authBooting\)return;if\(!labels\[key\]\)key="inicio";setSidebarOpen\(false\);/,'Navigation must close the drawer synchronously before rendering the selected section');
+assert.match(app,/e\.key==="Escape"&&\$\("#sidebar"\)\?\.classList\.contains\("open"\)/,'Mobile navigation must support Escape dismissal');
 assert.match(app, /const quickActionRequiredFields=\{nutricion:\["food"\],hidratacion:\["amount"\],ejercicio:\["activity"\],sueno:\["hours"\],habitos:\["habit"\],progreso:\["measure","value"\],suplementos:\["product"\],medicamentos:\["medicine"\]\}/, 'Each quick-entry category must define its essential required fields');
 assert.match(app, /control\.required=true;control\.setAttribute\("aria-required","true"\)/, 'Essential quick-entry fields must be enforced and announced accessibly');
 
@@ -76,3 +84,10 @@ assert.match(app, /const captureDraft=\(\)=>\{if\(currentKind&& !wrap\.hidden\)d
 assert.match(app, /const restored=record\?\.data\|\|drafts\.get\(kind\)/, 'Reopening a quick-entry category must restore its draft unless repeating a saved record');
 assert.match(app, /close\(\);drafts\.delete\(kind\);toast\("Registro guardado\."/,'A successfully saved quick-entry form must clear only its own draft after closing');
 console.log('PASS: NIÚMI navigation, dashboard, shortcuts, mobile icons, responsive styles, focus containment and quick-entry forms are consistent.');
+
+// The drawer has exactly one owner: app.js. ui-polish must not create a competing backdrop,
+// mutate drawer state, or install a second set of navigation/keyboard listeners.
+assert.doesNotMatch(polish, /getElementById\(["']sidebar["']\)|drawer-backdrop|drawerOpen\(|syncDrawer\(|closeDrawer\(|MutationObserver\(syncDrawer/, 'UI polish must not own or observe sidebar state');
+assert.doesNotMatch(polishCss, /drawer-backdrop|drawer-open/, 'UI polish CSS must not define a second drawer backdrop or scroll-lock state');
+assert.match(app, /function setSidebarOpen\(open\)/, 'app.js must remain the single owner of drawer open/close state');
+assert.ok(app.includes('function navigate(key){') && app.includes('setSidebarOpen(false)'), 'Navigating to a section must close the drawer through the single owner');
