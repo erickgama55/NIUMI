@@ -439,3 +439,22 @@ body[data-experience-mode="advanced"] .module-card [data-advanced-only]{display:
 
 /* Dashboard: do not show progress bars without a user-confirmed target. */
 .stat-card .progress[data-unconfigured="true"]{display:none}
+
+/* Home control center: clear progress only when both logged totals and personal targets are known. */
+.daily-progress-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:13px;margin:2px 0 14px}
+.daily-progress-item{min-width:0;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:#fff}
+.daily-progress-item>div:first-child{display:flex;justify-content:space-between;gap:10px;align-items:baseline;margin-bottom:9px}
+.daily-progress-item span{font-size:9px;color:#777970}
+.daily-progress-item b{font-size:9px;color:#8d713d;text-align:right}
+.daily-progress-item .progress{height:5px}
+.daily-progress-item .progress[data-unconfigured="true"]{background:#f0ede6}
+.dashboard-recovery{margin-top:13px}
+.dashboard-recovery-head{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
+.dashboard-recovery-head h3{font:650 16px Manrope;margin:0}
+.dashboard-recovery-head p:not(.eyebrow){font-size:10px;color:#777970;line-height:1.55;margin:7px 0 0}
+.dashboard-recovery-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:14px}
+.dashboard-recovery-grid article{padding:12px;border:1px solid var(--line);border-radius:10px;background:#fbfaf6}
+.dashboard-recovery-grid span{display:block;font-size:9px;color:#777970;margin-bottom:7px}
+.dashboard-recovery-grid b{font:650 15px Manrope;color:#393a34}
+.dashboard-recovery-detail{font-size:10px;line-height:1.6;color:#777970;margin:13px 0 4px}
+@media(max-width:700px){.daily-progress-grid{grid-template-columns:1fr}.dashboard-recovery-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.dashboard-recovery-head{align-items:flex-start;flex-direction:column}}

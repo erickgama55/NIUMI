@@ -19,6 +19,7 @@ import { attachRoutineToAgendaEntry } from "./agenda-routine-link.mjs";
 import { buildTrainingExecutionDraft, createExerciseSessionRecord, completeAgendaTrainingEntry, findExistingAgendaExerciseRecord } from "./training-session-execution.mjs";
 import { buildTrainingProgress } from "./training-progress.mjs";
 import { buildTrainingRecoveryInsights } from "./training-recovery-insights.mjs";
+import { buildDashboardControlModel } from "./dashboard-control.mjs";
 import { compareUpdatedAt, shouldPreferLocal, makeDeleteTombstone } from "./sync-core.mjs";
 import { assertCurrentProfilePreferenceKey, assertCurrentProfileRecord, isCurrentProfilePreferenceKey, isCurrentProfileOutbox, isCurrentProfileRecord, normalizeProfilePreferenceKey } from "./profile-isolation.mjs";
 import { isAllowedFitoEndpoint } from "./fito-endpoint-security.mjs";
@@ -1045,6 +1046,9 @@ async function refreshDashboard(){
  const recovery=all.filter(r=>r.kind==="recuperacion").sort((a,b)=>b.createdAt.localeCompare(a.createdAt))[0];
  const integrated=buildIntegratedWellbeing({records:all,profileId:activeProfileId,nutritionTargets:{confirmed:targets?.source==="confirmed-assessment",target:targets},waterGoal,assessment:assessment?.evaluation,recovery:recovery?{...recovery.data,recordedAt:recovery.createdAt}:null,preferences:{...(await getPref("assessmentResponses")||{}),experienceMode:await getPref("experienceMode")||"simple"},now:new Date()});
  const snapshot=integrated.snapshot,action=integrated.nextAction;
+ const trainingSummary=buildTrainingProgress({records:all,profileId:activeProfileId,now:new Date()});
+ const recoveryInsights=buildTrainingRecoveryInsights({records:all,profileId:activeProfileId,now:new Date()});
+ const dashboard=buildDashboardControlModel({snapshot,training:trainingSummary,recovery:recoveryInsights});
  const water=snapshot.water.consumed,mealCount=snapshot.meals.count,exerciseCount=snapshot.exercise.sessionsToday;
  const set=(id,value)=>{const el=$("#"+id);if(el)el.textContent=value};
  $("#dashWater").textContent=water===null?"—":water.toLocaleString("es-MX")+" ml";
@@ -1059,6 +1063,19 @@ async function refreshDashboard(){
  set("dashExerciseDetail",(daysSince===null?"Sin actividad registrada":daysSince===0?"Última sesión registrada hoy":daysSince===1?"Última sesión: ayer":"Última sesión hace "+daysSince+" días")+" · "+weeklyLabel);
  $("#dashSleep").innerHTML=(snapshot.sleep.hours===null?"—":esc(snapshot.sleep.hours))+' <small>horas</small>';
  set("dashSleepCardDetail",snapshot.sleep.hours===null?"Sin registro reciente":"Último registro dentro de las últimas 36 horas");
+ const updateDashboardBar=(id,percent)=>{const bar=$("#"+id);if(!bar)return;bar.style.width=percent===null?"0%":percent+"%";bar.parentElement.dataset.unconfigured=String(percent===null);};
+ set("dashCaloriesProgressLabel",dashboard.calories.percent===null?"Sin datos completos o meta confirmada":dashboard.calories.percent+"% del objetivo");
+ set("dashProteinProgressLabel",dashboard.protein.percent===null?"Sin datos completos o meta confirmada":dashboard.protein.percent+"% del objetivo");
+ updateDashboardBar("dashCaloriesBar",dashboard.calories.percent);
+ updateDashboardBar("dashProteinBar",dashboard.protein.percent);
+ set("dashRecoveryStatus",dashboard.recovery.label);
+ set("dashRecoveryFatigue",dashboard.recovery.fatigue===null?"—":dashboard.recovery.fatigue+"/10");
+ set("dashRecoverySoreness",dashboard.recovery.soreness===null?"—":dashboard.recovery.soreness+"/10");
+ set("dashRecoveryQuality",dashboard.recovery.quality===null?"—":dashboard.recovery.quality+"/5");
+ set("dashRecoveryStress",dashboard.recovery.stress===null?"—":dashboard.recovery.stress+"/10");
+ set("dashTrainingSessions",dashboard.training.sessions7d===null?"—":String(dashboard.training.sessions7d));
+ set("dashTrainingVolume",dashboard.training.volume7d===null?"No calculable":Math.round(dashboard.training.volume7d).toLocaleString("es-MX")+" kg");
+ set("dashRecoveryDetail",dashboard.recovery.message);
  const waterBar=$("#waterBar");
  if(waterBar){waterBar.style.width=waterGoal&&water!==null?Math.min(100,water/waterGoal*100)+"%":"0%";waterBar.parentElement.dataset.unconfigured=String(!(waterGoal&&water!==null));}
  const caloriesDetail=snapshot.calories.target===null?"Meta pendiente de confirmar":snapshot.calories.consumed!==null?Math.round(snapshot.calories.consumed)+" kcal registradas de "+Math.round(snapshot.calories.target):snapshot.calories.missingEntries>0?snapshot.calories.known+" kcal conocidas; faltan datos en "+snapshot.calories.missingEntries+" registro(s)":"Sin comidas con calorías registradas";
