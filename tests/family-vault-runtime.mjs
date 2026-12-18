@@ -173,6 +173,23 @@ assert.deepEqual([...db.stores.get("profileVaultRecords").entries()],activeRowsB
   "A wrong destination profile PIN must not replace active records.");
 assert.equal(runtime.state,"ready","A wrong destination profile PIN must preserve the currently unlocked vault.");
 assert.deepEqual((await runtime.getStorage().allRecords()).map(x=>x.data.privateFor),["owner"]);
+
+// Corrupted encrypted staging must fail closed without replacing active family data.
+const restoreRows=db.stores.get("familyRestoreVaultRecords");
+const stagedOwnerRow=[...restoreRows.values()][0];
+const stagedOwnerSnapshot=structuredClone(stagedOwnerRow);
+restoreRows.set(stagedOwnerRow.id,{...stagedOwnerRow,envelope:{...stagedOwnerRow.envelope,ciphertext:"corrupted-staging-ciphertext"}});
+const activeRowsBeforeCorruptRestore=[...db.stores.get("profileVaultRecords").entries()];
+await assert.rejects(
+  ()=>runtime.activateRestore({familyVaultKey:family.key,authorizationPin:"135790",masterPin:"135790",
+    profileId:"owner",pin:"135790"}),
+  /descifrar|autenticar|integridad|dañado|inválid/i
+);
+assert.deepEqual([...db.stores.get("profileVaultRecords").entries()],activeRowsBeforeCorruptRestore,
+  "Corrupted restore staging must never replace active family records.");
+assert.equal(runtime.state,"ready","A corrupted restore staging must leave the current vault unlocked.");
+restoreRows.set(stagedOwnerSnapshot.id,stagedOwnerSnapshot);
+
 const restored=await runtime.activateRestore({
   familyVaultKey:family.key,authorizationPin:"135790",masterPin:"135790",profileId:"owner",pin:"135790"
 });
