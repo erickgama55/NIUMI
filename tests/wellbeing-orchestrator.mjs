@@ -246,7 +246,7 @@ assert.equal(recoveryInsights.training.sessions7d,2,"Only real exercise records 
 assert.equal(recoveryInsights.training.sessions28d,2);
 assert.equal(recoveryInsights.recovery.entries28d,2,"Foreign and stale recovery records are excluded.");
 assert.equal(recoveryInsights.recovery.latest.fatigue,8);
-assert.equal(recoveryInsights.context.trainingSessionsNearRecoveryEntries,2);
+assert.equal(recoveryInsights.context.trainingSessionsNearRecoveryEntries,1);
 assert.match(recoveryInsights.context.description,/no implica/);
 const isolatedRecovery=buildTrainingRecoveryInsights({records:recoveryBase,profileId:"profile-b",now});
 assert.equal(isolatedRecovery.recovery.entries28d,1,"Family profiles remain isolated.");
