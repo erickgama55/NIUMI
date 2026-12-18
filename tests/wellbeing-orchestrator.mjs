@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import {buildTrainingProgress} from "../training-progress.mjs";
+import {buildTrainingRecoveryInsights} from "../training-recovery-insights.mjs";
 import {buildIntegratedWellbeing,buildProgressTrend,buildFitoContext,applyRecipeSubstitution,buildExperiencePresentation,buildAdaptiveRoutine} from "../wellbeing-orchestrator.mjs";
 const now=new Date("2026-12-17T12:00:00Z");
 const records=[
@@ -227,3 +228,47 @@ assert.equal(legacy.period.volume,900,"Legacy single-exercise records remain sup
 assert.equal(buildTrainingProgress({records:trainingRecords,profileId:"profile-b",now}).period.sessions,1,"Profiles remain isolated.");
 assert.equal(buildTrainingProgress({records:trainingRecords,profileId:"profile-a",now,exerciseName:"press"}).history.length,0);
 console.log("NIÚMI training progress analytics: PASS");
+
+const recoveryBase=[
+ {id:"train-today",profileId:"profile-a",kind:"ejercicio",createdAt:"2026-12-17T07:00:00Z",data:{duration:45}},
+ {id:"train-last-week",profileId:"profile-a",kind:"ejercicio",createdAt:"2026-12-12T07:00:00Z",data:{duration:40}},
+ {id:"agenda-only",profileId:"profile-a",kind:"agenda",createdAt:"2026-12-17T06:00:00Z",data:{type:"Entrenamiento",date:"2026-12-17",status:"Pendiente"}},
+ {id:"recovery-1",profileId:"profile-a",kind:"recuperacion",createdAt:"2026-12-16T08:00:00Z",data:{fatigue:8,soreness:7,stress:8,recovery:2,rest:"Parcial"}},
+ {id:"recovery-2",profileId:"profile-a",kind:"recuperacion",createdAt:"2026-12-17T08:00:00Z",data:{fatigue:8,soreness:7,stress:8,recovery:2}},
+ {id:"sleep-low",profileId:"profile-a",kind:"sueno",createdAt:"2026-12-17T06:00:00Z",data:{hours:5.5,quality:2}},
+ {id:"sleep-low-2",profileId:"profile-a",kind:"sueno",createdAt:"2026-12-15T06:00:00Z",data:{hours:5,quality:1}},
+ {id:"foreign-recovery",profileId:"profile-b",kind:"recuperacion",createdAt:"2026-12-17T08:00:00Z",data:{fatigue:10,soreness:10,stress:10,recovery:1}},
+ {id:"old-recovery",profileId:"profile-a",kind:"recuperacion",createdAt:"2026-11-01T08:00:00Z",data:{fatigue:10,soreness:10,stress:10,recovery:1}}
+];
+const recoveryInsights=buildTrainingRecoveryInsights({records:recoveryBase,profileId:"profile-a",now});
+assert.equal(recoveryInsights.status,"repeated_signals","Repeated recent recovery concerns are surfaced.");
+assert.deepEqual(recoveryInsights.repeatedSignals.sort(),["fatigue","recovery","sleep","soreness","stress"]);
+assert.equal(recoveryInsights.training.sessions7d,2,"Only real exercise records count; planned Agenda entries do not.");
+assert.equal(recoveryInsights.training.sessions28d,2);
+assert.equal(recoveryInsights.recovery.entries28d,2,"Foreign and stale recovery records are excluded.");
+assert.equal(recoveryInsights.recovery.latest.fatigue,8);
+assert.equal(recoveryInsights.context.trainingSessionsNearRecoveryEntries,1);
+assert.match(recoveryInsights.context.description,/no implica/);
+const isolatedRecovery=buildTrainingRecoveryInsights({records:recoveryBase,profileId:"profile-b",now});
+assert.equal(isolatedRecovery.recovery.entries28d,1,"Family profiles remain isolated.");
+assert.equal(isolatedRecovery.status,"single_recent_signal");
+const blankRecovery=buildTrainingRecoveryInsights({records:[
+ {profileId:"profile-a",kind:"recuperacion",createdAt:"2026-12-17T08:00:00Z",data:{fatigue:"",soreness:null,stress:"n/a",recovery:""}},
+ {profileId:"profile-a",kind:"sueno",createdAt:"2026-12-17T08:00:00Z",data:{hours:"",quality:null}}
+],profileId:"profile-a",now});
+assert.equal(blankRecovery.status,"no_repeated_signal","Unknown metrics never trigger concern flags.");
+assert.equal(blankRecovery.recovery.latest.fatigue,null);
+assert.equal(blankRecovery.recovery.latestSleep.hours,null);
+const staleRecovery=buildTrainingRecoveryInsights({records:[
+ {profileId:"profile-a",kind:"recuperacion",createdAt:"2026-12-15T00:00:00Z",data:{fatigue:9}},
+ {profileId:"profile-a",kind:"sueno",createdAt:"2026-12-15T00:00:00Z",data:{hours:4}}
+],profileId:"profile-a",now});
+assert.equal(staleRecovery.status,"no_repeated_signal","Signals older than 36 hours are not treated as current.");
+assert.equal(staleRecovery.recovery.latest,null);
+assert.equal(staleRecovery.recovery.latestSleep,null);
+const singleConcern=buildTrainingRecoveryInsights({records:[
+ {profileId:"profile-a",kind:"recuperacion",createdAt:"2026-12-17T08:00:00Z",data:{fatigue:8}}
+],profileId:"profile-a",now});
+assert.equal(singleConcern.status,"single_recent_signal","A single observation is not described as a repeated trend.");
+assert.equal(singleConcern.repeatedSignals.length,0);
+console.log("NIÚMI training recovery insights: PASS");

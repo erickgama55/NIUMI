@@ -1,0 +1,40 @@
+const finite=value=>value!==null&&value!==undefined&&value!==""&&Number.isFinite(Number(value));
+const numeric=value=>finite(value)?Number(value):null;
+const profileOf=record=>record?.profileId||"owner";
+const timeOf=value=>{const parsed=Date.parse(value);return Number.isFinite(parsed)?parsed:null;};
+const inRange=(value,min,max)=>value!==null&&value>=min&&value<=max;
+const dayMs=86400000;
+
+/** Describes training and recovery records for one profile. Temporal overlap is not causation. */
+export function buildTrainingRecoveryInsights({records=[],profileId="owner",now=new Date(),windowDays=28}={}){
+ const end=now instanceof Date?now.getTime():Date.parse(now),safeEnd=Number.isFinite(end)?end:Date.now();
+ const days=Math.max(1,Number(windowDays)||28),start=safeEnd-days*dayMs;
+ const scoped=(records||[]).filter(row=>profileOf(row)===profileId);
+ const sessions=scoped.filter(row=>row.kind==="ejercicio").map(row=>timeOf(row.createdAt)).filter(at=>at!==null&&at<=safeEnd&&at>=start).sort((a,b)=>a-b);
+ const rows=scoped.filter(row=>row.kind==="recuperacion"||row.kind==="sueno").map(row=>{
+  const at=timeOf(row.createdAt);if(at===null||at>safeEnd||at<start)return null;
+  const data=row.data||{};
+  if(row.kind==="recuperacion")return {kind:"recovery",at,date:row.createdAt,
+   fatigue:inRange(numeric(data.fatigue),1,10)?numeric(data.fatigue):null,
+   soreness:inRange(numeric(data.soreness),1,10)?numeric(data.soreness):null,
+   stress:inRange(numeric(data.stress),1,10)?numeric(data.stress):null,
+   recovery:inRange(numeric(data.recovery),1,5)?numeric(data.recovery):null};
+  return {kind:"sleep",at,date:row.createdAt,
+   hours:inRange(numeric(data.hours),0,24)?numeric(data.hours):null,
+   quality:inRange(numeric(data.quality),1,5)?numeric(data.quality):null};
+ }).filter(Boolean).sort((a,b)=>a.at-b.at);
+ const recovery=rows.filter(row=>row.kind==="recovery"),sleep=rows.filter(row=>row.kind==="sleep");
+ const recentCut=safeEnd-7*dayMs,freshCut=safeEnd-36*60*60*1000;
+ const recentRecovery=recovery.filter(row=>row.at>=recentCut),recentSleep=sleep.filter(row=>row.at>=recentCut);
+ const latestFresh=items=>items.filter(row=>row.at>=freshCut).at(-1)||null;
+ const latest=latestFresh(recovery),latestSleep=latestFresh(sleep);
+ const count=(items,key,limit,high)=>items.filter(row=>row[key]!==null&&(high?row[key]>=limit:row[key]<=limit)).length;
+ const signals={fatigue:count(recentRecovery,"fatigue",7,true),soreness:count(recentRecovery,"soreness",7,true),stress:count(recentRecovery,"stress",8,true),recovery:count(recentRecovery,"recovery",2,false),sleep:recentSleep.filter(row=>row.hours!==null&&row.hours<6).length};
+ const repeated=Object.entries(signals).filter(([,value])=>value>=2).map(([key])=>key);
+ const freshConcern=!!(latest&&((latest.fatigue!==null&&latest.fatigue>=7)||(latest.soreness!==null&&latest.soreness>=7)||(latest.stress!==null&&latest.stress>=8)||(latest.recovery!==null&&latest.recovery<=2)))||!!(latestSleep&&latestSleep.hours!==null&&latestSleep.hours<6);
+ const nearby=rows.filter(row=>sessions.some(at=>Math.abs(at-row.at)<=dayMs));
+ const paired=new Set(nearby.flatMap(row=>sessions.filter(at=>Math.abs(at-row.at)<=dayMs)));
+ const status=repeated.length?"repeated_signals":freshConcern?"single_recent_signal":rows.length?"no_repeated_signal":"no_recovery_data";
+ const message={repeated_signals:"Hay señales desfavorables repetidas en los últimos 7 días. Revisa descanso, molestias y exigencia antes de decidir tu próxima sesión.",single_recent_signal:"Hay una señal reciente que merece atención, pero una sola medición no establece una tendencia. Valora cómo te sientes antes de entrenar.",no_repeated_signal:"No se identifican señales desfavorables repetidas en los registros recientes. Esto no garantiza por sí solo que estés recuperado.",no_recovery_data:"Aún no hay registros de recuperación o sueño suficientes para contextualizar la carga."}[status];
+ return {profileId,windowDays:days,training:{sessions7d:sessions.filter(at=>at>=recentCut).length,sessions28d:sessions.length},recovery:{entries28d:recovery.length,sleepEntries28d:sleep.length,latest,latestSleep,signals7d:signals},context:{recoveryEntriesWithin24hOfTraining:nearby.length,trainingSessionsNearRecoveryEntries:paired.size,description:"Coincidencia temporal dentro de 24 horas; no implica que una sesión haya causado los cambios percibidos."},status,repeatedSignals:repeated,message,note:"Solo se consideran registros del perfil activo y de los últimos "+days+" días. Las señales repetidas son descriptivas, no diagnósticas. Datos ausentes, inválidos o antiguos no se convierten en cero."};
+}
