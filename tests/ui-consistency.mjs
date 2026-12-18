@@ -44,5 +44,24 @@ assert.match(app, /quickActionRecent/, 'Quick registration must expose recent re
 assert.match(app, /quickFavorites/, 'Quick registration favorites must be saved per active profile');
 assert.match(app, /data-quick-repeat/, 'Recent records must be reusable from quick registration');
 assert.match(css, /\.quick-action-fab/, 'Quick registration button must be styled');
-assert.match(css, /\.quick-action-sheet/, 'Quick registration sheet must be styled responsively');
-console.log('PASS: NIÚMI navigation, dashboard, shortcuts, mobile icons, responsive styles and cache version are consistent.');
+assert.match(css, /\\.quick-action-sheet/, 'Quick registration sheet must be styled responsively');
+
+// Mobile navigation and quick-entry regression coverage.
+assert.match(html, /id="sidebarBackdrop"/, 'Mobile navigation must provide an outside-tap backdrop');
+assert.match(html, /aria-expanded="false"/, 'Mobile navigation controls must expose their closed state');
+assert.match(app, /function setSidebarOpen\\(open\\)/, 'Sidebar state must be managed through one consistent function');
+assert.match(app, /e\\.key===?["']Escape["']|e\\.key\\s*===?\\s*["']Escape["']/, 'Dialogs and mobile navigation must support Escape dismissal');
+assert.match(app, /getClientRects\\(\\)\\.length/, 'Quick-entry focus containment must ignore hidden controls');
+assert.match(app, /if\\(!items\\.includes\\(active\\)\\)/, 'Focus must return inside the quick-entry dialog when it starts outside');
+assert.match(app, /active===first[\\s\\S]*active===last/, 'Quick-entry focus must wrap in both Tab directions');
+assert.match(css, /\\.quick-action-sheet \\.field input,[\\s\\S]*font-size:16px/, 'Mobile quick-entry controls must prevent iOS automatic zoom');
+assert.match(css, /scroll-padding-block:20px[\\s\\S]*scroll-margin-block:18px/, 'Mobile form fields must remain reachable while scrolling');
+assert.match(css, /min-height:104px/, 'Mobile textareas must provide a usable typing area');
+
+const quickKinds = ['nutricion', 'hidratacion', 'ejercicio', 'sueno', 'habitos', 'progreso', 'suplementos', 'medicamentos'];
+for (const kind of quickKinds) {
+  assert.match(app, new RegExp('\\\\["' + kind + '"'), `Quick registration must expose the ${kind} shortcut`);
+  assert.match(app, new RegExp('\\n' + kind + ':\\\\{icon:'), `Quick registration must have a form configuration for ${kind}`);
+}
+assert.match(app, /form\\.addEventListener\\(["']submit["'][\\s\\S]*?validateForm\\(form\\)[\\s\\S]*?saveRecord\\(/, 'Quick-entry submission must preserve validation and the existing save pipeline');
+console.log('PASS: NIÚMI navigation, dashboard, shortcuts, mobile icons, responsive styles, focus containment and quick-entry forms are consistent.');
