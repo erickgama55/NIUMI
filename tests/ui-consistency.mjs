@@ -7,6 +7,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
 const css = fs.readFileSync(path.join(root, 'styles.css'), 'utf8');
+const polish = fs.readFileSync(path.join(root, 'ui-polish.mjs'), 'utf8');
+const polishCss = fs.readFileSync(path.join(root, 'ui-polish.css'), 'utf8');
 const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
 
 const symbols = new Set([...html.matchAll(/<symbol id="i-([a-z0-9-]+)"/g)].map(match => match[1]));
@@ -85,3 +87,10 @@ assert.match(app, /const captureDraft=\(\)=>\{if\(currentKind&& !wrap\.hidden\)d
 assert.match(app, /const restored=record\?\.data\|\|drafts\.get\(kind\)/, 'Reopening a quick-entry category must restore its draft unless repeating a saved record');
 assert.match(app, /close\(\);drafts\.delete\(kind\);toast\("Registro guardado\."/,'A successfully saved quick-entry form must clear only its own draft after closing');
 console.log('PASS: NIÚMI navigation, dashboard, shortcuts, mobile icons, responsive styles, focus containment and quick-entry forms are consistent.');
+
+// The drawer has exactly one owner: app.js. ui-polish must not create a competing backdrop,
+// mutate drawer state, or install a second set of navigation/keyboard listeners.
+assert.doesNotMatch(polish, /getElementById\(["']sidebar["']\)|drawer-backdrop|drawerOpen\(|syncDrawer\(|closeDrawer\(|MutationObserver\(syncDrawer/, 'UI polish must not own or observe sidebar state');
+assert.doesNotMatch(polishCss, /drawer-backdrop|body\\.drawer-open/, 'UI polish CSS must not define a second drawer backdrop or scroll-lock state');
+assert.match(app, /function setSidebarOpen\(open\)/, 'app.js must remain the single owner of drawer open/close state');
+assert.match(app, /function navigate\(key\)[\\s\\S]*?setSidebarOpen\(false\)/, 'Navigating to a section must close the drawer through the single owner');
