@@ -60,10 +60,11 @@ assert.doesNotMatch(app,/sidebar\.style\.setProperty\("(?:display|visibility|poi
 assert.match(css,/\.sidebar\[hidden\]\{display:none!important\}/,'A closed sidebar must be absent from layout');
 assert.match(css,/\.sidebar\[hidden\]\{[^}]*visibility:hidden!important;pointer-events:none!important\}/,'A closed sidebar must be hidden and non-interactive');
 assert.match(css,/\.sidebar-backdrop\[hidden\][^}]*display:none!important/,'A closed backdrop must be absent from rendering');
-assert.match(css,/transition:transform \.26s cubic-bezier\(\.22,\.8,\.25,1\),display \.26s allow-discrete/,'Sidebar motion must use a CSS-only progressive transition with a discrete-display fallback');
-assert.match(css,/transition:opacity \.22s ease,display \.22s allow-discrete/,'Backdrop must fade without changing JavaScript visibility timing');
-assert.match(css,/@starting-style/,'Newly shown drawer and backdrop must have a defined entrance state');
-assert.match(css,/@media\(prefers-reduced-motion:reduce\)[\s\S]*?\.sidebar,\.sidebar-backdrop\{transition:none!important\}/,'Drawer transitions must respect reduced-motion preferences');
+assert.match(css,/\.sidebar\.open\{animation:niumi-drawer-enter \.28s cubic-bezier\(\.22,\.8,\.25,1\) both\}/,'Drawer entrance must replay on every open-class activation');
+assert.match(css,/\.sidebar-backdrop:not\(\[hidden\]\)\{display:block;animation:niumi-backdrop-enter \.22s ease both\}/,'Backdrop fade must replay on each visible state');
+assert.match(css,/@keyframes niumi-drawer-enter[\\s\\S]*?from\\{transform:translateX\\(-105%\\)\\}[\\s\\S]*?to\\{transform:translateX\\(0\\)\\}/,'Drawer entrance keyframes must slide from off-canvas to its open position');
+assert.match(css,/@media\(prefers-reduced-motion:reduce\)[\s\S]*?animation:none!important/,'Drawer animation must respect reduced-motion preferences');
+assert.doesNotMatch(css,/@starting-style|allow-discrete/,'Drawer animation must not depend on discrete display transitions unsupported by some Safari versions');
 assert.match(app,/const path=typeof e\.composedPath==="function"\?e\.composedPath\(\):\[\];const nav=path\.find\(node=>node instanceof Element&&node\.matches\("#sidebar \\[data-page\\]"\)\)/,'Sidebar navigation must resolve tapped SVG and nested elements through the composed event path');
 assert.match(html,/aria-expanded="false"/,'Mobile navigation controls must expose their closed state');
 assert.ok(app.includes('function setSidebarOpen(open)'), 'Sidebar state must be managed through one consistent function');
