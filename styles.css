@@ -515,9 +515,9 @@ body[data-experience-mode="advanced"] .module-card [data-advanced-only]{display:
 
 
 /* Mobile navigation drawer: backdrop, scroll lock and safe-area behavior */
-.sidebar-backdrop{display:none}
+.sidebar-backdrop,.sidebar-backdrop[hidden]{display:none!important}
 @media(max-width:700px){
- .sidebar-backdrop:not([hidden]){display:block;position:fixed;inset:0;z-index:19;border:0;padding:0;background:#10251f88;backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px)}
+ .sidebar-backdrop:not([hidden]){display:block!important;position:fixed;inset:0;z-index:19;border:0;padding:0;background:rgba(16,37,31,.48);backdrop-filter:none;-webkit-backdrop-filter:none}
  body.sidebar-open{overflow:hidden}
  .sidebar{z-index:20;overscroll-behavior:contain}
  .sidebar .side-scroll{min-height:0;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
