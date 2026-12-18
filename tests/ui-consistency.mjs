@@ -59,10 +59,17 @@ assert.match(css, /\.quick-action-sheet \.field input,[\s\S]*font-size:16px/, 'M
 assert.match(css, /scroll-padding-block:20px[\s\S]*scroll-margin-block:18px/, 'Mobile form fields must remain reachable while scrolling');
 assert.match(css, /min-height:104px/, 'Mobile textareas must provide a usable typing area');
 
+assert.match(app, /const quickActionRequiredFields=\{nutricion:\["food"\],hidratacion:\["amount"\],ejercicio:\["activity"\],sueno:\["hours"\],habitos:\["habit"\],progreso:\["measure","value"\],suplementos:\["product"\],medicamentos:\["medicine"\]\}/, 'Each quick-entry category must define its essential required fields');
+assert.match(app, /control\.required=true;control\.setAttribute\("aria-required","true"\)/, 'Essential quick-entry fields must be enforced and announced accessibly');
+
 const quickKinds = ['nutricion', 'hidratacion', 'ejercicio', 'sueno', 'habitos', 'progreso', 'suplementos', 'medicamentos'];
 for (const kind of quickKinds) {
   assert.ok(app.includes('["' + kind + '"'), 'Quick registration must expose the ' + kind + ' shortcut');
   assert.ok(app.includes('\n' + kind + ':{icon:'), 'Quick registration must have a form configuration for ' + kind);
 }
 assert.match(app, /form\.addEventListener\(["']submit["'][\s\S]*?validateForm\(form\)[\s\S]*?saveRecord\(/, 'Quick-entry submission must preserve validation and the existing save pipeline');
+assert.match(app, /const drafts=new Map\(\)/, 'Quick-entry forms must retain separate unsaved drafts by category');
+assert.match(app, /const captureDraft=\(\)=>\{if\(currentKind&& !wrap\.hidden\)drafts\.set\(currentKind,Object\.fromEntries\(new FormData\(form\)\.entries\(\)\)\)\}/, 'Leaving a quick-entry form must preserve its entered values');
+assert.match(app, /const restored=record\?\.data\|\|drafts\.get\(kind\)/, 'Reopening a quick-entry category must restore its draft unless repeating a saved record');
+assert.match(app, /close\(\);drafts\.delete\(kind\);toast\("Registro guardado\."/,'A successfully saved quick-entry form must clear only its own draft after closing');
 console.log('PASS: NIÚMI navigation, dashboard, shortcuts, mobile icons, responsive styles, focus containment and quick-entry forms are consistent.');
