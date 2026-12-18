@@ -1,0 +1,83 @@
+const profileOf = record => record?.profileId || "owner";
+const finiteOptional = value => value === "" || value === null || value === undefined || Number.isFinite(Number(value));
+
+/** Builds a local execution form from the immutable routine snapshot on an Agenda entry. */
+export function buildTrainingExecutionDraft({entry,profileId="owner"}={}) {
+  if(!entry||entry.kind!=="agenda"||!/entrenamiento/i.test(String(entry.data?.type||"")))
+    return {status:"invalid_entry",exercises:[],message:"La entrada no es una sesión de entrenamiento de Agenda."};
+  if(profileOf(entry)!==profileId)
+    return {status:"profile_mismatch",exercises:[],message:"La sesión no pertenece al perfil activo."};
+  if(String(entry.data?.status||"").toLocaleLowerCase("es-MX")==="cancelado")
+    return {status:"cancelled",exercises:[],message:"La sesión está cancelada y no puede iniciarse."};
+  const snapshot=entry.data?.routineSnapshot;
+  if(!snapshot||!Array.isArray(snapshot.exercises)||!snapshot.exercises.length)
+    return {status:"routine_missing",exercises:[],message:"Esta sesión no tiene una rutina estructurada vinculada."};
+  return {
+    status:"ready",
+    agendaId:entry.id,
+    profileId,
+    routineName:String(snapshot.name||entry.data.routineName||"Rutina"),
+    sessionTitle:String(entry.data.title||"Entrenamiento"),
+    exercises:snapshot.exercises.map((item,index)=>({
+      index,
+      name:String(item.name||"Ejercicio"),
+      plannedSets:item.sets??null,
+      plannedReps:item.reps??"",
+      plannedRest:item.rest??null,
+      plannedLoad:item.load??null,
+      completed:false,
+      actualSets:"",
+      actualReps:"",
+      actualLoad:""
+    })),
+    message:"Marca únicamente los ejercicios que realmente realizaste. Los parámetros planificados son una referencia, no un registro de ejecución."
+  };
+}
+
+/** Converts only explicitly completed exercises into a real exercise record. */
+export function createExerciseSessionRecord({entry,execution,profileId="owner",now=new Date(),idFactory=()=>globalThis.crypto?.randomUUID?.()||("exercise-"+Date.now())}={}) {
+  if(!entry||entry.kind!=="agenda"||profileOf(entry)!==profileId)throw new Error("La sesión no pertenece al perfil activo.");
+  if(!execution||execution.status!=="ready"||execution.agendaId!==entry.id||execution.profileId!==profileId)
+    throw new Error("La ejecución no corresponde a esta sesión o perfil.");
+  const completed=(execution.exercises||[]).filter(item=>item.completed===true);
+  if(!completed.length)throw new Error("Marca al menos un ejercicio que realmente hayas realizado.");
+  const exercises=completed.map(item=>{
+    if(!String(item.name||"").trim())throw new Error("Hay un ejercicio sin nombre.");
+    if(!finiteOptional(item.actualSets)||!finiteOptional(item.actualLoad))throw new Error("Revisa las series y la carga realizadas.");
+    const sets=item.actualSets===""||item.actualSets==null?null:Number(item.actualSets);
+    const load=item.actualLoad===""||item.actualLoad==null?null:Number(item.actualLoad);
+    if(sets!==null&&(!Number.isFinite(sets)||sets<=0))throw new Error("Las series realizadas deben ser mayores que cero.");
+    if(load!==null&&(!Number.isFinite(load)||load<0))throw new Error("La carga realizada no puede ser negativa.");
+    const reps=item.actualReps===""||item.actualReps==null?null:String(item.actualReps).trim();
+    return {name:String(item.name),sets,reps,load};
+  });
+  const createdAt=new Date(now).toISOString();
+  return {
+    id:idFactory(),profileId,kind:"ejercicio",createdAt,updatedAt:createdAt,source:"agenda-training-execution",
+    data:{
+      activity:String(entry.data?.title||"Entrenamiento"),
+      type:"Fuerza",
+      routineName:String(entry.data?.routineSnapshot?.name||entry.data?.routineName||""),
+      sourceAgendaId:entry.id,
+      exercises,
+      completedExerciseCount:exercises.length,
+      sessionStatus:"Parcial",
+      notes:"Registro creado a partir de ejercicios marcados explícitamente como realizados."
+    }
+  };
+}
+
+/** Marks Agenda complete only after a real exercise record has been created. */
+export function completeAgendaTrainingEntry({entry,exerciseRecord,profileId="owner",now=new Date()}={}) {
+  if(!entry||entry.kind!=="agenda"||profileOf(entry)!==profileId)throw new Error("La sesión no pertenece al perfil activo.");
+  if(!exerciseRecord||exerciseRecord.kind!=="ejercicio"||profileOf(exerciseRecord)!==profileId||
+     exerciseRecord.data?.sourceAgendaId!==entry.id||!Array.isArray(exerciseRecord.data?.exercises)||!exerciseRecord.data.exercises.length)
+    throw new Error("No existe un registro válido de ejercicios realizados para esta sesión.");
+  const completedAt=new Date(now).toISOString();
+  return {...entry,data:{...entry.data,status:"Realizado",completedAt,sourceExerciseRecordId:exerciseRecord.id},updatedAt:completedAt};
+}
+
+/** Detects an earlier execution for the same Agenda item within the active profile. */
+export function findExistingAgendaExerciseRecord(records=[],agendaId,profileId="owner") {
+  return (records||[]).find(record=>record.kind==="ejercicio"&&profileOf(record)===profileId&&record.data?.sourceAgendaId===agendaId)||null;
+}

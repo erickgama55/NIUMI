@@ -16,6 +16,7 @@ import { buildGamificationSnapshot } from "./gamification.mjs";
 import { buildIntegratedWellbeing, buildProgressTrend, buildFitoContext, applyRecipeSubstitution, buildAdaptiveRoutine, buildExperiencePresentation } from "./wellbeing-orchestrator.mjs";
 import { buildWeeklyTrainingAgendaDraft, materializeWeeklyTrainingAgendaDraft } from "./weekly-training-agenda.mjs";
 import { attachRoutineToAgendaEntry } from "./agenda-routine-link.mjs";
+import { buildTrainingExecutionDraft, createExerciseSessionRecord, completeAgendaTrainingEntry, findExistingAgendaExerciseRecord } from "./training-session-execution.mjs";
 import { compareUpdatedAt, shouldPreferLocal, makeDeleteTombstone } from "./sync-core.mjs";
 import { assertCurrentProfilePreferenceKey, assertCurrentProfileRecord, isCurrentProfilePreferenceKey, isCurrentProfileOutbox, isCurrentProfileRecord, normalizeProfilePreferenceKey } from "./profile-isolation.mjs";
 import { isAllowedFitoEndpoint } from "./fito-endpoint-security.mjs";
@@ -417,7 +418,50 @@ async function renderGamificationPage(){
  <section class="module-card game-section"><div class="panel-head"><div><p class="eyebrow">COLECCIÓN</p><h3>Insignias y logros</h3></div><span class="pill">${g.unlockedBadges} desbloqueadas</span></div><div class="game-badges">${g.badges.map(b=>`<article class="game-badge ${b.unlocked?"unlocked":"locked"}"><span class="badge-art"><svg><use href="#i-${b.icon}"/></svg></span><b>${esc(b.title)}</b><small>${esc(b.detail)}</small><em>${b.unlocked?"Desbloqueada":"Por descubrir"}</em></article>`).join("")}</div></section>
  <section class="module-card game-section"><div class="panel-head"><div><p class="eyebrow">HISTORIAL</p><h3>Experiencia ganada</h3></div></div><div class="list-stack">${g.awards.slice(-12).reverse().map(a=>`<div class="list-item"><div><b>${esc(a.label)}</b><small>${new Date(a.day+"T12:00:00").toLocaleDateString("es-MX")}</small></div><strong class="game-award">+${a.points} XP</strong></div>`).join("")||'<div class="empty-inline">Tus primeros puntos aparecerán al registrar una actividad de bienestar.</div>'}</div></section>`;
 }
-function weeklyTrainingAgendaPanel(){return `<article class="module-card"><p class="eyebrow">PLANIFICACIÓN CON TU APROBACIÓN</p><h3>Propuesta de entrenamientos de esta semana</h3><p>NIÚMI revisa tu objetivo, disponibilidad, Agenda y registros recientes de recuperación. Primero verás una propuesta; no se guarda nada hasta que confirmes.</p><div id="weeklyTrainingAgendaStatus" class="notice">Genera una propuesta para revisar los días disponibles.</div><div class="btn-row"><button class="btn btn-outline" id="generateWeeklyTrainingAgenda" type="button">Generar propuesta</button><button class="btn btn-gold" id="confirmWeeklyTrainingAgenda" type="button" disabled>Confirmar y agregar a Agenda</button></div><div id="weeklyTrainingAgendaPreview" class="list-stack" aria-live="polite"></div><p class="field-hint">Las sesiones se crean como Pendiente. La hora y el contenido específico quedan a tu elección. Puedes editarlas o cancelarlas desde el historial de Agenda.</p></article>`;}
+
+function trainingExecutionPanelMarkup(entry,draft){
+ const exercises=draft.exercises.map(item=>`<article class="list-item training-exercise-row"><div class="record-copy"><b>${esc(item.index+1+". "+item.name)}</b><small>Plan: ${item.plannedSets==null?"series por definir":esc(item.plannedSets)+" series"} · ${item.plannedReps?esc(item.plannedReps):"repeticiones por definir"} · ${item.plannedRest==null?"descanso por definir":esc(item.plannedRest)+" s"}${item.plannedLoad==null?"":" · "+esc(item.plannedLoad)+" kg"}</small><label class="field"><input type="checkbox" data-exercise-done="${item.index}"> Marcar como realizado</label><div class="form-grid"><div class="field"><label>Series realizadas</label><input type="number" min="0.5" step="0.5" data-actual-sets="${item.index}" placeholder="Sin dato"></div><div class="field"><label>Repeticiones realizadas</label><input type="text" data-actual-reps="${item.index}" placeholder="Ej. 10, 10, 8"></div><div class="field"><label>Carga real (kg)</label><input type="number" min="0" step="any" data-actual-load="${item.index}" placeholder="Sin dato"></div></div></div></article>`).join("");
+ return `<article class="module-card" id="trainingExecutionCard"><p class="eyebrow">REGISTRO DE EJECUCIÓN REAL</p><h3>${esc(draft.routineName)}</h3><p>${esc(draft.sessionTitle)}</p><div class="notice">${esc(draft.message)} Los campos vacíos permanecerán como datos desconocidos.</div><div class="list-stack">${exercises}</div><div class="btn-row"><button class="btn btn-gold" id="saveTrainingExecution" type="button">Guardar ejercicios realizados y finalizar sesión</button><button class="btn btn-outline" id="cancelTrainingExecution" type="button">Cerrar sin guardar</button></div><div class="field-hint" id="trainingExecutionStatus" aria-live="polite"></div></article>`;
+}
+async function openTrainingExecution(agendaId){
+ const entry=await getRecord(agendaId),host=$("#trainingExecutionPanel");
+ if(!entry||!host){toast("No se encontró la sesión en el perfil activo.");return;}
+ const draft=buildTrainingExecutionDraft({entry,profileId:activeProfileId});
+ if(draft.status!=="ready"){toast(draft.message);return;}
+ host.innerHTML=trainingExecutionPanelMarkup(entry,draft);host.scrollIntoView({behavior:"smooth",block:"start"});
+ $("#cancelTrainingExecution")?.addEventListener("click",()=>{host.innerHTML="";});
+ $("#saveTrainingExecution")?.addEventListener("click",async buttonEvent=>{
+  const button=buttonEvent.currentTarget;button.disabled=true;
+  const status=$("#trainingExecutionStatus");
+  try{
+   const latest=await getRecord(agendaId);
+   if(!latest||(latest.profileId||"owner")!==activeProfileId)throw new Error("La sesión ya no pertenece al perfil activo.");
+   const all=await allRecords(),existing=findExistingAgendaExerciseRecord(all,agendaId,activeProfileId);
+   if(existing){
+    const updated=completeAgendaTrainingEntry({entry:latest,exerciseRecord:existing,profileId:activeProfileId,now:new Date()});
+    await saveRecord(updated);
+    if(status)status.textContent="Esta sesión ya tenía un registro real. Se evitó duplicarlo y se sincronizó su estado como Realizado.";
+    loadHistory("agenda");loadHistory("ejercicio");refreshDashboard();return;
+   }
+   const execution={...draft,exercises:draft.exercises.map(item=>{
+    const index=item.index;
+    return {...item,completed:host.querySelector('[data-exercise-done="'+index+'"]')?.checked===true,
+     actualSets:host.querySelector('[data-actual-sets="'+index+'"]')?.value??"",
+     actualReps:host.querySelector('[data-actual-reps="'+index+'"]')?.value??"",
+     actualLoad:host.querySelector('[data-actual-load="'+index+'"]')?.value??""};
+   })};
+   const record=createExerciseSessionRecord({entry:latest,execution,profileId:activeProfileId,now:new Date()});
+   await saveRecord(record);
+   const completed=completeAgendaTrainingEntry({entry:latest,exerciseRecord:record,profileId:activeProfileId,now:new Date()});
+   await saveRecord(completed);
+   if(status)status.textContent=record.data.exercises.length+" ejercicio(s) guardado(s) como realizados. La sesión quedó marcada como Realizado.";
+   loadHistory("agenda");loadHistory("ejercicio");loadModuleInsights("agenda");refreshDashboard();
+   toast("Entrenamiento registrado. No se modificó la rutina original.");
+  }catch(error){if(status)status.textContent=error.message;toast(error.message);button.disabled=false;}
+ });
+}
+
+function weeklyTrainingAgendaPanel(){return `<article class="module-card"><p class="eyebrow">PLANIFICACIÓN CON TU APROBACIÓN</p><h3>Propuesta de entrenamientos de esta semana</h3><p>NIÚMI revisa tu objetivo, disponibilidad, Agenda y registros recientes de recuperación. Primero verás una propuesta; no se guarda nada hasta que confirmes.</p><div id="weeklyTrainingAgendaStatus" class="notice">Genera una propuesta para revisar los días disponibles.</div><div class="btn-row"><button class="btn btn-outline" id="generateWeeklyTrainingAgenda" type="button">Generar propuesta</button><button class="btn btn-gold" id="confirmWeeklyTrainingAgenda" type="button" disabled>Confirmar y agregar a Agenda</button></div><div id="weeklyTrainingAgendaPreview" class="list-stack" aria-live="polite"></div><div id="trainingExecutionPanel"></div><p class="field-hint">Las sesiones se crean como Pendiente. La hora y el contenido específico quedan a tu elección. Puedes editarlas o cancelarlas desde el historial de Agenda.</p></article>`;}
 function bindWeeklyTrainingAgenda(){
  let draft=null,routines=[];
  const status=$("#weeklyTrainingAgendaStatus"),preview=$("#weeklyTrainingAgendaPreview"),confirmButton=$("#confirmWeeklyTrainingAgenda");
@@ -933,7 +977,7 @@ function validateForm(form){
  return true;
 }
 async function loadProfile(){let p=await getPref("profile")||{};Object.entries(p).forEach(([k,v])=>{let el=document.querySelector(`[name="${k}"]`);if(el)el.value=v})}
-async function loadHistory(key){let el=$("#history-"+key);if(!el)return;let search=$("#search-"+key)?.value.trim().toLowerCase()||"",date=$("#date-"+key)?.value||"";let recs=(await allRecords()).filter(r=>r.kind===key).filter(r=>!date||localDateKey(r.createdAt)===date).filter(r=>!search||JSON.stringify(r.data).toLowerCase().includes(search)).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,100);if(!recs.length){el.innerHTML='<div class="empty-inline">Aún no hay registros.</div>';return}el.innerHTML=recs.map(r=>{let vals=Object.values(r.data).filter(Boolean);let title=vals[0]||labels[key];let sub=vals.slice(1,3).join(" · ");return `<div class="list-item"><div class="record-copy"><b>${esc(title)}</b><small>${esc(sub||new Date(r.createdAt).toLocaleString("es-MX"))}</small><small>Creado: ${new Date(r.createdAt).toLocaleString("es-MX")}${r.updatedAt?` · Modificado: ${new Date(r.updatedAt).toLocaleString("es-MX")}`:""}</small></div><div class="record-actions"><button class="mini-btn" data-edit="${esc(r.id)}" aria-label="Editar registro">Editar</button><button class="mini-btn danger" data-delete="${esc(r.id)}" aria-label="Eliminar registro">Eliminar</button></div></div>`}).join("");el.querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>editRecord(b.dataset.edit,key));el.querySelectorAll("[data-delete]").forEach(b=>b.onclick=()=>deleteRecord(b.dataset.delete,key))}
+async function loadHistory(key){let el=$("#history-"+key);if(!el)return;let search=$("#search-"+key)?.value.trim().toLowerCase()||"",date=$("#date-"+key)?.value||"";let recs=(await allRecords()).filter(r=>r.kind===key).filter(r=>!date||localDateKey(r.createdAt)===date).filter(r=>!search||JSON.stringify(r.data).toLowerCase().includes(search)).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,100);if(!recs.length){el.innerHTML='<div class="empty-inline">Aún no hay registros.</div>';return}el.innerHTML=recs.map(r=>{let vals=Object.values(r.data).filter(Boolean);let title=vals[0]||labels[key];let sub=vals.slice(1,3).join(" · ");const canStart=key==="agenda"&&/entrenamiento/i.test(String(r.data?.type||""))&&r.data?.routineSnapshot?.exercises?.length&&!r.data?.sourceExerciseRecordId;return `<div class="list-item"><div class="record-copy"><b>${esc(title)}</b><small>${esc(sub||new Date(r.createdAt).toLocaleString("es-MX"))}</small><small>Creado: ${new Date(r.createdAt).toLocaleString("es-MX")}${r.updatedAt?` · Modificado: ${new Date(r.updatedAt).toLocaleString("es-MX")}`:""}</small>${r.data?.routineName?`<small>Rutina: ${esc(r.data.routineName)} · ${r.data.routineSnapshot?.exercises?.length||0} ejercicios</small>`:""}${r.data?.status?`<small>Estado: ${esc(r.data.status)}</small>`:""}</div><div class="record-actions">${canStart?`<button class="mini-btn" data-start-training="${esc(r.id)}">Iniciar sesión</button>`:""}<button class="mini-btn" data-edit="${esc(r.id)}" aria-label="Editar registro">Editar</button><button class="mini-btn danger" data-delete="${esc(r.id)}" aria-label="Eliminar registro">Eliminar</button></div></div>`}).join("");el.querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>editRecord(b.dataset.edit,key));el.querySelectorAll("[data-delete]").forEach(b=>b.onclick=()=>deleteRecord(b.dataset.delete,key));el.querySelectorAll("[data-start-training]").forEach(b=>b.onclick=()=>openTrainingExecution(b.dataset.startTraining));}
 async function refreshDashboard(){
  if(!db)return;
  const all=await allRecords(),today=localDateKey(new Date()),tod=all.filter(r=>localDateKey(r.createdAt)===today);
