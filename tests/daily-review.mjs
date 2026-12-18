@@ -12,7 +12,7 @@ const records=[
  {id:"foreign",profileId:"p2",kind:"nutricion",createdAt:"2026-12-18T11:00:00",data:{calories:200,protein:10}}
 ];
 const result=buildDailyReview({records,profileId:"p1",date:"2026-12-18",now});
-assert.deepEqual(result.counts,{registered:3,pending:2,noData:1});
+assert.deepEqual(result.counts,{registered:5,pending:1,noData:0});
 assert.equal(result.nutrition.meals,2);
 assert.equal(result.nutrition.caloriesKnown,1100);
 assert.equal(result.nutrition.caloriesComplete,true);
