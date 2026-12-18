@@ -1,0 +1,114 @@
+const finite=value=>value!==null&&value!==undefined&&value!==""&&Number.isFinite(Number(value));
+const number=value=>finite(value)?Number(value):null;
+const profileOf=record=>record?.profileId||"owner";
+const timestamp=value=>{const parsed=Date.parse(value);return Number.isFinite(parsed)?parsed:null;};
+const normalizeExerciseName=value=>String(value??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("es-MX").replace(/[^a-z0-9]+/g," ").trim();
+const normalizeReps=value=>String(value??"").trim().replace(/\s+/g,"").replace(/[–—]/g,"-");
+
+/** Parse only explicit repetition counts. Ranges and prose stay unknown. */
+function parseRepetitions(value,sets){
+ if(value===null||value===undefined||value==="")return {total:null,perSet:null,derivedSets:null};
+ const raw=String(value).trim();
+ if(/^\d+(?:\.\d+)?(?:\s*[,;]\s*\d+(?:\.\d+)?)+$/.test(raw)){
+  const values=raw.split(/[,;]/).map(part=>Number(part.trim()));
+  return {total:values.reduce((sum,item)=>sum+item,0),perSet:null,derivedSets:values.length};
+ }
+ if(/^\d+(?:\.\d+)?$/.test(raw)){
+  const perSet=Number(raw),count=number(sets);
+  return {total:count===null?null:perSet*count,perSet,derivedSets:null};
+ }
+ return {total:null,perSet:null,derivedSets:null};
+}
+function exerciseRows(record){
+ const data=record?.data||{};
+ if(Array.isArray(data.exercises)){
+  return data.exercises.map(item=>({
+   name:String(item?.name||"").trim(),sets:number(item?.sets),reps:item?.reps??null,load:number(item?.load)
+  })).filter(item=>item.name);
+ }
+ const name=String(data.activity||data.exercise||"").trim();
+ if(!name)return [];
+ return [{name,sets:number(data.sets),reps:data.reps??null,load:number(data.load)}];
+}
+function normalizedStatus(value){return String(value??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("es-MX").trim();}
+
+/**
+ * Aggregates only explicitly recorded exercise sessions from the active profile.
+ * Volume is calculated only where both load and explicit repetition counts exist.
+ */
+export function buildTrainingProgress({records=[],profileId="owner",now=new Date(),exerciseName="",windowDays=90}={}){
+ const end=now instanceof Date?now.getTime():Date.parse(now);
+ const safeEnd=Number.isFinite(end)?end:Date.now();
+ const start=safeEnd-Math.max(1,Number(windowDays)||90)*86400000;
+ const scoped=(records||[]).filter(record=>profileOf(record)===profileId);
+ const sessions=scoped.filter(record=>record.kind==="ejercicio").map(record=>{
+  const at=timestamp(record.createdAt);
+  if(at===null||at>safeEnd)return null;
+  const exercises=exerciseRows(record).map(item=>{
+   const parsed=parseRepetitions(item.reps,item.sets);
+   const sets=item.sets??parsed.derivedSets;
+   const volume=item.load!==null&&parsed.total!==null?item.load*parsed.total:null;
+   return {...item,sets,repsTotal:parsed.total,volume,repScheme:normalizeReps(item.reps)};
+  });
+  return {id:record.id||null,date:record.createdAt,at,exercises};
+ }).filter(Boolean).sort((a,b)=>a.at-b.at);
+ const inWindow=sessions.filter(session=>session.at>=start);
+ const recent=inWindow.filter(session=>session.at>=safeEnd-7*86400000);
+ const aggregate=rows=>{
+  const exercises=rows.flatMap(session=>session.exercises);
+  const knownVolumes=exercises.filter(item=>item.volume!==null);
+  const knownSets=exercises.filter(item=>item.sets!==null);
+  return {
+   sessions:rows.length,
+   exercises:exercises.length,
+   sets:knownSets.reduce((sum,item)=>sum+item.sets,0),
+   exercisesWithKnownSets:knownSets.length,
+   volume:knownVolumes.length?knownVolumes.reduce((sum,item)=>sum+item.volume,0):null,
+   exercisesWithKnownVolume:knownVolumes.length,
+   exercisesMissingVolume:exercises.length-knownVolumes.length
+  };
+ };
+ const week=aggregate(recent),period=aggregate(inWindow);
+ const agenda=scoped.filter(record=>record.kind==="agenda"&&/entrenamiento/i.test(String(record.data?.type||"")));
+ const agendaSummary={
+  completed:agenda.filter(record=>normalizedStatus(record.data?.status)==="realizado").length,
+  scheduled:agenda.filter(record=>["pendiente","confirmado"].includes(normalizedStatus(record.data?.status))).length,
+  cancelled:agenda.filter(record=>normalizedStatus(record.data?.status)==="cancelado").length,
+  linked:agenda.filter(record=>Array.isArray(record.data?.routineSnapshot?.exercises)&&record.data.routineSnapshot.exercises.length>0).length
+ };
+ const names=new Map();
+ for(const session of inWindow)for(const item of session.exercises){
+  const key=normalizeExerciseName(item.name);
+  if(key&&!names.has(key))names.set(key,item.name);
+ }
+ const selectedKey=normalizeExerciseName(exerciseName);
+ const history=selectedKey?inWindow.flatMap(session=>session.exercises.filter(item=>normalizeExerciseName(item.name)===selectedKey).map(item=>({
+  date:session.date,sessionId:session.id,name:item.name,sets:item.sets,reps:item.reps,load:item.load,volume:item.volume
+ }))).sort((a,b)=>timestamp(a.date)-timestamp(b.date)):[];
+ const loadRows=history.filter(item=>item.load!==null);
+ const latest=loadRows.at(-1)||null;
+ const bestLoad=loadRows.length?Math.max(...loadRows.map(item=>item.load)):null;
+ let comparison={status:"insufficient_data",change:null,changePercent:null,previous:null,latest};
+ if(loadRows.length>=2){
+  const previous=loadRows.at(-2);
+  if(normalizeReps(previous.reps)===normalizeReps(latest.reps)){
+   const change=latest.load-previous.load;
+   comparison={status:"comparable",change,changePercent:previous.load>0?change/previous.load*100:null,previous,latest};
+  }else comparison={status:"different_rep_scheme",change:null,changePercent:null,previous,latest};
+ }
+ const weeklyBuckets=[];
+ for(let offset=3;offset>=0;offset--){
+  const bucketEnd=safeEnd-offset*7*86400000;
+  const bucketStart=bucketEnd-7*86400000;
+  const bucket=aggregate(sessions.filter(session=>session.at>=bucketStart&&session.at<bucketEnd));
+  weeklyBuckets.push({start:new Date(bucketStart).toISOString(),end:new Date(bucketEnd).toISOString(),...bucket});
+ }
+ return {
+  profileId,windowDays:Math.max(1,Number(windowDays)||90),
+  week,period,agenda:agendaSummary,
+  exerciseNames:[...names.values()].sort((a,b)=>a.localeCompare(b,"es")),
+  selectedExercise:exerciseName||null,
+  history,bestLoad,comparison,weeklyBuckets,
+  note:"El volumen solo incluye ejercicios con carga y repeticiones calculables. No se estiman cargas corporales ni se convierten rangos en valores exactos."
+ };
+}

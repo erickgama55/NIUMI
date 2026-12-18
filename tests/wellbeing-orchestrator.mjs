@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import {buildTrainingProgress} from "../training-progress.mjs";
 import {buildIntegratedWellbeing,buildProgressTrend,buildFitoContext,applyRecipeSubstitution,buildExperiencePresentation,buildAdaptiveRoutine} from "../wellbeing-orchestrator.mjs";
 const now=new Date("2026-12-17T12:00:00Z");
 const records=[
@@ -180,3 +181,49 @@ assert.equal(findExistingAgendaExerciseRecord([performedRecord],executionEntry.i
 assert.equal(findExistingAgendaExerciseRecord([performedRecord],executionEntry.id,"profile-b"),null,"Execution history is isolated by profile.");
 assert.equal(findExistingAgendaExerciseRecord([{...performedRecord,data:{...performedRecord.data,sourceAgendaId:"other"}}],executionEntry.id,"profile-a"),null);
 console.log("NIÚMI Agenda training execution: PASS");
+
+
+const trainingRecords=[
+ {id:"squat-old",profileId:"profile-a",kind:"ejercicio",createdAt:new Date(now.getTime()-21*86400000).toISOString(),data:{exercises:[{name:"Sentadilla",sets:3,reps:"8, 8, 7",load:40},{name:"Prensa",sets:3,reps:"10",load:70}]}},
+ {id:"squat-new",profileId:"profile-a",kind:"ejercicio",createdAt:new Date(now.getTime()-7*86400000).toISOString(),data:{exercises:[{name:"Sentadilla",sets:3,reps:"8, 8, 8",load:45},{name:"Prensa",sets:3,reps:"10",load:null}]}},
+ {id:"manual",profileId:"profile-a",kind:"ejercicio",createdAt:new Date(now.getTime()-86400000).toISOString(),data:{activity:"Curl bíceps",sets:2,reps:"12",load:20}},
+ {id:"other-profile",profileId:"profile-b",kind:"ejercicio",createdAt:new Date(now.getTime()-86400000).toISOString(),data:{exercises:[{name:"Sentadilla",sets:5,reps:"10",load:200}]}},
+ {id:"agenda-done",profileId:"profile-a",kind:"agenda",createdAt:now.toISOString(),data:{type:"Entrenamiento",status:"Realizado",routineSnapshot:{exercises:[{name:"Sentadilla"}]}}},
+ {id:"agenda-pending",profileId:"profile-a",kind:"agenda",createdAt:now.toISOString(),data:{type:"Entrenamiento",status:"Pendiente"}},
+ {id:"agenda-cancelled",profileId:"profile-a",kind:"agenda",createdAt:now.toISOString(),data:{type:"Entrenamiento",status:"Cancelado"}}
+];
+const trainingProgress=buildTrainingProgress({records:trainingRecords,profileId:"profile-a",now,exerciseName:"sentadilla",windowDays:90});
+assert.equal(trainingProgress.period.sessions,3,"Only real exercise records from the active profile count as sessions.");
+assert.equal(trainingProgress.period.exercises,5);
+assert.equal(trainingProgress.period.sets,14);
+assert.equal(trainingProgress.period.volume,4580,"Volume is the sum of load multiplied by explicit total repetitions.");
+assert.equal(trainingProgress.period.exercisesWithKnownVolume,4);
+assert.equal(trainingProgress.period.exercisesMissingVolume,1);
+assert.equal(trainingProgress.week.sessions,2);
+assert.equal(trainingProgress.week.volume,1560);
+assert.equal(trainingProgress.agenda.completed,1);
+assert.equal(trainingProgress.agenda.scheduled,1);
+assert.equal(trainingProgress.agenda.cancelled,1);
+assert.equal(trainingProgress.agenda.linked,1);
+assert.equal(trainingProgress.bestLoad,45);
+assert.equal(trainingProgress.comparison.status,"different_rep_scheme","Load changes are not compared when the recorded rep scheme differs.");
+const comparable=buildTrainingProgress({records:[
+ {profileId:"profile-a",kind:"ejercicio",createdAt:"2026-12-01T10:00:00Z",data:{exercises:[{name:"Press",sets:3,reps:"8",load:40}]}},
+ {profileId:"profile-a",kind:"ejercicio",createdAt:"2026-12-08T10:00:00Z",data:{exercises:[{name:"Press",sets:3,reps:"8",load:42.5}]}}
+],profileId:"profile-a",now,exerciseName:"PRESS"});
+assert.equal(comparable.comparison.status,"comparable");
+assert.equal(comparable.comparison.change,2.5);
+assert.equal(comparable.comparison.changePercent,6.25);
+assert.equal(comparable.history.length,2);
+const unknownReps=buildTrainingProgress({records:[
+ {profileId:"profile-a",kind:"ejercicio",createdAt:"2026-12-10T10:00:00Z",data:{exercises:[{name:"Peso muerto",sets:3,reps:"8-10",load:60}]}}
+],profileId:"profile-a",now,exerciseName:"peso muerto"});
+assert.equal(unknownReps.period.volume,null,"Rep ranges must not be converted to invented exact repetitions.");
+assert.equal(unknownReps.period.exercisesMissingVolume,1);
+const legacy=buildTrainingProgress({records:[
+ {profileId:"profile-a",kind:"ejercicio",createdAt:"2026-12-10T10:00:00Z",data:{activity:"Remo",sets:3,reps:"10",load:30}}
+],profileId:"profile-a",now,exerciseName:"remo"});
+assert.equal(legacy.period.volume,900,"Legacy single-exercise records remain supported.");
+assert.equal(buildTrainingProgress({records:trainingRecords,profileId:"profile-b",now}).period.sessions,1,"Profiles remain isolated.");
+assert.equal(buildTrainingProgress({records:trainingRecords,profileId:"profile-a",now,exerciseName:"press"}).history.length,0);
+console.log("NIÚMI training progress analytics: PASS");
