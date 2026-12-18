@@ -91,6 +91,6 @@ console.log('PASS: NIÚMI navigation, dashboard, shortcuts, mobile icons, respon
 // The drawer has exactly one owner: app.js. ui-polish must not create a competing backdrop,
 // mutate drawer state, or install a second set of navigation/keyboard listeners.
 assert.doesNotMatch(polish, /getElementById\(["']sidebar["']\)|drawer-backdrop|drawerOpen\(|syncDrawer\(|closeDrawer\(|MutationObserver\(syncDrawer/, 'UI polish must not own or observe sidebar state');
-assert.doesNotMatch(polishCss, /drawer-backdrop|body\\.drawer-open/, 'UI polish CSS must not define a second drawer backdrop or scroll-lock state');
+assert.doesNotMatch(polishCss, /drawer-backdrop|drawer-open/, 'UI polish CSS must not define a second drawer backdrop or scroll-lock state');
 assert.match(app, /function setSidebarOpen\(open\)/, 'app.js must remain the single owner of drawer open/close state');
 assert.match(app, /function navigate\(key\)[\\s\\S]*?setSidebarOpen\(false\)/, 'Navigating to a section must close the drawer through the single owner');
