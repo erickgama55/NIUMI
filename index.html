@@ -41,10 +41,11 @@
       </details>
     </div>   <div class="sidebar-foot"><span class="live-dot"></span><span><b>Versión 3.3 · evolución integral</b><small>Nutrición · entrenamiento · planificación · seguimiento</small></span></div>
   </aside>
+  <button class="sidebar-backdrop" id="sidebarBackdrop" type="button" aria-label="Cerrar menú" hidden></button>
 
   <main class="main">
     <header class="topbar">
-      <button class="icon-btn menu-toggle" id="menuToggle" aria-label="Abrir menú"><svg class="ui-icon" aria-hidden="true"><use href="#i-menu"/></svg></button>
+      <button class="icon-btn menu-toggle" id="menuToggle" aria-label="Abrir menú" aria-controls="sidebar" aria-expanded="false"><svg class="ui-icon" aria-hidden="true"><use href="#i-menu"/></svg></button>
       <div class="crumb">NIÚMI <span>/</span> <b id="pageTitle">Inicio</b></div>
       <div class="top-actions"><span class="local-status"><i></i> Datos en este dispositivo</span><button class="avatar" id="accountBtn" aria-label="Cuenta">N</button></div>
     </header>
@@ -112,7 +113,7 @@
   </main>
 </div>
 <nav class="mobile-bar">
-  <button data-page="inicio" class="active"><svg class="mobile-icon" aria-hidden="true"><use href="#i-home"/></svg>Inicio</button><button data-page="nutricion"><svg class="mobile-icon" aria-hidden="true"><use href="#i-food"/></svg>Nutrición</button><button data-page="ejercicio"><svg class="mobile-icon" aria-hidden="true"><use href="#i-dumbbell"/></svg>Ejercicio</button><button data-page="gamificacion"><svg class="mobile-icon" aria-hidden="true"><use href="#i-trophy"/></svg>Logros</button><button id="mobileMenu"><svg class="mobile-icon" aria-hidden="true"><use href="#i-menu"/></svg>Más</button>
+  <button data-page="inicio" class="active"><svg class="mobile-icon" aria-hidden="true"><use href="#i-home"/></svg>Inicio</button><button data-page="nutricion"><svg class="mobile-icon" aria-hidden="true"><use href="#i-food"/></svg>Nutrición</button><button data-page="ejercicio"><svg class="mobile-icon" aria-hidden="true"><use href="#i-dumbbell"/></svg>Ejercicio</button><button data-page="gamificacion"><svg class="mobile-icon" aria-hidden="true"><use href="#i-trophy"/></svg>Logros</button><button id="mobileMenu" type="button" aria-label="Abrir más opciones" aria-controls="sidebar" aria-expanded="false"><svg class="mobile-icon" aria-hidden="true"><use href="#i-menu"/></svg>Más</button>
 </nav>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <section class="account-overlay hidden" id="accountOverlay" aria-modal="true" role="dialog" aria-labelledby="accountTitle">
