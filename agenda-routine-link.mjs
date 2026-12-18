@@ -38,7 +38,7 @@ export function attachRoutineToAgendaEntry({entry,routine,profileId="owner"}={})
         sourceUpdatedAt:routine.updatedAt||routine.createdAt||null,
         name:String(routine.data.name||"Rutina guardada"),
         goal:String(routine.data.goal||""),
-        frequency:finiteOrBlank(routine.data.frequency)&&routine.data.frequency!==""?Number(routine.data.frequency):null,
+        frequency:routine.data.frequency===null||routine.data.frequency===undefined||routine.data.frequency===""?null:(finiteOrBlank(routine.data.frequency)?Number(routine.data.frequency):null),
         exercises:snapshot
       }
     }
