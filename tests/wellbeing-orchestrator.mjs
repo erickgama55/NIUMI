@@ -182,7 +182,7 @@ assert.equal(findExistingAgendaExerciseRecord([performedRecord],executionEntry.i
 assert.equal(findExistingAgendaExerciseRecord([{...performedRecord,data:{...performedRecord.data,sourceAgendaId:"other"}}],executionEntry.id,"profile-a"),null);
 console.log("NIÚMI Agenda training execution: PASS");
 
-import {buildTrainingProgress} from "../training-progress.mjs";
+
 const trainingRecords=[
  {id:"squat-old",profileId:"profile-a",kind:"ejercicio",createdAt:new Date(now.getTime()-21*86400000).toISOString(),data:{exercises:[{name:"Sentadilla",sets:3,reps:"8, 8, 7",load:40},{name:"Prensa",sets:3,reps:"10",load:70}]}},
  {id:"squat-new",profileId:"profile-a",kind:"ejercicio",createdAt:new Date(now.getTime()-7*86400000).toISOString(),data:{exercises:[{name:"Sentadilla",sets:3,reps:"8, 8, 8",load:45},{name:"Prensa",sets:3,reps:"10",load:null}]}},
