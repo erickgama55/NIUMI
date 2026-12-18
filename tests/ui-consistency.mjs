@@ -55,6 +55,8 @@ assert.match(app, /document\.createElement\("button"\).*document\.body\.append\(
 assert.match(app, /if\(!open\)backdrop\?\.remove\(\)/, "Closing the mobile sidebar must remove the backdrop node from the DOM");
 assert.ok(app.includes('sidebar.style.setProperty("transform",open?"translateX(0)":"translateX(-105%)","important")'), "Mobile drawer must receive an explicit transform when opened or closed");
 assert.ok(app.includes('sidebar.toggleAttribute("hidden",!open);sidebar.style.setProperty("display",open?"flex":"none","important")'), "Closed mobile sidebar must be removed from rendering, not merely translated offscreen");
+assert.ok(app.includes("const wasOpen=sidebar.classList.contains(\"open\");const drawerMode=mobile||wasOpen||open"), "Closing an already-open drawer must not depend only on Safari media-query detection");
+assert.ok(css.includes(".sidebar[hidden]{display:none!important;visibility:hidden!important;pointer-events:none!important}"), "Hidden sidebar must be forcibly absent and non-interactive");
 assert.ok(app.includes('const path=typeof e.composedPath==="function"?e.composedPath():[];const nav=path.find(node=>node instanceof Element&&node.matches("#sidebar [data-page]"))'), "Sidebar navigation must resolve tapped SVG and nested elements through the composed event path");
 assert.match(css, /\.sidebar-backdrop\[hidden\]\{display:none!important\}/, "A closed sidebar backdrop must never remain rendered");
 assert.match(css, /backdrop-filter:none;-webkit-backdrop-filter:none/, "Mobile sidebar backdrop must avoid the iOS WebKit stale blur compositing bug");
