@@ -458,3 +458,27 @@ body[data-experience-mode="advanced"] .module-card [data-advanced-only]{display:
 .dashboard-recovery-grid b{font:650 15px Manrope;color:#393a34}
 .dashboard-recovery-detail{font-size:10px;line-height:1.6;color:#777970;margin:13px 0 4px}
 @media(max-width:700px){.daily-progress-grid{grid-template-columns:1fr}.dashboard-recovery-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.dashboard-recovery-head{align-items:flex-start;flex-direction:column}}
+
+
+/* Daily review: recorded facts, incomplete entries and unknowns stay distinct. */
+.daily-review-card,.daily-review-personal{margin-top:14px}
+.daily-review-toolbar{display:flex;align-items:flex-end;justify-content:space-between;gap:18px;flex-wrap:wrap;margin-bottom:15px}
+.daily-review-toolbar .field{min-width:190px;margin:0}
+.daily-review-counts{display:flex;gap:8px;flex-wrap:wrap}
+.daily-review-counts span{font-size:10px;color:var(--muted,#777970);padding:7px 9px;border:1px solid var(--line);border-radius:20px}
+.daily-review-areas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.daily-review-area{padding:13px;border:1px solid var(--line);border-radius:11px;background:#fff;min-width:0}
+.daily-review-area>div{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.daily-review-area b{font:650 12px Manrope;color:#393a34}
+.daily-review-area span{font-size:9px;padding:5px 8px;border-radius:20px;background:#f0eee8;color:#777970;white-space:nowrap}
+.daily-review-area p{font-size:10px;line-height:1.55;color:#777970;margin:8px 0 0}
+.daily-review-area.is-registered span{background:#e9f2e9;color:#426a48}
+.daily-review-area.is-pending span{background:#f7f0df;color:#8b6d2f}
+.daily-review-area.is-unknown span{background:#efefed;color:#777970}
+.daily-review-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin-top:14px}
+.daily-review-facts>div{padding:11px;border:1px solid var(--line);border-radius:10px;background:#fbfaf6;min-width:0}
+.daily-review-facts span{display:block;font-size:9px;color:#777970;margin-bottom:6px}
+.daily-review-facts b{font-size:11px;color:#393a34;overflow-wrap:anywhere}
+.daily-review-personal>h3{font:650 16px Manrope;margin:0 0 6px}
+.daily-review-personal>p:not(.eyebrow){font-size:10px;line-height:1.55;color:#777970;margin:0 0 14px}
+@media(max-width:700px){.daily-review-areas{grid-template-columns:1fr}.daily-review-facts{grid-template-columns:repeat(2,minmax(0,1fr))}.daily-review-toolbar{align-items:stretch;flex-direction:column}.daily-review-toolbar .field{width:100%}}
