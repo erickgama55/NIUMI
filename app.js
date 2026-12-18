@@ -1074,18 +1074,23 @@ function validateForm(form){
 }
 async function loadProfile(){let p=await getPref("profile")||{};Object.entries(p).forEach(([k,v])=>{let el=document.querySelector(`[name="${k}"]`);if(el)el.value=v})}
 async function loadHistory(key){let el=$("#history-"+key);if(!el)return;let search=$("#search-"+key)?.value.trim().toLowerCase()||"",date=$("#date-"+key)?.value||"";let recs=(await allRecords()).filter(r=>r.kind===key).filter(r=>!date||localDateKey(r.createdAt)===date).filter(r=>!search||JSON.stringify(r.data).toLowerCase().includes(search)).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,100);if(!recs.length){el.innerHTML='<div class="empty-inline">Aún no hay registros.</div>';return}el.innerHTML=recs.map(r=>{let vals=Object.values(r.data).filter(Boolean);let title=vals[0]||labels[key];let sub=vals.slice(1,3).join(" · ");const canStart=key==="agenda"&&/entrenamiento/i.test(String(r.data?.type||""))&&r.data?.routineSnapshot?.exercises?.length&&!r.data?.sourceExerciseRecordId;return `<div class="list-item"><div class="record-copy"><b>${esc(title)}</b><small>${esc(sub||new Date(r.createdAt).toLocaleString("es-MX"))}</small><small>Creado: ${new Date(r.createdAt).toLocaleString("es-MX")}${r.updatedAt?` · Modificado: ${new Date(r.updatedAt).toLocaleString("es-MX")}`:""}</small>${r.data?.routineName?`<small>Rutina: ${esc(r.data.routineName)} · ${r.data.routineSnapshot?.exercises?.length||0} ejercicios</small>`:""}${r.data?.status?`<small>Estado: ${esc(r.data.status)}</small>`:""}</div><div class="record-actions">${canStart?`<button class="mini-btn" data-start-training="${esc(r.id)}">Iniciar sesión</button>`:""}<button class="mini-btn" data-edit="${esc(r.id)}" aria-label="Editar registro">Editar</button><button class="mini-btn danger" data-delete="${esc(r.id)}" aria-label="Eliminar registro">Eliminar</button></div></div>`}).join("");el.querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>editRecord(b.dataset.edit,key));el.querySelectorAll("[data-delete]").forEach(b=>b.onclick=()=>deleteRecord(b.dataset.delete,key));el.querySelectorAll("[data-start-training]").forEach(b=>b.onclick=()=>openTrainingExecution(b.dataset.startTraining));}
+let dashboardRefreshSequence=0;
 async function refreshDashboard(){
  if(!db)return;
- const all=await allRecords(),today=localDateKey(new Date()),tod=all.filter(r=>localDateKey(r.createdAt)===today);
- const waterGoal=Number(await getPref("waterGoal"))||null;
- const meals=tod.filter(r=>r.kind==="nutricion"),ex=tod.filter(r=>r.kind==="ejercicio");
- const sleep=all.filter(r=>r.kind==="sueno").sort((a,b)=>b.createdAt.localeCompare(a.createdAt))[0];
- const targets=await getPref("nutritionTargets"),assessment=await getPref("personalizationConfig");
+ const refreshId=++dashboardRefreshSequence,profileId=activeProfileId,now=new Date();
+ const [all,rawWaterGoal,targets,assessment,assessmentResponses,experienceMode,smartMealCostOverrides]=await Promise.all([
+  allRecords(),getPref("waterGoal"),getPref("nutritionTargets"),getPref("personalizationConfig"),
+  getPref("assessmentResponses"),getPref("experienceMode"),getPref("smartMealCostOverrides")
+ ]);
+ if(refreshId!==dashboardRefreshSequence||profileId!==activeProfileId)return;
+ const today=localDateKey(now),tod=all.filter(r=>localDateKey(r.createdAt)===today);
+ const waterGoal=Number(rawWaterGoal)||null;
+ const meals=tod.filter(r=>r.kind==="nutricion");
  const recovery=all.filter(r=>r.kind==="recuperacion").sort((a,b)=>b.createdAt.localeCompare(a.createdAt))[0];
- const integrated=buildIntegratedWellbeing({records:all,profileId:activeProfileId,nutritionTargets:{confirmed:targets?.source==="confirmed-assessment",target:targets},waterGoal,assessment:assessment?.evaluation,recovery:recovery?{...recovery.data,recordedAt:recovery.createdAt}:null,preferences:{...(await getPref("assessmentResponses")||{}),experienceMode:await getPref("experienceMode")||"simple"},now:new Date()});
+ const integrated=buildIntegratedWellbeing({records:all,profileId,nutritionTargets:{confirmed:targets?.source==="confirmed-assessment",target:targets},waterGoal,assessment:assessment?.evaluation,recovery:recovery?{...recovery.data,recordedAt:recovery.createdAt}:null,preferences:{...(assessmentResponses||{}),experienceMode:experienceMode||"simple"},now});
  const snapshot=integrated.snapshot,action=integrated.nextAction;
- const trainingSummary=buildTrainingProgress({records:all,profileId:activeProfileId,now:new Date()});
- const recoveryInsights=buildTrainingRecoveryInsights({records:all,profileId:activeProfileId,now:new Date()});
+ const trainingSummary=buildTrainingProgress({records:all,profileId,now});
+ const recoveryInsights=buildTrainingRecoveryInsights({records:all,profileId,now});
  const dashboard=buildDashboardControlModel({snapshot,training:trainingSummary,recovery:recoveryInsights});
  const water=snapshot.water.consumed,mealCount=snapshot.meals.count,exerciseCount=snapshot.exercise.sessionsToday;
  const set=(id,value)=>{const el=$("#"+id);if(el)el.textContent=value};
@@ -1115,7 +1120,7 @@ async function refreshDashboard(){
  set("dashTrainingVolume",dashboard.training.volume7d===null?"No calculable":Math.round(dashboard.training.volume7d).toLocaleString("es-MX")+" kg");
 
  set("dashRecoveryDetail",dashboard.recovery.message);
- const reviewHome=buildDailyReviewDashboard({records:all,profileId:activeProfileId,now:new Date()});
+ const reviewHome=buildDailyReviewDashboard({records:all,profileId,now});
  const reviewHost=$("#dailyReviewHome");
  if(reviewHost){
   const statusText={registered:"Registrado",pending:"Pendiente",no_data:"Sin dato"};
@@ -1149,7 +1154,7 @@ async function refreshDashboard(){
    if(mealType){
     const inventory=all.filter(r=>r.kind==="inventario"&&r.data?.status==="Disponible").map(r=>r.data?.product).filter(Boolean);
     const config=assessment?.confirmed===true?assessment.evaluation?.hardConstraints||{}:{};
-    const overrides=await getPref("smartMealCostOverrides")||{};
+    const overrides=smartMealCostOverrides||{};
     const options=rankMealOptions(mealType,{calories:snapshot.calories.remaining,protein:snapshot.protein.remaining},Infinity,"",overrides,config);
     const ranked=options.map(meal=>({...meal,stockMatch:matchMealInventory(meal,inventory)})).sort((a,b)=>b.stockMatch.matchedCount-a.stockMatch.matchedCount||a.score-b.score).slice(0,2);
     if(ranked.length){
@@ -1159,7 +1164,7 @@ async function refreshDashboard(){
   }
   actionHost.innerHTML='<span class="daily-action-type">'+esc(action.title)+'</span><p>'+esc(action.message)+'</p>'+mealSuggestions+'<button class="btn btn-outline" type="button" data-open="'+dest+'">'+label+' →</button>';
  }
- const game=buildGamificationSnapshot(all,{now:new Date(),profileId:activeProfileId});set("dashGameLevel","Nivel "+game.level);set("dashGameXP",game.xp.toLocaleString("es-MX")+" XP");set("dashGameWeek",game.weekActiveDays+" / "+game.weekGoal);set("dashGameBadges",game.unlockedBadges+" / "+game.totalBadges);const gameBar=$("#dashGameBar");if(gameBar)gameBar.style.width=game.levelProgress+"%";set("dashGameNext",game.xpToNext?game.xpToNext+" XP para el siguiente nivel":"¡Nuevo nivel alcanzado!");
+ const game=buildGamificationSnapshot(all,{now,profileId});set("dashGameLevel","Nivel "+game.level);set("dashGameXP",game.xp.toLocaleString("es-MX")+" XP");set("dashGameWeek",game.weekActiveDays+" / "+game.weekGoal);set("dashGameBadges",game.unlockedBadges+" / "+game.totalBadges);const gameBar=$("#dashGameBar");if(gameBar)gameBar.style.width=game.levelProgress+"%";set("dashGameNext",game.xpToNext?game.xpToNext+" XP para el siguiente nivel":"¡Nuevo nivel alcanzado!");
  const consistency=integrated.consistency;set("dashConsistency",consistency.message+(integrated.progress.status==="trend_available"?" · Tendencia de peso: "+(integrated.progress.direction==="down"?"descendente":integrated.progress.direction==="up"?"ascendente":"estable"):" · Tendencia corporal pendiente de más mediciones"));
  const recent=all.sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,5);
  $("#recentList").innerHTML=recent.length?recent.map(r=>'<div class="recent-row"><span>'+esc(labels[r.kind]||r.kind)+' · '+esc(Object.values(r.data).find(Boolean)||"Registro")+'</span><small>'+new Date(r.createdAt).toLocaleString("es-MX")+'</small></div>').join(""):'<div class="empty-inline">Tus registros aparecerán aquí cuando comiences.</div>';
