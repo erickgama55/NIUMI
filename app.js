@@ -430,10 +430,17 @@ function bindWeeklyTrainingAgenda(){
   if(preview)preview.innerHTML=proposal.sessions.length?proposal.sessions.map((session,index)=>{
    const date=new Date(session.date+"T12:00:00");
    const options='<option value="">Sin rutina asignada</option>'+routines.map(routine=>'<option value="'+esc(routine.id)+'">'+esc(routine.data.name||"Rutina")+' · '+esc(routine.data.goal||"General")+' · '+(routine.data.exercises||[]).length+' ejercicios</option>').join("");
-   return '<div class="list-item weekly-training-session"><div><b>'+esc(date.toLocaleDateString("es-MX",{weekday:"long",day:"numeric",month:"long"}))+'</b><small>'+esc(session.title)+' · '+esc(session.status)+'</small><div class="field"><label for="weeklyRoutine-'+index+'">Rutina guardada para esta sesión</label><select id="weeklyRoutine-'+index+'" data-session-routine="'+index+'">'+options+'</select></div><small>La asignación copia los ejercicios y parámetros guardados. No modifica la rutina original.</small></div></div>';
+   return '<div class="list-item weekly-training-session"><div><b>'+esc(date.toLocaleDateString("es-MX",{weekday:"long",day:"numeric",month:"long"}))+'</b><small>'+esc(session.title)+' · '+esc(session.status)+'</small><div class="field"><label for="weeklyRoutine-'+index+'">Rutina guardada para esta sesión</label><select id="weeklyRoutine-'+index+'" data-session-routine="'+index+'">'+options+'</select></div><div class="field-hint" data-routine-detail="'+index+'">Selecciona una rutina para revisar sus ejercicios y parámetros guardados.</div><small>La asignación copia los ejercicios y parámetros guardados. No modifica la rutina original.</small></div></div>';
   }).join(""):'<div class="empty-inline">No hay sesiones propuestas. Revisa el mensaje anterior.</div>';
   if(confirmButton)confirmButton.disabled=proposal.status!=="ready"||!proposal.sessions.length;
  };
+ preview?.addEventListener("change",event=>{
+  const selector=event.target.closest("[data-session-routine]");
+  if(!selector)return;
+  const routine=routines.find(item=>item.id===selector.value),detail=preview.querySelector('[data-routine-detail="'+selector.dataset.sessionRoutine+'"]');
+  if(!detail)return;
+  detail.innerHTML=routine?'<b>'+esc(routine.data.name||"Rutina")+'</b><br>'+routine.data.exercises.map(item=>esc(item.name)+' · '+(item.sets==null||item.sets===""?"Series por definir":esc(item.sets)+" series")+' · '+(item.reps?esc(item.reps):"Repeticiones por definir")+' · '+(item.rest==null||item.rest===""?"Descanso por definir":esc(item.rest)+" s")+(item.load==null||item.load===""?"":" · "+esc(item.load)+" kg")).join("<br>"):"Selecciona una rutina para revisar sus ejercicios y parámetros guardados.";
+ });
  generate.addEventListener("click",async()=>{
   generate.disabled=true;if(confirmButton)confirmButton.disabled=true;
   try{
@@ -452,7 +459,7 @@ function bindWeeklyTrainingAgenda(){
    const records=await allRecords(),entries=materializeWeeklyTrainingAgendaDraft({draft,records,profileId:activeProfileId,now:new Date()});
    if(!entries.length){if(status)status.textContent="No se agregó ninguna sesión: los días propuestos ya tienen actividad o una entrada de Agenda activa. Genera una propuesta nueva.";draft=null;return;}
    const assigned=entries.map((entry,index)=>{
-    const selector=preview?.querySelector('[data-session-routine="'+index+'"]'),routineId=selector?.value||"";
+    const proposalIndex=draft.sessions.findIndex(session=>session.date===entry.data.date),selector=preview?.querySelector('[data-session-routine="'+proposalIndex+'"]'),routineId=selector?.value||"";
     if(!routineId)return entry;
     const routine=routines.find(item=>item.id===routineId);
     return attachRoutineToAgendaEntry({entry,routine,profileId:activeProfileId});
