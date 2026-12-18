@@ -1064,6 +1064,8 @@ async function refreshDashboard(){
  $("#dashSleep").innerHTML=(snapshot.sleep.hours===null?"—":esc(snapshot.sleep.hours))+' <small>horas</small>';
  set("dashSleepCardDetail",snapshot.sleep.hours===null?"Sin registro reciente":"Último registro dentro de las últimas 36 horas");
  const updateDashboardBar=(id,percent)=>{const bar=$("#"+id);if(!bar)return;bar.style.width=percent===null?"0%":percent+"%";bar.parentElement.dataset.unconfigured=String(percent===null);};
+ set("dashCaloriesProgressLabel",dashboard.calories.percent===null?"Sin datos completos o meta confirmada":dashboard.calories.percent+"% del objetivo");
+ set("dashProteinProgressLabel",dashboard.protein.percent===null?"Sin datos completos o meta confirmada":dashboard.protein.percent+"% del objetivo");
  updateDashboardBar("dashCaloriesBar",dashboard.calories.percent);
  updateDashboardBar("dashProteinBar",dashboard.protein.percent);
  set("dashRecoveryStatus",dashboard.recovery.label);
