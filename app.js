@@ -1154,7 +1154,7 @@ async function refreshDashboard(){
    if(mealType){
     const inventory=all.filter(r=>r.kind==="inventario"&&r.data?.status==="Disponible").map(r=>r.data?.product).filter(Boolean);
     const config=assessment?.confirmed===true?assessment.evaluation?.hardConstraints||{}:{};
-    const overrides=await smartMealCostOverrides||{};
+    const overrides=smartMealCostOverrides||{};
     const options=rankMealOptions(mealType,{calories:snapshot.calories.remaining,protein:snapshot.protein.remaining},Infinity,"",overrides,config);
     const ranked=options.map(meal=>({...meal,stockMatch:matchMealInventory(meal,inventory)})).sort((a,b)=>b.stockMatch.matchedCount-a.stockMatch.matchedCount||a.score-b.score).slice(0,2);
     if(ranked.length){
@@ -1164,7 +1164,7 @@ async function refreshDashboard(){
   }
   actionHost.innerHTML='<span class="daily-action-type">'+esc(action.title)+'</span><p>'+esc(action.message)+'</p>'+mealSuggestions+'<button class="btn btn-outline" type="button" data-open="'+dest+'">'+label+' →</button>';
  }
- const game=buildGamificationSnapshot(all,{now,profileId:activeProfileId});set("dashGameLevel","Nivel "+game.level);set("dashGameXP",game.xp.toLocaleString("es-MX")+" XP");set("dashGameWeek",game.weekActiveDays+" / "+game.weekGoal);set("dashGameBadges",game.unlockedBadges+" / "+game.totalBadges);const gameBar=$("#dashGameBar");if(gameBar)gameBar.style.width=game.levelProgress+"%";set("dashGameNext",game.xpToNext?game.xpToNext+" XP para el siguiente nivel":"¡Nuevo nivel alcanzado!");
+ const game=buildGamificationSnapshot(all,{now,profileId});set("dashGameLevel","Nivel "+game.level);set("dashGameXP",game.xp.toLocaleString("es-MX")+" XP");set("dashGameWeek",game.weekActiveDays+" / "+game.weekGoal);set("dashGameBadges",game.unlockedBadges+" / "+game.totalBadges);const gameBar=$("#dashGameBar");if(gameBar)gameBar.style.width=game.levelProgress+"%";set("dashGameNext",game.xpToNext?game.xpToNext+" XP para el siguiente nivel":"¡Nuevo nivel alcanzado!");
  const consistency=integrated.consistency;set("dashConsistency",consistency.message+(integrated.progress.status==="trend_available"?" · Tendencia de peso: "+(integrated.progress.direction==="down"?"descendente":integrated.progress.direction==="up"?"ascendente":"estable"):" · Tendencia corporal pendiente de más mediciones"));
  const recent=all.sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,5);
  $("#recentList").innerHTML=recent.length?recent.map(r=>'<div class="recent-row"><span>'+esc(labels[r.kind]||r.kind)+' · '+esc(Object.values(r.data).find(Boolean)||"Registro")+'</span><small>'+new Date(r.createdAt).toLocaleString("es-MX")+'</small></div>').join(""):'<div class="empty-inline">Tus registros aparecerán aquí cuando comiences.</div>';
