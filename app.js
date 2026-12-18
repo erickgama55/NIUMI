@@ -20,7 +20,7 @@ import { buildTrainingExecutionDraft, createExerciseSessionRecord, completeAgend
 import { buildTrainingProgress } from "./training-progress.mjs";
 import { buildTrainingRecoveryInsights } from "./training-recovery-insights.mjs";
 import { buildDashboardControlModel } from "./dashboard-control.mjs";
-import { buildDailyReview, dailyReviewRecordId } from "./daily-review.mjs";
+import { buildDailyReview, buildDailyReviewDashboard, dailyReviewRecordId } from "./daily-review.mjs";
 import { compareUpdatedAt, shouldPreferLocal, makeDeleteTombstone } from "./sync-core.mjs";
 import { assertCurrentProfilePreferenceKey, assertCurrentProfileRecord, isCurrentProfilePreferenceKey, isCurrentProfileOutbox, isCurrentProfileRecord, normalizeProfilePreferenceKey } from "./profile-isolation.mjs";
 import { isAllowedFitoEndpoint } from "./fito-endpoint-security.mjs";
@@ -1112,7 +1112,20 @@ async function refreshDashboard(){
  set("dashRecoveryStress",dashboard.recovery.stress===null?"—":dashboard.recovery.stress+"/10");
  set("dashTrainingSessions",dashboard.training.sessions7d===null?"—":String(dashboard.training.sessions7d));
  set("dashTrainingVolume",dashboard.training.volume7d===null?"No calculable":Math.round(dashboard.training.volume7d).toLocaleString("es-MX")+" kg");
+
  set("dashRecoveryDetail",dashboard.recovery.message);
+ const reviewHome=buildDailyReviewDashboard({records:all,profileId:activeProfileId,now:new Date()});
+ const reviewHost=$("#dailyReviewHome");
+ if(reviewHost){
+  const statusText={registered:"Registrado",pending:"Pendiente",no_data:"Sin dato"};
+  const actionById=new Map(reviewHome.actions.map(item=>[item.id,item]));
+  const rows=reviewHome.review.areas.map(area=>{
+   const action=actionById.get(area.id);
+   return '<article class="home-review-row '+(area.status==="registered"?"is-registered":area.status==="pending"?"is-pending":"is-unknown")+'"><div class="home-review-copy"><b>'+esc(area.label)+'</b><span>'+statusText[area.status]+'</span><small>'+esc(area.detail)+'</small></div>'+(action?'<button class="home-review-link" type="button" data-open="'+esc(action.page)+'">'+esc(action.button)+' →</button>':'<span class="home-review-done">Listo</span>')+'</article>';
+  }).join("");
+  reviewHost.innerHTML='<div class="home-review-summary"><div><strong>'+reviewHome.done+' / '+reviewHome.total+'</strong><span>áreas registradas</span></div><div class="home-review-progress"><i style="width:'+reviewHome.percent+'%"></i></div><small>'+reviewHome.percent+'% de seguimiento registrado · '+reviewHome.counts.pending+' pendientes · '+reviewHome.counts.noData+' sin dato</small></div><div class="home-review-list">'+rows+'</div><div class="home-review-footer"><p>'+(reviewHome.complete?"Tu revisión está completa. Puedes volver cuando quieras.":"Completa solo lo que corresponda. Un dato ausente no significa que hayas fallado.")+'</p><button class="btn btn-gold" type="button" data-open="checkin">Abrir cierre del día →</button></div>';
+ }
+
  const waterBar=$("#waterBar");
  if(waterBar){waterBar.style.width=waterGoal&&water!==null?Math.min(100,water/waterGoal*100)+"%":"0%";waterBar.parentElement.dataset.unconfigured=String(!(waterGoal&&water!==null));}
  const caloriesDetail=snapshot.calories.target===null?"Meta pendiente de confirmar":snapshot.calories.consumed!==null?Math.round(snapshot.calories.consumed)+" kcal registradas de "+Math.round(snapshot.calories.target):snapshot.calories.missingEntries>0?snapshot.calories.known+" kcal conocidas; faltan datos en "+snapshot.calories.missingEntries+" registro(s)":"Sin comidas con calorías registradas";
