@@ -51,6 +51,9 @@ assert.match(css, /\.quick-action-sheet/, 'Quick registration sheet must be styl
 
 // Mobile navigation and quick-entry regression coverage.
 assert.match(html, /id="sidebarBackdrop"/, 'Mobile navigation must provide an outside-tap backdrop');
+assert.match(app, /backdrop\.style\.display=open\?"block":"none"/, "Sidebar backdrop must be removed from iOS compositing immediately when closed");
+assert.match(css, /\.sidebar-backdrop\[hidden\]\{display:none!important\}/, "A closed sidebar backdrop must never remain rendered");
+assert.match(css, /backdrop-filter:none;-webkit-backdrop-filter:none/, "Mobile sidebar backdrop must avoid the iOS WebKit stale blur compositing bug");
 assert.match(html, /aria-expanded="false"/, 'Mobile navigation controls must expose their closed state');
 assert.ok(app.includes('function setSidebarOpen(open)'), 'Sidebar state must be managed through one consistent function');
 assert.match(app, /if\(!open\)\$\("#menuToggle"\)\?\.focus\(\{preventScroll:true\}\)/, 'Closing the mobile sidebar must restore focus to its menu button');
