@@ -514,15 +514,26 @@ body[data-experience-mode="advanced"] .module-card [data-advanced-only]{display:
 @media(max-width:620px){.home-review-row{align-items:flex-start;flex-direction:column}.home-review-link{padding:2px 0;text-align:left}.home-review-summary{grid-template-columns:1fr}.home-review-summary small{grid-column:auto}}
 
 
-/* Mobile navigation drawer: backdrop, scroll lock and safe-area behavior */
-.sidebar-backdrop[hidden],.sidebar[hidden]{display:none!important}
-.sidebar[hidden]{visibility:hidden!important;pointer-events:none!important}
+/* Mobile navigation drawer: stable hidden state with progressive visual transitions.
+   Unsupported discrete-display transitions fall back to the existing immediate close. */
+.sidebar-backdrop[hidden],.sidebar[hidden]{display:none}
+.sidebar[hidden]{pointer-events:none}
 @media(max-width:700px){
- .sidebar-backdrop:not([hidden]){display:block!important;position:fixed;inset:0;z-index:19;border:0;padding:0;background:rgba(16,37,31,.48);backdrop-filter:none;-webkit-backdrop-filter:none}
+ .sidebar-backdrop{position:fixed;inset:0;z-index:19;border:0;padding:0;background:rgba(16,37,31,.48);backdrop-filter:none;-webkit-backdrop-filter:none;opacity:1;transition:opacity .22s ease,display .22s allow-discrete}
+ .sidebar-backdrop[hidden]{opacity:0}
+ .sidebar{z-index:20;overscroll-behavior:contain;transition:transform .26s cubic-bezier(.22,.8,.25,1),display .26s allow-discrete}
+ .sidebar[hidden]{transform:translateX(-105%)}
+ .sidebar-backdrop:not([hidden]){display:block}
+ @starting-style{
+  .sidebar:not([hidden]){transform:translateX(-105%)}
+  .sidebar-backdrop:not([hidden]){opacity:0}
+ }
  body.sidebar-open{overflow:hidden}
- .sidebar{z-index:20;overscroll-behavior:contain}
  .sidebar .side-scroll{min-height:0;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
  .mobile-bar{padding-bottom:calc(7px + env(safe-area-inset-bottom))}
+}
+@media(prefers-reduced-motion:reduce){
+ .sidebar,.sidebar-backdrop{transition:none!important}
 }
 
 
