@@ -141,5 +141,5 @@ assert.equal(agendaTraining.data.routineId,undefined,"Linking never mutates the 
 assert.equal(savedRoutine.data.exercises.length,2,"Linking never changes the saved routine.");
 assert.throws(()=>attachRoutineToAgendaEntry({entry:agendaTraining,routine:{...savedRoutine,profileId:"profile-b"},profileId:"profile-a"}),/perfil activo/,"Routines from another family profile cannot be linked.");
 assert.throws(()=>attachRoutineToAgendaEntry({entry:agendaTraining,routine:{...savedRoutine,data:{...savedRoutine.data,exercises:[]}},profileId:"profile-a"}),/no contiene ejercicios/);
-assert.throws(()=>attachRoutineToAgendaEntry({entry:{...agendaTraining,data:{...agendaTraining.data,type:"Consulta profesional"}},routine:savedRoutine,profileId:"profile-a"}),/solo puedes asignar/);
+assert.throws(()=>attachRoutineToAgendaEntry({entry:{...agendaTraining,data:{...agendaTraining.data,type:"Consulta profesional"}},routine:savedRoutine,profileId:"profile-a"}),/solo puedes asignar/i);
 console.log("NIÚMI Agenda routine assignment: PASS");
