@@ -71,7 +71,7 @@ assert.deepEqual(await base.allPreferences(),beforeFailedImport.preferences);
 assert.deepEqual(await base.allOutbox(),beforeFailedImport.outbox);
 base.failAtomic=false;
 const outbox=await storage.allOutbox();
-assert.equal(outbox.length,2);
+assert.equal(outbox.length,4,"The original and imported record/preference operations must all be queued.");
 const beforeAtomic={records:await base.allRecords(),outbox:await base.allOutbox()};
 base.failAtomic=true;
 await assert.rejects(()=>storage.saveRecord({id:"atomic-fail",kind:"nutricion",profileId:"erick",data:{food:"arroz"}}),/simulated atomic transaction failure/);
