@@ -50,6 +50,7 @@ assert.match(css, /\.quick-action-sheet/, 'Quick registration sheet must be styl
 assert.match(html, /id="sidebarBackdrop"/, 'Mobile navigation must provide an outside-tap backdrop');
 assert.match(html, /aria-expanded="false"/, 'Mobile navigation controls must expose their closed state');
 assert.ok(app.includes('function setSidebarOpen(open)'), 'Sidebar state must be managed through one consistent function');
+assert.match(app, /if\(!open\)\$\("#menuToggle"\)\?\.focus\(\{preventScroll:true\}\)/, 'Closing the mobile sidebar must restore focus to its menu button');
 assert.match(app, /e\.key\s*===?\s*["']Escape["']/, 'Dialogs and mobile navigation must support Escape dismissal');
 assert.match(app, /getClientRects\(\)\.length/, 'Quick-entry focus containment must ignore hidden controls');
 assert.match(app, /if\(!items\.includes\(active\)\)/, 'Focus must return inside the quick-entry dialog when it starts outside');
