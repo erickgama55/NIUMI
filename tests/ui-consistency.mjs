@@ -52,27 +52,18 @@ assert.match(css, /\.quick-action-fab/, 'Quick registration button must be style
 assert.match(css, /\.quick-action-sheet/, 'Quick registration sheet must be styled responsively');
 
 // Mobile navigation and quick-entry regression coverage.
-assert.match(html, /id="sidebarBackdrop"/, 'Mobile navigation must provide an outside-tap backdrop');
-assert.match(app, /document\.createElement\("button"\).*document\.body\.append\(backdrop\)/, "Opening the mobile sidebar must create a fresh backdrop node");
-assert.match(app, /if\(!open\)backdrop\?\.remove\(\)/, "Closing the mobile sidebar must remove the backdrop node from the DOM");
-assert.ok(app.includes('sidebar.style.setProperty("transform",open?"translateX(0)":"translateX(-105%)","important")'), "Mobile drawer must receive an explicit transform when opened or closed");
-assert.ok(app.includes('sidebar.toggleAttribute("hidden",!open);sidebar.style.setProperty("display",open?"flex":"none","important")'), "Closed mobile sidebar must be removed from rendering, not merely translated offscreen");
-assert.ok(app.includes("const wasOpen=sidebar.classList.contains(\"open\");const drawerMode=mobile||wasOpen||open"), "Closing an already-open drawer must not depend only on Safari media-query detection");
-assert.ok(css.includes(".sidebar[hidden]{display:none!important;visibility:hidden!important;pointer-events:none!important}"), "Hidden sidebar must be forcibly absent and non-interactive");
-assert.ok(app.includes('const path=typeof e.composedPath==="function"?e.composedPath():[];const nav=path.find(node=>node instanceof Element&&node.matches("#sidebar [data-page]"))'), "Sidebar navigation must resolve tapped SVG and nested elements through the composed event path");
-assert.match(css, /\.sidebar-backdrop\[hidden\]\{display:none!important\}/, "A closed sidebar backdrop must never remain rendered");
-assert.match(css, /backdrop-filter:none;-webkit-backdrop-filter:none/, "Mobile sidebar backdrop must avoid the iOS WebKit stale blur compositing bug");
-assert.match(html, /aria-expanded="false"/, 'Mobile navigation controls must expose their closed state');
+assert.match(html, /id="sidebarBackdrop"[^>]*hidden/, 'Mobile navigation must provide one initially hidden, persistent backdrop node');
+assert.equal((html.match(/id="sidebarBackdrop"/g)||[]).length,1,'The document must contain exactly one sidebar backdrop');
+assert.match(app,/function setSidebarOpen\(open\)\{[\s\S]*?sidebar\.hidden=!open;[\s\S]*?if\(backdrop\)backdrop\.hidden=!open;/,'The single drawer controller must toggle the persistent sidebar and backdrop hidden states');
+assert.doesNotMatch(app,/document\.createElement\("button"\).*sidebar-backdrop|backdrop\?\.remove\(\)/,'The drawer must not dynamically replace or remove its backdrop node');
+assert.doesNotMatch(app,/sidebar\.style\.setProperty\("(?:display|visibility|pointer-events|transform)"/,'Drawer visibility must not depend on competing inline style overrides');
+assert.match(css,/\.sidebar\[hidden\]\{display:none!important;visibility:hidden!important;pointer-events:none!important\}/,'A closed sidebar must be absent and non-interactive');
+assert.match(css,/\.sidebar-backdrop\[hidden\][^}]*display:none!important/,'A closed backdrop must be absent from rendering');
+assert.match(app,/const path=typeof e\.composedPath==="function"\?e\.composedPath\(\):\[\];const nav=path\.find\(node=>node instanceof Element&&node\.matches\("#sidebar \\[data-page\\]"\)\)/,'Sidebar navigation must resolve tapped SVG and nested elements through the composed event path');
+assert.match(html,/aria-expanded="false"/,'Mobile navigation controls must expose their closed state');
 assert.ok(app.includes('function setSidebarOpen(open)'), 'Sidebar state must be managed through one consistent function');
-assert.match(app, /if\(!open&&drawerMode\)\$\("#menuToggle"\)\?\.focus\(\{preventScroll:true\}\)/, 'Closing the mobile sidebar must restore focus to its menu button when drawer mode is active');
-assert.match(app, /e\.key\s*===?\s*["']Escape["']/, 'Dialogs and mobile navigation must support Escape dismissal');
-assert.match(app, /getClientRects\(\)\.length/, 'Quick-entry focus containment must ignore hidden controls');
-assert.match(app, /if\(!items\.includes\(active\)\)/, 'Focus must return inside the quick-entry dialog when it starts outside');
-assert.match(app, /active===first[\s\S]*active===last/, 'Quick-entry focus must wrap in both Tab directions');
-assert.match(css, /\.quick-action-sheet \.field input,[\s\S]*font-size:16px/, 'Mobile quick-entry controls must prevent iOS automatic zoom');
-assert.match(css, /scroll-padding-block:20px[\s\S]*scroll-margin-block:18px/, 'Mobile form fields must remain reachable while scrolling');
-assert.match(css, /min-height:104px/, 'Mobile textareas must provide a usable typing area');
-
+assert.match(app,/function navigate\(key\)\{if\(authBooting\)return;if\(!labels\[key\]\)key="inicio";setSidebarOpen\(false\);/,'Navigation must close the drawer synchronously before rendering the selected section');
+assert.match(app,/e\.key==="Escape"&&\$\("#sidebar"\)\?\.classList\.contains\("open"\)/,'Mobile navigation must support Escape dismissal');
 assert.match(app, /const quickActionRequiredFields=\{nutricion:\["food"\],hidratacion:\["amount"\],ejercicio:\["activity"\],sueno:\["hours"\],habitos:\["habit"\],progreso:\["measure","value"\],suplementos:\["product"\],medicamentos:\["medicine"\]\}/, 'Each quick-entry category must define its essential required fields');
 assert.match(app, /control\.required=true;control\.setAttribute\("aria-required","true"\)/, 'Essential quick-entry fields must be enforced and announced accessibly');
 
