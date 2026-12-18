@@ -62,7 +62,7 @@ assert.match(css,/\.sidebar\[hidden\]\{[^}]*visibility:hidden!important;pointer-
 assert.match(css,/\.sidebar-backdrop\[hidden\][^}]*display:none!important/,'A closed backdrop must be absent from rendering');
 assert.match(css,/\.sidebar\.open\{animation:niumi-drawer-enter \.28s cubic-bezier\(\.22,\.8,\.25,1\) both\}/,'Drawer entrance must replay on every open-class activation');
 assert.match(css,/\.sidebar-backdrop:not\(\[hidden\]\)\{display:block;animation:niumi-backdrop-enter \.22s ease both\}/,'Backdrop fade must replay on each visible state');
-assert.match(css,/@keyframes niumi-drawer-enter[\\s\\S]*?from\\{transform:translateX\\(-105%\\)\\}[\\s\\S]*?to\\{transform:translateX\\(0\\)\\}/,'Drawer entrance keyframes must slide from off-canvas to its open position');
+assert.match(css,/@keyframes niumi-drawer-enter[\s\S]*?from\{transform:translateX\(-105%\)\}[\s\S]*?to\{transform:translateX\(0\)\}/,'Drawer entrance keyframes must slide from off-canvas to its open position');
 assert.match(css,/@media\(prefers-reduced-motion:reduce\)[\s\S]*?animation:none!important/,'Drawer animation must respect reduced-motion preferences');
 assert.doesNotMatch(css,/@starting-style|allow-discrete/,'Drawer animation must not depend on discrete display transitions unsupported by some Safari versions');
 assert.match(app,/const path=typeof e\.composedPath==="function"\?e\.composedPath\(\):\[\];const nav=path\.find\(node=>node instanceof Element&&node\.matches\("#sidebar \\[data-page\\]"\)\)/,'Sidebar navigation must resolve tapped SVG and nested elements through the composed event path');
