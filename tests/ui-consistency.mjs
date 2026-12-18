@@ -44,7 +44,7 @@ assert.match(app, /quickActionRecent/, 'Quick registration must expose recent re
 assert.match(app, /quickFavorites/, 'Quick registration favorites must be saved per active profile');
 assert.match(app, /data-quick-repeat/, 'Recent records must be reusable from quick registration');
 assert.match(css, /\.quick-action-fab/, 'Quick registration button must be styled');
-assert.match(css, /\\.quick-action-sheet/, 'Quick registration sheet must be styled responsively');
+assert.match(css, /\.quick-action-sheet/, 'Quick registration sheet must be styled responsively');
 
 // Mobile navigation and quick-entry regression coverage.
 assert.match(html, /id="sidebarBackdrop"/, 'Mobile navigation must provide an outside-tap backdrop');
