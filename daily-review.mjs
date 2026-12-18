@@ -21,7 +21,7 @@ export function buildDailyReview({records=[],profileId="owner",date=new Date(),n
  const nutrientMissing=meals.reduce((count,record)=>count+(["calories","protein"].some(field=>number(record.data?.[field])===null)?1:0),0);
  const waterMissing=water.filter(record=>number(record.data?.amount)===null).length;
  const sumKnown=(rows,field)=>rows.reduce((sum,record)=>sum+(number(record.data?.[field])??0),0);
- const review=day.filter(record=>record.kind==="checkin"&&record.data?.date===key).sort((a,b)=>timestamp(b)-timestamp(a))[0]||null;
+ const review=scoped.filter(record=>record.kind==="checkin"&&record.data?.date===key).sort((a,b)=>timestamp(b)-timestamp(a))[0]||null;
  const areas=[
   {id:"nutrition",label:"Nutrición",status:status(meals.length>0,nutrientMissing===0),detail:meals.length?(`${meals.length} comida(s) · ${nutrientMissing?nutrientMissing+" con nutrientes pendientes":"nutrientes registrados"}`):"No hay comidas registradas."},
   {id:"water",label:"Hidratación",status:status(water.length>0,waterMissing===0),detail:water.length?(`${water.length} registro(s) · ${waterMissing?waterMissing+" sin cantidad":"cantidades registradas"}`):"No hay líquidos registrados."},
