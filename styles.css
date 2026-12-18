@@ -518,7 +518,7 @@ body[data-experience-mode="advanced"] .module-card [data-advanced-only]{display:
 .sidebar-backdrop{display:none}
 @media(max-width:700px){
  .sidebar-backdrop:not([hidden]){display:block;position:fixed;inset:0;z-index:19;border:0;padding:0;background:#10251f88;backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px)}
- body.sidebar-open{overflow:hidden;touch-action:none}
+ body.sidebar-open{overflow:hidden}
  .sidebar{z-index:20;overscroll-behavior:contain}
  .sidebar .side-scroll{min-height:0;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
  .mobile-bar{padding-bottom:calc(7px + env(safe-area-inset-bottom))}
