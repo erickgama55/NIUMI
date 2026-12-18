@@ -1118,6 +1118,8 @@ async function refreshDashboard(){
  const daysSince=snapshot.exercise.daysSince;
  const weeklyTraining=integrated.weeklyTraining;
  const weeklyCount=weeklyTraining.completedDays+weeklyTraining.plannedDays;
+ const weeklyProgress=weeklyTraining.targetDays===null?null:Math.max(0,Math.min(100,Math.round(weeklyCount/weeklyTraining.targetDays*100)));
+ const exerciseBar=$("#exerciseBar");if(exerciseBar){exerciseBar.style.width=weeklyProgress===null?"0%":weeklyProgress+"%";exerciseBar.parentElement.dataset.unconfigured=String(weeklyProgress===null);exerciseBar.parentElement.setAttribute("aria-label",weeklyProgress===null?"Objetivo semanal sin configurar":weeklyCount+" de "+weeklyTraining.targetDays+" sesiones semanales realizadas o programadas");}
  const weeklyLabel=weeklyTraining.targetDays===null?"Objetivo semanal sin configurar":weeklyTraining.status==="target_met"?"Meta semanal cubierta: "+weeklyCount+"/"+weeklyTraining.targetDays:weeklyTraining.status==="availability_unknown"?"Semana: "+weeklyCount+"/"+weeklyTraining.targetDays+" · falta disponibilidad":weeklyTraining.status==="availability_needs_review"?"Semana: "+weeklyCount+"/"+weeklyTraining.targetDays+" · revisa días disponibles":"Semana: "+weeklyCount+"/"+weeklyTraining.targetDays+" · faltan "+weeklyTraining.remainingDays;
  set("dashExerciseDetail",(daysSince===null?"Sin actividad registrada":daysSince===0?"Última sesión registrada hoy":daysSince===1?"Última sesión: ayer":"Última sesión hace "+daysSince+" días")+" · "+weeklyLabel);
  $("#dashSleep").innerHTML=(snapshot.sleep.hours===null?"—":esc(snapshot.sleep.hours))+' <small>horas</small>';
@@ -1174,7 +1176,7 @@ async function refreshDashboard(){
     const options=rankMealOptions(mealType,{calories:snapshot.calories.remaining,protein:snapshot.protein.remaining},Infinity,"",overrides,config);
     const ranked=options.map(meal=>({...meal,stockMatch:matchMealInventory(meal,inventory)})).sort((a,b)=>b.stockMatch.matchedCount-a.stockMatch.matchedCount||a.score-b.score).slice(0,2);
     if(ranked.length){
-     mealSuggestions='<div class="dashboard-meal-suggestions"><b>Ideas para '+esc(mealType.toLocaleLowerCase("es-MX"))+'</b>'+ranked.map(meal=>'<article class="dashboard-meal-option"><strong>'+esc(meal.name)+'</strong><span>'+meal.protein+' g de proteína · '+meal.kcal+' kcal · '+meal.minutes+' min</span><small>'+(meal.stockMatch.hasInventory?meal.stockMatch.matchedCount+' de '+meal.stockMatch.totalIngredients+' ingredientes coinciden con tu inventario disponible':'Sin existencias registradas para comparar')+'</small></article>').join("")+'</div>';
+     mealSuggestions='<div class="dashboard-meal-suggestions"><b>Ideas para '+esc(mealType.toLocaleLowerCase("es-MX"))+'</b>'+ranked.map(meal=>'<article class="dashboard-meal-option"><strong>'+esc(meal.name)+'</strong><span>'+meal.protein+' g de proteína · '+meal.kcal+' kcal · '+meal.minutes+' min</span><small>'+(meal.stockMatch.hasInventory?meal.stockMatch.matchedCount+' de '+meal.stockMatch.totalIngredients+' ingredientes coinciden con tu inventario':'Sin existencias registradas para comparar')+'</small>'+(meal.stockMatch.hasInventory&&meal.stockMatch.missingIngredients.length?'<small>Por revisar o conseguir: '+meal.stockMatch.missingIngredients.map(esc).join(', ')+'</small>':'')+'</article>').join("")+(ranked.some(meal=>meal.stockMatch.hasInventory&&meal.stockMatch.missingIngredients.length)?'<button class="link-btn" type="button" data-open="inventario">Revisar mi inventario →</button>':'')+'</div>';
     }
    }
   }
