@@ -40,7 +40,7 @@ assert.ok(home.actions.some(item=>item.id==="nutrition"&&item.page==="nutricion"
 assert.ok(home.actions.some(item=>item.id==="wellbeing"&&item.page==="checkin"));
 assert.ok(home.actions.some(item=>item.id==="movement"&&item.action.includes("No se asume")));
 const completeRecords=[
- ...records.filter(r=>r.kind!=="checkin"),
+ ...records.filter(r=>!["checkin","nutricion","hidratacion","sueno","recuperacion"].includes(r.kind)),
  {id:"meal-b-full",profileId:"p1",kind:"nutricion",createdAt:"2026-12-18T14:00:00",data:{calories:400,protein:20}},
  {id:"water-full",profileId:"p1",kind:"hidratacion",createdAt:"2026-12-18T12:00:00",data:{amount:500}},
  {id:"sleep-today",profileId:"p1",kind:"sueno",createdAt:"2026-12-18T06:00:00",data:{hours:7}},
