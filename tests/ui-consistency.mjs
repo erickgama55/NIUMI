@@ -57,7 +57,8 @@ assert.equal((html.match(/id="sidebarBackdrop"/g)||[]).length,1,'The document mu
 assert.match(app,/function setSidebarOpen\(open\)\{[\s\S]*?sidebar\.hidden=!open;[\s\S]*?if\(backdrop\)backdrop\.hidden=!open;/,'The single drawer controller must toggle the persistent sidebar and backdrop hidden states');
 assert.doesNotMatch(app,/document\.createElement\("button"\).*sidebar-backdrop|backdrop\?\.remove\(\)/,'The drawer must not dynamically replace or remove its backdrop node');
 assert.doesNotMatch(app,/sidebar\.style\.setProperty\("(?:display|visibility|pointer-events|transform)"/,'Drawer visibility must not depend on competing inline style overrides');
-assert.match(css,/\.sidebar\[hidden\]\{display:none!important;visibility:hidden!important;pointer-events:none!important\}/,'A closed sidebar must be absent and non-interactive');
+assert.match(css,/\.sidebar\[hidden\]\{display:none!important\}/,'A closed sidebar must be absent from layout');
+assert.match(css,/\.sidebar\[hidden\]\{[^}]*visibility:hidden!important;pointer-events:none!important\}/,'A closed sidebar must be hidden and non-interactive');
 assert.match(css,/\.sidebar-backdrop\[hidden\][^}]*display:none!important/,'A closed backdrop must be absent from rendering');
 assert.match(app,/const path=typeof e\.composedPath==="function"\?e\.composedPath\(\):\[\];const nav=path\.find\(node=>node instanceof Element&&node\.matches\("#sidebar \\[data-page\\]"\)\)/,'Sidebar navigation must resolve tapped SVG and nested elements through the composed event path');
 assert.match(html,/aria-expanded="false"/,'Mobile navigation controls must expose their closed state');
