@@ -112,3 +112,11 @@ assert.equal(materialized[0].data.status,"Pendiente");
 assert.equal(materializeWeeklyTrainingAgendaDraft({draft:noAvailabilityDraft,records:[],profileId:"profile-a",now:agendaNow}).length,0,"A draft that was not ready cannot be materialized.");
 assert.equal(occupiedRecords.length,3,"Draft generation and materialization never mutate existing records.");
 console.log("NIÚMI weekly training Agenda confirmation: PASS");
+
+const blankRecoveryDraft=buildWeeklyTrainingAgendaDraft({
+ records:[{id:"blank-recovery",profileId:"profile-a",kind:"recuperacion",createdAt:"2026-12-17T08:00:00Z",data:{fatigue:"",soreness:"",stress:"",recovery:""}}],
+ profileId:"profile-a",
+ assessment:{exercise:{weeklyTargetDays:1,availableDays:["Jueves","Viernes"]}},
+ now:agendaNow
+});
+assert.equal(blankRecoveryDraft.status,"ready","Blank recovery metrics remain unknown, not a zero score.");
