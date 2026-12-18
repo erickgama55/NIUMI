@@ -435,7 +435,7 @@ async function openTrainingExecution(agendaId){
   const status=$("#trainingExecutionStatus");
   try{
    const latest=await getRecord(agendaId);
-   if(!latest||latest.profileId!==activeProfileId)throw new Error("La sesión ya no pertenece al perfil activo.");
+   if(!latest||(latest.profileId||"owner")!==activeProfileId)throw new Error("La sesión ya no pertenece al perfil activo.");
    const all=await allRecords(),existing=findExistingAgendaExerciseRecord(all,agendaId,activeProfileId);
    if(existing){
     const updated=completeAgendaTrainingEntry({entry:latest,exerciseRecord:existing,profileId:activeProfileId,now:new Date()});
