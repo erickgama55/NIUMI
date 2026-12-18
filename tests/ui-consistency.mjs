@@ -65,7 +65,7 @@ assert.match(css,/\.sidebar-backdrop:not\(\[hidden\]\)\{display:block;animation:
 assert.match(css,/@keyframes niumi-drawer-enter[\s\S]*?from\{transform:translateX\(-105%\)\}[\s\S]*?to\{transform:translateX\(0\)\}/,'Drawer entrance keyframes must slide from off-canvas to its open position');
 assert.match(css,/@media\(prefers-reduced-motion:reduce\)[\s\S]*?animation:none!important/,'Drawer animation must respect reduced-motion preferences');
 assert.doesNotMatch(css,/@starting-style|allow-discrete/,'Drawer animation must not depend on discrete display transitions unsupported by some Safari versions');
-assert.match(app,/const path=typeof e\.composedPath==="function"\?e\.composedPath\(\):\[\];const nav=path\.find\(node=>node instanceof Element&&node\.matches\("#sidebar \\[data-page\\]"\)\)/,'Sidebar navigation must resolve tapped SVG and nested elements through the composed event path');
+assert.ok(app.includes('const path=typeof e.composedPath==="function"?e.composedPath():[];const nav=path.find(node=>node instanceof Element&&node.matches("#sidebar [data-page]"))'),'Sidebar navigation must resolve tapped SVG and nested elements through the composed event path');
 assert.match(html,/aria-expanded="false"/,'Mobile navigation controls must expose their closed state');
 assert.ok(app.includes('function setSidebarOpen(open)'), 'Sidebar state must be managed through one consistent function');
 assert.match(app,/function navigate\(key\)\{if\(authBooting\)return;if\(!labels\[key\]\)key="inicio";setSidebarOpen\(false\);/,'Navigation must close the drawer synchronously before rendering the selected section');
