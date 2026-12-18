@@ -68,5 +68,5 @@ assert.match(app, /form\.addEventListener\(["']submit["'][\s\S]*?validateForm\(f
 assert.match(app, /const drafts=new Map\(\)/, 'Quick-entry forms must retain separate unsaved drafts by category');
 assert.match(app, /const captureDraft=\(\)=>\{if\(currentKind&& !wrap\.hidden\)drafts\.set\(currentKind,Object\.fromEntries\(new FormData\(form\)\.entries\(\)\)\)\}/, 'Leaving a quick-entry form must preserve its entered values');
 assert.match(app, /const restored=record\?\.data\|\|drafts\.get\(kind\)/, 'Reopening a quick-entry category must restore its draft unless repeating a saved record');
-assert.match(app, /drafts\.delete\(kind\);close\(\);toast\("Registro guardado\."/,'A successfully saved quick-entry form must clear only its own draft');
+assert.match(app, /close\(\);drafts\.delete\(kind\);toast\("Registro guardado\."/,'A successfully saved quick-entry form must clear only its own draft after closing');
 console.log('PASS: NIÚMI navigation, dashboard, shortcuts, mobile icons, responsive styles, focus containment and quick-entry forms are consistent.');
