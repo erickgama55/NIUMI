@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {buildDailyReview,dailyReviewRecordId} from "../daily-review.mjs";
+import {buildDailyReview,buildDailyReviewDashboard,dailyReviewRecordId} from "../daily-review.mjs";
 const now=new Date("2026-12-18T18:00:00");
 const records=[
  {id:"meal-a",profileId:"p1",kind:"nutricion",createdAt:"2026-12-18T09:00:00",data:{calories:600,protein:30}},
@@ -30,3 +30,24 @@ assert.equal(old.sleep,null,"Stale sleep records must not be treated as current.
 assert.equal(dailyReviewRecordId("p1","2026-12-18"),dailyReviewRecordId("p1","2026-12-18"));
 assert.notEqual(dailyReviewRecordId("p1","2026-12-18"),dailyReviewRecordId("p2","2026-12-18"));
 console.log("NIÚMI daily review: PASS");
+
+const home=buildDailyReviewDashboard({records,profileId:"p1",now});
+assert.equal(home.total,6);
+assert.equal(home.done,3);
+assert.equal(home.percent,50);
+assert.equal(home.complete,false);
+assert.ok(home.actions.some(item=>item.id==="nutrition"&&item.page==="nutricion"));
+assert.ok(home.actions.some(item=>item.id==="wellbeing"&&item.page==="checkin"));
+assert.ok(home.actions.some(item=>item.id==="movement"&&item.action.includes("No se asume")));
+const completeRecords=[
+ ...records.filter(r=>r.kind!=="checkin"),
+ {id:"meal-b-full",profileId:"p1",kind:"nutricion",createdAt:"2026-12-18T14:00:00",data:{calories:400,protein:20}},
+ {id:"water-full",profileId:"p1",kind:"hidratacion",createdAt:"2026-12-18T12:00:00",data:{amount:500}},
+ {id:"sleep-today",profileId:"p1",kind:"sueno",createdAt:"2026-12-18T06:00:00",data:{hours:7}},
+ {id:"recovery-today",profileId:"p1",kind:"recuperacion",createdAt:"2026-12-18T08:00:00",data:{fatigue:3}},
+ {id:"checkin-today",profileId:"p1",kind:"checkin",createdAt:"2026-12-18T17:00:00",data:{date:"2026-12-18",mood:"Bien"}}
+];
+const completeHome=buildDailyReviewDashboard({records:completeRecords,profileId:"p1",now});
+assert.equal(completeHome.complete,true);
+assert.equal(completeHome.actions.length,0);
+console.log("NIÚMI daily review Home checklist: PASS");
