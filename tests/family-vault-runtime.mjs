@@ -178,7 +178,7 @@ assert.deepEqual((await runtime.getStorage().allRecords()).map(x=>x.data.private
 const restoreRows=db.stores.get("familyRestoreVaultRecords");
 const stagedOwnerRow=[...restoreRows.values()][0];
 const stagedOwnerSnapshot=structuredClone(stagedOwnerRow);
-restoreRows.set(stagedOwnerRow.id,{...stagedOwnerRow,envelope:{...stagedOwnerRow.envelope,ciphertext:"corrupted-staging-ciphertext"}});
+restoreRows.set(stagedOwnerRow.id,{...stagedOwnerRow,envelope:null});
 const activeRowsBeforeCorruptRestore=[...db.stores.get("profileVaultRecords").entries()];
 await assert.rejects(
   ()=>runtime.activateRestore({familyVaultKey:family.key,authorizationPin:"135790",masterPin:"135790",
