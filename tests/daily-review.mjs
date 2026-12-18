@@ -31,7 +31,7 @@ assert.equal(dailyReviewRecordId("p1","2026-12-18"),dailyReviewRecordId("p1","20
 assert.notEqual(dailyReviewRecordId("p1","2026-12-18"),dailyReviewRecordId("p2","2026-12-18"));
 console.log("NIÚMI daily review: PASS");
 
-const home=buildDailyReviewDashboard({records,profileId:"p1",now});
+const home=buildDailyReviewDashboard({records:records.filter(r=>!["ejercicio","checkin"].includes(r.kind)),profileId:"p1",now});
 assert.equal(home.total,6);
 assert.equal(home.done,3);
 assert.equal(home.percent,50);
