@@ -51,3 +51,18 @@ const noLongerNeeded = [{id:"retired",kind:"listaCompras",data:{item:"Lechuga",q
 const retiredResult = reconcileShoppingItems(noLongerNeeded,[{item:"Lechuga",quantity:"3 piezas",status:"Pendiente"}],origin);
 assert.equal(retiredResult.updates.length,0,"Items no longer needed must not be reactivated by reconciliation.");
 assert.equal(retiredResult.preserved[0].data.status,"Ya no se necesita");
+
+import { mergeShoppingItemEdit } from "../shopping-list-dedupe.mjs";
+const editedShopping = mergeShoppingItemEdit(
+ {originKey:"weekly-menu:2026-12-21",fromRecipe:"Mole",quantityResolution:"equivalencia confirmada",equivalenceId:"eq-1",item:"Maíz"},
+ {item:"Maíz",quantity:"700 g",status:"Comprado",notes:"Compré en el mercado"}
+);
+assert.equal(editedShopping.originKey,"weekly-menu:2026-12-21");
+assert.equal(editedShopping.fromRecipe,"Mole");
+assert.equal(editedShopping.quantityResolution,"equivalencia confirmada");
+assert.equal(editedShopping.equivalenceId,"eq-1");
+assert.equal(editedShopping.quantity,"700 g");
+assert.equal(editedShopping.status,"Comprado");
+assert.equal(editedShopping.notes,"Compré en el mercado");
+const manualEdit=mergeShoppingItemEdit({item:"Sal"},{item:"Sal",quantity:"1 kg"});
+assert.equal(manualEdit.originKey,undefined,"Manual items must not acquire a generated origin.");
