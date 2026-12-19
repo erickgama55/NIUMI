@@ -51,7 +51,7 @@ export function inventoryAvailability(row, now = new Date()) {
   if (data.status !== "Disponible") return "unavailable";
   const expiry = String(data.expiry || "").trim();
   if (!expiry) return "available";
-  const match = expiry.match(/^(\\d{4})-(\\d{2})-(\\d{2})$/);
+  const match = expiry.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (!match) return "unknown";
   const [, yearText, monthText, dayText] = match;
   const year = Number(yearText), month = Number(monthText), day = Number(dayText);
