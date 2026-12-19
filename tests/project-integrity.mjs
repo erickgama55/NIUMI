@@ -99,6 +99,7 @@ assert.ok(app.includes("rankProfilesToInvalidate.add(activeProfileId)"), "Legacy
 assert.ok(app.includes('NIÚMI RANK remote cache invalidation:'), "Remote Firestore record changes must invalidate affected RANK score caches");
 assert.ok(app.includes('await Promise.all(changes.map(async change =>'), "Remote record snapshot changes must be applied as a batch before RANK cache invalidation");
 assert.ok(app.includes('callRankWorker("rank-invalidate", profileId)'), "Remote record changes must invalidate only their affected profile score");
+assert.ok(app.includes('return profileId;') && app.includes('const removedProfileId = await applyRemoteRemoval(change.doc.id)'), "Remote physical removals must retain the deleted record profile scope for RANK invalidation");
 assert.ok(app.includes('sin volver a leer tus registros'), 'RANK UI must explain cached refresh behavior');
 
 assert.ok(app.includes('function renderRankCommunity(community)'), 'RANK must display aggregated community goals');
