@@ -2648,7 +2648,7 @@ function bindAuth(onInitialReady){
   $("#logoutBtn").onclick=async()=>{if(cloudUnsub)cloudUnsub();if(prefsUnsub)prefsUnsub();if(membershipUnsub)membershipUnsub();cloudUnsub=null;prefsUnsub=null;membershipUnsub=null;currentMembership=null;signedOutByUser=true;vaultLifecycle?.signOut();await signOut(auth);hideVaultShield();showAccount();toast("Sesión cerrada. La bóveda permanece cifrada y bloqueada.")};
   onAuthStateChanged(auth,async user=>{
     try{
-      if(currentUser?.uid!==user?.uid){vaultLifecycle?.accountChanged(currentUser?.uid||null,user?.uid||null);syncAllowed=false;currentMembership=null;if(user){localDataBlocked=true;localDataUnclaimed=false;await refreshDashboard();refreshCurrentPage()}else if(!localDataForeign){localDataBlocked=false;localDataUnclaimed=false}if(cloudUnsub)cloudUnsub();if(prefsUnsub)prefsUnsub();if(membershipUnsub)membershipUnsub();cloudUnsub=null;prefsUnsub=null;membershipUnsub=null;}
+      if(currentUser?.uid!==user?.uid){clearSyncRetry(true);syncRequested=false;vaultLifecycle?.accountChanged(currentUser?.uid||null,user?.uid||null);syncAllowed=false;currentMembership=null;if(user){localDataBlocked=true;localDataUnclaimed=false;await refreshDashboard();refreshCurrentPage()}else if(!localDataForeign){localDataBlocked=false;localDataUnclaimed=false}if(cloudUnsub)cloudUnsub();if(prefsUnsub)prefsUnsub();if(membershipUnsub)membershipUnsub();cloudUnsub=null;prefsUnsub=null;membershipUnsub=null;}
       currentUser=user;bindConnectivity();
       $("#logoutBtn").classList.toggle("hidden",!user);$("#refreshEmailVerification")?.classList.toggle("hidden",!user||user.emailVerified);$("#signupBtn").classList.toggle("hidden",!!user||!(/^[a-f0-9]{64}$/i.test($("#inviteToken")?.value.trim()||new URL(location.href).searchParams.get("invite")||"")));$("#acceptInviteBtn").disabled=!(/^[a-f0-9]{64}$/i.test($("#inviteToken")?.value.trim()||new URL(location.href).searchParams.get("invite")||""));$("#authSubmit").classList.toggle("hidden",!!user);$("#authPassword").classList.toggle("hidden",!!user);$("#accountTitle").textContent=user?"Cuenta conectada":"Acceso por invitación";
       if(user){$("#accountStatus").textContent=`Sesión iniciada: ${user.email}${user.emailVerified?" · correo verificado":" · correo pendiente de verificación"}`;$("#authEmail").value=user.email||"";$("#authEmail").disabled=true;$("#authPassword").disabled=true;await refreshMembershipAndSync();const token=new URL(location.href).searchParams.get("invite");if(token&&user.emailVerified){$("#inviteToken").value=token;updateInviteControls();$("#accountOverlay").classList.remove("hidden")}}
@@ -2691,7 +2691,7 @@ async function refreshMembershipAndSync(){
       const wasActive=currentMembership?.status==="active";
       const next=memberSnap.exists()?memberSnap.data():null;
       if(!currentUser.emailVerified||!next||next.status!=="active"||!["admin","member"].includes(next.role)){
-        currentMembership=null;syncAllowed=false;
+        currentMembership=null;syncAllowed=false;clearSyncRetry(true);syncRequested=false;
         if(cloudUnsub)cloudUnsub();if(prefsUnsub)prefsUnsub();
         cloudUnsub=null;prefsUnsub=null;
         setCloudStatus("Acceso a la nube revocado o inactivo. Tus datos locales no se han eliminado.");
@@ -2703,7 +2703,7 @@ async function refreshMembershipAndSync(){
       if(!wasActive&&!vaultDescriptor)mergeCloudData(currentUser).catch(error=>console.warn("NIÚMI membership restored:",error));
       else refreshCurrentPage();
     },error=>{
-      currentMembership=null;syncAllowed=false;
+      currentMembership=null;syncAllowed=false;clearSyncRetry(true);syncRequested=false;
       if(cloudUnsub)cloudUnsub();if(prefsUnsub)prefsUnsub();cloudUnsub=null;prefsUnsub=null;
       setCloudStatus("No se pudo verificar el estado de membresía. La nube permanece bloqueada.");
       refreshCurrentPage();
