@@ -429,14 +429,14 @@ async function initWeeklyMenu(){
     const current=await allRecords(),plan=current.find(r=>r.id===planId&&r.kind==="plansemanal");
     if(!plan){toast("La comida planeada ya no está disponible.");await renderBoard();return;}
     if(plan.data.completedAt||plan.data.nutritionRecordId){toast("Esta comida ya fue registrada.");await renderBoard();return;}
-    const planned=plan.data||{},servings=Math.max(1,Number(planned.servings)||1),recipe=current.find(r=>r.id===planned.recipeId&&r.kind==="recetas"),snapshot=planned.nutritionSnapshot||planned.recipeSnapshot||null;
+    const planned=plan.data||{},servings=Math.max(1,Number(planned.servings)||1),recipe=current.find(r=>r.id===planned.recipeId&&r.kind==="recetas"),snapshot=planned.nutritionSnapshot||null,recipeData=planned.recipeSnapshot||recipe?.data||null;
     const nutrition={food:planned.dish||"Comida planeada",meal:planned.meal||"Comida",portion:servings+" porción(es)",preparation:"Comida registrada desde el menú semanal",time:new Date().toTimeString().slice(0,5),notes:"Registro creado desde una comida planeada. Se utilizaron únicamente los datos nutricionales guardados; los valores ausentes no se estimaron."};
     const keys=["calories","protein","carbs","fat","cost"];
     if(snapshot){
      for(const key of keys){const value=snapshot[key];if(value!==null&&value!==undefined&&value!==""&&Number.isFinite(Number(value)))nutrition[key]=String(Number(Number(value).toFixed(2)));}
-    }else if(recipe){
-     const base=Math.max(1,Number(recipe.data?.servings)||1),factor=servings/base;
-     for(const key of keys){const value=recipe.data?.[key];if(value!==null&&value!==undefined&&value!==""&&Number.isFinite(Number(value)))nutrition[key]=String(Number((Number(value)*factor).toFixed(2)));}
+    }else if(recipeData){
+     const base=Math.max(1,Number(recipeData.servings)||1),factor=servings/base;
+     for(const key of keys){const value=recipeData[key];if(value!==null&&value!==undefined&&value!==""&&Number.isFinite(Number(value)))nutrition[key]=String(Number((Number(value)*factor).toFixed(2)));}
     }else{
      nutrition.notes+=" Esta planificación no conserva una receta ni una copia de nutrientes, por lo que el registro queda sin macros.";
     }
