@@ -46,7 +46,7 @@ export function buildAdaptiveNutritionTargets({ assessmentResponses = {}, person
   const warnings = [
     "La energía procede de la evaluación personal confirmada; sigue siendo una estimación, no una prescripción.",
     "La proteína se estima sobre peso de referencia ajustado cuando el IMC supera 25; no se multiplica directamente el peso total.",
-    "La distribución de carbohidratos es el remanente energético después de proteína y grasa."
+    "La distribución de carbohidratos es el remanente energético después de proteína y grasa; todos los macronutrientes son estimaciones orientativas y requieren revisión."
   ];
   if (evaluation.flags?.length) warnings.push("La evaluación contiene indicadores que deben revisarse antes de adoptar cualquier objetivo.");
 
@@ -62,7 +62,10 @@ export function buildAdaptiveNutritionTargets({ assessmentResponses = {}, person
       referenceWeight: Number(referenceWeight.toFixed(1)),
       proteinFactor,
       fatPercent,
-      method: "Energía de la evaluación confirmada; proteína por peso de referencia ajustado; grasa al 30% de energía; carbohidratos por diferencia",
+      status: "estimated",
+      macroStatus: "estimated",
+      macroMethod: "Distribución orientativa: proteína por factor de objetivo y peso de referencia ajustado; grasa al 30% de energía; carbohidratos por diferencia. No son valores medidos ni fueron calculados directamente por la evaluación.",
+      method: "Energía estimada por la evaluación confirmada; macronutrientes derivados mediante reglas orientativas, no mediciones",
       assessmentVersion: evaluation.version,
       assessmentUpdatedAt: personalizationConfig.updatedAt || null,
       warnings,
