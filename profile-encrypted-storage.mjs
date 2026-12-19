@@ -11,6 +11,8 @@ import {
   encryptFamilyProfileValue,
   decryptFamilyProfileValue
 } from "./family-profile-crypto.mjs";
+import { sameOutboxOperation } from "./sync-outbox-settlement.mjs";
+import { compareUpdatedAt } from "./sync-core.mjs";
 
 const ENCRYPTED_KIND = "family-encrypted-v1";
 const PREF_MARKER = "__niumiFamilyEncryptedV1";
@@ -283,6 +285,91 @@ export class ProfileEncryptedStorage {
     if (!owned.some(op => op.opId === opId)) throw new Error("La operación no pertenece a la cola del perfil activo.");
     const active=this.activeProfileId();
     return this.base.removeOutbox(await outboxPhysicalId(active,opId));
+  }
+  /** Apply a Firestore result only while the exact encrypted operation is still pending.
+   * Record/preference and outbox changes are committed in one encrypted batch.
+   */
+  async settleOutboxResult(sent,result) {
+    const active=this.activeProfileId();
+    assertProfileId(active);
+    if(!sent||sent.profileId!==active) throw new Error("La operación no pertenece al perfil activo.");
+    const pending=await this.allOutbox();
+    const current=pending.find(item=>item.opId===sent.opId);
+    if(!sameOutboxOperation(current,sent)) return {applied:false,reason:"operation-changed"};
+    const puts=[],deletes=[];
+    if(sent.entity==="record"&&result?.remote) {
+      if(result.outcome==="remote-deleted"||result.outcome==="already-deleted"||result.remote._deleted===true) {
+        deletes.push({kind:"records",id:physicalId(active,sent.id)});
+      } else {
+        const remote=result.remote;
+        if(remote.profileId!==active||remote.logicalId!==sent.id||remote.id!==physicalId(active,sent.id)||
+           remote.familyEncrypted!==true||remote.kind!==ENCRYPTED_KIND||!remote.data?.[PREF_MARKER]?.envelope) {
+          throw new Error("Firestore devolvió un registro que no coincide con el sobre cifrado del perfil.");
+        }
+        puts.push({kind:"records",item:remote});
+      }
+    } else if(sent.entity==="preference"&&result?.remote) {
+      const remote=result.remote;
+      if(remote.key!==sent.id||parseProfilePreferenceKey(remote.key)!==active||
+         remote.value?.[PREF_MARKER]!==true||!remote.value.packet) {
+        throw new Error("Firestore devolvió una preferencia que no coincide con el sobre cifrado del perfil.");
+      }
+      puts.push({kind:"preferences",item:remote});
+    }
+    deletes.push({kind:"outbox",id:await outboxPhysicalId(active,sent.opId)});
+    await this.base.applyProfileMutation({puts,deletes});
+    return {applied:true,removedOutbox:true};
+  }
+  /** Reconcile an authenticated encrypted Firestore record without clearing local pending edits. */
+  async applyRemoteRecord(remote) {
+    const active=this.activeProfileId();
+    assertProfileId(active);
+    if(!remote||remote.profileId!==active) return {applied:false,reason:"foreign-profile"};
+    const isTombstone=remote._deleted===true;
+    const id=isTombstone?remote.id:remote.logicalId;
+    if(typeof id!=="string"||!id.trim()) return {applied:false,reason:"invalid-id"};
+    if(!isTombstone&&(remote.id!==physicalId(active,id)||remote.familyEncrypted!==true||
+       remote.kind!==ENCRYPTED_KIND||!remote.data?.[PREF_MARKER]?.envelope)) {
+      throw new Error("El registro remoto no contiene un sobre cifrado válido para el perfil.");
+    }
+    const pending=(await this.allOutbox()).some(op=>op.entity==="record"&&op.id===id);
+    const local=await this.getRecord(id);
+    if(pending) return {applied:false,reason:"pending-local-operation"};
+    if(local&&compareUpdatedAt(remote,local)<0) return {applied:false,reason:"stale-remote"};
+    if(isTombstone) {
+      if(!local) return {applied:false,reason:"not-found"};
+      await this.base.applyProfileMutation({deletes:[{kind:"records",id:physicalId(active,id)}]});
+    } else {
+      // Authenticate before persistence; never store an envelope that this profile cannot open.
+      await this.#decodeRecord(remote,active);
+      await this.base.applyProfileMutation({puts:[{kind:"records",item:remote}]});
+    }
+    return {applied:true,profileId:active,id};
+  }
+  async applyRemoteRemoval(id) {
+    const active=this.activeProfileId();
+    assertProfileId(active);
+    if(typeof id!=="string"||!id.trim()) return null;
+    const pending=(await this.allOutbox()).some(op=>op.entity==="record"&&op.id===id);
+    if(pending) return null;
+    const local=await this.getRecord(id);
+    if(!local) return null;
+    await this.base.applyProfileMutation({deletes:[{kind:"records",id:physicalId(active,id)}]});
+    return active;
+  }
+  async applyRemotePreference(remote) {
+    const active=this.activeProfileId();
+    assertProfileId(active);
+    if(!remote||typeof remote.key!=="string"||parseProfilePreferenceKey(remote.key)!==active||
+       remote.value?.[PREF_MARKER]!==true||!remote.value.packet) return false;
+    const pending=(await this.allOutbox()).some(op=>op.entity==="preference"&&op.id===remote.key);
+    if(pending) return false;
+    const localTime=await this.base.getPreferenceMeta(remote.key);
+    if(localTime&&compareUpdatedAt(remote,{updatedAt:localTime})<0) return false;
+    const key=await this.#key(active);
+    await decryptFamilyProfileValue(active,"preferences",remote.key,remote.value.packet,key);
+    await this.base.applyProfileMutation({puts:[{kind:"preferences",item:remote}]});
+    return true;
   }
 }
 export const PROFILE_ENCRYPTED_STORAGE_INFO = Object.freeze({
