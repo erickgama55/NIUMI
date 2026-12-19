@@ -217,6 +217,17 @@ const candidateMetrics = (recipe, stock, servings = 1, equivalences = []) => {
   return { coverage, ingredientNames: names, unknownQuantityCount };
 };
 
+
+/** Snapshot of the planned servings; missing nutrition remains null, never zero. */
+export function buildPlannedNutritionSnapshot(recipe, plannedServings = 1) {
+  const data = recipe?.data || {}, base = Math.max(1, n(data.servings) || 1);
+  const count = Math.max(1, n(plannedServings) || 1), factor = count / base;
+  return Object.fromEntries(["calories", "protein", "carbs", "fat", "cost"].map(key => {
+    const value = n(data[key]);
+    return [key, value === null ? null : Number((value * factor).toFixed(2))];
+  }));
+}
+
 /** Creates a draft only. It never saves plans or changes inventory. */
 export function generateWeeklyMenu({
   recipes = [], inventory = [], days = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"],
