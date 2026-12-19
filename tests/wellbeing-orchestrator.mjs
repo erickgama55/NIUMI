@@ -39,10 +39,15 @@ assert.equal(applied.inventoryChanged,false);
 assert.throws(()=>applyRecipeSubstitution({ingredients:[{name:"manzana",grams:null}],index:0,replacement:foods[1]}),/gramos verificables/);
 assert.equal(buildExperiencePresentation("simple").preserveAllModules,true);
 assert.equal(buildExperiencePresentation("advanced").showSecondaryMetrics,true);
+const formStringPreferences=buildAdaptiveRoutine({equipment:"bands",minutes:30,experience:"beginner",preferences:{dailyActivity:"Principalmente sentado/a",dislikedActivities:"remo, press de pecho",likedActivities:"sentadilla"}});
+assert.equal(formStringPreferences.status,"draft","Text fields from assessment must be normalized instead of throwing.");
+assert.ok(formStringPreferences.items.every(x=>!/^remo/i.test(x.name)&&!/^press de pecho/i.test(x.name)));
+assert.ok(formStringPreferences.items.every(x=>x.sets===1),"A sedentary assessment uses a reduced initial set count.");
 const draft=buildAdaptiveRoutine({equipment:"bands",minutes:45,experience:"advanced",preferences:{dailyActivity:"sedentary",dislikedActivities:["press de pecho"]}});
 assert.ok(draft.items.length>0);
 assert.ok(draft.items.every(x=>x.sets===1));
 assert.equal(buildAdaptiveRoutine({assessment:{exercise:{status:"review_required"}}}).status,"review_required");
+assert.equal(buildAdaptiveRoutine({assessment:{flags:["professional_review"],exercise:{status:"general_guidance_only"}}}).status,"review_required","Assessment safety flags block routine generation.");
 console.log("NIÚMI wellbeing orchestrator: PASS");
 
 const weeklyBase=[
