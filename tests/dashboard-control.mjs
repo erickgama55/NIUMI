@@ -58,3 +58,17 @@ const unconfigured=buildDashboardControlModel({snapshot:{calories:{consumed:0,ta
 assert.equal(unconfigured.calories.percent,null,"A missing confirmed target must never produce a percentage.");
 assert.equal(unconfigured.protein.percent,null,"A missing confirmed protein target must never produce a percentage.");
 assert.equal(unconfigured.calories.remaining,null);
+
+const hydrationIncomplete=buildDashboardControlModel({snapshot:{water:{consumed:null,known:750,missingEntries:1,complete:false,target:2000,remaining:null},sleep:{hours:null,recordedAt:null}}});
+assert.equal(hydrationIncomplete.water.status,"incomplete");
+assert.equal(hydrationIncomplete.water.known,750);
+assert.equal(hydrationIncomplete.water.percent,null);
+assert.equal(hydrationIncomplete.water.remaining,null);
+assert.equal(hydrationIncomplete.sleep.status,"no_recent_record");
+const hydrationNoTarget=buildDashboardControlModel({snapshot:{water:{consumed:1000,known:1000,missingEntries:0,complete:true,target:null,remaining:null}}});
+assert.equal(hydrationNoTarget.water.status,"target_unconfigured");
+assert.equal(hydrationNoTarget.water.percent,null);
+const hydrationReady=buildDashboardControlModel({snapshot:{water:{consumed:0,known:0,missingEntries:0,complete:true,target:2000,remaining:2000},sleep:{hours:5.5,recordedAt:"2026-12-18T07:00:00.000Z"}}});
+assert.equal(hydrationReady.water.percent,0,"A confirmed zero intake is a legitimate zero progress.");
+assert.equal(hydrationReady.water.remaining,2000);
+assert.equal(hydrationReady.sleep.status,"short_rest");
