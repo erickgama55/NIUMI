@@ -151,10 +151,16 @@ const stagedRestore=await persistFamilyVaultRestorePlan({
 });
 assert.equal(stagedRestore.status,"verified-not-activated");
 assert.equal((await metaAdapter.readMeta("familyVaultActive")).status,"active");
+const restoreMetaBeforeWrongMasterPin = await restoreTarget.metaAdapter.readMeta("familyVaultRestore");
+const restorePreferencesBeforeWrongMasterPin = await restoreTarget.repository.getAll("preferences");
 await assert.rejects(
   ()=>runtime.activateRestore({familyVaultKey:family.key,authorizationPin:"135790",masterPin:"000000",profileId:"owner",pin:"000000"}),
   /PIN maestro incorrecto/
 );
+assert.deepEqual(await restoreTarget.metaAdapter.readMeta("familyVaultRestore"),restoreMetaBeforeWrongMasterPin,
+  "A failed master PIN must not change verified restore metadata.");
+assert.deepEqual(await restoreTarget.repository.getAll("preferences"),restorePreferencesBeforeWrongMasterPin,
+  "A failed master PIN must not mutate the verified restore payload.");
 assert.equal(runtime.state,"ready","A rejected restore must leave the active vault usable.");
 assert.equal((await runtime.getStorage().allRecords()).length,1);
 const activeBeforeWrongProfilePin=await metaAdapter.readMeta("familyVaultActive");
