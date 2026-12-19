@@ -31,7 +31,11 @@ assert.ok(app.includes('DB="niumi_integral_10",VER=8'), 'IndexedDB schema must a
 for (const store of ['familyRestoreVaultRecords','familyRestoreVaultPreferences','familyRestoreVaultOutbox']) assert.ok(app.includes(`"${store}"`), `Missing isolated family restore staging store: ${store}`);
 for (const store of ['profileVaultRecords','profileVaultPreferences','profileVaultOutbox']) assert.ok(app.includes(`"${store}"`), 'Missing isolated family cutover store: '+store);
 assert.ok(app.includes('assertCurrentProfileRecord(record,activeProfileId)'), 'Record writes must reject foreign profile IDs');
-assert.ok(app.includes('assertCurrentProfilePreferenceKey(key,activeProfileId)'), 'Preference reads and writes must reject foreign profile keys');
+assert.ok(app.includes('assertCurrentProfilePreferenceKey(key,profileId)'), 'Profile-scoped preference reads and writes must reject foreign profile keys');
+assert.ok(app.includes('function getPref(key,profileId=activeProfileId)'), 'Preference reads must support an explicit profile scope');
+assert.ok(app.includes('function setPref(key,value,profileId=activeProfileId)'), 'Preference writes must support an explicit profile scope');
+assert.ok(app.includes('function allRecords(profileId=activeProfileId)'), 'Record reads must support an explicit profile scope');
+assert.ok(app.includes('setPref("nutritionTargets",target,profileId)'), 'Nutrition targets must be written to the profile that initiated the calculation');
 assert.ok(app.includes('createFamilyAccessWithOwner(master,vaultSessionKey)'), 'Initial family setup must create an owner data-key descriptor wrapped by the vault');
 assert.ok(app.includes('addFamilyProfileWithDataKey(state,{name,pin},keyring)'), 'New family profiles must receive independent data-key descriptors');
 assert.ok(app.includes('ensureFamilyProfileDataKeys(state,keyring)'), 'Legacy family states must be upgraded after administrator authentication');
