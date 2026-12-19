@@ -99,7 +99,7 @@ assert.ok(app.includes("rankProfilesToInvalidate.add(activeProfileId)"), "Legacy
 assert.ok(app.includes('NIÚMI RANK remote cache invalidation:'), "Remote Firestore record changes must invalidate affected RANK score caches");
 assert.ok(app.includes('await Promise.all(changes.map(async change =>'), "Remote record snapshot changes must be applied as a batch before RANK cache invalidation");
 assert.ok(app.includes('callRankWorker("rank-invalidate", profileId)'), "Remote record changes must invalidate only their affected profile score");
-assert.ok(app.includes('return profileId;') && app.includes('const removedProfileId = await applyRemoteRemoval(change.doc.id)'), "Remote physical removals must retain the deleted record profile scope for RANK invalidation");
+assert.ok(app.includes('return removedProfileId;') && app.includes('const removedProfileId = await applyRemoteRemoval(change.doc.id)'), "Remote physical removals must retain the deleted record profile scope for RANK invalidation");
 assert.ok(app.includes('db.transaction([STORE,OUTBOX],"readwrite")'), "Remote record reconciliation must atomically inspect local records and pending outbox operations");
 assert.ok(app.includes('const pendingRequest=outbox.getAll(),localRequest=records.get(remote.id)'), "Remote upserts and tombstones must read the pending queue and local record in one IndexedDB transaction");
 assert.ok(app.includes('const pendingRequest=outbox.getAll(),localRequest=records.get(id)'), "Remote physical removals must read the pending queue and local record atomically");
