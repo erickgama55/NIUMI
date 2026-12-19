@@ -128,9 +128,12 @@ async function validateEncryptedRows({ profileIds, records, preferences, outbox,
         throw new Error("La operación outbox upsert no contiene un payload válido para su perfil.");
       }
       if (operation.entity === "record" &&
-          (payload.id !== operation.id || typeof payload.kind !== "string" ||
-           !payload.kind.trim() || !payload.data || typeof payload.data !== "object" ||
-           Array.isArray(payload.data))) {
+          (payload.familyEncrypted === true
+            ? (payload.logicalId !== operation.id || payload.profileId !== profileId ||
+               typeof payload.id !== "string" || !payload.data?.__niumiFamilyEncryptedV1)
+            : (payload.id !== operation.id || typeof payload.kind !== "string" ||
+               !payload.kind.trim() || !payload.data || typeof payload.data !== "object" ||
+               Array.isArray(payload.data)))) {
         throw new Error("La operación outbox de registro no coincide con su payload.");
       }
       if (operation.entity === "preference" &&
