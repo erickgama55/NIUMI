@@ -127,7 +127,7 @@ assert.ok(app.includes('else if(!localDataForeign){localDataBlocked=false;localD
 assert.ok(app.includes('if(localDataForeign||(localDataBlocked&&!localDataUnclaimed))return'));
 assert.ok(app.includes('La identidad y la membresía en la nube se verifican antes de tocar'));
 assert.ok(app.includes('Este dispositivo contiene datos locales sin vincular'));
-assert.ok(app.includes('function allRecords(){if(localDataBlocked)return Promise.resolve([])'));
+assert.ok(app.includes('function allRecords(profileId=activeProfileId){if(localDataBlocked)return Promise.resolve([])'));
 assert.ok(app.includes('isCurrentProfilePreferenceKey(remote.key,activeProfileId)'));
 assert.ok(app.includes('const prefix=`profile:${activeProfileId}:`'));
 assert.ok(app.includes('normalizeProfilePreferenceKey(remote.key, activeProfileId)'));
