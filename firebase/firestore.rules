@@ -216,7 +216,7 @@ service cloud.firestore {
         && resource.data.ownerToken is string
         && exists(/databases/$(database)/documents/users/$(request.auth.uid)/rankAliasClaims/$(aliasKey))
         && get(/databases/$(database)/documents/users/$(request.auth.uid)/rankAliasClaims/$(aliasKey)).data.ownerToken == resource.data.ownerToken
-        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rankAliasClaims/$(aliasKey)).data.aliasKey != aliasKey;
+        && !existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rankAliasClaims/$(aliasKey));
     }
 
     // Everything else remains denied unless an explicit rule is added.
