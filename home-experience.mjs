@@ -15,8 +15,8 @@ export function normalizeHomeFocuses(value){
  const chosen=Array.isArray(value)?value.filter((x,i,a)=>valid.has(x)&&a.indexOf(x)===i):[];
  return chosen.length?chosen:DEFAULT_FOCUSES.slice();
 }
-export function buildHomeExperience({snapshot={},records=[],focuses=DEFAULT_FOCUSES,now=new Date()}={}){
- const rows=records.filter(r=>!r.profileId||r.profileId==="owner"||r.profileId);
+export function buildHomeExperience({snapshot={},records=[],focuses=DEFAULT_FOCUSES,profileId="owner",now=new Date()}={}){
+ const rows=records.filter(r=>(r.profileId||"owner")===profileId);
  const weight=latest(rows,"progreso");
  const recovery=latest(rows,"recuperacion");
  const exercise=latest(rows,"ejercicio");
