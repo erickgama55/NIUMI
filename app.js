@@ -10,7 +10,7 @@ import { normalizeImportedFoodRows, markImportedFoodDuplicates } from "./food-cs
 import { createPersonalFoodDraft } from "./mexican-food-catalog.mjs";
 import { createUsdaFoodRecord } from "./usda-foundation-foods.mjs";
 import { searchFoodIndex } from "./food-search-index.mjs";
-import { generateWeeklyMenu, analyzeWeeklyMenuNeeds, buildWeeklyShoppingList, buildEmergencyWeeklyMeals, buildSmartMealCandidates, buildPlannedNutritionSnapshot } from "./weekly-menu-engine.mjs";
+import { generateWeeklyMenu, analyzeWeeklyMenuNeeds, buildWeeklyShoppingList, buildEmergencyWeeklyMeals, buildSmartMealCandidates, buildPlannedNutritionSnapshot, filterDuplicateWeeklyPlans } from "./weekly-menu-engine.mjs";
 import { filterNewShoppingItems } from "./shopping-list-dedupe.mjs";
 import { buildAdaptiveNutritionTargets } from "./nutrition-engine.mjs";
 import { buildGamificationSnapshot } from "./gamification.mjs";
@@ -399,9 +399,12 @@ async function initWeeklyMenu(){
  };
  $("#generateWeeklyDraft")?.addEventListener("click",generate);
  $("#saveSmartWeekDraft")?.addEventListener("click",async()=>{
-  if(!lastDraft.length)return;const week=date?.value||localDateKey(new Date()),now=new Date().toISOString();
-  for(const item of lastDraft)await saveRecord({id:crypto.randomUUID?crypto.randomUUID():String(Date.now()+Math.random()),kind:"plansemanal",data:{day:item.day,meal:item.meal,dish:item.dish,recipeId:item.recipeId,recipeSnapshot:item.recipeSnapshot||null,nutritionSnapshot:buildPlannedNutritionSnapshot({data:item.recipeSnapshot||{}},item.servings),servings:item.servings,weekOf:week,plannedBy:"smart-weekly-menu",estimatedCost:item.estimatedCost},createdAt:now,updatedAt:now,source:"local"});
-  await renderBoard();loadHistory("plansemanal");toast("Borrador guardado. El inventario permanece intacto.");
+  if(!lastDraft.length)return;const week=date?.value||localDateKey(new Date()),now=new Date().toISOString(),current=await allRecords();
+  const candidates=lastDraft.map(item=>({kind:"plansemanal",profileId:activeProfileId,data:{day:item.day,meal:item.meal,dish:item.dish,recipeId:item.recipeId,recipeSnapshot:item.recipeSnapshot||null,nutritionSnapshot:buildPlannedNutritionSnapshot({data:item.recipeSnapshot||{}},item.servings),servings:item.servings,weekOf:week,plannedBy:"smart-weekly-menu",estimatedCost:item.estimatedCost}}));
+  const filtered=filterDuplicateWeeklyPlans(current,candidates,activeProfileId);
+  for(const candidate of filtered.accepted)await saveRecord({id:crypto.randomUUID?crypto.randomUUID():String(Date.now()+Math.random()),...candidate,createdAt:now,updatedAt:now,source:"local"});
+  await renderBoard();loadHistory("plansemanal");
+  toast(filtered.accepted.length?("Se guardaron "+filtered.accepted.length+" comidas nuevas"+(filtered.duplicates.length?"; se omitieron "+filtered.duplicates.length+" duplicadas.":"." )+" El inventario permanece intacto."):"Este borrador ya estaba en el menú; no se crearon comidas duplicadas.");
  });
  $("#smartWeekShopping")?.addEventListener("click",async()=>{
   const current=await allRecords(),equivalences=current.filter(r=>r.kind==="equivalenciasAlimentos"&&r.data?.confirmed===true),gaps=analyzeWeeklyMenuNeeds({plans:lastDraft.map(x=>({data:{recipeId:x.recipeId,recipeSnapshot:x.recipeSnapshot||null,servings:x.servings}})),recipes,inventory:current.filter(r=>r.kind==="inventario"),equivalences});
@@ -415,7 +418,10 @@ async function initWeeklyMenu(){
  $("#menuAdd")?.addEventListener("click",async()=>{
   const recipe=recipes.find(r=>r.id===$("#menuRecipe")?.value),servings=Math.max(1,Number($("#menuServings")?.value)||1);
   if(!recipe){toast("Selecciona una receta guardada.");return;}
-  const now=new Date().toISOString();await saveRecord({id:crypto.randomUUID?crypto.randomUUID():String(Date.now()),kind:"plansemanal",data:{day:$("#menuDay").value,meal:$("#menuMeal").value,dish:recipe.data.name,recipeId:recipe.id,recipeSnapshot:{...recipe.data},nutritionSnapshot:buildPlannedNutritionSnapshot(recipe,servings),servings,weekOf:date?.value||""},createdAt:now,updatedAt:now,source:"local"});
+  const now=new Date().toISOString(),current=await allRecords(),candidate={kind:"plansemanal",profileId:activeProfileId,data:{day:$("#menuDay").value,meal:$("#menuMeal").value,dish:recipe.data.name,recipeId:recipe.id,recipeSnapshot:{...recipe.data},nutritionSnapshot:buildPlannedNutritionSnapshot(recipe,servings),servings,weekOf:date?.value||""}};
+  const filtered=filterDuplicateWeeklyPlans(current,[candidate],activeProfileId);
+  if(!filtered.accepted.length){toast("Esta receta ya está agregada en ese día y comida de la semana.");return;}
+  await saveRecord({id:crypto.randomUUID?crypto.randomUUID():String(Date.now()),...candidate,createdAt:now,updatedAt:now,source:"local"});
   await renderBoard();loadHistory("plansemanal");toast("Comida agregada al menú.");
  });
  $("#weeklyMenuBoard")?.parentElement?.addEventListener("click",e=>{const filter=e.target.closest("[data-menu-filter]");if(filter){menuFilter=filter.dataset.menuFilter||"all";renderBoard();}});
