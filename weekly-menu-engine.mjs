@@ -344,3 +344,25 @@ export function filterDuplicateWeeklyPlans(existingRecords = [], candidates = []
   }
   return { accepted, duplicates };
 }
+
+
+/** Updates a pending weekly plan without rewriting its historical recipe snapshot. */
+export function updateWeeklyPlanDraft(plan, updates = {}, recipeFallback = null) {
+  if (!plan || plan.kind !== "plansemanal" || plan.data?.completedAt || plan.data?.nutritionRecordId) return null;
+  const data = plan.data || {};
+  const day = String(updates.day ?? data.day ?? "").trim();
+  const meal = String(updates.meal ?? data.meal ?? "").trim();
+  const servingsValue = Number(updates.servings ?? data.servings ?? 1);
+  const allowedDays = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
+  const allowedMeals = ["Desayuno", "Colación", "Comida", "Cena"];
+  if (!allowedDays.includes(day) || !allowedMeals.includes(meal) || !Number.isInteger(servingsValue) || servingsValue < 1 || servingsValue > 30) return null;
+  const recipeData = data.recipeSnapshot || recipeFallback?.data || null;
+  const recipeSnapshot = data.recipeSnapshot || (recipeData ? { ...recipeData } : null);
+  const nutritionSnapshot = recipeData
+    ? buildPlannedNutritionSnapshot({ data: recipeData }, servingsValue)
+    : (data.nutritionSnapshot || null);
+  return { ...plan, data: { ...data, day, meal, servings: servingsValue,
+    ...(recipeSnapshot ? { recipeSnapshot } : {}),
+    ...(nutritionSnapshot ? { nutritionSnapshot } : {})
+  }};
+}
