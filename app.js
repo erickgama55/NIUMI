@@ -863,7 +863,7 @@ const renderSubstitutionSuggestions=()=>{
  const host=$("#substitutionSuggestions"),original=recipeBuilderFoods.find(x=>x.id===subA?.value),grams=Number($("#subGrams")?.value)||0;
  if(!host)return;
  if(!original||!(grams>0)){host.innerHTML="Selecciona un ingrediente y una cantidad para buscar alternativas disponibles.";return}
- const options=suggestRecipeSubstitutions({original,recipeBuilderFoods,recipeBuilderInventory,grams});
+ const options=suggestRecipeSubstitutions({original,foods:recipeBuilderFoods,inventory:recipeBuilderInventory,grams});
  host.innerHTML=options.length?'<b>Alternativas con existencias suficientes</b>'+options.map(x=>'<div class="list-item"><div><b>'+esc(x.name)+'</b><small>'+x.grams+' g · P '+x.replacement.protein.toFixed(1)+' g · '+x.replacement.calories.toFixed(1)+' kcal · similitud nutricional orientativa '+x.nutrientSimilarity+'% · '+(x.costDelta===null?'costo sin datos':'cambio de costo '+x.costDelta.toFixed(2)+' MXN')+'</small></div><button class="btn btn-outline" type="button" data-use-substitution="'+esc(x.foodId)+'">Comparar</button></div>').join(""):'<p>No hay alternativas verificables con cantidad suficiente en tu inventario y datos nutricionales completos. Puedes comparar manualmente otro alimento del catálogo.</p>';
 };
 bindOnce(subA,"change",renderSubstitutionSuggestions);
