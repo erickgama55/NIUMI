@@ -689,3 +689,84 @@ body[data-experience-mode="advanced"] .module-card [data-advanced-only]{display:
  .food-flow-links{display:grid;grid-template-columns:1fr 1fr}
  .food-flow-links button{width:100%;font-size:10px;padding:9px}
 }
+
+
+
+/* NIÚMI 3.3.16 — biblioteca de recetas */
+.recipe-library-card{min-width:0;padding:16px;border:1px solid var(--line);border-radius:14px;background:linear-gradient(145deg,#fff,#fbfaf6);box-shadow:0 5px 18px #28251d08}
+.recipe-library-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.recipe-library-index{font-size:8px;letter-spacing:.16em;font-weight:800;color:#a18a5c}
+.recipe-serving-tag{padding:5px 9px;border-radius:20px;background:#f3efe5;color:#796744;font-size:9px;font-weight:700}
+.recipe-library-card h4{margin:12px 0 13px;font:650 17px Manrope;letter-spacing:-.025em;color:var(--ink);overflow-wrap:anywhere}
+.recipe-metrics-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.recipe-metric{min-width:0;padding:9px;border:1px solid #eeeae1;border-radius:9px;background:#fff}
+.recipe-metric small{display:block;font-size:8px;color:#85867e;line-height:1.35}
+.recipe-metric b{display:block;margin-top:5px;font:650 11px Manrope;color:#393a33;overflow-wrap:anywhere}
+.recipe-details{margin-top:12px;border-top:1px solid #eeeae1;padding-top:10px}
+.recipe-details summary{display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;list-style:none;font-size:10px;font-weight:700;color:#796744}
+.recipe-details summary::-webkit-details-marker{display:none}
+.recipe-details summary span{font-size:9px;color:#8b8b82;font-weight:500}
+.recipe-ingredient-list{list-style:none;padding:0;margin:10px 0 0;display:grid;gap:0}
+.recipe-ingredient-list li{display:flex;justify-content:space-between;gap:12px;padding:8px 0;border-bottom:1px solid #f1eee8;font-size:10px}
+.recipe-ingredient-list li:last-child{border-bottom:0}
+.recipe-ingredient-list li span{min-width:0;overflow-wrap:anywhere;color:#55564e}
+.recipe-ingredient-list li b{flex-shrink:0;color:#33352f;font-size:9px}
+.recipe-no-data{font-size:9px;color:#8a8b82;margin:9px 0 0}
+@media(max-width:480px){.recipe-library-card{padding:14px}.recipe-library-card h4{font-size:16px}.recipe-metrics-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.recipe-metric{padding:9px 8px}}
+
+
+/* NIÚMI 3.3.17 — acciones directas desde la biblioteca de recetas */
+.recipe-quick-actions{margin-top:13px;padding-top:12px;border-top:1px solid #eeeae1;display:grid;grid-template-columns:minmax(0,1.4fr) minmax(90px,.6fr);gap:9px;align-items:end}
+.recipe-quick-actions label{display:grid;gap:5px;font-size:8px;font-weight:700;color:#777970}
+.recipe-quick-actions select,.recipe-quick-actions input{width:100%;min-width:0;min-height:36px;padding:8px;border:1px solid #e2ded4;border-radius:8px;background:#fff;color:#35372f;font-size:10px}
+.recipe-action-buttons{grid-column:1/-1;display:flex;gap:7px;flex-wrap:wrap}
+.recipe-action-buttons .btn{flex:1;min-width:135px}
+@media(max-width:480px){.recipe-quick-actions{grid-template-columns:minmax(0,1fr) minmax(90px,.65fr)}.recipe-action-buttons{display:grid;grid-template-columns:1fr}.recipe-action-buttons .btn{width:100%}}
+
+/* NIÚMI — resumen y filtros del menú semanal */
+.weekly-menu-progress{margin:12px 0;padding:13px;border:1px solid #eee9df;border-radius:12px;background:#fbfaf6}
+.weekly-menu-progress-head{display:flex;justify-content:space-between;align-items:center;font-size:10px;color:#5f6058}
+.weekly-menu-progress-head strong{font:700 18px Manrope;color:#8d713d}
+.weekly-menu-progress-track{height:7px;border-radius:99px;background:#e9e5dc;overflow:hidden;margin:10px 0 8px}
+.weekly-menu-progress-track span{display:block;width:0;height:100%;border-radius:inherit;background:#9b8150;transition:width .2s ease}
+.weekly-menu-counts{display:flex;gap:12px;flex-wrap:wrap;color:#898980;font-size:9px}
+.weekly-menu-counts b{color:#55574f}
+.weekly-menu-filters{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
+.weekly-menu-filters button{border:1px solid #e5e0d5;background:#fff;color:#777267;border-radius:20px;padding:7px 12px;font-size:9px}
+.weekly-menu-filters button.active{background:#292923;color:#fff;border-color:#292923}
+.weekly-menu-item.is-completed{border-color:#e1e8dc;background:#fbfcfa}
+.weekly-menu-item.is-pending{border-color:#eee7d9}
+.weekly-menu-item .record-actions{flex-shrink:0}
+@media(max-width:500px){.weekly-menu-item{align-items:flex-start;flex-direction:column}.weekly-menu-item .record-actions{width:100%;flex-direction:row;align-items:center}.weekly-menu-item .record-actions button{flex:1}}
+
+/* NIÚMI — seguimiento semanal de alimentación en Inicio */
+.home-weekly-meals{margin-bottom:14px}
+.home-weekly-summary{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.home-weekly-summary>div{display:flex;flex-direction:column;gap:3px}
+.home-weekly-summary strong{font:700 23px Manrope;color:#34352f}
+.home-weekly-summary span,.home-weekly-stats,.home-weekly-days{font-size:9px;color:#85857b}
+.home-weekly-summary>b{font:700 19px Manrope;color:#8d713d}
+.home-weekly-track{height:7px;background:#ece8df;border-radius:99px;overflow:hidden;margin:10px 0}
+.home-weekly-track i{display:block;height:100%;background:#9b8150;border-radius:inherit;transition:width .2s ease}
+.home-weekly-stats{display:flex;gap:18px;margin-bottom:10px}
+.home-weekly-stats b{color:#55574f}
+.home-weekly-days{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.home-weekly-day{display:flex;justify-content:space-between;gap:8px;padding:8px 9px;border:1px solid #eeeae1;border-radius:8px}
+.home-weekly-day b{color:#62645c;font-weight:600}
+.home-weekly-note{display:block;margin-top:10px;color:#9a998f;font-size:9px;line-height:1.5}
+@media(max-width:500px){.home-weekly-days{grid-template-columns:1fr}}
+
+/* NIÚMI — conciliación de nutrición planeada y consumida */
+.home-weekly-reconcile{margin-top:13px;padding-top:12px;border-top:1px solid #eeeae1}
+.home-weekly-reconcile> b{display:block;font-size:10px;color:#5d5f57}
+.home-weekly-reconcile>small{display:block;margin-top:4px;color:#99988e;font-size:9px}
+.home-weekly-deltas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:9px}
+.home-weekly-delta{display:flex;flex-direction:column;gap:4px;padding:9px;border:1px solid #eeeae1;border-radius:8px;min-width:0}
+.home-weekly-delta span{font-size:9px;color:#777970}
+.home-weekly-delta b{font-size:10px;overflow-wrap:anywhere}
+.home-weekly-delta small{font-size:8px;line-height:1.45;color:#929188}
+.home-weekly-delta.is-over b{color:#956d42}
+.home-weekly-delta.is-under b{color:#687d62}
+.home-weekly-delta.is-even b{color:#687d62}
+.home-weekly-delta.is-unknown b{color:#999}
+@media(max-width:500px){.home-weekly-deltas{grid-template-columns:1fr}}
