@@ -1308,11 +1308,11 @@ async function refreshDashboard(){
  set("dashExerciseDetail",(daysSince===null?"Sin actividad registrada":daysSince===0?"Última sesión registrada hoy":daysSince===1?"Última sesión: ayer":"Última sesión hace "+daysSince+" días")+" · "+weeklyLabel);
  $("#dashSleep").innerHTML=(snapshot.sleep.hours===null?"—":esc(snapshot.sleep.hours))+' <small>horas</small>';
  set("dashSleepCardDetail",snapshot.sleep.hours===null?"Sin registro reciente":"Último registro dentro de las últimas 36 horas");
- const updateDashboardBar=(id,percent)=>{const bar=$("#"+id);if(!bar)return;bar.style.width=percent===null?"0%":percent+"%";bar.parentElement.dataset.unconfigured=String(percent===null);};
+ const updateDashboardBar=(id,percent,label)=>{const bar=$("#"+id);if(!bar)return;const track=bar.parentElement,configured=percent!==null;bar.style.width=configured?percent+"%":"0%";track.dataset.unconfigured=String(!configured);track.setAttribute("aria-label",label);if(configured){track.setAttribute("role","progressbar");track.setAttribute("aria-valuemin","0");track.setAttribute("aria-valuemax","100");track.setAttribute("aria-valuenow",String(percent));}else{track.removeAttribute("role");track.removeAttribute("aria-valuemin");track.removeAttribute("aria-valuemax");track.removeAttribute("aria-valuenow");}};
  set("dashCaloriesProgressLabel",dashboard.calories.percent===null?"Sin datos completos o meta confirmada":dashboard.calories.percent+"% del objetivo");
  set("dashProteinProgressLabel",dashboard.protein.percent===null?"Sin datos completos o meta confirmada":dashboard.protein.percent+"% del objetivo");
- updateDashboardBar("dashCaloriesBar",dashboard.calories.percent);
- updateDashboardBar("dashProteinBar",dashboard.protein.percent);
+ updateDashboardBar("dashCaloriesBar",dashboard.calories.percent,dashboard.calories.percent===null?(dashboard.calories.target===null?"Calorías: meta sin confirmar":dashboard.calories.missingEntries>0?"Calorías: registro incompleto":"Calorías: sin consumo completo registrado"):"Calorías: "+dashboard.calories.percent+"% del objetivo");
+ updateDashboardBar("dashProteinBar",dashboard.protein.percent,dashboard.protein.percent===null?(dashboard.protein.target===null?"Proteína: meta sin confirmar":dashboard.protein.missingEntries>0?"Proteína: registro incompleto":"Proteína: sin consumo completo registrado"):"Proteína: "+dashboard.protein.percent+"% del objetivo");
  set("dashRecoveryStatus",dashboard.recovery.label);
  set("dashRecoveryFatigue",dashboard.recovery.fatigue===null?"—":dashboard.recovery.fatigue+"/10");
  set("dashRecoverySoreness",dashboard.recovery.soreness===null?"—":dashboard.recovery.soreness+"/10");
