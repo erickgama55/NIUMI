@@ -50,12 +50,18 @@ for (const profileId of ["owner", patyId]) {
 const outbox = [];
 for (const profileId of ["owner", patyId]) {
   outbox.push(await outboxRow(profileId, {
-    opId: `record:r1:${profileId}`, entity: "record", action: "upsert", id: "r1",
-    profileId, payload: { id: "r1", profileId, data: { food: "private-outbox-secret" } },
+    opId: "record:r1", entity: "record", action: "upsert", id: "r1",
+    profileId, payload: { id: "r1", profileId, kind: "nutrition", data: { food: "private-outbox-secret" } },
     createdAt: "2026-12-16T08:00:00.000Z"
   }, keys.get(profileId)));
 }
 
+// A pending delete is a first-class operation and must survive a family backup.
+outbox.push(await outboxRow("owner", {
+  opId: "record:r2", entity: "record", action: "delete", id: "r2",
+  profileId: "owner", updatedAt: "2026-12-16T09:00:00.000Z",
+  createdAt: "2026-12-16T09:00:00.000Z"
+}, keys.get("owner")));
 const envelope = await createFamilyVaultBackupEnvelope({
   familyAccessState: state, records, preferences, outbox,
   familyVaultKey: sourceVault.key, keyResolver: id => keys.get(id),
@@ -75,7 +81,7 @@ const plan = await prepareFamilyVaultBackupRestore(
 assert.equal(plan.mode, "preflight-only");
 assert.equal(plan.writesNothing, true);
 assert.equal(plan.activatesNothing, true);
-assert.deepEqual(plan.counts, { records: 2, preferences: 2, outbox: 2 });
+assert.deepEqual(plan.counts, { records: 2, preferences: 2, outbox: 3 });
 assert.deepEqual(plan.profileIds, ["owner", patyId]);
 assert.ok(plan.familyAccessState.ownerDataKey.wrappedKey);
 assert.ok(plan.familyAccessState.profiles[0].dataKey.wrappedKey);
@@ -150,7 +156,7 @@ const persistedRestore = await persistFamilyVaultRestorePlan({
 });
 assert.equal(persistedRestore.status, "verified-not-activated");
 assert.equal(persistedRestore.activeStoresUntouched, true);
-assert.deepEqual(persistedRestore.counts, { records: 2, preferences: 3, outbox: 2 });
+assert.deepEqual(persistedRestore.counts, { records: 2, preferences: 3, outbox: 3 });
 const restoredAdminPreference = await encryptedRestoreRepository.getAll("preferences");
 assert.ok(restoredAdminPreference.some(row => row.key === "_familyAccessState"));
 assert.deepEqual(restoredAdminPreference.find(row => row.key === "_familyAccessState").value.profiles[0].id, patyId);
@@ -180,6 +186,18 @@ await assert.rejects(
   /autenticar|descifrar|identidad cifrada/
 );
 
+// Reject an authenticated but semantically inconsistent operation.
+const semanticPayload = await decryptBackupEnvelope(envelope, "portable-family-backup-passphrase");
+const firstOwnerRow = semanticPayload.outbox.find(row => row.profileId === "owner");
+const originalOperation = await decryptFamilyProfileValue("owner", "outbox", firstOwnerRow.opId, firstOwnerRow.packet, keys.get("owner"));
+const mismatchedOperation = { ...originalOperation, id: "different-record" };
+const mismatchedOperationRow = await outboxRow("owner", mismatchedOperation, keys.get("owner"));
+semanticPayload.outbox = [mismatchedOperationRow, ...semanticPayload.outbox.filter(row => row !== firstOwnerRow)];
+const semanticMismatchEnvelope = await encryptBackupEnvelope(semanticPayload, "portable-family-backup-passphrase");
+await assert.rejects(
+  () => prepareFamilyVaultBackupRestore(semanticMismatchEnvelope, "portable-family-backup-passphrase", destinationVault.key),
+  /identidad, entidad o acción/
+);
 const profileMismatchPayload = await decryptBackupEnvelope(envelope, "portable-family-backup-passphrase");
 profileMismatchPayload.records[0].profileId = "unknown-profile";
 const mismatchedProfileEnvelope = await encryptBackupEnvelope(

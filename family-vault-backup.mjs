@@ -93,8 +93,46 @@ async function validateEncryptedRows({ profileIds, records, preferences, outbox,
     }
     outboxIds.add(row.opId);
     const operation = await decryptFamilyProfileValue(profileId, "outbox", row.opId, row.packet, keyResolver(profileId));
-    if (!operation || operation.profileId !== profileId || await physicalOutboxId(profileId, operation.opId) !== row.opId) {
-      throw new Error("Una operación outbox no coincide con su identidad cifrada.");
+    if (!operation || operation.profileId !== profileId ||
+        !["record", "preference"].includes(operation.entity) ||
+        !["upsert", "delete"].includes(operation.action) ||
+        typeof operation.id !== "string" || !operation.id.trim() ||
+        operation.opId !== `${operation.entity}:${operation.id}` ||
+        await physicalOutboxId(profileId, operation.opId) !== row.opId) {
+      throw new Error("Una operación outbox no coincide con su identidad, entidad o acción.");
+    }
+    if (operation.entity === "preference") {
+      const prefix = `profile:${profileId}:`;
+      if (!operation.id.startsWith(prefix) || operation.id.length <= prefix.length ||
+          operation.id.startsWith("_") || operation.id === "pendingDeletes" ||
+          operation.id.endsWith(":fitoCloudConsent")) {
+        throw new Error("La operación outbox contiene una preferencia interna o de otro perfil.");
+      }
+    }
+    if (operation.action === "upsert") {
+      const payload = operation.payload;
+      if (!payload || typeof payload !== "object" || Array.isArray(payload) ||
+          (payload.profileId && payload.profileId !== profileId)) {
+        throw new Error("La operación outbox upsert no contiene un payload válido para su perfil.");
+      }
+      if (operation.entity === "record" &&
+          (payload.id !== operation.id || typeof payload.kind !== "string" ||
+           !payload.kind.trim() || !payload.data || typeof payload.data !== "object" ||
+           Array.isArray(payload.data))) {
+        throw new Error("La operación outbox de registro no coincide con su payload.");
+      }
+      if (operation.entity === "preference" &&
+          (payload.key !== operation.id || !Object.prototype.hasOwnProperty.call(payload, "value"))) {
+        throw new Error("La operación outbox de preferencia no coincide con su payload.");
+      }
+    } else if (Object.prototype.hasOwnProperty.call(operation, "payload")) {
+      throw new Error("Una operación delete no debe incluir un payload de actualización.");
+    }
+    for (const field of ["createdAt", "updatedAt"]) {
+      if (operation[field] !== undefined &&
+          (typeof operation[field] !== "string" || !Number.isFinite(Date.parse(operation[field])))) {
+        throw new Error("La operación outbox contiene una fecha inválida.");
+      }
     }
   }
 }
