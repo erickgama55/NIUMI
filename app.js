@@ -337,7 +337,7 @@ async function bindLocalFamilyAccess(){
     confirmPanel?.addEventListener("close",()=>{
       const wasPending=Boolean(pendingReset);
       clearResetCredentials();
-      if(wasPending)setFeedback("Cambio cancelado.");
+      if(wasPending&&reset.dataset.busy!=="1")setFeedback("Cambio cancelado.");
       reset.querySelector('button[type="submit"]')?.focus();
     });
     cancelButton?.addEventListener("click",()=>confirmPanel?.close());
