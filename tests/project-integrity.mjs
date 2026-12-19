@@ -96,6 +96,9 @@ assert.ok(app.includes('callRankWorker("rank-invalidate",profileId)'), "RANK sco
 assert.ok(app.includes("rankProfilesToInvalidate.add"), "RANK cache invalidation must be scoped to profiles with synced record operations");
 assert.ok(app.includes("makeDeleteTombstone(id, updatedAt), profileId: activeProfileId"), "Legacy pendingDeletes tombstones must retain their active profile scope");
 assert.ok(app.includes("rankProfilesToInvalidate.add(activeProfileId)"), "Legacy pendingDeletes must invalidate the active profile score cache");
+assert.ok(app.includes('NIÚMI RANK remote cache invalidation:'), "Remote Firestore record changes must invalidate affected RANK score caches");
+assert.ok(app.includes('await Promise.all(changes.map(async change =>'), "Remote record snapshot changes must be applied as a batch before RANK cache invalidation");
+assert.ok(app.includes('callRankWorker("rank-invalidate", profileId)'), "Remote record changes must invalidate only their affected profile score");
 assert.ok(app.includes('sin volver a leer tus registros'), 'RANK UI must explain cached refresh behavior');
 
 assert.ok(app.includes('function renderRankCommunity(community)'), 'RANK must display aggregated community goals');
