@@ -1200,6 +1200,10 @@ async function fitoReply(message){
   try{
     if(vaultDescriptor)return fitoLocalReply(message);
     if(activeProfileId!=="owner")return fitoLocalReply(message);
+    // Remote Fito may only analyze the cloud snapshot after NIÚMI has confirmed
+    // that this account/profile is eligible for synchronization. Otherwise the
+    // remote context could be stale or omit recent local-only records.
+    if(!syncAllowed)return fitoLocalReply(message);
     if(!currentUser)throw new Error("Inicia sesión con tu cuenta NIÚMI para utilizar Fito IA. El modo local sigue disponible sin cuenta.");
     if(!currentMembership||currentMembership.status!=="active")throw new Error("Tu cuenta no tiene una membresía activa.");
     const endpoint=await getFitoRemotePreference("_fitoEndpoint");
