@@ -20,7 +20,7 @@ import { buildWeeklyTrainingAgendaDraft, materializeWeeklyTrainingAgendaDraft } 
 import { attachRoutineToAgendaEntry } from "./agenda-routine-link.mjs";
 import { buildTrainingExecutionDraft, createExerciseSessionRecord, completeAgendaTrainingEntry, findExistingAgendaExerciseRecord } from "./training-session-execution.mjs";
 import { buildTrainingProgress } from "./training-progress.mjs";
-import { buildTrainingRecoveryInsights } from "./training-recovery-insights.mjs";
+import { buildTrainingRecoveryInsights, buildTrainingRecoveryGuidance } from "./training-recovery-insights.mjs";
 import { buildDashboardControlModel } from "./dashboard-control.mjs";
 import { buildWeeklyFoodSummary } from "./weekly-food-summary.mjs";
 import { buildDailyReview, buildDailyReviewDashboard, dailyReviewRecordId } from "./daily-review.mjs";
@@ -1292,7 +1292,8 @@ async function refreshDashboard(){
  const snapshot=integrated.snapshot,action=integrated.nextAction;
  const trainingSummary=buildTrainingProgress({records:all,profileId,now});
  const recoveryInsights=buildTrainingRecoveryInsights({records:all,profileId,now});
- const dashboard=buildDashboardControlModel({snapshot,training:trainingSummary,recovery:recoveryInsights});
+ const trainingRecoveryGuidance=buildTrainingRecoveryGuidance(recoveryInsights);
+ const dashboard=buildDashboardControlModel({snapshot,training:trainingSummary,recovery:{...recoveryInsights,trainingGuidance:trainingRecoveryGuidance}});
  const water=snapshot.water.consumed,mealCount=snapshot.meals.count,exerciseCount=snapshot.exercise.sessionsToday;
  const set=(id,value)=>{const el=$("#"+id);if(el)el.textContent=value};
  $("#dashWater").textContent=water===null?(snapshot.water.known>0?snapshot.water.known.toLocaleString("es-MX")+" ml conocidos":"—"):water.toLocaleString("es-MX")+" ml";
@@ -1321,9 +1322,10 @@ async function refreshDashboard(){
  set("dashRecoveryQuality",dashboard.recovery.quality===null?"—":dashboard.recovery.quality+"/5");
  set("dashRecoveryStress",dashboard.recovery.stress===null?"—":dashboard.recovery.stress+"/10");
  set("dashTrainingSessions",dashboard.training.sessions7d===null?"—":String(dashboard.training.sessions7d));
+ set("dashTrainingContext",recoveryInsights.training.lastSessionAt===null?"Sin sesiones reales registradas en los últimos 28 días.":"Última sesión registrada: "+new Date(recoveryInsights.training.lastSessionAt).toLocaleString("es-MX")+" · "+(recoveryInsights.training.hoursSinceLastSession<1?"hace menos de 1 hora":Math.floor(recoveryInsights.training.hoursSinceLastSession)+" h atrás"));
  set("dashTrainingVolume",dashboard.training.volume7d===null?"No calculable":Math.round(dashboard.training.volume7d).toLocaleString("es-MX")+" kg");
 
- set("dashRecoveryDetail",dashboard.recovery.message);
+ set("dashRecoveryDetail",dashboard.recovery.trainingGuidance.message+" "+dashboard.recovery.trainingGuidance.nextStep);
  const reviewHome=buildDailyReviewDashboard({records:all,profileId,now});
  const reviewHost=$("#dailyReviewHome");
  if(reviewHost){
