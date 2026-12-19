@@ -1336,7 +1336,7 @@ async function refreshDashboard(){
  }
  const nextMealHost=$("#nextMealRecommendation");
  if(nextMealHost){
-  const guidance=buildNextMealGuidance({records:all,targets,assessment,costOverrides:smartMealCostOverrides||{},now});
+  const guidance=buildNextMealGuidance({records:all,profileId:activeProfileId,targets,assessment,costOverrides:smartMealCostOverrides||{},now});
   const messages={targets_unconfirmed:"Confirma tus objetivos nutricionales en la evaluación para comparar tus registros con una referencia personal.",no_meals:"Registra al menos una comida de hoy con sus calorías y proteína para personalizar la siguiente sugerencia.",incomplete_data:"Hay comidas de hoy sin calorías o proteína registradas. Completa esos datos si los conoces; NIÚMI no rellenará los espacios con estimaciones.",all_meals_logged:"Ya registraste desayuno, comida y cena. Puedes consultar otras ideas en tu biblioteca de recetas.",no_options:"No hay opciones compatibles con los filtros y restricciones actuales. Revisa tu evaluación o la biblioteca de recetas.",invalid_date:"No se pudo determinar la fecha actual para preparar una sugerencia."};
   if(guidance.status==="ready"){
    const consumedCalories=Math.round(guidance.consumed.calories),consumedProtein=guidance.consumed.protein.toFixed(1),remainingCalories=Math.round(guidance.remaining.calories),remainingProtein=guidance.remaining.protein.toFixed(1);
