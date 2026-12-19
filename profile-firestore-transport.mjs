@@ -13,8 +13,10 @@ export function createProfileFirestoreTransport({cloud,uid,doc,runTransaction}) 
   const preferenceRef=id=>doc(cloud,"users",uid,"preferences",id);
   return Object.freeze({
     async mergeRecord(documentId,operation) {
-      if(typeof documentId!=="string"||!documentId.startsWith(`profile:${operation.profileId}:record:`)||
-         !operation||operation.profileId==null) throw new Error("Invalid profile record document scope.");
+      if(!operation||typeof operation.profileId!=="string"||typeof operation.id!=="string"||
+         typeof documentId!=="string"||documentId!==`profile:${operation.profileId}:record:${encodeURIComponent(operation.id)}`) {
+        throw new Error("Invalid profile record document scope.");
+      }
       const ref=recordRef(documentId);
       return runTransaction(cloud,async tx=>{
         const snap=await tx.get(ref),remote=snap.exists()?snap.data():null;
@@ -37,7 +39,8 @@ export function createProfileFirestoreTransport({cloud,uid,doc,runTransaction}) 
       });
     },
     async mergePreference(documentId,operation) {
-      if(typeof documentId!=="string"||documentId!==operation.id||
+      if(!operation||typeof operation.profileId!=="string"||typeof operation.id!=="string"||
+         typeof documentId!=="string"||documentId!==operation.id||
          !documentId.startsWith(`profile:${operation.profileId}:`)) {
         throw new Error("Invalid profile preference document scope.");
       }
