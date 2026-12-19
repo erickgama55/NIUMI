@@ -63,6 +63,8 @@ assert.match(app, /\$\("#quickActionBack"\)\.addEventListener\("click",\(\)=>sho
 assert.match(app, /const bindOnce=\(element,event,handler\)=>\{if\(!element\)return;const key=\`recipe\$\{event\}Bound\`;if\(element\.dataset\[key\]==="1"\)return;element\.dataset\[key\]="1";element\.addEventListener\(event,handler\)\}/, 'Recipe builder must guard repeated event bindings on persistent controls');
 assert.equal((app.match(/bindOnce\(\$\("#recipeSave"\),"click",/g)||[]).length, 1, 'Recipe save must use the guarded binding helper');
 assert.equal((app.match(/bindOnce\(\$\("#recipeAddIngredient"\),"click",/g)||[]).length, 1, 'Recipe ingredient action must use the guarded binding helper');
+assert.match(app, /let weeklyShoppingSyncInProgress=false;[\s\S]*?if\(weeklyShoppingSyncInProgress\)return;[\s\S]*?finally\{weeklyShoppingSyncInProgress=false;\}/, 'Weekly shopping synchronization must reject overlapping submissions and always release its lock');
+assert.match(app, /let recipeShoppingSyncInProgress=false;[\s\S]*?if\(recipeShoppingSyncInProgress\)return;[\s\S]*?button\.disabled=true;[\s\S]*?finally\{recipeShoppingSyncInProgress=false;if\(button\)button\.disabled=false;\}/, 'Recipe-to-shopping synchronization must disable duplicate submissions and restore the control after completion');
 assert.match(app, /recipeDraft\.push\(\{name:r\.data\.food\|\|"Alimento"[\s\S]*?cost:scaled\.cost\}\);draw\(\)\}\);/, 'Adding a recipe ingredient must immediately redraw the ingredient list and nutrition totals');
 
 // Dynamic page controls must bind once per rendered page, not again after saving records.
