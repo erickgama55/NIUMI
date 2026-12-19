@@ -40,6 +40,9 @@ import { migrateLocalDataToVault } from "./vault-migration.mjs";
 import { createIndexedDbVaultMigrationAdapter, createIndexedDbVaultRepositoryAdapter } from "./indexeddb-vault-adapter.mjs";
 import { VaultRuntime } from "./vault-runtime.mjs";
 import { FamilyVaultRuntime } from "./family-vault-runtime.mjs";
+import { migrateLegacyDataToFamilyVault } from "./family-vault-migration.mjs";
+import { buildFamilyVaultCutoverPlan } from "./family-vault-cutover.mjs";
+import { persistFamilyVaultCutoverPlan, createIndexedDbFamilyVaultCutoverAdapter } from "./family-vault-cutover-persistence.mjs";
 import { createFamilyVaultBackupEnvelope, prepareFamilyVaultBackupRestore } from "./family-vault-backup.mjs";
 import { persistFamilyVaultRestorePlan, createIndexedDbFamilyVaultRestoreRepository } from "./family-vault-restore-persistence.mjs";
 import { createVaultLifecycle } from "./vault-lifecycle.mjs";
@@ -1566,7 +1569,7 @@ async function createUnlockedVaultRuntime(key){
 }
 async function restoreRememberedVault(){const record=await vaultDeviceUnlockGet();if(!record)return false;if(record.vaultCreatedAt!==vaultDescriptor?.createdAt||Date.parse(record.expiresAt)<=Date.now()){await vaultDeviceUnlockDelete();return false}try{const key=await unlockVaultWithDeviceRecord(vaultDescriptor,record);vaultSessionKey=key;vaultRememberDeviceUntil=record.expiresAt;vaultRuntime=await createUnlockedVaultRuntime(key);if(!vaultRuntime){vaultSessionKey=null;return false;}return true}catch(error){console.warn("NIÚMI device unlock:",error);vaultRuntime?.lock();vaultRuntime=null;vaultSessionKey=null;await vaultDeviceUnlockDelete();vaultRememberDeviceUntil=null;return false}}
 
-function updateVaultUI(){const status=$("#vaultCredentialStatus");if(status)status.textContent=vaultDescriptor?(vaultSessionKey?(vaultRuntime?"Desbloqueada · migración verificada":"Desbloqueada · pendiente de migración"):"Creada · bloqueada"):"No configurada";const create=$("#vaultCreate"),unlock=$("#vaultUnlock"),recover=$("#vaultRecover"),lock=$("#vaultLock"),rotate=$("#vaultRotateRecovery");if(create)create.disabled=!!vaultDescriptor;if(unlock)unlock.disabled=!vaultDescriptor;if(recover)recover.disabled=!vaultDescriptor;if(lock)lock.disabled=!vaultSessionKey;if(rotate)rotate.disabled=!vaultSessionKey;const remember=$("#vaultRemember"),forget=$("#vaultForgetDevice"),rememberStatus=$("#vaultRememberStatus");if(remember)remember.disabled=!vaultSessionKey;if(forget)forget.disabled=!vaultRememberDeviceUntil;if(rememberStatus)rememberStatus.textContent=vaultRememberDeviceUntil&&Date.parse(vaultRememberDeviceUntil)>Date.now()?`Este dispositivo tiene recuerdo activo hasta ${new Date(vaultRememberDeviceUntil).toLocaleDateString("es-MX")}.`:"El recuerdo de este dispositivo está desactivado.";const stage=$("#vaultStageMigration");if(stage)stage.disabled=!vaultSessionKey||!!vaultRuntime;const purge=$("#vaultPurgePlaintext");if(purge){const familyRuntime=vaultRuntime instanceof FamilyVaultRuntime;purge.disabled=!vaultRuntime||familyRuntime||vaultPlaintextPurged;purge.textContent=familyRuntime?"Limpieza pendiente de revisión familiar":vaultPlaintextPurged?"Copias originales eliminadas":"Eliminar copias originales en texto claro"}}
+function updateVaultUI(){const status=$("#vaultCredentialStatus");if(status)status.textContent=vaultDescriptor?(vaultSessionKey?(vaultRuntime?"Desbloqueada · migración verificada":"Desbloqueada · pendiente de migración"):"Creada · bloqueada"):"No configurada";const create=$("#vaultCreate"),unlock=$("#vaultUnlock"),recover=$("#vaultRecover"),lock=$("#vaultLock"),rotate=$("#vaultRotateRecovery");if(create)create.disabled=!!vaultDescriptor;if(unlock)unlock.disabled=!vaultDescriptor;if(recover)recover.disabled=!vaultDescriptor;if(lock)lock.disabled=!vaultSessionKey;if(rotate)rotate.disabled=!vaultSessionKey;const remember=$("#vaultRemember"),forget=$("#vaultForgetDevice"),rememberStatus=$("#vaultRememberStatus");if(remember)remember.disabled=!vaultSessionKey;if(forget)forget.disabled=!vaultRememberDeviceUntil;if(rememberStatus)rememberStatus.textContent=vaultRememberDeviceUntil&&Date.parse(vaultRememberDeviceUntil)>Date.now()?`Este dispositivo tiene recuerdo activo hasta ${new Date(vaultRememberDeviceUntil).toLocaleDateString("es-MX")}.`:"El recuerdo de este dispositivo está desactivado.";const stage=$("#vaultStageMigration");if(stage){stage.disabled=!vaultSessionKey||!!(vaultRuntime&&!(vaultRuntime instanceof VaultRuntime));stage.textContent=vaultRuntime instanceof VaultRuntime?"Preparar migración familiar cifrada":vaultRuntime instanceof FamilyVaultRuntime?"Migración familiar activa":"Preparar migración cifrada";}const purge=$("#vaultPurgePlaintext");if(purge){const familyRuntime=vaultRuntime instanceof FamilyVaultRuntime;purge.disabled=!vaultRuntime||familyRuntime||vaultPlaintextPurged;purge.textContent=familyRuntime?"Limpieza pendiente de revisión familiar":vaultPlaintextPurged?"Copias originales eliminadas":"Eliminar copias originales en texto claro"}}
 async function createVaultCredential(){if(localDataBlocked)throw new Error("No puedes configurar la bóveda de datos pertenecientes a otra cuenta.");if(vaultDescriptor)throw new Error("Ya existe una bóveda en este dispositivo.");const password=prompt("Crea la contraseña independiente de la bóveda. Mínimo 8 caracteres.");if(password===null)return;if([...password].length<8)throw new Error("La contraseña debe tener al menos 8 caracteres.");const confirmPassword=prompt("Repite la contraseña de la bóveda.");if(confirmPassword!==password)throw new Error("Las contraseñas no coinciden.");const created=await createVault(password);alert("GUARDA ESTA CLAVE DE RECUPERACIÓN EN UN LUGAR SEGURO. NIÚMI NO LA GUARDARÁ NI PODRÁ MOSTRARLA DE NUEVO.\n\n"+created.recoveryKey);const confirmation=prompt("Para continuar, escribe GUARDADA después de copiar la clave de recuperación.");if(confirmation!=="GUARDADA"){created.key=null;throw new Error("No se guardó la clave. La bóveda no se activó.");}await vaultMetaPut(created.vault);vaultDescriptor=created.vault;vaultSessionKey=created.key;updateVaultUI();toast("Credenciales de bóveda creadas. Los datos todavía no están cifrados.");}
 async function unlockVaultCredential(){const password=prompt("Contraseña independiente de la bóveda.");if(password===null)return;const key=await unlockVaultWithPassword(vaultDescriptor,password);vaultRuntime?.lock();vaultRuntime=null;vaultSessionKey=key;vaultLifecycle?.reset();try{vaultRuntime=await createUnlockedVaultRuntime(key);}catch(error){vaultSessionKey=null;throw error;}await familyInit();if(currentUser)await refreshMembershipAndSync();updateVaultUI();hideVaultShield();await refreshDashboard();refreshCurrentPage();toast(vaultRuntime?"Bóveda desbloqueada y almacenamiento cifrado verificado.":"Credencial desbloqueada. La migración local todavía está pendiente; tus datos heredados no se han modificado.");}
 async function recoverVaultCredential(){const recovery=prompt("Introduce tu clave de recuperación de 64 caracteres hexadecimales.");if(recovery===null)return;const key=await unlockVaultWithRecovery(vaultDescriptor,recovery.trim());vaultRuntime?.lock();vaultRuntime=null;vaultSessionKey=key;vaultLifecycle?.reset();try{vaultRuntime=await createUnlockedVaultRuntime(key);}catch(error){vaultSessionKey=null;throw error;}await familyInit();if(currentUser)await refreshMembershipAndSync();updateVaultUI();hideVaultShield();await refreshDashboard();refreshCurrentPage();toast(vaultRuntime?"Bóveda recuperada y almacenamiento cifrado verificado.":"Credencial recuperada. La migración local todavía está pendiente; tus datos heredados no se han modificado.");}
@@ -1600,7 +1603,73 @@ async function purgePlaintextVaultCopies(){
   toast("Copias en texto claro eliminadas. Conserva tu respaldo y clave de recuperación.");
   await refreshDashboard();refreshSyncIndicator();
 }
-async function stageLocalVaultMigration(){if(localDataBlocked)throw new Error("No puedes migrar datos pertenecientes a otra cuenta.");if(!vaultSessionKey)throw new Error("Desbloquea primero la bóveda.");const existing=await getVaultMigrationStatus();if(existing?.status==="verified-not-activated"){if(!confirm("Ya existe una preparación verificada. ¿Deseas reconstruirla desde los datos originales actuales?"))return;}const statusEl=$("#vaultMigrationStatus");if(statusEl)statusEl.textContent="Preparando copia cifrada y verificando…";try{const result=await migrateLocalDataToVault({adapter:createIndexedDbVaultMigrationAdapter(db),key:vaultSessionKey,onProgress:({completed,total,store})=>{if(statusEl)statusEl.textContent=`Cifrando ${store}: ${completed} de ${total} elementos…`}});vaultRuntime=new VaultRuntime({db,migrationStatus:getVaultMigrationStatus});const activated=await vaultRuntime.unlock(vaultSessionKey);if(currentUser)await refreshMembershipAndSync();await familyInit();if(statusEl)statusEl.textContent=`Bóveda activa · ${result.total} elementos verificados · originales conservados`;updateVaultUI();toast(`Bóveda activada localmente: ${activated.counts.records} registros cifrados. La nube permanece pausada.`);await refreshDashboard();refreshCurrentPage();}catch(error){if(statusEl)statusEl.textContent="La preparación falló. Los datos originales se conservaron.";throw error}}
+async function stageLocalVaultMigration(){
+  if(localDataBlocked)throw new Error("No puedes migrar datos pertenecientes a otra cuenta.");
+  if(!vaultSessionKey||!(vaultRuntime instanceof VaultRuntime))throw new Error("Desbloquea la bóveda propietaria antes de preparar la migración familiar.");
+  const statusEl=$("#vaultMigrationStatus");
+  const familyState=await vaultRuntime.getStorage().getPreference("_familyAccessState");
+  if(!familyState||!Array.isArray(familyState.profiles)||!familyState.ownerDataKey){
+    throw new Error("Primero configura el PIN maestro en Grupo familiar y crea las claves independientes de los perfiles. No se asignarán datos a personas por suposición.");
+  }
+  const profiles=[{id:"owner",name:"Perfil principal"},...familyState.profiles.map(profile=>({id:profile.id,name:profile.name}))];
+  const descriptors=familyProfileDescriptorsFromState(familyState);
+  if(profiles.some(profile=>!descriptors[profile.id]))throw new Error("Falta una clave independiente para uno o más perfiles. La migración se detuvo sin modificar datos.");
+  const masterPin=prompt("Confirma el PIN maestro para preparar y activar la migración cifrada por perfil.");
+  if(masterPin===null)return;
+  const admin=await authenticateFamilyAdmin(familyState,masterPin);
+  await vaultRuntime.getStorage().setPreference("_familyAccessState",admin.state);
+  if(!admin.authenticated)throw new Error(admin.reason==="locked"?"Administrador bloqueado temporalmente.":"PIN maestro incorrecto.");
+  const keyring=new FamilyProfileKeyring({familyVaultKey:vaultSessionKey,descriptors});
+  try{
+    await keyring.unlockAllForAdministrator();
+    const source=vaultRuntime.getStorage();
+    const adapter={
+      readAll:async store=>store==="records"?source.allRecords():store==="prefs"?source.allPreferences():store==="outbox"?source.allOutbox():Promise.reject(new Error("Origen no permitido.")),
+      put:async(store,row)=>{
+        const names={familyVaultRecords:"familyVaultRecords",familyVaultPreferences:"familyVaultPreferences",familyVaultOutbox:"familyVaultOutbox"};
+        const name=names[store];if(!name)throw new Error("Destino de staging no permitido.");
+        await new Promise((resolve,reject)=>{const tx=db.transaction(name,"readwrite");tx.objectStore(name).put(row);tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error||new Error("No se pudo escribir staging cifrado."));tx.onabort=()=>reject(tx.error||new Error("Staging cancelado."));});
+      },
+      clear:async store=>{
+        const names={familyVaultRecords:"familyVaultRecords",familyVaultPreferences:"familyVaultPreferences",familyVaultOutbox:"familyVaultOutbox"};
+        const name=names[store];if(!name)throw new Error("Destino de staging no permitido.");
+        await new Promise((resolve,reject)=>{const tx=db.transaction(name,"readwrite");tx.objectStore(name).clear();tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error||new Error("No se pudo limpiar staging."));tx.onabort=()=>reject(tx.error||new Error("Limpieza cancelada."));});
+      },
+      readMeta:async key=>{const req=db.transaction(VAULT,"readonly").objectStore(VAULT).get(key);return new Promise((resolve,reject)=>{req.onsuccess=()=>resolve(req.result?.value||null);req.onerror=()=>reject(req.error);});},
+      writeMeta:async(key,value)=>{if(key!=="familyVaultMigration")throw new Error("Metadato de migración no permitido.");await new Promise((resolve,reject)=>{const tx=db.transaction(VAULT,"readwrite");tx.objectStore(VAULT).put({id:key,value});tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error||new Error("No se pudo guardar el estado de migración."));tx.onabort=()=>reject(tx.error||new Error("Escritura de metadatos cancelada."));});}
+    };
+    if(statusEl)statusEl.textContent="Cifrando registros, preferencias y cola por perfil…";
+    const migrated=await migrateLegacyDataToFamilyVault({
+      adapter,profiles,keyResolver:id=>keyring.getKey(id),familyVaultKey:vaultSessionKey,
+      allowLegacyOwner:profiles.length===1,
+      onProgress:({completed,total,store,profileId})=>{if(statusEl)statusEl.textContent=`Cifrando ${store} · perfil ${profileId}: ${completed} de ${total} elementos…`;}
+    });
+    if(migrated.status!=="verified-not-activated")throw new Error("La migración familiar no alcanzó una verificación completa.");
+    const {adapter:cutoverAdapter,metaAdapter}=createIndexedDbFamilyVaultCutoverAdapter(db);
+    const plan=await buildFamilyVaultCutoverPlan({adapter,profiles,keyResolver:id=>keyring.getKey(id),familyVaultKey:vaultSessionKey});
+    const cutover=await persistFamilyVaultCutoverPlan({
+      plan,repository:cutoverAdapter,metaAdapter,
+      onProgress:({completed,total,store})=>{if(statusEl)statusEl.textContent=`Preparando almacenamiento final ${store}: ${completed} de ${total}…`;}
+    });
+    if(cutover.status!=="verified-not-activated")throw new Error("El almacenamiento final no alcanzó la verificación.");
+    if(!confirm(`Se verificaron ${cutover.counts.records} registros, ${cutover.counts.preferences} preferencias y ${cutover.counts.outbox} operaciones para ${profiles.length} perfiles. Los originales y el staging se conservarán. ¿Activar ahora el almacenamiento cifrado independiente?`)){
+      if(statusEl)statusEl.textContent="Migración verificada. Activación pendiente; los datos originales siguen intactos.";
+      toast("Migración familiar preparada y verificada. No se activó todavía.");
+      return;
+    }
+    const runtime=new FamilyVaultRuntime({db});
+    const activated=await runtime.activate({familyVaultKey:vaultSessionKey,masterPin,profileId:"owner",pin:masterPin});
+    vaultRuntime?.lock();vaultRuntime=runtime;activeProfileId="owner";
+    familyProfiles=runtime.listProfiles().map(profile=>({id:profile.id,name:profile.name}));
+    if(statusEl)statusEl.textContent=`Bóveda familiar activa · ${activated.counts.records} registros, ${activated.counts.preferences} preferencias y ${activated.counts.outbox} operaciones verificadas. Originales conservados.`;
+    updateVaultUI();await refreshDashboard();refreshCurrentPage();
+    toast("Migración familiar activada. Cada perfil usa su propia clave cifrada; la sincronización en nube sigue pausada.");
+  }catch(error){
+    keyring.lock();
+    if(statusEl)statusEl.textContent="La migración no se activó. Los datos originales y el staging se conservaron.";
+    throw error;
+  }finally{keyring.lock();}
+}
 async function previewEncryptedVaultRestore(){
   if(!vaultSessionKey||!vaultRuntime)throw new Error("Desbloquea y activa primero la bóveda.");
   const file=$("#vaultRestoreFile")?.files?.[0];
