@@ -310,3 +310,33 @@ export function buildEmergencyWeeklyMeals({ recipes = [], inventory = [], servin
     } : null;
   }).filter(Boolean).slice(0, Math.max(1, limit));
 }
+
+
+/** Prevents duplicate recipe slots within the same profile and week. */
+export function filterDuplicateWeeklyPlans(existingRecords = [], candidates = [], profileId = "owner") {
+  const scope = String(profileId || "owner");
+  const keyOf = record => {
+    const data = record?.data || {};
+    const week = String(data.weekOf || "").trim();
+    const day = normalizeMenuIngredient(data.day);
+    const meal = normalizeMenuIngredient(data.meal);
+    const recipeId = String(data.recipeId || "").trim();
+    if (!week || !day || !meal || !recipeId) return null;
+    return [String(record?.profileId || "owner"), week, day, meal, recipeId].join("|");
+  };
+  const seen = new Set();
+  for (const record of existingRecords) {
+    if (record?.kind !== "plansemanal" || String(record?.profileId || "owner") !== scope) continue;
+    const key = keyOf(record);
+    if (key) seen.add(key);
+  }
+  const accepted = [], duplicates = [];
+  for (const candidate of candidates) {
+    const record = { ...candidate, profileId: candidate?.profileId || scope };
+    const key = keyOf(record);
+    if (key && seen.has(key)) { duplicates.push(candidate); continue; }
+    if (key) seen.add(key);
+    accepted.push(candidate);
+  }
+  return { accepted, duplicates };
+}
