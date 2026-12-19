@@ -1284,10 +1284,9 @@ async function refreshDashboard(){
   getPref("assessmentResponses"),getPref("experienceMode"),getPref("smartMealCostOverrides")
  ]);
  if(refreshId!==dashboardRefreshSequence||profileId!==activeProfileId)return;
- const today=localDateKey(now),tod=all.filter(r=>localDateKey(r.createdAt)===today);
+ const today=localDateKey(now);
  const waterGoal=Number(rawWaterGoal)||null;
- const meals=tod.filter(r=>r.kind==="nutricion");
- const recovery=all.filter(r=>r.kind==="recuperacion").sort((a,b)=>b.createdAt.localeCompare(a.createdAt))[0];
+ const recovery=all.filter(r=>(r.profileId||"owner")===profileId&&r.kind==="recuperacion").sort((a,b)=>b.createdAt.localeCompare(a.createdAt))[0];
  const integrated=buildIntegratedWellbeing({records:all,profileId,nutritionTargets:{confirmed:targets?.source==="confirmed-assessment",target:targets},waterGoal,assessment:assessment?.evaluation,recovery:recovery?{...recovery.data,recordedAt:recovery.createdAt}:null,preferences:{...(assessmentResponses||{}),profileId,experienceMode:experienceMode||"simple"},now});
  const snapshot=integrated.snapshot,action=integrated.nextAction;
  const trainingSummary=buildTrainingProgress({records:all,profileId,now});
