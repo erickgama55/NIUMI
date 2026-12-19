@@ -46,6 +46,7 @@ assert.ok(app.includes('currentMembership=null;syncAllowed=false;clearSyncRetry(
 assert.ok(app.includes('if(!currentUser.emailVerified){\n      currentMembership=null;clearSyncRetry(true);syncRequested=false;'), 'Unverified accounts must cancel any pending sync retry');
 assert.ok(app.includes('if(!snap.exists()||snap.data().status!=="active"||!["admin","member"].includes(snap.data().role)){\n      currentMembership=null;clearSyncRetry(true);syncRequested=false;'), 'Inactive or missing memberships must cancel any pending sync retry');
 assert.ok(app.includes('if(remainingOps.length){') && app.includes('scheduleSyncRetry();') && app.includes('clearSyncRetry(true);'), 'Remaining operations must retain bounded retries; retry state resets only after the queue drains');
+assert.ok(app.includes('syncAllowed = !!currentUser && currentMembership?.status==="active" && !vaultDescriptor && !localDataBlocked && !familyProfiles.some(profile => profile.id !== "owner");'), 'Transient merge failures must preserve retry eligibility only for verified, active, unblocked accounts');
 assert.ok(sw.includes('/sync-retry-policy.mjs') || swc.includes('/sync-retry-policy.mjs'), 'Service worker must cache the sync retry policy');
 assert.ok(syncRetryPolicy.includes('RETRY_DELAYS_MS') && syncRetryPolicy.includes('shouldScheduleSyncRetry'), 'Sync retry policy must enforce bounded attempts and eligibility');
 assert.ok(app.includes('import { resolveOutboxSettlement } from "./sync-outbox-settlement.mjs";'), 'Outbox settlement must use the independently tested policy');
