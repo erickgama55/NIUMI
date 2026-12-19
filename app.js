@@ -2621,7 +2621,7 @@ async function mergeCloudData(user) {
     refreshSyncIndicator();
     if (syncRequested) {
       syncRequested = false;
-      queueMicrotask(() => mergeCloudData(user));
+      queueMicrotask(() => mergeCloudData(user).catch(error => { console.warn("NIÚMI queued reconciliation:", error); setCloudStatus(error?.message || "No se pudo completar la sincronización solicitada."); }));
     }
   }
 }
