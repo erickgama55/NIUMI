@@ -104,11 +104,12 @@ export async function persistFamilyVaultRestorePlan({
     throw new RangeError("Tamaño de lote inválido.");
   }
   const preferences = withFamilyStatePreference(plan);
+  const byKey = (rows, key) => [...rows].sort((a, b) => String(a[key]).localeCompare(String(b[key])));
   const sourceFingerprint = await fingerprint({
-    profileIds: plan.profileIds,
-    records: plan.records,
-    preferences,
-    outbox: plan.outbox
+    profileIds: [...plan.profileIds].sort(),
+    records: byKey(plan.records, "id"),
+    preferences: byKey(preferences, "key"),
+    outbox: byKey(plan.outbox, "opId")
   });
   let previous = await metaAdapter.readMeta("familyVaultRestore");
   if (previous?.status === "active") {
