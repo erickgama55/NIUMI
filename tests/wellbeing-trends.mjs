@@ -20,7 +20,7 @@ assert.equal(result.status,"ready");
 assert.equal(result.metrics.find(x=>x.id==="nutrition").currentCount,1);
 assert.equal(result.metrics.find(x=>x.id==="nutrition").previousCount,1);
 assert.equal(result.metrics.find(x=>x.id==="hydration").currentCount,1);
-assert.equal(result.metrics.find(x=>x.id==="activity").currentCount,0,"Future, old and other-profile exercise must be excluded.");
+assert.equal(result.metrics.find(x=>x.id==="activity").currentCount,1,"Only the active profile current-period exercise record is counted.");
 const sleep=result.metrics.find(x=>x.id==="sleep");
 assert.equal(sleep.currentAverageHours,7);
 assert.equal(sleep.previousAverageHours,6);
