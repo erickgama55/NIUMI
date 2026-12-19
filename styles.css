@@ -770,3 +770,24 @@ body[data-experience-mode="advanced"] .module-card [data-advanced-only]{display:
 .home-weekly-delta.is-even b{color:#687d62}
 .home-weekly-delta.is-unknown b{color:#999}
 @media(max-width:500px){.home-weekly-deltas{grid-template-columns:1fr}}
+
+
+/* NIÚMI — siguiente comida basada en consumo confirmado del día */
+.next-meal-guidance{margin:14px 0 0;padding:18px;border:1px solid #e6e0d4;border-radius:14px;background:linear-gradient(145deg,#fff,#faf9f4)}
+.next-meal-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.next-meal-heading h3{margin:3px 0 5px;font:700 17px Manrope;color:var(--ink)}
+.next-meal-heading p:not(.eyebrow){margin:0;color:var(--muted);font-size:11px;line-height:1.5}
+.next-meal-heading>span{display:grid;place-items:center;width:34px;height:34px;flex:0 0 auto;border-radius:50%;background:#f1ecdf;color:#947b4e}
+.next-meal-intake{display:flex;flex-direction:column;gap:4px;margin:14px 0 10px;padding:11px 12px;border:1px solid #ece7dc;border-radius:10px;background:#fff}
+.next-meal-intake span,.next-meal-intake small{font-size:9px;color:#85857b}
+.next-meal-intake b{font:700 13px Manrope;color:#44463e}
+.next-meal-context{margin:12px 0 8px;font-size:11px;color:#67685f}
+.next-meal-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.next-meal-option{min-width:0;padding:11px;border:1px solid #e8e3d8;border-radius:10px;background:#fff}
+.next-meal-option b,.next-meal-option small{display:block;overflow-wrap:anywhere}
+.next-meal-option b{font-size:11px;line-height:1.4;color:#3d4038}
+.next-meal-option small{margin-top:5px;font-size:9px;line-height:1.45;color:#85857b}
+.next-meal-empty{margin:12px 0 8px;font-size:11px;line-height:1.55;color:#77786f}
+.next-meal-disclaimer{display:block;margin-top:10px;font-size:9px;line-height:1.5;color:#929188}
+.next-meal-guidance .link-btn{margin-top:9px}
+@media(max-width:520px){.next-meal-guidance{padding:14px}.next-meal-options{grid-template-columns:1fr}}
