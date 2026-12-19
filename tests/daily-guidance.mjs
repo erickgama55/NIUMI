@@ -114,4 +114,9 @@ assert.equal(decision.generatedAt,"2026-12-15T12:00:00.000Z");
 const noContext=buildDailyDecisionContext({}, {type:"checkin"},{records:[],now});
 assert.equal(noContext.isPersonalized,false);
 assert.equal(noContext.evidence.length,0);
-assert.match(noContext.coverageLabel,/Aún no hay registros/);
+assert.match(noContext.coverageLabel,/No hay registros/);
+
+const staleRecoveryContext=buildDailyDecisionContext({sleep:{hours:7}},{type:"recovery"},{records:[{kind:"recuperacion",createdAt:"2026-12-10T08:00:00"}],recovery:{fatigue:9,recordedAt:"2026-12-10T08:00:00"},now:new Date("2026-12-15T12:00:00")});
+assert.equal(staleRecoveryContext.evidence.some(x=>/recuperación de las últimas/.test(x)),false,"Stale recovery records must not be described as evidence.");
+const freshRecoveryContext=buildDailyDecisionContext({sleep:{hours:7}},{type:"recovery"},{recovery:{fatigue:8,recordedAt:"2026-12-15T08:00:00"},now:new Date("2026-12-15T12:00:00")});
+assert.equal(freshRecoveryContext.evidence.some(x=>/recuperación de las últimas/.test(x)),true,"Fresh recovery data may explain the recommendation.");
