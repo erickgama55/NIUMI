@@ -30,6 +30,11 @@ const stable = value => {
   if (value && typeof value === "object") return `{${Object.keys(value).sort().map(k => `${JSON.stringify(k)}:${stable(value[k])}`).join(",")}}`;
   return JSON.stringify(value);
 };
+async function fingerprint(value) {
+  const bytes = new TextEncoder().encode(stable(value));
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  return Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("");
+}
 const requestValue = request => new Promise((resolve,reject) => {
   request.onsuccess = () => resolve(request.result);
   request.onerror = () => reject(request.error || new Error("Error de IndexedDB."));
@@ -297,6 +302,15 @@ export class FamilyVaultRuntime {
       const counts={records:prepared.records.length,preferences:prepared.preferences.length,outbox:prepared.outbox.length};
       if(stable(counts)!==stable(staged.counts)||stable(prepared.profileIds)!==stable([...staged.profileIds].sort())) {
         throw new Error("El staging familiar cambió después de su verificación. No se reemplazó la bóveda activa.");
+      }
+      const stagedFingerprint = await fingerprint({
+        profileIds: staged.profileIds,
+        records: prepared.records,
+        preferences: prepared.preferences,
+        outbox: prepared.outbox
+      });
+      if (stagedFingerprint !== staged.sourceFingerprint) {
+        throw new Error("El contenido del staging no coincide con la huella verificada. No se reemplazó la bóveda activa.");
       }
       const admin=await authenticateFamilyAdmin(prepared.familyAccessState,masterPin);
       await prepared.base.setPreference("_familyAccessState",admin.state);
