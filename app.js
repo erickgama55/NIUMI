@@ -2224,9 +2224,9 @@ async function applyRemoteRecord(remote) {
   await new Promise((resolve,reject)=>{
     const tx=db.transaction([STORE,OUTBOX],"readwrite");
     const records=tx.objectStore(STORE),outbox=tx.objectStore(OUTBOX);
-    let pendingOps=null,localRecord=null,failed=false;
+    let pendingOps=null,localRecord,failed=false;
     const finish=()=>{
-      if(failed||pendingOps===null||localRecord===null)return;
+      if(failed||pendingOps===null||localRecord===undefined)return;
       failed=true;
       const pending=pendingOps.some(op=>isCurrentProfileOutbox(op,profileId,allowLegacy)&&op.entity==="record"&&op.id===remote.id);
       if(pending)return;
@@ -2235,7 +2235,7 @@ async function applyRemoteRecord(remote) {
     };
     const pendingRequest=outbox.getAll(),localRequest=records.get(remote.id);
     pendingRequest.onsuccess=()=>{pendingOps=pendingRequest.result||[];finish();};
-    localRequest.onsuccess=()=>{localRecord=localRequest.result||null;finish();};
+    localRequest.onsuccess=()=>{localRecord=localRequest.result;finish();};
     pendingRequest.onerror=localRequest.onerror=()=>{tx.abort();};
     tx.oncomplete=resolve;
     tx.onerror=()=>reject(tx.error||new Error("No se pudo aplicar el registro remoto."));
@@ -2249,9 +2249,9 @@ async function applyRemoteRemoval(id) {
   await new Promise((resolve,reject)=>{
     const tx=db.transaction([STORE,OUTBOX],"readwrite");
     const records=tx.objectStore(STORE),outbox=tx.objectStore(OUTBOX);
-    let pendingOps=null,localRecord=null,checked=false;
+    let pendingOps=null,localRecord,checked=false;
     const finish=()=>{
-      if(checked||pendingOps===null||localRecord===null)return;
+      if(checked||pendingOps===null||localRecord===undefined)return;
       checked=true;
       if(pendingOps.some(op=>isCurrentProfileOutbox(op,profileId,allowLegacy)&&op.entity==="record"&&op.id===id))return;
       if(!localRecord)return;
