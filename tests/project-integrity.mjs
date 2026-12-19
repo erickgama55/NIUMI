@@ -43,6 +43,8 @@ assert.ok(app.includes('function scheduleSyncRetry()') && app.includes('schedule
 assert.ok(app.includes('const remainingOps=(await getAllOutbox()).filter(op=>isCurrentProfileOutbox(op,activeProfileId,legacyProfilesArchive.length>0));'), 'Outbox completion must verify that the active profile queue is actually empty');
 assert.ok(app.includes('clearSyncRetry(true);syncRequested=false;vaultLifecycle?.accountChanged'), 'Account changes must cancel retries from the previous identity');
 assert.ok(app.includes('currentMembership=null;syncAllowed=false;clearSyncRetry(true);syncRequested=false;'), 'Membership revocation or verification failure must cancel scheduled retries');
+assert.ok(app.includes('if(!currentUser.emailVerified){\n      currentMembership=null;clearSyncRetry(true);syncRequested=false;'), 'Unverified accounts must cancel any pending sync retry');
+assert.ok(app.includes('if(!snap.exists()||snap.data().status!=="active"||!["admin","member"].includes(snap.data().role)){\n      currentMembership=null;clearSyncRetry(true);syncRequested=false;'), 'Inactive or missing memberships must cancel any pending sync retry');
 assert.ok(app.includes('if(remainingOps.length){') && app.includes('scheduleSyncRetry();') && app.includes('clearSyncRetry(true);'), 'Remaining operations must retain bounded retries; retry state resets only after the queue drains');
 assert.ok(sw.includes('/sync-retry-policy.mjs') || swc.includes('/sync-retry-policy.mjs'), 'Service worker must cache the sync retry policy');
 assert.ok(syncRetryPolicy.includes('RETRY_DELAYS_MS') && syncRetryPolicy.includes('shouldScheduleSyncRetry'), 'Sync retry policy must enforce bounded attempts and eligibility');
