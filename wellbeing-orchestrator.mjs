@@ -217,18 +217,23 @@ export function buildExperiencePresentation(mode="simple") {
 
 /** Adapts the existing routine draft to the confirmed assessment and stated constraints. */
 export function buildAdaptiveRoutine({equipment="none",minutes=20,experience="beginner",goal="general",assessment=null,recovery=null,preferences={},now=new Date()}={}) {
-  if(assessment?.exercise?.status==="review_required"||assessment?.exercise?.status==="restricted") {
+  if(assessment?.exercise?.status==="review_required"||assessment?.exercise?.status==="restricted"||assessment?.flags?.length) {
     return {status:"review_required",duration:Number(minutes)||20,items:[],message:"La evaluación requiere revisión antes de generar actividad."};
   }
-  const allowedEquipment=preferences.equipment||equipment;
-  const allowedMinutes=number(preferences.exerciseMinutes)||Number(minutes)||20;
-  const base=buildRoutineDraft({equipment:allowedEquipment,minutes:allowedMinutes,experience:preferences.experience||experience,goal,assessment,recovery,now});
+  const asList=value=>Array.isArray(value)?value:String(value??"").split(/[,;\n]/).map(item=>item.trim()).filter(Boolean);
+  const equipmentOptions=["none","bands","dumbbells","gym"];
+  const experienceOptions=["beginner","intermediate","advanced","none"];
+  const selectedEquipment=equipmentOptions.includes(equipment)?equipment:(equipmentOptions.includes(preferences.equipment)?preferences.equipment:"none");
+  const selectedExperience=experienceOptions.includes(preferences.experience)?preferences.experience:(experienceOptions.includes(experience)?experience:"beginner");
+  const allowedMinutes=number(minutes)||number(preferences.exerciseMinutes)||20;
+  const base=buildRoutineDraft({equipment:selectedEquipment,minutes:allowedMinutes,experience:selectedExperience,goal,assessment,recovery,now});
   if(base.status!=="draft")return base;
-  const excluded=(preferences.dislikedActivities||[]).map(normalize);
-  const liked=(preferences.likedActivities||[]).map(normalize);
+  const excluded=asList(preferences.dislikedActivities).map(normalize);
+  const liked=asList(preferences.likedActivities).map(normalize);
   let items=base.items.filter(item=>!excluded.some(term=>term&&normalize(item.name).includes(term)));
   if(liked.length)items.sort((a,b)=>Number(liked.some(term=>normalize(b.name).includes(term)))-Number(liked.some(term=>normalize(a.name).includes(term))));
-  if(preferences.dailyActivity==="sedentary"||preferences.experience==="none")items=items.slice(0,Math.max(1,Math.ceil(items.length/2))).map(item=>({...item,sets:Math.min(1,item.sets)}));
+  const dailyActivity=normalize(preferences.dailyActivity);
+  if(["sedentary","principalmente sentado/a","principalmente sentado","sedentaria","sedentario"].includes(dailyActivity)||selectedExperience==="none")items=items.slice(0,Math.max(1,Math.ceil(items.length/2))).map(item=>({...item,sets:Math.min(1,item.sets)}));
   if(!items.length)return {status:"needs_preferences",duration:base.duration,items:[],message:"No hay ejercicios compatibles con las actividades que prefieres evitar. Ajusta tus preferencias antes de generar una rutina."};
-  return {...base,items,adapted:true,message:"Rutina general adaptada al equipo, tiempo, experiencia y preferencias declaradas. No es una prescripción ni un plan de rehabilitación."};
+  return {...base,equipment:selectedEquipment,items,adapted:true,message:"Rutina general adaptada al equipo, tiempo, experiencia y preferencias declaradas. No es una prescripción ni un plan de rehabilitación."};
 }
