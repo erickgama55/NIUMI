@@ -89,11 +89,11 @@ export class ProfileEncryptedStorage {
     }
     return value;
   }
-  async importBatch({records=[],preferences=[]}={}) {
+  async importBatch({records=[],preferences=[],outbox=[]}={}) {
     const active=this.activeProfileId();
     assertProfileId(active);
-    if(!Array.isArray(records)||!Array.isArray(preferences)) throw new TypeError("Lote de importación inválido.");
-    const recordIds=new Set(),preferenceKeys=new Set(),puts=[];
+    if(!Array.isArray(records)||!Array.isArray(preferences)||!Array.isArray(outbox)) throw new TypeError("Lote de importación inválido.");
+    const recordIds=new Set(),preferenceKeys=new Set(),outboxIds=new Set(),puts=[];
     const key=await this.#key(active);
     const now=new Date().toISOString();
     for(const record of records) {
@@ -133,9 +133,33 @@ export class ProfileEncryptedStorage {
         profileId:active,payload:row,updatedAt,createdAt:now
       },active)});
     }
-    if(!puts.length) return {records:0,preferences:0};
+    for(const operation of outbox) {
+      if(!operation||operation.profileId!==active||typeof operation.opId!=="string"||
+         typeof operation.id!=="string"||!operation.id.trim()||
+         !["record","preference"].includes(operation.entity)||
+         !["upsert","delete"].includes(operation.action)) {
+        throw new Error("El respaldo contiene una operación pendiente inválida o de otro perfil.");
+      }
+      const expectedId=operation.entity==="record"?`record:${operation.id}`:`preference:${operation.id}`;
+      if(operation.opId!==expectedId||outboxIds.has(operation.opId)) {
+        throw new Error("El respaldo contiene operaciones pendientes duplicadas o con identidad incorrecta.");
+      }
+      if(operation.entity==="preference"&&(!isCurrentProfilePreferenceKey(operation.id,active)||
+         operation.id.startsWith("_")||operation.id==="pendingDeletes"||
+         operation.id==="fitoCloudConsent"||operation.id.endsWith(":fitoCloudConsent"))) {
+        throw new Error("El respaldo contiene una operación de preferencia interna o de otro perfil.");
+      }
+      if(operation.action==="upsert"&&(!operation.payload||operation.payload.profileId&&operation.payload.profileId!==active||
+         operation.entity==="record"&&(operation.payload.id!==operation.id||!operation.payload.data||typeof operation.payload.data!=="object")||
+         operation.entity==="preference"&&operation.payload.key!==operation.id)) {
+        throw new Error("El respaldo contiene una operación pendiente sin payload válido.");
+      }
+      outboxIds.add(operation.opId);
+      puts.push({kind:"outbox",item:await this.#encodeOutbox({...operation,profileId:active},active)});
+    }
+    if(!puts.length) return {records:0,preferences:0,outbox:0};
     await this.base.applyProfileMutation({puts});
-    return {records:records.length,preferences:preferences.length};
+    return {records:records.length,preferences:preferences.length,outbox:outbox.length};
   }
   async getRecord(id) {
     const active = this.activeProfileId();
