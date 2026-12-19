@@ -255,4 +255,29 @@ assert.equal(dedupedPaty.accepted.length, 0, "A profile must detect its own exis
 const noRecipeId = filterDuplicateWeeklyPlans(existingWeekly, [{ kind: "plansemanal", data: { weekOf: "2026-12-21", day: "Lunes", meal: "Comida" } }], "owner");
 assert.equal(noRecipeId.accepted.length, 1, "Entries without recipe IDs are not deduplicated heuristically.");
 
+
+
+const originallyPlannedRecipe = recipe("snapshot-recipe", "Pollo con arroz", [
+  { name: "Pollo", grams: 300 }, { name: "Arroz", grams: 200 }
+], 2);
+const immutablePlan = { kind: "plansemanal", data: {
+  recipeId: "snapshot-recipe", servings: 2,
+  recipeSnapshot: structuredClone(originallyPlannedRecipe.data)
+} };
+const editedRecipe = recipe("snapshot-recipe", "Pollo con verduras", [
+  { name: "Brócoli", grams: 500 }, { name: "Calabaza", grams: 400 }
+], 2);
+const snapshotNeeds = analyzeWeeklyMenuNeeds({
+  plans: [immutablePlan], recipes: [editedRecipe], inventory: []
+});
+assert.deepEqual(snapshotNeeds.map(item => item.name).sort(), ["Arroz", "Pollo"],
+  "Inventory audits must use the saved recipe snapshot, not a subsequently edited recipe.");
+assert.equal(snapshotNeeds.find(item => item.name === "Pollo").neededGrams, 300);
+const legacyPlanNeeds = analyzeWeeklyMenuNeeds({
+  plans: [{ kind: "plansemanal", data: { recipeId: "snapshot-recipe", servings: 2 } }],
+  recipes: [editedRecipe], inventory: []
+});
+assert.deepEqual(legacyPlanNeeds.map(item => item.name).sort(), ["Brócoli", "Calabaza"],
+  "Legacy plans without a snapshot should continue resolving their recipe reference.");
+
 console.log("NIÚMI weekly menu engine: PASS");
