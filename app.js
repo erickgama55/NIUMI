@@ -753,6 +753,13 @@ async function refreshRankLeaderboards(refreshOwn=false){
  buttons.forEach(button=>{if(button)button.disabled=true});
  if(status)status.textContent=refreshOwn?"Recalculando tu puntuación con tus registros del perfil…":"Consultando clasificaciones…";
  try{
+  if(refreshOwn){
+   if(syncBusy)throw new Error("Espera a que termine la sincronización antes de actualizar tu puntuación RANK.");
+   const pendingRecords=(await getAllOutbox()).some(op=>isCurrentProfileOutbox(op,profileId,legacyProfilesArchive.length>0)&&op.entity==="record");
+   if(profileId!==activeProfileId)return;
+   if(pendingRecords)throw new Error("Tienes registros pendientes de sincronizar. Conéctate y sincroniza tus cambios antes de recalcular RANK.");
+   if(!navigator.onLine)throw new Error("Conéctate a internet y sincroniza tus registros antes de actualizar RANK.");
+  }
   const refreshResult=refreshOwn?await callRankWorker("rank-refresh",profileId):null;
   if(profileId!==activeProfileId)return;
   const result=await callRankWorker("rank-leaderboards");
