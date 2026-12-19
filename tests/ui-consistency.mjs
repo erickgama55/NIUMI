@@ -69,7 +69,13 @@ assert.ok(app.includes('const path=typeof e.composedPath==="function"?e.composed
 assert.match(html,/aria-expanded="false"/,'Mobile navigation controls must expose their closed state');
 assert.ok(app.includes('function setSidebarOpen(open)'), 'Sidebar state must be managed through one consistent function');
 assert.match(app,/function navigate\(key\)\{if\(authBooting\)return;if\(!labels\[key\]\)key="inicio";setSidebarOpen\(false\);/,'Navigation must close the drawer synchronously before rendering the selected section');
-assert.match(app,/e\.key==="Escape"&&\$\("#sidebar"\)\?\.classList\.contains\("open"\)/,'Mobile navigation must support Escape dismissal');
+assert.ok(app.includes('function handleSidebarKeydown(event)')&&app.includes('event.key==="Escape"')&&app.includes('setSidebarOpen(false)'), 'Mobile navigation must support Escape dismissal through its keyboard controller');
+assert.ok(app.includes('sidebarOpener=active?.matches?.("#menuToggle,#mobileMenu")?active:$("#menuToggle")'), 'Opening the drawer must remember the invoking control for focus restoration');
+assert.ok(app.includes('(first||sidebar).focus({preventScroll:true})'), 'Opening the drawer must move focus into its navigation controls');
+assert.ok(app.includes('if(event.key!=="Tab")return;')&&app.includes('event.shiftKey&&active===first')&&app.includes('!event.shiftKey&&active===last'), 'Tab and Shift+Tab must remain contained inside the open drawer');
+assert.ok(app.includes('document.addEventListener("keydown",handleSidebarKeydown)'), 'The drawer keyboard controller must be registered');
+assert.ok(html.includes('id="sidebar" aria-label="Navegación principal" tabindex="-1"'), 'The navigation landmark must have an accessible name and fallback focus target');
+assert.match(css,/\.sidebar :is\(a,button,summary\):focus-visible/, 'Keyboard focus must remain visibly indicated in the drawer');
 assert.match(app, /const quickActionRequiredFields=\{nutricion:\["food"\],hidratacion:\["amount"\],ejercicio:\["activity"\],sueno:\["hours"\],habitos:\["habit"\],progreso:\["measure","value"\],suplementos:\["product"\],medicamentos:\["medicine"\]\}/, 'Each quick-entry category must define its essential required fields');
 assert.match(app, /control\.required=true;control\.setAttribute\("aria-required","true"\)/, 'Essential quick-entry fields must be enforced and announced accessibly');
 
