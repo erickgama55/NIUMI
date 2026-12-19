@@ -347,7 +347,13 @@ async function bindLocalFamilyAccess(){
         pendingReset=null;confirmPanel?.setAttribute("hidden","");reset.reset();render();
         setFeedback("PIN restablecido. La clave de datos independiente del perfil se conservó.","success");
       }catch(error){setFeedback(error.message)}
-      finally{delete reset.dataset.busy;reset.removeAttribute("aria-busy");submit.disabled=!vaultReady||!(state?.profiles||[]).length;if(confirmButton)confirmButton.disabled=false;}
+      finally{
+        pendingReset=null;confirmPanel?.setAttribute("hidden","");
+        reset.querySelector('[name="masterPin"]').value="";reset.querySelector('[name="newPin"]').value="";
+        delete reset.dataset.busy;reset.removeAttribute("aria-busy");
+        submit.disabled=!vaultReady||!(state?.profiles||[]).length;
+        if(confirmButton)confirmButton.disabled=false;
+      }
     });
   }
 }
