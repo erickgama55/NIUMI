@@ -90,6 +90,10 @@ assert.ok(worker.includes('loadFitoContext(identity, body.profileId)'));
 assert.ok(worker.includes('fieldPath: \"profileId\"'));
 assert.ok(worker.includes('value: { stringValue: profileId }'));
 assert.ok(worker.includes('const ownerDecoded = decoded.filter(record => record.profileId === profileId)'));
+assert.ok(worker.includes('profile:${profileId}:assessmentResponses'), 'Remote Fito must load assessment responses from the authenticated active profile.');
+assert.ok(worker.includes('profile:${profileId}:personalizationConfig'), 'Remote Fito must load confirmed personalization and safety assessment from the authenticated active profile.');
+assert.ok(worker.includes('RESPUESTAS DE EVALUACIÓN PERSONAL (JSON):'));
+assert.ok(worker.includes('CONFIGURACIÓN Y EVALUACIÓN CONFIRMADA DE PERSONALIZACIÓN (JSON):'));
 
 assert.ok(app.includes('isAllowedFitoEndpoint(value)'));
 assert.ok(app.includes('./fito-endpoint-security.mjs'));
