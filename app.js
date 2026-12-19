@@ -2274,12 +2274,37 @@ async function applyRemotePreference(remote) {
   if (!remote?.key || remote.value === undefined || !isCurrentProfilePreferenceKey(remote.key,activeProfileId)) return;
   const canonicalKey = normalizeProfilePreferenceKey(remote.key, activeProfileId);
   const normalizedRemote = { ...remote, key: canonicalKey };
-  const pending = (await getAllOutbox()).some(op => isCurrentProfileOutbox(op,activeProfileId,legacyProfilesArchive.length>0) && op.entity === "preference" && normalizeProfilePreferenceKey(op.id,activeProfileId) === canonicalKey);
-  if (pending) return;
-  const localTime = await getPrefMeta(canonicalKey);
-  if (!localTime || compareUpdatedAt(normalizedRemote, { updatedAt: localTime }) >= 0) {
-    await putPrefLocal(canonicalKey, remote.value, remote.updatedAt);
+  if(vaultDescriptor){
+    const pending=(await getAllOutbox()).some(op=>isCurrentProfileOutbox(op,activeProfileId,legacyProfilesArchive.length>0)&&op.entity==="preference"&&normalizeProfilePreferenceKey(op.id,activeProfileId)===canonicalKey);
+    if(pending)return;
+    const localTime=await getPrefMeta(canonicalKey);
+    if(!localTime||compareUpdatedAt(normalizedRemote,{updatedAt:localTime})>=0)await putPrefLocal(canonicalKey,remote.value,remote.updatedAt);
+    return;
   }
+  // Read the current preference and outbox in the same read/write transaction
+  // that applies the remote value. A concurrent local edit therefore either
+  // commits first (and its pending operation is observed) or commits after us.
+  await new Promise((resolve,reject)=>{
+    const tx=db.transaction([PREF,OUTBOX],"readwrite");
+    const preferences=tx.objectStore(PREF),outbox=tx.objectStore(OUTBOX);
+    let localRequestDone=false,outboxRequestDone=false,localItem,pendingOps,failed=false;
+    const finish=()=>{
+      if(failed||!localRequestDone||!outboxRequestDone)return;
+      failed=true;
+      const pending=pendingOps.some(op=>isCurrentProfileOutbox(op,activeProfileId,legacyProfilesArchive.length>0)&&op.entity==="preference"&&normalizeProfilePreferenceKey(op.id,activeProfileId)===canonicalKey);
+      if(pending)return;
+      if(!localItem||compareUpdatedAt(normalizedRemote,{updatedAt:localItem.updatedAt||""})>=0){
+        preferences.put({key:canonicalKey,value:remote.value,updatedAt:remote.updatedAt||new Date().toISOString()});
+      }
+    };
+    const localRequest=preferences.get(canonicalKey),outboxRequest=outbox.getAll();
+    localRequest.onsuccess=()=>{localItem=localRequest.result;localRequestDone=true;finish();};
+    outboxRequest.onsuccess=()=>{pendingOps=outboxRequest.result||[];outboxRequestDone=true;finish();};
+    localRequest.onerror=outboxRequest.onerror=()=>{try{tx.abort();}catch{}};
+    tx.oncomplete=resolve;
+    tx.onerror=()=>reject(tx.error||new Error("No se pudo reconciliar la preferencia remota."));
+    tx.onabort=()=>reject(tx.error||new Error("La reconciliación de la preferencia remota fue cancelada."));
+  });
 }
 function clearSyncRetry(resetAttempts=false) {
   if(syncRetryTimer!==null){clearTimeout(syncRetryTimer);syncRetryTimer=null;}
