@@ -2237,7 +2237,7 @@ async function applyRemoteRecord(remote) {
       if(failed||pendingOps===null||localRecord===undefined)return;
       failed=true;
       const pending=pendingOps.some(op=>isCurrentProfileOutbox(op,profileId,allowLegacy)&&op.entity==="record"&&op.id===remote.id);
-      if(!shouldApplyRemoteRecord(remote,localRecord,pending))return;
+      if(!shouldApplyRemoteRecord(remote,localRecord,pending,profileId))return;
       if(remote._deleted){records.delete(remote.id);return;}
       records.put(remote);
     };
