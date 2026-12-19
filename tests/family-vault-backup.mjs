@@ -177,6 +177,16 @@ await assert.rejects(
   () => persistFamilyVaultRestorePlan({ plan: { ...plan, profileIds: ["owner"] }, repository: encryptedRestoreRepository, metaAdapter: restoreMetaAdapter }),
   /plan de restauración familiar|manifiesto de claves|perfiles del plan cambió/
 );
+const writesBeforeDuplicatePlan = restoreAdapter.writes;
+await assert.rejects(
+  () => persistFamilyVaultRestorePlan({ plan: { ...plan, records: [...plan.records, plan.records[0]], counts: { ...plan.counts, records: plan.counts.records + 1 } }, repository: encryptedRestoreRepository, metaAdapter: restoreMetaAdapter }),
+  /identificadores inválidos o duplicados/
+);
+assert.equal(restoreAdapter.writes, writesBeforeDuplicatePlan, "Duplicate restore rows must be rejected before any staging write.");
+await assert.rejects(
+  () => persistFamilyVaultRestorePlan({ plan: { ...plan, profileIds: [...plan.profileIds, plan.profileIds[0]] }, repository: encryptedRestoreRepository, metaAdapter: restoreMetaAdapter }),
+  /perfiles inválidos o duplicados/
+);
 
 const tampered = structuredClone(envelope);
 tampered.data = tampered.data.slice(0, -4) + "AAAA";
