@@ -106,7 +106,7 @@ export class VaultStorageService {
       ...preferences.map(item => ({ kind: 'preferences', item })),
       ...Array.from(operations.values(), item => ({ kind: 'outbox', item }))
     ];
-    return this.repository.applyBatch({ puts });
+    return this.repository.applyBatch({ puts, deletes: [] });
   }
 
   async applyProfileMutation({puts=[],deletes=[]}={}) {
