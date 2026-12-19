@@ -26,6 +26,10 @@ assert.ok(loss.target.referenceWeight < assessmentResponses.weightKg);
 assert.ok(loss.target.protein < Math.round(assessmentResponses.weightKg * 1.8));
 assert.ok(loss.target.carbs >= 0);
 assert.ok(loss.target.fat > 0);
+assert.equal(loss.target.status, "estimated");
+assert.equal(loss.target.macroStatus, "estimated");
+assert.match(loss.target.macroMethod, /No son valores medidos/);
+assert.ok(loss.target.warnings.some(w => /macronutrientes son estimaciones orientativas/.test(w)));
 
 const notConfirmed = buildAdaptiveNutritionTargets({ assessmentResponses, personalizationConfig: { ...config, confirmed: false } });
 assert.equal(notConfirmed.code, "ASSESSMENT_NOT_CONFIRMED");
