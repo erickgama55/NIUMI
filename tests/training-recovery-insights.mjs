@@ -39,3 +39,11 @@ console.log("NIÚMI training and recovery context: PASS");
 const staleOnly=buildTrainingRecoveryInsights({records:[{id:"old-sleep",profileId:"a",kind:"sueno",createdAt:"2026-12-01T08:00:00.000Z",data:{hours:8}}],profileId:"a",now});
 assert.equal(staleOnly.status,"no_recovery_data","Older records must not be described as recent recovery context.");
 assert.equal(buildTrainingRecoveryGuidance(staleOnly).status,"recovery_unrecorded");
+
+
+const trendRows=[];
+for(let day=13;day>=0;day--){const date=new Date(now.getTime()-day*86400000).toISOString();trendRows.push({id:"trend-"+day,profileId:"a",kind:"recuperacion",createdAt:date,data:{fatigue:day<7?8:5,soreness:day<7?7:4,stress:6,recovery:day<7?2:4}});trendRows.push({id:"sleep-trend-"+day,profileId:"a",kind:"sueno",createdAt:date,data:{hours:day<7?5:7,quality:day<7?2:4}});}
+const trends=buildTrainingRecoveryInsights({records:trendRows,profileId:"a",now}).weeklyTrends;
+assert.equal(trends.fatigue.direction,"unfavorable");assert.equal(trends.soreness.direction,"unfavorable");assert.equal(trends.recovery.direction,"unfavorable");assert.equal(trends.sleepHours.direction,"unfavorable");assert.equal(trends.stress.direction,"stable");assert.equal(trends.sleepQuality.direction,"unfavorable");assert.equal(trends.fatigue.currentCount,8);
+const insufficientTrend=buildTrainingRecoveryInsights({records:[trendRows[0]],profileId:"a",now}).weeklyTrends;assert.equal(insufficientTrend.fatigue.direction,"insufficient");assert.equal(insufficientTrend.fatigue.comparable,false);
+const otherProfileTrend=buildTrainingRecoveryInsights({records:trendRows.map(row=>({...row,profileId:"b"})),profileId:"a",now}).weeklyTrends;assert.equal(otherProfileTrend.fatigue.currentCount,0);assert.equal(otherProfileTrend.sleepHours.currentCount,0);
