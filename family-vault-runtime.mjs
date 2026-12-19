@@ -307,7 +307,6 @@ export class FamilyVaultRuntime {
       const stagedFingerprint = await fingerprint({
         profileIds: [...staged.profileIds].sort(),
         records: byKey(prepared.records, "id"),
-        preferences: byKey(prepared.preferences, "key"),
         outbox: byKey(prepared.outbox, "opId")
       });
       if (stagedFingerprint !== staged.sourceFingerprint) {
