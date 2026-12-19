@@ -60,7 +60,7 @@ assert.ok(sw.includes('/sync-retry-policy.mjs') || swc.includes('/sync-retry-pol
 assert.ok(syncRetryPolicy.includes('RETRY_DELAYS_MS') && syncRetryPolicy.includes('shouldScheduleSyncRetry'), 'Sync retry policy must enforce bounded attempts and eligibility');
 assert.ok(app.includes('import { resolveOutboxSettlement } from "./sync-outbox-settlement.mjs";'), 'Outbox settlement must use the independently tested policy');
 assert.ok(app.includes('const decision = resolveOutboxSettlement(request.result, sent, result);'), 'Outbox settlement must validate the exact sent operation before mutating local state');
-assert.ok(app.includes('function settleOutboxResult(sent, result) {\\n  assertLegacyCloudSyncAllowed("la confirmación de operaciones pendientes");'), 'Legacy outbox settlement must fail closed while the encrypted family vault is active');
+assert.ok(app.includes('function settleOutboxResult(sent, result) {\n  assertLegacyCloudSyncAllowed("la confirmación de operaciones pendientes");'), 'Legacy outbox settlement must fail closed while the encrypted family vault is active');
 assert.ok(app.includes('buildRankSnapshot'), 'RANK must use the isolated competitive progression engine');
 assert.ok(html.includes('>RANK</button>'), 'Primary navigation must expose RANK');
 assert.ok(sw.includes('/rank-engine.mjs'), 'Service worker must cache the RANK engine');
