@@ -1267,6 +1267,17 @@ async function refreshDashboard(){
   reviewHost.innerHTML='<div class="home-review-summary"><div><strong>'+reviewHome.done+' / '+reviewHome.total+'</strong><span>áreas registradas</span></div><div class="home-review-progress"><i style="width:'+reviewHome.percent+'%"></i></div><small>'+reviewHome.percent+'% de seguimiento registrado · '+reviewHome.counts.pending+' pendientes · '+reviewHome.counts.noData+' sin dato</small></div><div class="home-review-list">'+rows+'</div><div class="home-review-footer"><p>'+(reviewHome.complete?"Tu revisión está completa. Puedes volver cuando quieras.":"Completa solo lo que corresponda. Un dato ausente no significa que hayas fallado.")+'</p><button class="btn btn-gold" type="button" data-open="checkin">Abrir cierre del día →</button></div>';
  }
 
+ const weekStart=new Date(now);weekStart.setHours(0,0,0,0);weekStart.setDate(weekStart.getDate()-((weekStart.getDay()+6)%7));
+ const weekKey=localDateKey(weekStart),weekPlans=all.filter(r=>r.kind==="plansemanal"&&r.data?.weekOf===weekKey);
+ const weekDone=weekPlans.filter(r=>Boolean(r.data.completedAt||r.data.nutritionRecordId)),weekPending=weekPlans.length-weekDone.length;
+ const weekHost=$("#weeklyMealsHome");
+ if(weekHost){
+  const pct=weekPlans.length?Math.round(weekDone.length/weekPlans.length*100):0;
+  const dailyMeals=weekDone.filter(r=>localDateKey(r.data.completedAt||r.createdAt)===today);
+  const byDay=["Lunes","Martes","Miércoles","Jueves","Viernes","Sábado","Domingo"].map(day=>({day,items:weekPlans.filter(r=>String(r.data.day||"").toLocaleLowerCase("es-MX")===day.toLocaleLowerCase("es-MX"))}));
+  const daysHtml=byDay.filter(x=>x.items.length).map(x=>'<div class="home-weekly-day"><b>'+x.day+'</b><span>'+x.items.filter(r=>r.data.completedAt||r.data.nutritionRecordId).length+'/'+x.items.length+' realizadas</span></div>').join("");
+  weekHost.innerHTML=weekPlans.length?'<div class="home-weekly-summary"><div><strong>'+weekDone.length+' / '+weekPlans.length+'</strong><span>comidas realizadas esta semana</span></div><b>'+pct+'%</b></div><div class="home-weekly-track" role="progressbar" aria-label="Cumplimiento de comidas planeadas" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+pct+'"><i style="width:'+pct+'%"></i></div><div class="home-weekly-stats"><span><b>'+weekPending+'</b> pendientes</span><span><b>'+dailyMeals.length+'</b> registradas hoy</span></div><div class="home-weekly-days">'+daysHtml+'</div><small class="home-weekly-note">El avance cuenta únicamente las comidas marcadas como realizadas. No interpreta una comida pendiente como incumplimiento.</small>':'<div class="empty-inline">Aún no hay comidas planeadas para esta semana. Puedes organizar tu menú y darle seguimiento aquí.</div>';
+ }
  const waterBar=$("#waterBar");
  if(waterBar){waterBar.style.width=waterGoal&&water!==null?Math.min(100,water/waterGoal*100)+"%":"0%";waterBar.parentElement.dataset.unconfigured=String(!(waterGoal&&water!==null));}
  const caloriesDetail=snapshot.calories.target===null?"Meta pendiente de confirmar":snapshot.calories.consumed!==null?Math.round(snapshot.calories.consumed)+" kcal registradas de "+Math.round(snapshot.calories.target):snapshot.calories.missingEntries>0?snapshot.calories.known+" kcal conocidas; faltan datos en "+snapshot.calories.missingEntries+" registro(s)":"Sin comidas con calorías registradas";
