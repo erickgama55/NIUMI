@@ -1,3 +1,4 @@
+import { selectDailyNutritionRecords } from "./food-flow-engine.mjs";
 // NIÚMI 3.3 · reglas locales y deterministas para el centro de control.
 // No modifica objetivos: solo consume metas previamente confirmadas por el usuario.
 // Los datos ausentes permanecen como null y nunca se convierten en cero.
@@ -16,7 +17,7 @@ export function buildDailySnapshot({records=[], nutritionTargets=null, waterGoal
   const today=dayKey(now),nowMs=new Date(now).getTime();
   const validRecords=records.filter(r=>{const t=Date.parse(r?.createdAt||"");return Number.isFinite(t)&&t<=nowMs;});
   const todays=validRecords.filter(r=>dayKey(r.createdAt)===today);
-  const meals=todays.filter(r=>r.kind==="nutricion");
+  const meals=selectDailyNutritionRecords(validRecords,{now});
   const targets=nutritionTargets?.confirmed===true || nutritionTargets?.status==="confirmed" ? (nutritionTargets.target||nutritionTargets.targets||nutritionTargets) : null;
   const caloriesTarget=n(targets?.calories), proteinTarget=n(targets?.protein);
   const completeTotal=(rows,key)=>{
@@ -38,7 +39,7 @@ export function buildDailySnapshot({records=[], nutritionTargets=null, waterGoal
   const lastExercise=exerciseRows[0]||null;
   const exerciseDate=lastExercise?Date.parse(lastExercise.createdAt):null;
   const daysSince=exerciseDate===null?null:Math.max(0,Math.floor((new Date(now).setHours(0,0,0,0)-new Date(exerciseDate).setHours(0,0,0,0))/86400000));
-  const waterTarget=n(waterGoal);
+  const rawWaterTarget=n(waterGoal),waterTarget=rawWaterTarget!==null&&rawWaterTarget>0?rawWaterTarget:null;
   const remaining={
     calories:caloriesTarget!==null&&calories.value!==null?Math.max(0,caloriesTarget-calories.value):null,
     protein:proteinTarget!==null&&protein.value!==null?Math.max(0,proteinTarget-protein.value):null

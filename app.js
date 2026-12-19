@@ -1,6 +1,8 @@
 import { parseAppleHealthExport } from "./apple-health-import.mjs";
 import { assessmentPanelMarkup, bindAssessmentPanel } from "./assessment-ui.mjs";
 import { rankMealOptions, remainingTargets, SMART_MEALS, matchMealInventory } from "./smart-meals.mjs";
+import { buildNextMealGuidance } from "./next-meal-guidance.mjs";
+import { summarizeDailyNutrition, findPlannedMealConsumption } from "./food-flow-engine.mjs";
 import { buildDailySnapshot, chooseNextAction, buildConsistencySummary, buildRoutineDraft, isRecordFresh } from "./daily-guidance.mjs";
 import { scaleFood, compareSubstitution, buildEmergencyMeals, auditWeeklyInventory, analyzeRecipeAvailability, suggestRecipeSubstitutions } from "./recipe-engine.mjs";
 import { validateFoodEquivalence, resolveFoodQuantityToGrams } from "./food-equivalences.mjs";
@@ -9,7 +11,7 @@ import { normalizeImportedFoodRows, markImportedFoodDuplicates } from "./food-cs
 import { createPersonalFoodDraft } from "./mexican-food-catalog.mjs";
 import { createUsdaFoodRecord } from "./usda-foundation-foods.mjs";
 import { searchFoodIndex } from "./food-search-index.mjs";
-import { generateWeeklyMenu, analyzeWeeklyMenuNeeds, buildWeeklyShoppingList, buildEmergencyWeeklyMeals, buildSmartMealCandidates } from "./weekly-menu-engine.mjs";
+import { generateWeeklyMenu, analyzeWeeklyMenuNeeds, buildWeeklyShoppingList, buildEmergencyWeeklyMeals, buildSmartMealCandidates, buildPlannedNutritionSnapshot, filterDuplicateWeeklyPlans, updateWeeklyPlanDraft } from "./weekly-menu-engine.mjs";
 import { filterNewShoppingItems } from "./shopping-list-dedupe.mjs";
 import { buildAdaptiveNutritionTargets } from "./nutrition-engine.mjs";
 import { buildGamificationSnapshot } from "./gamification.mjs";
@@ -18,8 +20,9 @@ import { buildWeeklyTrainingAgendaDraft, materializeWeeklyTrainingAgendaDraft } 
 import { attachRoutineToAgendaEntry } from "./agenda-routine-link.mjs";
 import { buildTrainingExecutionDraft, createExerciseSessionRecord, completeAgendaTrainingEntry, findExistingAgendaExerciseRecord } from "./training-session-execution.mjs";
 import { buildTrainingProgress } from "./training-progress.mjs";
-import { buildTrainingRecoveryInsights } from "./training-recovery-insights.mjs";
+import { buildTrainingRecoveryInsights, buildTrainingRecoveryGuidance } from "./training-recovery-insights.mjs";
 import { buildDashboardControlModel } from "./dashboard-control.mjs";
+import { buildWeeklyFoodSummary } from "./weekly-food-summary.mjs";
 import { buildDailyReview, buildDailyReviewDashboard, dailyReviewRecordId } from "./daily-review.mjs";
 import { compareUpdatedAt, shouldPreferLocal, makeDeleteTombstone } from "./sync-core.mjs";
 import { validateBackupOutboxConsistency } from "./backup-outbox-consistency.mjs";
@@ -323,7 +326,7 @@ function foodFlowPanel(mode="weekly"){
 async function refreshFoodFlowSummary(mode="weekly"){
  const weekly=mode==="weekly",host=$("#"+(weekly?"weekly":"nutrition")+"FlowStats");if(!host)return;
  const all=await allRecords(),today=localDateKey(new Date()),now=new Date(),offset=(now.getDay()+6)%7;now.setDate(now.getDate()-offset);const weekOf=localDateKey(now);
- const plans=all.filter(r=>r.kind==="plansemanal"&&r.data?.weekOf===weekOf),logged=all.filter(r=>r.kind==="nutricion"&&localDateKey(r.createdAt)===today),stock=all.filter(r=>r.kind==="inventario"&&r.data?.status==="Disponible");
+ const plans=all.filter(r=>r.kind==="plansemanal"&&r.data?.weekOf===weekOf),logged=summarizeDailyNutrition(all,{profileId:activeProfileId,now:new Date()}).meals,stock=all.filter(r=>r.kind==="inventario"&&r.data?.status==="Disponible");
  const cards=[["Plan semanal",String(plans.length),plans.length===1?"comida planeada":"comidas planeadas"],["Registro de hoy",String(logged.length),logged.length===1?"comida registrada":"comidas registradas"],["Despensa",String(stock.length),stock.length===1?"producto disponible":"productos disponibles"]];
  host.innerHTML=cards.map(([label,value,detail])=>'<article><span>'+label+'</span><b>'+value+'</b><small>'+detail+'</small></article>').join("");
 }
@@ -335,7 +338,7 @@ async function initWeeklyMenu(){
  ["#menuRecipe","#shoppingRecipe"].forEach(q=>{const el=$(q);if(el)el.innerHTML=options;});
  const date=$("#menuDate");
  if(date&&!date.value){const d=new Date(),offset=(d.getDay()+6)%7;d.setDate(d.getDate()-offset);date.value=localDateKey(d);}
- let lastAuditGaps=[],lastDraft=[],menuFilter="all";
+ let lastAuditGaps=[],lastDraft=[],menuFilter="all",editingPlanId=null;
  const renderBoard=async()=>{
   const rows=(await allRecords()).filter(r=>r.kind==="plansemanal"&&(!date?.value||r.data.weekOf===date.value));
   const dayOrder=["lunes","martes","miércoles","jueves","viernes","sábado","domingo"];
@@ -347,7 +350,7 @@ async function initWeeklyMenu(){
   if(bar)bar.style.width=percent+"%";
   if(counts)counts.innerHTML='<span><b>'+rows.length+'</b> planeadas</span><span><b>'+completed+'</b> realizadas</span><span><b>'+pending+'</b> pendientes</span>';
   const filtered=rows.filter(r=>menuFilter==="all"||(menuFilter==="completed"?Boolean(r.data.completedAt||r.data.nutritionRecordId):!r.data.completedAt&&!r.data.nutritionRecordId));
-  host.innerHTML=filtered.length?filtered.map(r=>{const done=Boolean(r.data.completedAt||r.data.nutritionRecordId);return '<div class="list-item weekly-menu-item '+(done?'is-completed':'is-pending')+'"><div><b>'+esc(r.data.day||"Día")+' · '+esc(r.data.meal||"Comida")+'</b><small>'+esc(r.data.dish||"Platillo")+' · '+esc(r.data.servings||1)+' porciones</small><small>'+(done?'✓ Realizada · consumo registrado':'Pendiente de realizar')+'</small></div><div class="record-actions">'+(done?'<button class="mini-btn" type="button" disabled>Registrada</button>':'<button class="mini-btn" type="button" data-menu-complete="'+esc(r.id)+'">Registrar consumo</button>')+'<button class="mini-btn danger" data-menu-delete="'+esc(r.id)+'">Quitar</button></div></div>'}).join(""):rows.length?'<div class="empty-inline">No hay comidas en este filtro.</div>':'<div class="empty-inline">Todavía no hay comidas planeadas para esta semana.</div>';
+   host.innerHTML=filtered.length?filtered.map(r=>{const done=Boolean(r.data.completedAt||r.data.nutritionRecordId),editing=editingPlanId===r.id;return '<div class="list-item weekly-menu-item '+(done?'is-completed':'is-pending')+'"><div><b>'+esc(r.data.day||"Día")+' · '+esc(r.data.meal||"Comida")+'</b><small>'+esc(r.data.dish||"Platillo")+' · '+esc(r.data.servings||1)+' porciones</small><small>'+(done?'✓ Realizada · consumo registrado':'Pendiente de realizar')+'</small>'+(editing?'<div class="form-grid weekly-plan-editor"><div class="field"><label>Día</label><select data-menu-edit-day>'+["Lunes","Martes","Miércoles","Jueves","Viernes","Sábado","Domingo"].map(day=>'<option '+(day===r.data.day?'selected':'')+' value="'+day+'">'+day+'</option>').join("")+'</select></div><div class="field"><label>Comida</label><select data-menu-edit-meal>'+["Desayuno","Colación","Comida","Cena"].map(meal=>'<option '+(meal===r.data.meal?'selected':'')+' value="'+meal+'">'+meal+'</option>').join("")+'</select></div><div class="field"><label>Porciones (1–30)</label><input data-menu-edit-servings type="number" min="1" max="30" step="1" value="'+esc(r.data.servings||1)+'"></div><div class="btn-row"><button class="mini-btn" type="button" data-menu-edit-save="'+esc(r.id)+'">Guardar cambios</button><button class="mini-btn" type="button" data-menu-edit-cancel>Cancelar</button></div></div>':'')+'</div><div class="record-actions">'+(done?'<button class="mini-btn" type="button" disabled>Registrada</button>':'<button class="mini-btn" type="button" data-menu-edit="'+esc(r.id)+'">Editar</button><button class="mini-btn" type="button" data-menu-complete="'+esc(r.id)+'">Registrar consumo</button>')+'<button class="mini-btn danger" data-menu-delete="'+esc(r.id)+'">Quitar</button></div></div>'}).join(""):rows.length?'<div class="empty-inline">No hay comidas en este filtro.</div>':'<div class="empty-inline">Todavía no hay comidas planeadas para esta semana.</div>';
   document.querySelectorAll("[data-menu-filter]").forEach(button=>{const active=button.dataset.menuFilter===menuFilter;button.classList.toggle("active",active);button.setAttribute("aria-pressed",String(active));});
  };
  const showGaps=(gaps,host)=>{
@@ -397,10 +400,17 @@ async function initWeeklyMenu(){
   if(context&&result.estimatedTotalCost!==null)context.textContent+=" · Costo estimado total: $"+result.estimatedTotalCost.toFixed(2)+" MXN.";
  };
  $("#generateWeeklyDraft")?.addEventListener("click",generate);
+ let savingSmartDraft=false;
  $("#saveSmartWeekDraft")?.addEventListener("click",async()=>{
-  if(!lastDraft.length)return;const week=date?.value||localDateKey(new Date()),now=new Date().toISOString();
-  for(const item of lastDraft)await saveRecord({id:crypto.randomUUID?crypto.randomUUID():String(Date.now()+Math.random()),kind:"plansemanal",data:{day:item.day,meal:item.meal,dish:item.dish,recipeId:item.recipeId,recipeSnapshot:item.recipeSnapshot||null,servings:item.servings,weekOf:week,plannedBy:"smart-weekly-menu",estimatedCost:item.estimatedCost},createdAt:now,updatedAt:now,source:"local"});
-  await renderBoard();loadHistory("plansemanal");toast("Borrador guardado. El inventario permanece intacto.");
+  if(savingSmartDraft)return;savingSmartDraft=true;const saveButton=$("#saveSmartWeekDraft");if(saveButton)saveButton.disabled=true;
+  try{
+  if(!lastDraft.length)return;const week=date?.value||localDateKey(new Date()),now=new Date().toISOString(),current=await allRecords();
+  const candidates=lastDraft.map(item=>({kind:"plansemanal",profileId:activeProfileId,data:{day:item.day,meal:item.meal,dish:item.dish,recipeId:item.recipeId,recipeSnapshot:item.recipeSnapshot||null,nutritionSnapshot:buildPlannedNutritionSnapshot({data:item.recipeSnapshot||{}},item.servings),servings:item.servings,weekOf:week,plannedBy:"smart-weekly-menu",estimatedCost:item.estimatedCost}}));
+  const filtered=filterDuplicateWeeklyPlans(current,candidates,activeProfileId);
+  for(const candidate of filtered.accepted)await saveRecord({id:crypto.randomUUID?crypto.randomUUID():String(Date.now()+Math.random()),...candidate,createdAt:now,updatedAt:now,source:"local"});
+  await renderBoard();loadHistory("plansemanal");
+  toast(filtered.accepted.length?("Se guardaron "+filtered.accepted.length+" comidas nuevas"+(filtered.duplicates.length?"; se omitieron "+filtered.duplicates.length+" duplicadas.":"." )+" El inventario permanece intacto."):"Este borrador ya estaba en el menú; no se crearon comidas duplicadas.");
+  }finally{savingSmartDraft=false;if(saveButton)saveButton.disabled=!lastDraft.length;}
  });
  $("#smartWeekShopping")?.addEventListener("click",async()=>{
   const current=await allRecords(),equivalences=current.filter(r=>r.kind==="equivalenciasAlimentos"&&r.data?.confirmed===true),gaps=analyzeWeeklyMenuNeeds({plans:lastDraft.map(x=>({data:{recipeId:x.recipeId,recipeSnapshot:x.recipeSnapshot||null,servings:x.servings}})),recipes,inventory:current.filter(r=>r.kind==="inventario"),equivalences});
@@ -411,15 +421,51 @@ async function initWeeklyMenu(){
   const choices=buildEmergencyWeeklyMeals({recipes,inventory:current.filter(r=>r.kind==="inventario"),servings:count,equivalences}),host=$("#emergencyWeeklyResults");
   if(host)host.innerHTML=choices.length?choices.map(x=>'<div class="list-item"><div><b>'+esc(x.name)+'</b><small>'+x.servings+' porciones · '+x.ingredients.map(i=>esc(i.name)+" "+Math.ceil(i.requiredGrams)+" g").join(" · ")+'</small></div></div>').join(""):'<div class="empty-inline">No hay recetas que puedan prepararse con cantidades verificadas. Revisa equivalencias y existencias.</div>';
  });
+ let addingManualPlan=false;
  $("#menuAdd")?.addEventListener("click",async()=>{
+  if(addingManualPlan)return;
   const recipe=recipes.find(r=>r.id===$("#menuRecipe")?.value),servings=Math.max(1,Number($("#menuServings")?.value)||1);
   if(!recipe){toast("Selecciona una receta guardada.");return;}
-  const now=new Date().toISOString();await saveRecord({id:crypto.randomUUID?crypto.randomUUID():String(Date.now()),kind:"plansemanal",data:{day:$("#menuDay").value,meal:$("#menuMeal").value,dish:recipe.data.name,recipeId:recipe.id,servings,weekOf:date?.value||""},createdAt:now,updatedAt:now,source:"local"});
-  await renderBoard();loadHistory("plansemanal");toast("Comida agregada al menú.");
+  addingManualPlan=true;const addButton=$("#menuAdd");if(addButton)addButton.disabled=true;
+  try{
+   const now=new Date().toISOString(),current=await allRecords(),candidate={kind:"plansemanal",profileId:activeProfileId,data:{day:$("#menuDay").value,meal:$("#menuMeal").value,dish:recipe.data.name,recipeId:recipe.id,recipeSnapshot:{...recipe.data},nutritionSnapshot:buildPlannedNutritionSnapshot(recipe,servings),servings,weekOf:date?.value||localDateKey(new Date())}};
+   const filtered=filterDuplicateWeeklyPlans(current,[candidate],activeProfileId);
+   if(!filtered.accepted.length){toast("Esta receta ya está agregada en ese día y comida de la semana.");return;}
+   await saveRecord({id:crypto.randomUUID?crypto.randomUUID():String(Date.now()),...candidate,createdAt:now,updatedAt:now,source:"local"});
+   await renderBoard();loadHistory("plansemanal");toast("Comida agregada al menú.");
+  }finally{addingManualPlan=false;if(addButton)addButton.disabled=false;}
  });
  $("#weeklyMenuBoard")?.parentElement?.addEventListener("click",e=>{const filter=e.target.closest("[data-menu-filter]");if(filter){menuFilter=filter.dataset.menuFilter||"all";renderBoard();}});
  const completingPlans=new Set();
+ const savingPlanEdits=new Set();
  $("#weeklyMenuBoard")?.addEventListener("click",async e=>{
+  const editButton=e.target.closest("[data-menu-edit]");
+  if(editButton){editingPlanId=editButton.dataset.menuEdit;await renderBoard();return;}
+  if(e.target.closest("[data-menu-edit-cancel]")){editingPlanId=null;await renderBoard();return;}
+  const saveEdit=e.target.closest("[data-menu-edit-save]");
+  if(saveEdit){
+   const planId=saveEdit.dataset.menuEditSave;
+   if(savingPlanEdits.has(planId))return;
+   savingPlanEdits.add(planId);saveEdit.disabled=true;
+   try{
+    const current=await allRecords(),plan=current.find(r=>r.id===planId&&r.kind==="plansemanal");
+    if(!plan){toast("La comida planeada ya no está disponible.");editingPlanId=null;await renderBoard();return;}
+    if(plan.data?.completedAt||plan.data?.nutritionRecordId){toast("Esta comida ya fue registrada y no puede editarse.");editingPlanId=null;await renderBoard();return;}
+    const recipe=current.find(r=>r.id===plan.data?.recipeId&&r.kind==="recetas");
+    const updated=updateWeeklyPlanDraft(plan,{
+     day:$("#weeklyMenuBoard [data-menu-edit-day]")?.value,
+     meal:$("#weeklyMenuBoard [data-menu-edit-meal]")?.value,
+     servings:$("#weeklyMenuBoard [data-menu-edit-servings]")?.value
+    },recipe);
+    if(!updated){toast("Revisa el día, tipo de comida y porciones (1–30).");return;}
+    const collision=filterDuplicateWeeklyPlans(current.filter(r=>r.id!==planId),[updated],activeProfileId);
+    if(!collision.accepted.length){toast("Ya existe esa misma receta en el día y comida seleccionados.");return;}
+    await saveRecord({...updated,updatedAt:new Date().toISOString()});
+    editingPlanId=null;toast("Comida planeada actualizada. Se conservaron sus datos originales.");await renderBoard();loadHistory("plansemanal");
+   }catch(error){console.error("NIÚMI: no se pudo editar la comida planeada",error);toast("No se pudieron guardar los cambios.");}
+   finally{savingPlanEdits.delete(planId);}
+   return;
+  }
   const completeButton=e.target.closest("[data-menu-complete]");
   if(completeButton){
    const planId=completeButton.dataset.menuComplete;if(completingPlans.has(planId))return;
@@ -427,20 +473,27 @@ async function initWeeklyMenu(){
    try{
     const current=await allRecords(),plan=current.find(r=>r.id===planId&&r.kind==="plansemanal");
     if(!plan){toast("La comida planeada ya no está disponible.");await renderBoard();return;}
-    if(plan.data.completedAt||plan.data.nutritionRecordId){toast("Esta comida ya fue registrada.");await renderBoard();return;}
-    const planned=plan.data||{},servings=Math.max(1,Number(planned.servings)||1),recipe=current.find(r=>r.id===planned.recipeId&&r.kind==="recetas"),snapshot=planned.nutritionSnapshot||planned.recipeSnapshot||null;
+    const planned=plan.data||{};
+    const existingConsumption=findPlannedMealConsumption(current,planId);
+    if(existingConsumption){
+     if(!planned.nutritionRecordId||!planned.completedAt)await saveRecord({...plan,data:{...planned,completedAt:existingConsumption.createdAt||new Date().toISOString(),nutritionRecordId:existingConsumption.id,status:"completed"},updatedAt:new Date().toISOString()});
+     toast("El consumo ya existía; se recuperó el vínculo sin duplicarlo.");await renderBoard();loadHistory("nutricion");loadHistory("plansemanal");refreshDashboard();return;
+    }
+    if(planned.completedAt||planned.nutritionRecordId){toast("Esta comida ya fue registrada.");await renderBoard();return;}
+    const servings=Math.max(1,Number(planned.servings)||1),recipe=current.find(r=>r.id===planned.recipeId&&r.kind==="recetas"),snapshot=planned.nutritionSnapshot||null,recipeData=planned.recipeSnapshot||recipe?.data||null;
     const nutrition={food:planned.dish||"Comida planeada",meal:planned.meal||"Comida",portion:servings+" porción(es)",preparation:"Comida registrada desde el menú semanal",time:new Date().toTimeString().slice(0,5),notes:"Registro creado desde una comida planeada. Se utilizaron únicamente los datos nutricionales guardados; los valores ausentes no se estimaron."};
     const keys=["calories","protein","carbs","fat","cost"];
     if(snapshot){
      for(const key of keys){const value=snapshot[key];if(value!==null&&value!==undefined&&value!==""&&Number.isFinite(Number(value)))nutrition[key]=String(Number(Number(value).toFixed(2)));}
-    }else if(recipe){
-     const base=Math.max(1,Number(recipe.data?.servings)||1),factor=servings/base;
-     for(const key of keys){const value=recipe.data?.[key];if(value!==null&&value!==undefined&&value!==""&&Number.isFinite(Number(value)))nutrition[key]=String(Number((Number(value)*factor).toFixed(2)));}
+    }else if(recipeData){
+     const base=Math.max(1,Number(recipeData.servings)||1),factor=servings/base;
+     for(const key of keys){const value=recipeData[key];if(value!==null&&value!==undefined&&value!==""&&Number.isFinite(Number(value)))nutrition[key]=String(Number((Number(value)*factor).toFixed(2)));}
     }else{
      nutrition.notes+=" Esta planificación no conserva una receta ni una copia de nutrientes, por lo que el registro queda sin macros.";
     }
-    const timestamp=new Date().toISOString(),nutritionId=crypto.randomUUID?crypto.randomUUID():String(Date.now());
-    await saveRecord({id:nutritionId,kind:"nutricion",data:nutrition,createdAt:timestamp,updatedAt:timestamp,source:"planned-meal"});
+    const timestamp=new Date().toISOString(),nutritionId="planned-meal:"+planId;
+    nutrition.plannedMealId=planId;
+    await saveRecord({id:nutritionId,kind:"nutricion",profileId:activeProfileId,data:nutrition,createdAt:timestamp,updatedAt:timestamp,source:"planned-meal"});
     await saveRecord({...plan,data:{...planned,completedAt:timestamp,nutritionRecordId:nutritionId,status:"completed"},updatedAt:timestamp,source:plan.source||"local"});
     toast("Consumo registrado desde el menú semanal.");await renderBoard();loadHistory("nutricion");loadHistory("plansemanal");refreshDashboard();
    }catch(error){console.error("NIÚMI: no se pudo registrar la comida planeada",error);toast("No se pudo registrar. La comida sigue pendiente.");}
@@ -465,7 +518,7 @@ async function initWeeklyMenu(){
 let routineDraft=[];
 async function initRoutineLibrary(){routineDraft=[];const draw=async()=>{const all=await allRecords(),lib=all.filter(r=>r.kind==='exerciseLibrary'),list=$('#exerciseLibraryList'),sel=$('#routineExercise');if(list)list.innerHTML=lib.length?lib.map(r=>`<div class="list-item"><div><b>${esc(r.data.name)}</b><small>${esc(r.data.muscle||'Sin grupo')} · ${esc(r.data.equipment||'Sin equipo')}</small><small>${esc(r.data.instructions||'Sin notas')}</small></div><button class="mini-btn danger" data-lib-delete="${esc(r.id)}">Eliminar</button></div>`).join(''):'<div class="empty-inline">Agrega tus primeros ejercicios.</div>';if(sel)sel.innerHTML='<option value="">Selecciona de tu biblioteca…</option>'+lib.map(r=>`<option value="${esc(r.id)}">${esc(r.data.name)}</option>`).join('');const routines=all.filter(r=>r.kind==='rutinas');const saved=$('#savedRoutines');if(saved)saved.innerHTML=routines.length?routines.map(r=>`<div class="list-item"><div><b>${esc(r.data.name||'Rutina')}</b><small>${esc(r.data.goal||'General')} · ${esc(r.data.frequency||'—')} días/semana · ${(r.data.exercises||[]).length} ejercicios</small><small>${(r.data.exercises||[]).map(x=>esc(x.name)).join(' · ')}</small></div></div>`).join(''):'<div class="empty-inline">Aún no hay rutinas estructuradas.</div>'};$('#saveLibraryExercise')?.addEventListener('click',async()=>{const name=$('#libExerciseName').value.trim();if(!name){toast('Escribe el nombre del ejercicio.');return}await saveRecord({id:crypto.randomUUID?crypto.randomUUID():String(Date.now()),kind:'exerciseLibrary',data:{name,muscle:$('#libMuscle').value.trim(),equipment:$('#libEquipment').value.trim(),instructions:$('#libInstructions').value.trim()},createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),source:'local'});['#libExerciseName','#libMuscle','#libEquipment','#libInstructions'].forEach(q=>$(q).value='');await draw();toast('Ejercicio guardado en tu biblioteca.')});$('#exerciseLibraryList')?.addEventListener('click',async e=>{const b=e.target.closest('[data-lib-delete]');if(b){await deleteRecord(b.dataset.libDelete,'exerciseLibrary');await draw()}});$('#routineAddExercise')?.addEventListener('click',async()=>{const all=await allRecords(),r=all.find(x=>x.id===$('#routineExercise').value);if(!r){toast('Selecciona un ejercicio de tu biblioteca.');return}routineDraft.push({name:r.data.name,sets:Math.max(1,Number($('#routineSets').value)||1),reps:$('#routineReps').value.trim(),rest:Math.max(0,Number($('#routineRest').value)||0),load:$('#routineLoad').value===''?'':Number($('#routineLoad').value)});$('#routineDraftList').innerHTML=routineDraft.map((x,i)=>`<div class="list-item"><div><b>${esc(x.name)}</b><small>${x.sets} series · ${esc(x.reps||'Reps por definir')} · ${x.rest} seg descanso${x.load!==''?` · ${x.load} kg`:''}</small></div><button class="mini-btn" data-routine-remove="${i}">Quitar</button></div>`).join('')});$('#routineDraftList')?.addEventListener('click',e=>{const b=e.target.closest('[data-routine-remove]');if(b){routineDraft.splice(Number(b.dataset.routineRemove),1);$('#routineDraftList').innerHTML=routineDraft.length?routineDraft.map((x,i)=>`<div class="list-item"><b>${esc(x.name)}</b><small>${x.sets} series · ${esc(x.reps||'Reps por definir')} · ${x.rest} seg</small><button class="mini-btn" data-routine-remove="${i}">Quitar</button></div>`).join(''):'Aún no agregas ejercicios.'}});$('#saveStructuredRoutine')?.addEventListener('click',async()=>{const name=$('#routineName').value.trim();if(!name||!routineDraft.length){toast('Escribe un nombre y agrega al menos un ejercicio.');return}await saveRecord({id:crypto.randomUUID?crypto.randomUUID():String(Date.now()),kind:'rutinas',data:{name,goal:$('#routineGoal').value,frequency:Math.min(7,Math.max(1,Number($('#routineFrequency').value)||1)),exercises:routineDraft.map(x=>({...x}))},createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),source:'local'});routineDraft=[];$('#routineName').value='';$('#routineDraftList').textContent='Aún no agregas ejercicios.';await draw();loadHistory('rutinas');toast('Rutina completa guardada.')});await draw()}
 function nutritionTools(){return `<article class="module-card"><h3>Objetivos nutricionales adaptados</h3><p>Las propuestas utilizan tu evaluación personal confirmada. No hay un mínimo calórico universal ni se generan macros a partir del peso total sin contexto.</p><div id="nutritionAssessmentStatus" class="notice">Revisando tu evaluación personal…</div><div class="btn-row"><button class="btn btn-outline" type="button" data-page="perfil">Revisar evaluación</button><button class="btn btn-gold" type="button" id="calculateNutrition" disabled>Calcular nueva propuesta</button></div><div id="nutritionTargets" class="notice">Aún no hay una meta nutricional confirmada.</div><h4>Historial de metas anteriores</h4><div id="nutritionTargetHistory" class="list-stack"><div class="empty-inline">No hay metas anteriores archivadas.</div></div><p class="medical-note">La evaluación puede detener el cálculo ante embarazo, lactancia, antecedentes de trastorno alimentario, condiciones clínicas relevantes, respuestas de seguridad desconocidas o datos incompletos. La estimación no sustituye valoración profesional.</p></article><article class="module-card"><h3>Consumo registrado hoy</h3><div id="nutritionToday" class="notice">Cargando consumo de hoy…</div></article>`}
-async function loadNutritionTools(){const [responses,config,target,history]=await Promise.all([getPref("assessmentResponses"),getPref("personalizationConfig"),getPref("nutritionTargets"),getPref("nutritionTargetHistory")]);const status=$("#nutritionAssessmentStatus"),button=$("#calculateNutrition");if(button)button.disabled=config?.confirmed!==true;if(status){status.textContent=config?.confirmed===true?"Evaluación confirmada. Puedes generar una propuesta nueva para este perfil.":config?.evaluation?.status==="professional_review_required"?"La evaluación indica que necesitas revisión profesional; no se calcularán metas automáticas.":"Completa y confirma la evaluación en Perfil antes de generar metas nutricionales.";}if(target)showNutritionTargets(target);else{const el=$("#nutritionTargets");if(el)el.textContent="Aún no hay una meta nutricional guardada para este perfil.";}const hist=$("#nutritionTargetHistory");if(hist){const rows=Array.isArray(history)?history.slice(-10).reverse():[];hist.innerHTML=rows.length?rows.map((x,i)=>`<div class="list-item"><div><b>Meta anterior ${rows.length-i}</b><small>${Number(x.calories)||"—"} kcal · P ${Number(x.protein)||"—"} g · C ${Number(x.carbs)||"—"} g · G ${Number(x.fat)||"—"} g</small><small>${x.archivedAt?new Date(x.archivedAt).toLocaleString("es-MX"):"Fecha no disponible"}</small></div></div>`).join(""):'<div class="empty-inline">No hay metas anteriores archivadas.</div>';}const today=localDateKey(new Date()),meals=(await allRecords()).filter(r=>r.kind==="nutricion"&&localDateKey(r.createdAt)===today),totals={};for(const key of ["calories","protein","carbs","fat"]){const known=meals.filter(r=>r.data?.[key]!==""&&r.data?.[key]!==null&&r.data?.[key]!==undefined&&Number.isFinite(Number(r.data[key])));totals[key]=known.length?{value:known.reduce((sum,r)=>sum+Number(r.data[key]),0),known:known.length}:null;}const todayEl=$("#nutritionToday");if(todayEl)todayEl.innerHTML=meals.length?`<div class="module-tiles">${[["Energía","calories","kcal"],["Proteína","protein","g"],["Carbohidratos","carbs","g"],["Grasas","fat","g"]].map(([label,key,unit])=>`<div class="tile"><span>${label}</span><b>${totals[key]?`${Math.round(totals[key].value)} ${unit}`:"Sin datos"}</b><small>${totals[key]?`${totals[key].known} de ${meals.length} comidas con dato`:"No se registró este nutriente"}</small></div>`).join("")}</div>`:'Aún no hay comidas registradas hoy.';await refreshFoodFlowSummary("nutrition");}
+async function loadNutritionTools(){const [responses,config,target,history]=await Promise.all([getPref("assessmentResponses"),getPref("personalizationConfig"),getPref("nutritionTargets"),getPref("nutritionTargetHistory")]);const status=$("#nutritionAssessmentStatus"),button=$("#calculateNutrition");if(button)button.disabled=config?.confirmed!==true;if(status){status.textContent=config?.confirmed===true?"Evaluación confirmada. Puedes generar una propuesta nueva para este perfil.":config?.evaluation?.status==="professional_review_required"?"La evaluación indica que necesitas revisión profesional; no se calcularán metas automáticas.":"Completa y confirma la evaluación en Perfil antes de generar metas nutricionales.";}if(target)showNutritionTargets(target);else{const el=$("#nutritionTargets");if(el)el.textContent="Aún no hay una meta nutricional guardada para este perfil.";}const hist=$("#nutritionTargetHistory");if(hist){const rows=Array.isArray(history)?history.slice(-10).reverse():[];hist.innerHTML=rows.length?rows.map((x,i)=>`<div class="list-item"><div><b>Meta anterior ${rows.length-i}</b><small>${Number(x.calories)||"—"} kcal · P ${Number(x.protein)||"—"} g · C ${Number(x.carbs)||"—"} g · G ${Number(x.fat)||"—"} g</small><small>${x.archivedAt?new Date(x.archivedAt).toLocaleString("es-MX"):"Fecha no disponible"}</small></div></div>`).join(""):'<div class="empty-inline">No hay metas anteriores archivadas.</div>';}const dailyNutrition=summarizeDailyNutrition(await allRecords(),{profileId:activeProfileId,now:new Date()}),meals=dailyNutrition.meals,totals=dailyNutrition.totals;const todayEl=$("#nutritionToday");if(todayEl)todayEl.innerHTML=meals.length?`<div class="module-tiles">${[["Energía","calories","kcal"],["Proteína","protein","g"],["Carbohidratos","carbs","g"],["Grasas","fat","g"]].map(([label,key,unit])=>`<div class="tile"><span>${label}</span><b>${totals[key]?`${Math.round(totals[key].value)} ${unit}`:"Sin datos"}</b><small>${totals[key]?`${totals[key].known} de ${meals.length} comidas con dato`:"No se registró este nutriente"}</small></div>`).join("")}</div>`:'Aún no hay comidas registradas hoy.';await refreshFoodFlowSummary("nutrition");}
 function showNutritionTargets(target){const el=$("#nutritionTargets");if(!el)return;const warnings=Array.isArray(target.warnings)?target.warnings:[];el.innerHTML=`<div class="module-tiles"><div class="tile"><span>Energía diaria estimada</span><b>${Math.round(target.calories)} kcal</b></div><div class="tile"><span>Proteína</span><b>${Math.round(target.protein)} g</b></div><div class="tile"><span>Carbohidratos</span><b>${Math.round(target.carbs)} g</b></div><div class="tile"><span>Grasas</span><b>${Math.round(target.fat)} g</b></div><div class="tile"><span>IMC orientativo</span><b>${target.bmi??"—"}</b></div><div class="tile"><span>Peso de referencia para proteína</span><b>${target.referenceWeight??"—"} kg</b></div></div><small>${esc(target.method||"Estimación basada en evaluación confirmada")} · ${target.updatedAt?new Date(target.updatedAt).toLocaleString("es-MX"):"Fecha no disponible"}</small>${warnings.length?`<div class="notice warn"><b>Consideraciones</b><ul>${warnings.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>`:""}`;}
 async function calculateNutrition(){const assessmentResponses=await getPref("assessmentResponses")||{},personalizationConfig=await getPref("personalizationConfig")||{};const result=buildAdaptiveNutritionTargets({assessmentResponses,personalizationConfig});if(!result.ok){const status=$("#nutritionAssessmentStatus");if(status)status.textContent=result.message;toast(result.message);return;}const previous=await getPref("nutritionTargets"),historyValue=await getPref("nutritionTargetHistory"),history=Array.isArray(historyValue)?historyValue:[];if(previous&&Number.isFinite(Number(previous.calories)))history.push({...previous,archivedAt:new Date().toISOString(),profileId:activeProfileId});const target={...result.target,profileId:activeProfileId,source:"confirmed-assessment"};await setPref("nutritionTargetHistory",history);await setPref("nutritionTargets",target);showNutritionTargets(target);await loadNutritionTools();toast("Propuesta nutricional guardada. La meta anterior permanece en el historial de este perfil.");}
 function gamificationPage(){return `<div class="page-head"><div><p class="eyebrow">NIÚMI · CONSTANCIA, NO PERFECCIÓN</p><h2>Gamificación</h2><p>Reconoce los pasos que sí das. No pierdes puntos por descansar ni por tener un día difícil.</p></div><span class="pill">PROGRESO PERSONAL</span></div><div id="gamificationContent"><div class="empty-inline">Calculando tu progreso…</div></div>`;}
@@ -750,7 +803,7 @@ async function loadExerciseInsights(){
 }
 async function loadExerciseRecoveryInsights(){
  const host=$("#exerciseRecoveryInsights");if(!host)return;
- const records=await allRecords(),insights=buildTrainingRecoveryInsights({records,profileId:activeProfileId,now:new Date()});
+ const records=await allRecords(),insights=buildTrainingRecoveryInsights({records,profileId:activeProfileId,now:new Date(),windowDays:90});
  const latest=insights.recovery.latest,sleep=insights.recovery.latestSleep;
  const metric=(value,unit="")=>value===null?"Sin registro":esc(value)+unit;
  const labels={fatigue:"Fatiga alta",soreness:"Dolor muscular alto",stress:"Estrés alto",recovery:"Recuperación percibida baja",sleep:"Sueño menor de 6 h"};
@@ -758,7 +811,10 @@ async function loadExerciseRecoveryInsights(){
  const recoveryLine=latest?"Último registro de recuperación ("+new Date(latest.date).toLocaleString("es-MX")+"): fatiga "+metric(latest.fatigue)+"/10 · dolor muscular "+metric(latest.soreness)+"/10 · estrés "+metric(latest.stress)+"/10 · recuperación "+metric(latest.recovery)+"/5.":"No hay un registro de recuperación dentro de las últimas 36 horas.";
  const sleepLine=sleep?"Último sueño ("+new Date(sleep.date).toLocaleString("es-MX")+"): "+metric(sleep.hours," h")+" · calidad "+metric(sleep.quality)+"/5.":"No hay un registro de sueño dentro de las últimas 36 horas.";
  let status=insights.status==="repeated_signals"?"Señales repetidas: "+repeated.map(esc).join(", "):insights.status==="single_recent_signal"?"Señal aislada reciente.":insights.status==="no_recovery_data"?"Sin datos de recuperación.":"Sin señales desfavorables repetidas.";
+  const historyMarkup='<section class="recovery-history" data-window="28"><div class="recovery-trend-heading"><b>Evolución de recuperación</b><small>Promedios por periodo · perfil activo</small></div><div class="recovery-history-filters" role="group" aria-label="Periodo de evolución"><button type="button" data-recovery-window="7" aria-pressed="false">7 días</button><button type="button" data-recovery-window="28" aria-pressed="true" class="active">28 días</button><button type="button" data-recovery-window="90" aria-pressed="false">90 días</button></div><div class="recovery-history-metrics">'+Object.entries(insights.historyByWindow[28]).map(([key,periods])=>{const trend=insights.weeklyTrends[key],bounds={fatigue:[1,10],soreness:[1,10],stress:[1,10],recovery:[1,5],sleepHours:[0,24],sleepQuality:[1,5]}[key],range=bounds[1]-bounds[0];return '<article class="recovery-history-metric" data-recovery-metric="'+key+'"><b>'+esc(trend.label)+' · '+trend.unit+'</b><div class="recovery-history-bars" role="img" aria-label="Gráfica de '+esc(trend.label)+' en los últimos 28 días">'+periods.map(period=>{const height=period.average===null?0:Math.max(4,Math.round((period.average-bounds[0])/range*100));return '<div class="recovery-history-bar-slot" title="'+esc(period.label)+': '+(period.average===null?'sin datos':period.average+trend.unit+', '+period.count+' registros')+'"><span class="recovery-history-bar" style="height:'+height+'%" data-empty="'+(period.average===null)+'"></span><small>'+esc(period.label)+'</small></div>';}).join('')+'</div><div class="recovery-history-values">'+periods.map(period=>'<span>'+esc(period.label)+': <b>'+(period.average===null?'—':period.average+trend.unit)+'</b> · '+period.count+' dato(s)</span>').join('')+'</div></article>';}).join('')+'</div><p class="recovery-trend-note">Cada punto resume solo mediciones existentes. Los periodos vacíos no se interpolan ni se convierten en cero. Las gráficas describen registros; no diagnostican.</p></section>';
+  const renderRecoveryWindow=windowDays=>{const section=host.querySelector(".recovery-history");if(!section)return;const source=insights.historyByWindow[windowDays];section.dataset.window=String(windowDays);section.querySelectorAll("[data-recovery-window]").forEach(button=>{const active=Number(button.dataset.recoveryWindow)===windowDays;button.classList.toggle("active",active);button.setAttribute("aria-pressed",String(active));});section.querySelectorAll("[data-recovery-metric]").forEach(card=>{const key=card.dataset.recoveryMetric,trend=insights.weeklyTrends[key],periods=source[key],bounds={fatigue:[1,10],soreness:[1,10],stress:[1,10],recovery:[1,5],sleepHours:[0,24],sleepQuality:[1,5]}[key],range=bounds[1]-bounds[0],bars=card.querySelector(".recovery-history-bars"),values=card.querySelector(".recovery-history-values");bars.setAttribute("aria-label","Gráfica de "+trend.label+" en los últimos "+windowDays+" días");bars.innerHTML=periods.map(period=>{const height=period.average===null?0:Math.max(4,Math.round((period.average-bounds[0])/range*100));return '<div class="recovery-history-bar-slot" title="'+esc(period.label)+': '+(period.average===null?'sin datos':period.average+trend.unit+', '+period.count+' registros')+'"><span class="recovery-history-bar" style="height:'+height+'%" data-empty="'+(period.average===null)+'"></span><small>'+esc(period.label)+'</small></div>';}).join("");values.innerHTML=periods.map(period=>'<span>'+esc(period.label)+': <b>'+(period.average===null?'—':period.average+trend.unit)+'</b> · '+period.count+' dato(s)</span>').join("");});};
  host.innerHTML='<div class="module-tiles"><div class="tile"><span>Sesiones reales · 7 días</span><b>'+insights.training.sessions7d+'</b></div><div class="tile"><span>Sesiones reales · 28 días</span><b>'+insights.training.sessions28d+'</b></div><div class="tile"><span>Registros recuperación · 28 días</span><b>'+insights.recovery.entries28d+'</b></div><div class="tile"><span>Registros sueño · 28 días</span><b>'+insights.recovery.sleepEntries28d+'</b></div></div><div class="notice"><b>'+esc(status)+'</b><p>'+esc(insights.message)+'</p><p>'+recoveryLine+'</p><p>'+sleepLine+'</p><small>'+insights.context.trainingSessionsNearRecoveryEntries+' sesiones reales tienen un registro de sueño/recuperación a 24 h. '+esc(insights.context.description)+'</small></div><small class="muted">'+esc(insights.note)+'</small>';
+ host.insertAdjacentHTML("beforeend",historyMarkup);
 }
 async function loadExerciseTrend(){
  const host=$("#exerciseTrend");if(!host)return;
@@ -1232,19 +1288,19 @@ async function refreshDashboard(){
   getPref("assessmentResponses"),getPref("experienceMode"),getPref("smartMealCostOverrides")
  ]);
  if(refreshId!==dashboardRefreshSequence||profileId!==activeProfileId)return;
- const today=localDateKey(now),tod=all.filter(r=>localDateKey(r.createdAt)===today);
+ const today=localDateKey(now);
  const waterGoal=Number(rawWaterGoal)||null;
- const meals=tod.filter(r=>r.kind==="nutricion");
- const recovery=all.filter(r=>r.kind==="recuperacion").sort((a,b)=>b.createdAt.localeCompare(a.createdAt))[0];
+ const recovery=all.filter(r=>(r.profileId||"owner")===profileId&&r.kind==="recuperacion").sort((a,b)=>b.createdAt.localeCompare(a.createdAt))[0];
  const integrated=buildIntegratedWellbeing({records:all,profileId,nutritionTargets:{confirmed:targets?.source==="confirmed-assessment",target:targets},waterGoal,assessment:assessment?.evaluation,recovery:recovery?{...recovery.data,recordedAt:recovery.createdAt}:null,preferences:{...(assessmentResponses||{}),profileId,experienceMode:experienceMode||"simple"},now});
  const snapshot=integrated.snapshot,action=integrated.nextAction;
  const trainingSummary=buildTrainingProgress({records:all,profileId,now});
  const recoveryInsights=buildTrainingRecoveryInsights({records:all,profileId,now});
- const dashboard=buildDashboardControlModel({snapshot,training:trainingSummary,recovery:recoveryInsights});
+ const trainingRecoveryGuidance=buildTrainingRecoveryGuidance(recoveryInsights);
+ const dashboard=buildDashboardControlModel({snapshot,training:trainingSummary,recovery:{...recoveryInsights,trainingGuidance:trainingRecoveryGuidance}});
  const water=snapshot.water.consumed,mealCount=snapshot.meals.count,exerciseCount=snapshot.exercise.sessionsToday;
  const set=(id,value)=>{const el=$("#"+id);if(el)el.textContent=value};
- $("#dashWater").textContent=water===null?"—":water.toLocaleString("es-MX")+" ml";
- set("dashWaterLabel",water===null?(snapshot.water.missingEntries?"Registro incompleto":"Sin registro hoy"):snapshot.water.target!==null?"Avance de tu referencia personal":"Registro de hoy");
+ $("#dashWater").textContent=water===null?(snapshot.water.known>0?snapshot.water.known.toLocaleString("es-MX")+" ml conocidos":"—"):water.toLocaleString("es-MX")+" ml";
+ set("dashWaterLabel",dashboard.water.status==="incomplete"?"Registro incompleto":dashboard.water.status==="no_record"?"Sin registro hoy":dashboard.water.status==="target_unconfigured"?"Sin referencia personal":"Avance de tu referencia personal");
  $("#dashMeals").innerHTML=mealCount+' <small>registros</small>';
  set("dashMealsDetail",mealCount===0?"Sin comidas registradas hoy":mealCount===1?"1 comida registrada hoy":mealCount+" comidas registradas hoy");
  $("#dashExercise").innerHTML=exerciseCount+' <small>sesiones</small>';
@@ -1255,22 +1311,26 @@ async function refreshDashboard(){
  const exerciseBar=$("#exerciseBar");if(exerciseBar){exerciseBar.style.width=weeklyProgress===null?"0%":weeklyProgress+"%";exerciseBar.parentElement.dataset.unconfigured=String(weeklyProgress===null);exerciseBar.parentElement.setAttribute("aria-label",weeklyProgress===null?"Objetivo semanal sin configurar":weeklyCount+" de "+weeklyTraining.targetDays+" sesiones semanales realizadas o programadas");}
  const weeklyLabel=weeklyTraining.targetDays===null?"Objetivo semanal sin configurar":weeklyTraining.status==="target_met"?"Meta semanal cubierta: "+weeklyCount+"/"+weeklyTraining.targetDays:weeklyTraining.status==="availability_unknown"?"Semana: "+weeklyCount+"/"+weeklyTraining.targetDays+" · falta disponibilidad":weeklyTraining.status==="availability_needs_review"?"Semana: "+weeklyCount+"/"+weeklyTraining.targetDays+" · revisa días disponibles":"Semana: "+weeklyCount+"/"+weeklyTraining.targetDays+" · faltan "+weeklyTraining.remainingDays;
  set("dashExerciseDetail",(daysSince===null?"Sin actividad registrada":daysSince===0?"Última sesión registrada hoy":daysSince===1?"Última sesión: ayer":"Última sesión hace "+daysSince+" días")+" · "+weeklyLabel);
- $("#dashSleep").innerHTML=(snapshot.sleep.hours===null?"—":esc(snapshot.sleep.hours))+' <small>horas</small>';
- set("dashSleepCardDetail",snapshot.sleep.hours===null?"Sin registro reciente":"Último registro dentro de las últimas 36 horas");
- const updateDashboardBar=(id,percent)=>{const bar=$("#"+id);if(!bar)return;bar.style.width=percent===null?"0%":percent+"%";bar.parentElement.dataset.unconfigured=String(percent===null);};
+ $("#dashSleep").innerHTML=(dashboard.sleep.hours===null?"—":esc(dashboard.sleep.hours))+' <small>horas</small>';
+ set("dashSleepCardDetail",dashboard.sleep.status==="no_recent_record"?"Sin registro en las últimas 36 horas":dashboard.sleep.status==="short_rest"?"Registro reciente: menos de 6 horas":"Registro reciente dentro de las últimas 36 horas");
+ const updateDashboardBar=(id,percent,label)=>{const bar=$("#"+id);if(!bar)return;const track=bar.parentElement,configured=percent!==null;bar.style.width=configured?percent+"%":"0%";track.dataset.unconfigured=String(!configured);track.setAttribute("aria-label",label);if(configured){track.setAttribute("role","progressbar");track.setAttribute("aria-valuemin","0");track.setAttribute("aria-valuemax","100");track.setAttribute("aria-valuenow",String(percent));}else{track.removeAttribute("role");track.removeAttribute("aria-valuemin");track.removeAttribute("aria-valuemax");track.removeAttribute("aria-valuenow");}};
  set("dashCaloriesProgressLabel",dashboard.calories.percent===null?"Sin datos completos o meta confirmada":dashboard.calories.percent+"% del objetivo");
  set("dashProteinProgressLabel",dashboard.protein.percent===null?"Sin datos completos o meta confirmada":dashboard.protein.percent+"% del objetivo");
- updateDashboardBar("dashCaloriesBar",dashboard.calories.percent);
- updateDashboardBar("dashProteinBar",dashboard.protein.percent);
+ updateDashboardBar("dashCaloriesBar",dashboard.calories.percent,dashboard.calories.percent===null?(dashboard.calories.target===null?"Calorías: meta sin confirmar":dashboard.calories.missingEntries>0?"Calorías: registro incompleto":"Calorías: sin consumo completo registrado"):"Calorías: "+dashboard.calories.percent+"% del objetivo");
+ updateDashboardBar("dashProteinBar",dashboard.protein.percent,dashboard.protein.percent===null?(dashboard.protein.target===null?"Proteína: meta sin confirmar":dashboard.protein.missingEntries>0?"Proteína: registro incompleto":"Proteína: sin consumo completo registrado"):"Proteína: "+dashboard.protein.percent+"% del objetivo");
+ updateDashboardBar("waterBar",dashboard.water.percent,dashboard.water.percent===null?(dashboard.water.status==="incomplete"?"Hidratación: registro incompleto":dashboard.water.status==="target_unconfigured"?"Hidratación: referencia sin configurar":"Hidratación: sin registro"):"Hidratación: "+dashboard.water.percent+"% de la referencia diaria");
  set("dashRecoveryStatus",dashboard.recovery.label);
  set("dashRecoveryFatigue",dashboard.recovery.fatigue===null?"—":dashboard.recovery.fatigue+"/10");
  set("dashRecoverySoreness",dashboard.recovery.soreness===null?"—":dashboard.recovery.soreness+"/10");
  set("dashRecoveryQuality",dashboard.recovery.quality===null?"—":dashboard.recovery.quality+"/5");
  set("dashRecoveryStress",dashboard.recovery.stress===null?"—":dashboard.recovery.stress+"/10");
  set("dashTrainingSessions",dashboard.training.sessions7d===null?"—":String(dashboard.training.sessions7d));
+ set("dashTrainingContext",recoveryInsights.training.lastSessionAt===null?"Sin sesiones reales registradas en los últimos 28 días.":"Última sesión registrada: "+new Date(recoveryInsights.training.lastSessionAt).toLocaleString("es-MX")+" · "+(recoveryInsights.training.hoursSinceLastSession<1?"hace menos de 1 hora":Math.floor(recoveryInsights.training.hoursSinceLastSession)+" h atrás"));
  set("dashTrainingVolume",dashboard.training.volume7d===null?"No calculable":Math.round(dashboard.training.volume7d).toLocaleString("es-MX")+" kg");
 
- set("dashRecoveryDetail",dashboard.recovery.message);
+ set("dashRecoveryDetail",dashboard.recovery.trainingGuidance.message+" "+dashboard.recovery.trainingGuidance.nextStep);
+ const trendHost=$("#dashRecoveryTrends");
+ if(trendHost){const order=["fatigue","soreness","stress","recovery","sleepHours","sleepQuality"],labels={favorable:"Mejora numérica",unfavorable:"Cambio desfavorable",stable:"Sin cambio relevante",insufficient:"Datos insuficientes"};trendHost.innerHTML='<div class="recovery-trend-heading"><b>Tendencias semanales</b><small>Últimos 7 días frente a los 7 anteriores</small></div><div class="recovery-trend-grid">'+order.map(key=>{const item=dashboard.recovery.weeklyTrends[key];if(!item)return "";const value=item.currentAverage===null?"—":item.currentAverage+item.unit,change=item.comparable?(item.delta>0?"+":"")+item.delta+item.unit:"";return '<article class="recovery-trend-item"><span>'+esc(item.label)+'</span><b>'+value+'</b><small>'+labels[item.direction]+(change?" · "+esc(change):"")+'</small><small>'+item.currentCount+' dato(s) recientes · '+item.previousCount+' anteriores</small></article>';}).join("")+'</div><p class="recovery-trend-note">La comparación requiere al menos dos mediciones válidas en cada periodo. Son cambios descriptivos, no diagnósticos.</p>';}
  const reviewHome=buildDailyReviewDashboard({records:all,profileId,now});
  const reviewHost=$("#dailyReviewHome");
  if(reviewHost){
@@ -1284,67 +1344,63 @@ async function refreshDashboard(){
  }
 
  const weekStart=new Date(now);weekStart.setHours(0,0,0,0);weekStart.setDate(weekStart.getDate()-((weekStart.getDay()+6)%7));
- const weekKey=localDateKey(weekStart),weekPlans=all.filter(r=>r.kind==="plansemanal"&&r.data?.weekOf===weekKey);
- const weekDone=weekPlans.filter(r=>Boolean(r.data.completedAt||r.data.nutritionRecordId)),weekPending=weekPlans.length-weekDone.length;
+ const weekKey=localDateKey(weekStart);
+ const weeklyFood=buildWeeklyFoodSummary({records:all,weekOf:weekKey,profileId,now});
+ const weekPlans=weeklyFood.plans,weekDone=weeklyFood.completed,weekPending=weeklyFood.pending;
  const weekHost=$("#weeklyMealsHome");
  if(weekHost){
-  const pct=weekPlans.length?Math.round(weekDone.length/weekPlans.length*100):0;
-  const dailyMeals=weekDone.filter(r=>localDateKey(r.data.completedAt||r.createdAt)===today);
+  const pct=weeklyFood.percent;
+  const dailyMeals=weeklyFood.completedToday;
   const byDay=["Lunes","Martes","Miércoles","Jueves","Viernes","Sábado","Domingo"].map(day=>({day,items:weekPlans.filter(r=>String(r.data.day||"").toLocaleLowerCase("es-MX")===day.toLocaleLowerCase("es-MX"))}));
-  const daysHtml=byDay.filter(x=>x.items.length).map(x=>'<div class="home-weekly-day"><b>'+x.day+'</b><span>'+x.items.filter(r=>r.data.completedAt||r.data.nutritionRecordId).length+'/'+x.items.length+' realizadas</span></div>').join("");
+  const daysHtml=byDay.filter(x=>x.items.length).map(x=>'<div class="home-weekly-day"><b>'+x.day+'</b><span>'+x.items.filter(r=>weeklyFood.completedIds.has(r.id)).length+'/'+x.items.length+' consumidas</span></div>').join("");
   const numeric=(value)=>value!==null&&value!==undefined&&value!==""&&Number.isFinite(Number(value));
-  const byId=new Map(all.map(record=>[record.id,record]));
-  const comparisons=weekDone.map(plan=>{
-   const actual=byId.get(plan.data?.nutritionRecordId);
-   if(!actual||actual.kind!=="nutricion")return null;
-   const recipe=byId.get(plan.data?.recipeId),snapshot=plan.data?.nutritionSnapshot||plan.data?.recipeSnapshot||null,planned={};
+  const comparisons=weeklyFood.completed.map(({plan,actual})=>{
+   const snapshot=plan.data?.nutritionSnapshot||plan.data?.recipeSnapshot||null,planned={};
    for(const key of ["calories","protein","carbs","fat"]){
     if(snapshot&&numeric(snapshot[key]))planned[key]=Number(snapshot[key]);
-    else if(recipe?.kind==="recetas"&&numeric(recipe.data?.[key]))planned[key]=Number(recipe.data[key])*Math.max(1,Number(plan.data?.servings)||1)/Math.max(1,Number(recipe.data?.servings)||1);
+    else if(snapshot&&numeric(snapshot[key+"PerServing"]))planned[key]=Number(snapshot[key+"PerServing"])*Math.max(1,Number(plan.data?.servings)||1);
    }
    return {planned,actual:actual.data||{}};
-  }).filter(Boolean);
+  });
   const metricRows=[["calories","Calorías","kcal",0],["protein","Proteína","g",1],["carbs","Carbohidratos","g",1],["fat","Grasas","g",1]].map(([key,label,unit,digits])=>{
    const pairs=comparisons.filter(row=>numeric(row.planned[key])&&numeric(row.actual[key]));
    if(!pairs.length)return '<div class="home-weekly-delta is-unknown"><span>'+label+'</span><b>Sin datos comparables</b></div>';
    const plannedTotal=pairs.reduce((sum,row)=>sum+Number(row.planned[key]),0),actualTotal=pairs.reduce((sum,row)=>sum+Number(row.actual[key]),0),delta=actualTotal-plannedTotal,abs=Math.abs(delta),direction=abs<Math.pow(10,-digits)/2?"En línea":delta>0?"Por encima":"Por debajo";
-   return '<div class="home-weekly-delta '+(abs<Math.pow(10,-digits)/2?'is-even':delta>0?'is-over':'is-under')+'"><span>'+label+'</span><b>'+direction+' · '+(delta>0?"+":delta<0?"−":"")+abs.toFixed(digits)+' '+unit+'</b><small>Planeado '+plannedTotal.toFixed(digits)+' · Consumido '+actualTotal.toFixed(digits)+' ('+pairs.length+' comidas)</small></div>';
+   return '<div class="home-weekly-delta '+(abs<Math.pow(10,-digits)/2?"is-even":delta>0?"is-over":"is-under")+'"><span>'+label+'</span><b>'+direction+' · '+(delta>0?"+":delta<0?"−":"")+abs.toFixed(digits)+' '+unit+'</b><small>Planeado '+plannedTotal.toFixed(digits)+' · Consumido '+actualTotal.toFixed(digits)+' ('+pairs.length+' comidas)</small></div>';
   }).join("");
   const comparable=comparisons.filter(row=>["calories","protein","carbs","fat"].some(key=>numeric(row.planned[key])&&numeric(row.actual[key]))).length;
-  const reconciliation='<div class="home-weekly-reconcile"><b>Planeado frente a consumido</b><small>'+comparable+' comidas con datos comparables · se excluyen nutrientes ausentes</small><div class="home-weekly-deltas">'+metricRows+'</div></div>';
-  weekHost.innerHTML=weekPlans.length?'<div class="home-weekly-summary"><div><strong>'+weekDone.length+' / '+weekPlans.length+'</strong><span>comidas realizadas esta semana</span></div><b>'+pct+'%</b></div><div class="home-weekly-track" role="progressbar" aria-label="Cumplimiento de comidas planeadas" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+pct+'"><i style="width:'+pct+'%"></i></div><div class="home-weekly-stats"><span><b>'+weekPending+'</b> pendientes</span><span><b>'+dailyMeals.length+'</b> registradas hoy</span></div><div class="home-weekly-days">'+daysHtml+'</div>'+reconciliation+'<small class="home-weekly-note">La comparación suma únicamente comidas realizadas con un registro nutricional vinculado. No estima datos faltantes ni interpreta diferencias como errores.</small>':'<div class="empty-inline">Aún no hay comidas planeadas para esta semana. Puedes organizar tu menú y darle seguimiento aquí.</div>';
+  const reconciliation='<div class="home-weekly-reconcile"><b>Planeado frente a consumido</b><small>'+comparable+' comidas con nutrientes comparables · solo registros reales vinculados</small><div class="home-weekly-deltas">'+metricRows+'</div></div>';
+  const progressLabel=weekPlans.length?weekDone.length+" de "+weekPlans.length+" comidas planeadas con consumo registrado":"Sin comidas planeadas";
+  weekHost.innerHTML=weekPlans.length?'<div class="home-weekly-summary"><div><strong>'+weekDone.length+' / '+weekPlans.length+'</strong><span>comidas con consumo registrado esta semana</span></div><b>'+pct+'%</b></div><div class="home-weekly-track" role="progressbar" aria-label="'+progressLabel+'" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+pct+'"><i style="width:'+pct+'%"></i></div><div class="home-weekly-stats"><span><b>'+weekPending+'</b> pendientes o sin registro vinculado</span><span><b>'+dailyMeals.length+'</b> consumidas hoy</span></div><div class="home-weekly-days">'+daysHtml+'</div>'+reconciliation+'<small class="home-weekly-note">Una comida solo cuenta como consumida si existe un registro nutricional real del mismo perfil vinculado al plan. Los valores faltantes no se estiman.</small>':'<div class="empty-inline">Aún no hay comidas planeadas para esta semana. Puedes organizar tu menú y darle seguimiento aquí.</div>';
  }
- const waterBar=$("#waterBar");
- if(waterBar){waterBar.style.width=waterGoal&&water!==null?Math.min(100,water/waterGoal*100)+"%":"0%";waterBar.parentElement.dataset.unconfigured=String(!(waterGoal&&water!==null));}
  const caloriesDetail=snapshot.calories.target===null?"Meta pendiente de confirmar":snapshot.calories.consumed!==null?Math.round(snapshot.calories.consumed)+" kcal registradas de "+Math.round(snapshot.calories.target):snapshot.calories.missingEntries>0?snapshot.calories.known+" kcal conocidas; faltan datos en "+snapshot.calories.missingEntries+" registro(s)":"Sin comidas con calorías registradas";
  const proteinDetail=snapshot.protein.target===null?"Meta pendiente de confirmar":snapshot.protein.consumed!==null?Math.round(snapshot.protein.consumed)+" g registrados de "+Math.round(snapshot.protein.target):snapshot.protein.missingEntries>0?snapshot.protein.known+" g conocidos; faltan datos en "+snapshot.protein.missingEntries+" registro(s)":"Sin comidas con proteína registrada";
  set("dashCaloriesRemaining",snapshot.calories.remaining===null?"—":Math.round(snapshot.calories.remaining)+" kcal");
  set("dashCaloriesDetail",caloriesDetail);
  set("dashProteinRemaining",snapshot.protein.remaining===null?"—":Math.round(snapshot.protein.remaining)+" g");
  set("dashProteinDetail",proteinDetail);
- set("dashWaterProgress",water===null?(snapshot.water.missingEntries>0?"Registro incompleto":"Sin registro hoy"):snapshot.water.target!==null?water.toLocaleString("es-MX")+" / "+snapshot.water.target.toLocaleString("es-MX")+" ml":water.toLocaleString("es-MX")+" ml registrados");
- set("dashWaterDetail",snapshot.water.missingEntries>0?snapshot.water.known.toLocaleString("es-MX")+" ml conocidos; faltan datos en "+snapshot.water.missingEntries+" registro(s)":snapshot.water.target!==null?"Referencia personal configurada":"Sin referencia personal configurada");
- set("dashSleepStatus",snapshot.sleep.hours===null?"Sin registro":snapshot.sleep.hours+" h");
- set("dashSleepDetail",snapshot.sleep.hours===null?"No hay datos recientes":snapshot.sleep.hours<6?"Registro reciente: descanso corto":"Registro reciente disponible");
+ set("dashWaterProgress",dashboard.water.status==="incomplete"?dashboard.water.known.toLocaleString("es-MX")+" ml conocidos · faltan datos en "+dashboard.water.missingEntries+" registro(s)":water===null?"Sin registro de hoy":dashboard.water.target!==null?water.toLocaleString("es-MX")+" / "+dashboard.water.target.toLocaleString("es-MX")+" ml":water.toLocaleString("es-MX")+" ml registrados");
+ set("dashWaterDetail",dashboard.water.status==="incomplete"?"Completa los registros de hidratación si conoces las cantidades.":dashboard.water.status==="no_record"?"Registra el agua que consumas para ver el seguimiento.":dashboard.water.status==="target_unconfigured"?"No hay una referencia personal positiva configurada.":dashboard.water.remaining===0?"Referencia diaria alcanzada":"Faltan "+Math.round(dashboard.water.remaining)+" ml para tu referencia diaria.");
+ set("dashSleepStatus",dashboard.sleep.hours===null?"Sin registro":dashboard.sleep.hours+" h");
+ set("dashSleepDetail",(dashboard.sleep.status==="no_recent_record"?"No hay un registro válido de las últimas 36 horas.":dashboard.sleep.status==="short_rest"?"Registro reciente: menos de 6 horas de sueño.":"Registro reciente disponible.")+" "+(dashboard.sleep.quality===null?"Calidad del sueño sin registrar.":"Calidad registrada: "+dashboard.sleep.quality+"/5."));
  const actionHost=$("#dailyNextAction");
  if(actionHost){
   const dest=action.type==="planned_training"?"agenda":action.action==="meal"?"recetas":action.action==="exercise"?"ejercicio":action.action==="review"?"perfil":action.action==="checkin"?"checkin":action.action==="water"?"hidratacion":action.action==="recovery"?"recuperacion":"recuperacion";
   const label=action.type==="planned_training"?"Abrir entrenamiento en Agenda":action.action==="meal"?"Ver ideas de comida":action.action==="exercise"?"Ver opciones de movimiento":action.action==="review"?"Revisar evaluación":action.action==="checkin"?"Hacer revisión diaria":action.action==="water"?"Registrar hidratación":"Ver recuperación";
-  let mealSuggestions="";
-  if(action.action==="meal"&&snapshot.protein.remaining!==null){
-   const mealTypes=["Desayuno","Comida","Cena"],loggedTypes=new Set(meals.map(r=>r.data?.meal)),mealType=mealTypes.find(type=>!loggedTypes.has(type));
-   if(mealType){
-    const inventory=all.filter(r=>r.kind==="inventario"&&r.data?.status==="Disponible").map(r=>r.data?.product).filter(Boolean);
-    const config=assessment?.confirmed===true?assessment.evaluation?.hardConstraints||{}:{};
-    const overrides=smartMealCostOverrides||{};
-    const options=rankMealOptions(mealType,{calories:snapshot.calories.remaining,protein:snapshot.protein.remaining},Infinity,"",overrides,config);
-    const ranked=options.map(meal=>({...meal,stockMatch:matchMealInventory(meal,inventory)})).sort((a,b)=>b.stockMatch.matchedCount-a.stockMatch.matchedCount||a.score-b.score).slice(0,2);
-    if(ranked.length){
-     mealSuggestions='<div class="dashboard-meal-suggestions"><b>Ideas para '+esc(mealType.toLocaleLowerCase("es-MX"))+'</b>'+ranked.map(meal=>'<article class="dashboard-meal-option"><strong>'+esc(meal.name)+'</strong><span>'+meal.protein+' g de proteína · '+meal.kcal+' kcal · '+meal.minutes+' min</span><small>'+(meal.stockMatch.hasInventory?meal.stockMatch.matchedCount+' de '+meal.stockMatch.totalIngredients+' ingredientes coinciden con tu inventario':'Sin existencias registradas para comparar')+'</small>'+(meal.stockMatch.hasInventory&&meal.stockMatch.missingIngredients.length?'<small>Por revisar o conseguir: '+meal.stockMatch.missingIngredients.map(esc).join(', ')+'</small>':'')+'</article>').join("")+(ranked.some(meal=>meal.stockMatch.hasInventory&&meal.stockMatch.missingIngredients.length)?'<button class="link-btn" type="button" data-open="inventario">Revisar mi inventario →</button>':'')+'</div>';
-    }
-   }
-  }
+  const mealSuggestions="";
   actionHost.innerHTML='<span class="daily-action-type">'+esc(action.title)+'</span><p>'+esc(action.message)+'</p>'+mealSuggestions+'<button class="btn btn-outline" type="button" data-open="'+dest+'">'+label+' →</button>';
+ }
+ const nextMealHost=$("#nextMealRecommendation");
+ if(nextMealHost){
+  const guidance=buildNextMealGuidance({records:all,profileId:activeProfileId,targets,assessment,costOverrides:smartMealCostOverrides||{},now});
+  const messages={targets_unconfirmed:"Confirma tus objetivos nutricionales en la evaluación para comparar tus registros con una referencia personal.",no_meals:"Registra al menos una comida de hoy con sus calorías y proteína para personalizar la siguiente sugerencia.",incomplete_data:"Hay comidas de hoy sin calorías o proteína registradas. Completa esos datos si los conoces; NIÚMI no rellenará los espacios con estimaciones.",all_meals_logged:"Ya registraste desayuno, comida y cena. Puedes consultar otras ideas en tu biblioteca de recetas.",no_options:"No hay opciones compatibles con los filtros y restricciones actuales. Revisa tu evaluación o la biblioteca de recetas.",invalid_date:"No se pudo determinar la fecha actual para preparar una sugerencia."};
+  if(guidance.status==="ready"){
+   const consumedCalories=Math.round(guidance.consumed.calories),consumedProtein=guidance.consumed.protein.toFixed(1),remainingCalories=Math.round(guidance.remaining.calories),remainingProtein=guidance.remaining.protein.toFixed(1);
+   const options=guidance.options.map(meal=>{const stock=meal.stockMatch;const detail=stock.hasInventory?stock.matchedCount+'/'+stock.totalIngredients+' ingredientes coinciden con la despensa':'Sin existencias registradas para comparar';const missing=stock.hasInventory&&stock.missingIngredients.length?'<small>Faltaría revisar: '+stock.missingIngredients.map(esc).join(', ')+'</small>':'';return '<article class="next-meal-option"><div><b>'+esc(meal.name)+'</b><small>'+(meal.origin==="personal"?"Receta personal · ":"Biblioteca NIÚMI · ")+meal.protein+' g proteína · '+meal.kcal+' kcal · '+(meal.minutes===null?"tiempo no registrado":meal.minutes+" min")+' · '+(meal.cost===null?"costo no registrado":"≈ $"+Number(meal.cost).toFixed(2)+" MXN")+'</small><small>'+detail+'</small>'+missing+'</div></article>';}).join('');
+   nextMealHost.innerHTML='<div class="next-meal-intake"><span>Registrado hoy</span><b>'+consumedCalories+' kcal · '+consumedProtein+' g proteína</b><small>Restante respecto a tus metas confirmadas: '+remainingCalories+' kcal · '+remainingProtein+' g proteína</small></div><p class="next-meal-context">Ideas para tu próxima comida: <b>'+esc(guidance.mealType.toLocaleLowerCase("es-MX"))+'</b></p><div class="next-meal-options">'+options+'</div><button class="link-btn" type="button" data-open="recetas">Abrir biblioteca de recetas →</button><small class="next-meal-disclaimer">Las cifras de la biblioteca NIÚMI son estimaciones por porción; las recetas personales usan los valores guardados y se calculan por porción. Verifica cantidades y preparación. Esta sugerencia no registra consumo ni modifica metas o planes.</small>';
+  }else{
+   nextMealHost.innerHTML='<p class="next-meal-empty">'+esc(messages[guidance.status]||"Aún no hay información suficiente para recomendar una siguiente comida.")+'</p><button class="link-btn" type="button" data-open="'+(guidance.status==="targets_unconfirmed"?"perfil":guidance.status==="incomplete_data"?"nutricion":"recetas")+'">'+(guidance.status==="targets_unconfirmed"?"Revisar objetivos →":guidance.status==="incomplete_data"?"Completar registro nutricional →":"Consultar recetas →")+'</button>';
+  }
  }
  const game=buildGamificationSnapshot(all,{now,profileId});set("dashGameLevel","Nivel "+game.level);set("dashGameXP",game.xp.toLocaleString("es-MX")+" XP");set("dashGameWeek",game.weekActiveDays+" / "+game.weekGoal);set("dashGameBadges",game.unlockedBadges+" / "+game.totalBadges);const gameBar=$("#dashGameBar");if(gameBar)gameBar.style.width=game.levelProgress+"%";set("dashGameNext",game.xpToNext?game.xpToNext+" XP para el siguiente nivel":"¡Nuevo nivel alcanzado!");
  const consistency=integrated.consistency;set("dashConsistency",consistency.message+(integrated.progress.status==="trend_available"?" · Tendencia de peso: "+(integrated.progress.direction==="down"?"descendente":integrated.progress.direction==="up"?"ascendente":"estable"):" · Tendencia corporal pendiente de más mediciones"));

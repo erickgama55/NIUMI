@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {
   analyzeWeeklyMenuNeeds, buildWeeklyShoppingList, buildEmergencyWeeklyMeals,
-  generateWeeklyMenu, summarizeMenuInventory, buildSmartMealCandidates
+  generateWeeklyMenu, summarizeMenuInventory, buildSmartMealCandidates, buildPlannedNutritionSnapshot, filterDuplicateWeeklyPlans, updateWeeklyPlanDraft
 } from "../weekly-menu-engine.mjs";
 
 const recipe = (id, name, ingredients, servings = 2, macros = {}) => ({
@@ -219,4 +219,105 @@ const directMassDraft = generateWeeklyMenu({
 });
 assert.equal(directMassDraft.draft[0].recipeDetails.ingredients[0].grams, 1000);
 
-console.log("NIÚMI weekly menu engine: PASS");
+
+
+const personalSavedRecipe = { id: "saved-personal", source: "personal-recipe", data: { name: "Pollo familiar", servings: 4, ingredients: [{ name: "Pollo", grams: 400 }], calories: 1600, protein: 160, carbs: null, fat: 40, cost: 120 } };
+const personalMenu = generateWeeklyMenu({ recipes: [personalSavedRecipe], days: ["Lunes"], mealTypes: ["Comida"], servings: 2 });
+assert.equal(personalMenu.draft.length, 1, "Saved personal recipes should be eligible for the weekly planner.");
+assert.equal(personalMenu.draft[0].recipeId, "saved-personal");
+assert.equal(personalMenu.draft[0].source, "personal-recipe");
+assert.deepEqual(buildPlannedNutritionSnapshot({ data: personalSavedRecipe.data }, 2), {
+  calories: 800, protein: 80, carbs: null, fat: 20, cost: 60
+}, "The saved snapshot must reflect selected servings and preserve missing macros as null.");
+assert.deepEqual(buildPlannedNutritionSnapshot({ data: { servings: 2, calories: 500 } }, 3), {
+  calories: 750, protein: null, carbs: null, fat: null, cost: null
+}, "Unknown nutrients must remain null in the snapshot.");
+
+
+
+const existingWeekly = [
+  { id: "old-1", kind: "plansemanal", profileId: "owner", data: { weekOf: "2026-12-21", day: "Lunes", meal: "Comida", recipeId: "saved-personal" } },
+  { id: "paty-1", kind: "plansemanal", profileId: "paty", data: { weekOf: "2026-12-21", day: "Lunes", meal: "Comida", recipeId: "paty-recipe" } }
+];
+const proposedWeekly = [
+  { kind: "plansemanal", data: { weekOf: "2026-12-21", day: "Lunes", meal: "Comida", recipeId: "saved-personal" } },
+  { kind: "plansemanal", data: { weekOf: "2026-12-21", day: "Lunes", meal: "Comida", recipeId: "saved-personal" } },
+  { kind: "plansemanal", data: { weekOf: "2026-12-21", day: "Lunes", meal: "Comida", recipeId: "another-recipe" } },
+  { kind: "plansemanal", data: { weekOf: "2026-12-28", day: "Lunes", meal: "Comida", recipeId: "saved-personal" } },
+  { kind: "plansemanal", data: { weekOf: "2026-12-21", day: "Martes", meal: "Comida", recipeId: "saved-personal" } },
+  { kind: "plansemanal", data: { weekOf: "2026-12-21", day: "Lunes", meal: "Comida", recipeId: "paty-recipe" } }
+];
+const dedupedOwner = filterDuplicateWeeklyPlans(existingWeekly, proposedWeekly, "owner");
+assert.equal(dedupedOwner.duplicates.length, 2, "Existing slots and repeated candidates in one batch must be rejected.");
+assert.equal(dedupedOwner.accepted.length, 4, "Different recipes, weeks, days, and profile-specific plans remain eligible.");
+const dedupedPaty = filterDuplicateWeeklyPlans(existingWeekly, [proposedWeekly[5]], "paty");
+assert.equal(dedupedPaty.accepted.length, 0, "A profile must detect its own existing plan.");
+const noRecipeId = filterDuplicateWeeklyPlans(existingWeekly, [{ kind: "plansemanal", data: { weekOf: "2026-12-21", day: "Lunes", meal: "Comida" } }], "owner");
+assert.equal(noRecipeId.accepted.length, 1, "Entries without recipe IDs are not deduplicated heuristically.");
+
+
+
+const originallyPlannedRecipe = recipe("snapshot-recipe", "Pollo con arroz", [
+  { name: "Pollo", grams: 300 }, { name: "Arroz", grams: 200 }
+], 2);
+const immutablePlan = { kind: "plansemanal", data: {
+  recipeId: "snapshot-recipe", servings: 2,
+  recipeSnapshot: structuredClone(originallyPlannedRecipe.data)
+} };
+const editedRecipe = recipe("snapshot-recipe", "Pollo con verduras", [
+  { name: "Brócoli", grams: 500 }, { name: "Calabaza", grams: 400 }
+], 2);
+const snapshotNeeds = analyzeWeeklyMenuNeeds({
+  plans: [immutablePlan], recipes: [editedRecipe], inventory: []
+});
+assert.deepEqual(snapshotNeeds.map(item => item.name).sort(), ["Arroz", "Pollo"],
+  "Inventory audits must use the saved recipe snapshot, not a subsequently edited recipe.");
+assert.equal(snapshotNeeds.find(item => item.name === "Pollo").neededGrams, 300);
+const legacyPlanNeeds = analyzeWeeklyMenuNeeds({
+  plans: [{ kind: "plansemanal", data: { recipeId: "snapshot-recipe", servings: 2 } }],
+  recipes: [editedRecipe], inventory: []
+});
+assert.deepEqual(legacyPlanNeeds.map(item => item.name).sort(), ["Brócoli", "Calabaza"],
+  "Legacy plans without a snapshot should continue resolving their recipe reference.");
+
+const editablePlan = {
+  id: "editable-plan", kind: "plansemanal", profileId: "owner",
+  data: {
+    day: "Lunes", meal: "Comida", servings: 2, recipeId: "saved-personal",
+    recipeSnapshot: structuredClone(personalSavedRecipe.data),
+    nutritionSnapshot: buildPlannedNutritionSnapshot(personalSavedRecipe, 2),
+    weekOf: "2026-12-21"
+  }
+};
+const editedPlan = updateWeeklyPlanDraft(editablePlan, { day: "Martes", meal: "Cena", servings: 3 });
+assert.equal(editedPlan.data.day, "Martes");
+assert.equal(editedPlan.data.meal, "Cena");
+assert.equal(editedPlan.data.servings, 3);
+assert.deepEqual(editedPlan.data.recipeSnapshot, editablePlan.data.recipeSnapshot,
+  "Editing a plan must preserve the original recipe snapshot.");
+assert.deepEqual(editedPlan.data.nutritionSnapshot, {
+  calories: 1200, protein: 120, carbs: null, fat: 30, cost: 90
+}, "Changing servings must rescale only known saved nutrients and preserve nulls.");
+assert.equal(updateWeeklyPlanDraft(editablePlan, { servings: 0 }), null);
+assert.equal(updateWeeklyPlanDraft(editablePlan, { servings: 31 }), null);
+assert.equal(updateWeeklyPlanDraft(editablePlan, { day: "Día inválido" }), null);
+assert.equal(updateWeeklyPlanDraft({ ...editablePlan, data: { ...editablePlan.data, completedAt: "2026-12-18T10:00:00Z" } }, { servings: 4 }), null,
+  "Completed plans cannot be edited.");
+assert.equal(updateWeeklyPlanDraft({ ...editablePlan, data: { ...editablePlan.data, nutritionRecordId: "nutrition-1" } }, { servings: 4 }), null,
+  "Plans linked to a nutrition record cannot be edited.");
+const legacyEditable = updateWeeklyPlanDraft({
+  id: "legacy", kind: "plansemanal", data: { day: "Lunes", meal: "Comida", servings: 1, recipeId: "saved-personal" }
+}, { servings: 2 }, personalSavedRecipe);
+assert.deepEqual(legacyEditable.data.recipeSnapshot, personalSavedRecipe.data,
+  "Legacy plans acquire a snapshot only when a saved recipe is available.");
+assert.equal(legacyEditable.data.nutritionSnapshot.protein, 80);
+console.log("NIÚMI weekly menu engine and editing: PASS");
+
+
+const legacySnapshotOnly = updateWeeklyPlanDraft({
+  id: "legacy-snapshot-only", kind: "plansemanal",
+  data: { day: "Lunes", meal: "Comida", servings: 2, nutritionSnapshot: { calories: 500, protein: 30, carbs: null, fat: 10, cost: 20 } }
+}, { servings: 3 });
+assert.deepEqual(legacySnapshotOnly.data.nutritionSnapshot, {
+  calories: 750, protein: 45, carbs: null, fat: 15, cost: 30
+}, "Legacy nutrition-only snapshots must scale from their previous planned servings.");
