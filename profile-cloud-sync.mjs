@@ -1,4 +1,3 @@
-import { compareUpdatedAt, makeDeleteTombstone } from "./sync-core.mjs";
 
 /**
  * Cloud transport for the profile-encrypted storage facade.
@@ -9,7 +8,7 @@ const recordDocumentId=(profileId,id)=>`profile:${profileId}:record:${encodeURIC
 const preferenceDocumentId=(key)=>key;
 
 function assertTransport(transport) {
-  for(const method of ["getRecord","putRecord","getPreference","putPreference"]) {
+  for(const method of ["mergeRecord","mergePreference"]) {
     if(typeof transport?.[method]!=="function") throw new TypeError(`Falta transporte.${method}().`);
   }
 }
@@ -40,42 +39,17 @@ export async function flushProfileEncryptedOutbox({storage,profileId,transport})
   for(const op of queued) {
     try {
       let result;
-      if(op.entity==="record") {
+      if(op.entity==="record"&&(op.action==="upsert"||op.action==="delete")) {
         const documentId=recordDocumentId(profileId,op.id);
-        const remote=await transport.getRecord(documentId);
-        if(op.action==="delete") {
-          if(!remote||remote._deleted===true||compareUpdatedAt(op,remote)>=0) {
-            const tombstone={...makeDeleteTombstone(op.id,op.updatedAt),id:op.id,logicalId:op.id,
-              profileId,documentId,updatedAt:op.updatedAt};
-            await transport.putRecord(documentId,tombstone);
-            result={outcome:"deleted",remote:tombstone};
-          } else {
-            assertEncryptedRecord(remote,profileId,op.id);
-            result={outcome:"remote-wins",remote};
-            summary.remoteWins++;
-          }
-        } else if(op.action==="upsert") {
-          assertEncryptedRecord(op.payload,profileId,op.id);
-          if(!remote||compareUpdatedAt(op.payload,remote)>0) {
-            await transport.putRecord(documentId,{...op.payload,documentId});
-            result={outcome:"local-wins",remote:{...op.payload,documentId}};
-          } else {
-            assertEncryptedRecord(remote,profileId,op.id);
-            result={outcome:remote._deleted?"already-deleted":"remote-wins",remote};
-            summary.remoteWins++;
-          }
-        } else throw new Error("Acción de registro no admitida.");
+        if(op.action==="upsert") assertEncryptedRecord(op.payload,profileId,op.id);
+        result=await transport.mergeRecord(documentId,{...op,profileId,documentId});
+        if(result?.remote&&!result.remote._deleted) assertEncryptedRecord(result.remote,profileId,op.id);
+        if(result?.outcome==="remote-wins"||result?.outcome==="already-deleted") summary.remoteWins++;
       } else if(op.entity==="preference"&&op.action==="upsert") {
         assertEncryptedPreference(op.payload,profileId,op.id);
-        const remote=await transport.getPreference(preferenceDocumentId(op.id));
-        if(!remote||compareUpdatedAt(op.payload,remote)>0) {
-          await transport.putPreference(preferenceDocumentId(op.id),op.payload);
-          result={outcome:"local-wins",remote:op.payload};
-        } else {
-          assertEncryptedPreference(remote,profileId,op.id);
-          result={outcome:"remote-wins",remote};
-          summary.remoteWins++;
-        }
+        result=await transport.mergePreference(preferenceDocumentId(op.id),{...op,profileId});
+        if(result?.remote) assertEncryptedPreference(result.remote,profileId,op.id);
+        if(result?.outcome==="remote-wins") summary.remoteWins++;
       } else {
         throw new Error("Operación pendiente no admitida por la sincronización familiar.");
       }
