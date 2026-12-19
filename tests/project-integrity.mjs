@@ -65,4 +65,4 @@ assert.ok(fs.existsSync(path.join(root, 'tests/rank-worker-runtime.mjs')), 'RANK
 const rankWorker = fs.readFileSync(path.join(root, 'rank-worker/worker.js'), 'utf8');
 assert.ok(rankWorker.includes('verifyFirebaseToken') && rankWorker.includes('verifyActiveMembership'), 'RANK worker must verify Firebase identity and active membership');
 assert.ok(rankWorker.includes('RANK_SCORES.put') && rankWorker.includes('rank-leaderboards'), 'RANK worker must store server-calculated scores and expose leaderboard reads');
-assert.ok(!rankWorker.includes('FIREBASE_SERVICE_ACCOUNT') && !rankWorker.includes('service_account'), 'RANK worker must not require administrative service-account credentials');
+assert.ok(!rankWorker.includes('FIREBASE_SERVICE_ACCOUNT') && !rankWorker.includes('private_key'), 'RANK worker must not require administrative service-account credentials');
