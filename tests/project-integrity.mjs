@@ -41,6 +41,8 @@ assert.ok(app.includes('const decision = resolveOutboxSettlement(request.result,
 assert.ok(app.includes('buildRankSnapshot'), 'RANK must use the isolated competitive progression engine');
 assert.ok(html.includes('>RANK</button>'), 'Primary navigation must expose RANK');
 assert.ok(sw.includes('/rank-engine.mjs'), 'Service worker must cache the RANK engine');
+assert.ok(sw.includes('/sync-remote-reconciliation.mjs'), 'Service worker must cache remote reconciliation policy');
+assert.ok(sw.includes('/sync-outbox-settlement.mjs'), 'Service worker must cache outbox settlement policy');
 assert.ok(fs.existsSync(path.join(root, 'firebase/RULES-TEST-MATRIX.md')));
 const rankBoundaryNow = new Date('2026-12-21T12:00:00.000Z');
 const rankBoundary = computeRankCompetitiveScore([
