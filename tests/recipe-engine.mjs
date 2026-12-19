@@ -27,6 +27,19 @@ assert.equal(availability.ingredients.find(x=>x.name==="Pollo").status,"insuffic
 assert.equal(availability.ingredients.find(x=>x.name==="Pollo").missing,100);
 assert.equal(availability.ingredients.find(x=>x.name==="Aceite").status,"unknown","Unconfigured package units must remain unknown.");
 assert.equal(availability.canPrepare,false);
+const expiredAvailability = analyzeRecipeAvailability({
+ recipe: {id:"expired-stock",data:{servings:1,ingredients:[{name:"Arroz",grams:100}]}},
+ inventory: [{data:{product:"Arroz",quantity:1,unit:"kg",status:"Disponible",expiry:"2000-01-01"}}]
+});
+assert.equal(expiredAvailability.ingredients[0].status,"insufficient",
+ "Expired stock must not satisfy recipe requirements.");
+const unknownExpiryAvailability = analyzeRecipeAvailability({
+ recipe: {id:"unknown-expiry",data:{servings:1,ingredients:[{name:"Arroz",grams:100}]}},
+ inventory: [{data:{product:"Arroz",quantity:1,unit:"kg",status:"Disponible",expiry:"2026-99-99"}}]
+});
+assert.equal(unknownExpiryAvailability.ingredients[0].status,"unknown",
+ "An invalid expiry date must not be treated as available.");
+
 assert.equal(availability.maxServings,null,"Unknown stock equivalence must prevent a confident maximum-serving estimate.");
 const knownAvailability=analyzeRecipeAvailability({recipe:{id:"simple",data:{servings:2,ingredients:[{name:"Arroz",grams:300},{name:"Pollo",grams:400}]}},inventory:availabilityStock,servings:1});
 assert.equal(knownAvailability.maxServings,1.5);
