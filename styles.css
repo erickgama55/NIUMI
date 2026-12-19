@@ -791,3 +791,8 @@ body[data-experience-mode="advanced"] .module-card [data-advanced-only]{display:
 .next-meal-disclaimer{display:block;margin-top:10px;font-size:9px;line-height:1.5;color:#929188}
 .next-meal-guidance .link-btn{margin-top:9px}
 @media(max-width:520px){.next-meal-guidance{padding:14px}.next-meal-options{grid-template-columns:1fr}}
+
+
+/* NIÚMI · estados de progreso sin datos: no simular un 0 % */
+.daily-progress-item .progress[data-unconfigured="true"]{background:repeating-linear-gradient(135deg,#f0ede6 0,#f0ede6 5px,#faf9f5 5px,#faf9f5 10px);}
+.daily-progress-item .progress[data-unconfigured="true"] i{width:0!important;}
