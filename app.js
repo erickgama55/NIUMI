@@ -274,8 +274,8 @@ async function bindLocalFamilyAccess(){
       const data=new FormData(create),name=String(data.get("profileName")||"").trim();
       const pin=String(data.get("profilePin")||""),master=String(data.get(state?"masterPin":"newMasterPin")||"");
       if(!name){setFeedback("Escribe el nombre del integrante.");return;}
-      if(!/^\\d{6}$/.test(pin)){setFeedback("El PIN individual debe contener exactamente seis dígitos.");return;}
-      if(!/^\\d{6}$/.test(master)){setFeedback("El PIN maestro debe contener exactamente seis dígitos.");return;}
+      if(!/^\d{6}$/.test(pin)){setFeedback("El PIN individual debe contener exactamente seis dígitos.");return;}
+      if(!/^\d{6}$/.test(master)){setFeedback("El PIN maestro debe contener exactamente seis dígitos.");return;}
       create.dataset.busy="1";submit.disabled=true;create.setAttribute("aria-busy","true");setFeedback("Guardando perfil…","pending");
       try{
         if(!vaultReady)throw new Error("Activa primero la bóveda cifrada. No guardaremos credenciales PIN en almacenamiento sin cifrar.");
@@ -316,8 +316,8 @@ async function bindLocalFamilyAccess(){
       const data=new FormData(reset),profileId=String(data.get("profileId")||"");
       const master=String(data.get("masterPin")||""),newPin=String(data.get("newPin")||"");
       if(!profileId){setFeedback("Selecciona el perfil al que deseas restablecer el PIN.");return;}
-      if(!/^\\d{6}$/.test(master)){setFeedback("El PIN maestro debe contener exactamente seis dígitos.");return;}
-      if(!/^\\d{6}$/.test(newPin)){setFeedback("El nuevo PIN debe contener exactamente seis dígitos.");return;}
+      if(!/^\d{6}$/.test(master)){setFeedback("El PIN maestro debe contener exactamente seis dígitos.");return;}
+      if(!/^\d{6}$/.test(newPin)){setFeedback("El nuevo PIN debe contener exactamente seis dígitos.");return;}
       reset.dataset.busy="1";submit.disabled=true;reset.setAttribute("aria-busy","true");setFeedback("Verificando autorización…","pending");
       try{
         if(!vaultReady)throw new Error("Activa primero la bóveda cifrada.");
