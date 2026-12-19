@@ -325,7 +325,7 @@ function foodFlowPanel(mode="weekly"){
 async function refreshFoodFlowSummary(mode="weekly"){
  const weekly=mode==="weekly",host=$("#"+(weekly?"weekly":"nutrition")+"FlowStats");if(!host)return;
  const all=await allRecords(),today=localDateKey(new Date()),now=new Date(),offset=(now.getDay()+6)%7;now.setDate(now.getDate()-offset);const weekOf=localDateKey(now);
- const plans=all.filter(r=>r.kind==="plansemanal"&&r.data?.weekOf===weekOf),logged=all.filter(r=>r.kind==="nutricion"&&localDateKey(r.createdAt)===today),stock=all.filter(r=>r.kind==="inventario"&&r.data?.status==="Disponible");
+ const plans=all.filter(r=>r.kind==="plansemanal"&&r.data?.weekOf===weekOf),logged=summarizeDailyNutrition(all,{profileId:activeProfileId,now:new Date()}).meals,stock=all.filter(r=>r.kind==="inventario"&&r.data?.status==="Disponible");
  const cards=[["Plan semanal",String(plans.length),plans.length===1?"comida planeada":"comidas planeadas"],["Registro de hoy",String(logged.length),logged.length===1?"comida registrada":"comidas registradas"],["Despensa",String(stock.length),stock.length===1?"producto disponible":"productos disponibles"]];
  host.innerHTML=cards.map(([label,value,detail])=>'<article><span>'+label+'</span><b>'+value+'</b><small>'+detail+'</small></article>').join("");
 }
