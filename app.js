@@ -727,6 +727,15 @@ async function callRankWorker(action,profileId){
  if(!response.ok)throw new Error(result.detail||result.error||"El Worker RANK no respondió correctamente.");
  return result;
 }
+function renderRankCommunity(community){
+ const host=$("#rankCommunityGoals");if(!host)return;
+ if(!community){host.innerHTML='<div class="empty-inline">Las metas compartidas aparecerán al conectar las clasificaciones.</div>';return}
+ const pct=value=>Math.max(0,Math.min(100,Number(value)||0)),fmt=value=>Number(value||0).toLocaleString("es-MX");
+ host.innerHTML='<div class="rank-community-meta"><span>'+fmt(community.participants)+' participantes con puntuación actualizada</span><small>Solo alias y totales agregados</small></div>'+
+  '<article class="rank-community-goal"><div><b>Meta semanal de la comunidad</b><strong>'+fmt(community.weeklyXp)+' / '+fmt(community.weeklyGoal)+' XP</strong></div><div class="progress"><i style="width:'+pct(community.weeklyProgress)+'%"></i></div><small>'+pct(community.weeklyProgress)+'% completado</small></article>'+
+  '<article class="rank-community-goal"><div><b>Meta de temporada</b><strong>'+fmt(community.seasonXp)+' / '+fmt(community.seasonGoal)+' XP</strong></div><div class="progress"><i style="width:'+pct(community.seasonProgress)+'%"></i></div><small>'+pct(community.seasonProgress)+'% completado</small></article>'+
+  '<p class="medical-note">Los totales incluyen a los participantes que han actualizado su puntuación. Pueden variar mientras otros perfiles sincronizan su avance.</p>';
+}
 function renderRankBoard(host,rows){
  if(!host)return;
  if(!Array.isArray(rows)||!rows.length){host.innerHTML='<div class="empty-inline">Aún no hay puntuaciones disponibles. Los participantes deben actualizar su RANK.</div>';return}
@@ -745,8 +754,9 @@ async function refreshRankLeaderboards(refreshOwn=false){
   renderRankBoard($("#rankBoardGlobal"),boards.global);
   renderRankBoard($("#rankBoardWeekly"),boards.weekly);
   renderRankBoard($("#rankBoardSeason"),boards.season);
+  renderRankCommunity(result.community);
   if(status)status.textContent=refreshOwn?"Puntuación actualizada. Las clasificaciones muestran los datos disponibles de participantes.":"Clasificaciones actualizadas.";
- }catch(error){if(status)status.textContent=String(error?.message||error);for(const id of ["rankBoardGlobal","rankBoardWeekly","rankBoardSeason"]){const host=$("#"+id);if(host)host.innerHTML='<div class="empty-inline">Clasificación no disponible.</div>'}}
+ }catch(error){if(status)status.textContent=String(error?.message||error);renderRankCommunity(null);for(const id of ["rankBoardGlobal","rankBoardWeekly","rankBoardSeason"]){const host=$("#"+id);if(host)host.innerHTML='<div class="empty-inline">Clasificación no disponible.</div>'}}
  finally{buttons.forEach(button=>{if(button)button.disabled=false})}
 }
 function bindRankWorkerControls(){
@@ -780,6 +790,7 @@ async function renderGamificationPage(){
   <div class="rank-worker-actions"><button class="btn btn-gold" id="refreshRankScore" type="button">Actualizar mi puntuación</button><button class="btn btn-outline" id="loadRankLeaderboards" type="button">Actualizar clasificaciones</button></div>
   <p class="field-hint" id="rankWorkerStatus" role="status" aria-live="polite">La puntuación se calcula en el Worker a partir de registros del perfil autenticado. No se aceptan XP enviados desde el navegador.</p>
   <div class="rank-board-grid rank-board-results"><article class="rank-board-card"><span class="rank-board-icon">∞</span><b>Global</b><small>XP acumulada</small><div id="rankBoardGlobal" class="rank-board-list"><div class="empty-inline">Conecta el Worker para consultar la tabla.</div></div></article><article class="rank-board-card"><span class="rank-board-icon">7D</span><b>Weekly</b><small>XP de la semana</small><div id="rankBoardWeekly" class="rank-board-list"><div class="empty-inline">Conecta el Worker para consultar la tabla.</div></div></article><article class="rank-board-card"><span class="rank-board-icon">S${season.number}</span><b>Season</b><small>Temporada de 28 días</small><div id="rankBoardSeason" class="rank-board-list"><div class="empty-inline">Conecta el Worker para consultar la tabla.</div></div></article></div>
+  <section class="rank-community-panel"><div class="panel-head"><div><p class="eyebrow">COMMUNITY GOALS</p><h3>Metas compartidas</h3></div><span class="pill">TODOS LOS PARTICIPANTES</span></div><div id="rankCommunityGoals"><div class="empty-inline">Conecta el Worker para consultar el avance colectivo.</div></div></section>
   <p class="medical-note">Los registros son autodeclarados: el servidor evita inyectar XP directamente, pero no puede comprobar que una actividad autodeclarada ocurrió físicamente. La tabla se actualiza cuando cada participante solicita recalcular su puntuación.</p>
  </section>
  <section class="module-card rank-section rank-identity-section"><div class="panel-head"><div><p class="eyebrow">YOUR COMPETITIVE IDENTITY</p><h3>Tu alias de RANK</h3></div><span class="pill">IDENTIDAD PÚBLICA</span></div>
