@@ -1,0 +1,31 @@
+import assert from "node:assert/strict";
+import { createProfileFirestoreTransport } from "../profile-firestore-transport.mjs";
+
+const rows=new Map();
+const cloud={};
+const doc=(_cloud,...segments)=>segments.join("/");
+const runTransaction=async(_cloud,callback)=>callback({
+  async get(reference){const row=rows.get(reference);return {exists:()=>rows.has(reference),data:()=>row};},
+  set(reference,value){rows.set(reference,value);}
+});
+const transport=createProfileFirestoreTransport({cloud,uid:"uid-1",doc,runTransaction});
+const recordId="r/1",documentId=`profile:owner:record:${encodeURIComponent(recordId)}`;
+const local={id:"owner::r%2F1",logicalId:recordId,profileId:"owner",kind:"family-encrypted-v1",
+  familyEncrypted:true,data:{__niumiFamilyEncryptedV1:{envelope:{ciphertext:"opaque"}}},updatedAt:"2026-12-19T12:00:00.000Z"};
+const first=await transport.mergeRecord(documentId,{entity:"record",action:"upsert",id:recordId,profileId:"owner",payload:local,updatedAt:local.updatedAt});
+assert.equal(first.outcome,"local-wins");
+assert.equal(rows.get(documentId).id,local.id);
+const newer={...local,updatedAt:"2026-12-19T13:00:00.000Z"};
+rows.set(documentId,newer);
+const older=await transport.mergeRecord(documentId,{entity:"record",action:"upsert",id:recordId,profileId:"owner",payload:local,updatedAt:local.updatedAt});
+assert.equal(older.outcome,"remote-wins");
+assert.equal(rows.get(documentId).updatedAt,newer.updatedAt,"Older local data must not overwrite a newer remote envelope.");
+const deleted=await transport.mergeRecord(documentId,{entity:"record",action:"delete",id:recordId,profileId:"owner",updatedAt:"2026-12-19T14:00:00.000Z"});
+assert.equal(deleted.outcome,"deleted");
+assert.equal(rows.get(documentId)._deleted,true);
+const prefKey="profile:owner:settings";
+const pref={key:prefKey,value:{__niumiFamilyEncryptedV1:true,packet:{envelope:{ciphertext:"opaque"}}},updatedAt:"2026-12-19T12:00:00.000Z"};
+assert.equal((await transport.mergePreference(prefKey,{entity:"preference",action:"upsert",id:prefKey,profileId:"owner",payload:pref})).outcome,"local-wins");
+await assert.rejects(()=>transport.mergeRecord("profile:other:record:r1",{profileId:"owner",id:"r1",action:"delete"}));
+await assert.rejects(()=>transport.mergePreference("profile:other:settings",{profileId:"owner",id:"profile:other:settings"}));
+console.log("NIÚMI atomic profile Firestore transport: PASS");
