@@ -51,4 +51,6 @@ assert.ok(firestoreRules.includes('getAfter(/databases/$(database)/documents/ran
 assert.ok(firestoreRules.includes('request.resource.data.alias.lower() == aliasKey'), 'RANK alias uniqueness must be case-insensitive');
 assert.ok(app.includes('async function publishRankAlias(alias,profileId)'), 'RANK must publish aliases through a Firestore transaction');
 assert.ok(app.includes('transaction.set(identityRef') && app.includes('transaction.set(publicRef'), 'RANK must atomically save private identity and public alias');
+assert.ok(app.includes('profileId,createdAt:serverTimestamp()'), 'RANK public aliases must use a profile-scoped opaque ownership token without a Firebase UID');
+assert.ok(firestoreRules.includes('request.resource.data.profileId.matches'), 'RANK public alias profile references must be strictly validated');
 assert.ok(!firestoreRules.includes('allow read, write: if signedIn() && request.auth.uid == uid && activeMember(\'niumioax-main\');\n    }\n\n    // Everything else'), 'RANK rules must not rely on broad recursive user access');
