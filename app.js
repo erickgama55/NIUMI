@@ -40,6 +40,7 @@ import { migrateLocalDataToVault } from "./vault-migration.mjs";
 import { createIndexedDbVaultMigrationAdapter, createIndexedDbVaultRepositoryAdapter } from "./indexeddb-vault-adapter.mjs";
 import { VaultRuntime } from "./vault-runtime.mjs";
 import { FamilyVaultRuntime } from "./family-vault-runtime.mjs";
+import { EncryptedVaultRepository } from "./vault-repository.mjs";
 import { migrateLegacyDataToFamilyVault } from "./family-vault-migration.mjs";
 import { buildFamilyVaultCutoverPlan } from "./family-vault-cutover.mjs";
 import { persistFamilyVaultCutoverPlan, createIndexedDbFamilyVaultCutoverAdapter } from "./family-vault-cutover-persistence.mjs";
@@ -1624,7 +1625,15 @@ async function stageLocalVaultMigration(){
     await keyring.unlockAllForAdministrator();
     const source=vaultRuntime.getStorage();
     const adapter={
-      readAll:async store=>store==="records"?source.allRecords():store==="prefs"?source.allPreferences():store==="outbox"?source.allOutbox():Promise.reject(new Error("Origen no permitido.")),
+      readAll:async store=>{
+        if(store==="records")return source.allRecords();
+        if(store==="prefs")return source.allPreferences();
+        if(store==="outbox")return source.allOutbox();
+        const targets={familyVaultRecords:"familyVaultRecords",familyVaultPreferences:"familyVaultPreferences",familyVaultOutbox:"familyVaultOutbox"};
+        const name=targets[store];if(!name)throw new Error("Almacén de lectura no permitido.");
+        const req=db.transaction(name,"readonly").objectStore(name).getAll();
+        return new Promise((resolve,reject)=>{req.onsuccess=()=>resolve(req.result||[]);req.onerror=()=>reject(req.error||new Error("No se pudo leer staging cifrado."));});
+      },
       put:async(store,row)=>{
         const names={familyVaultRecords:"familyVaultRecords",familyVaultPreferences:"familyVaultPreferences",familyVaultOutbox:"familyVaultOutbox"};
         const name=names[store];if(!name)throw new Error("Destino de staging no permitido.");
@@ -1647,8 +1656,9 @@ async function stageLocalVaultMigration(){
     if(migrated.status!=="verified-not-activated")throw new Error("La migración familiar no alcanzó una verificación completa.");
     const {adapter:cutoverAdapter,metaAdapter}=createIndexedDbFamilyVaultCutoverAdapter(db);
     const plan=await buildFamilyVaultCutoverPlan({adapter,profiles,keyResolver:id=>keyring.getKey(id),familyVaultKey:vaultSessionKey});
+    const repository=new EncryptedVaultRepository({adapter:cutoverAdapter,key:vaultSessionKey});
     const cutover=await persistFamilyVaultCutoverPlan({
-      plan,repository:cutoverAdapter,metaAdapter,
+      plan,repository,metaAdapter,
       onProgress:({completed,total,store})=>{if(statusEl)statusEl.textContent=`Preparando almacenamiento final ${store}: ${completed} de ${total}…`;}
     });
     if(cutover.status!=="verified-not-activated")throw new Error("El almacenamiento final no alcanzó la verificación.");
