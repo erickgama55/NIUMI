@@ -1,6 +1,4 @@
 const MIN_SLEEP_SAMPLES=3;
-const round=value=>Math.round(value*10)/10;
-
 /**
  * Turns descriptive trends into conservative next steps.
  * A change in record counts is never treated as a change in real-world behavior.
