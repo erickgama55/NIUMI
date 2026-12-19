@@ -13,15 +13,22 @@ const addDays = (day, count) => {
 export function buildWeeklyFoodSummary({records=[],weekOf,profileId=null,now=new Date()}={}) {
  const current=now instanceof Date?now:new Date(now);
  const start=String(weekOf||"");
- if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(start)||!Number.isFinite(current.getTime())) return {plans:[],completed:[],completedIds:new Set(),pending:0,completedToday:[],percent:0};
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(start)||!Number.isFinite(current.getTime())) return {plans:[],completed:[],completedIds:new Set(),pending:0,completedToday:[],percent:0};
  const end=addDays(start,7),today=localDay(current);
  const inProfile=record=>profileId===null||String(record?.profileId||"owner")===String(profileId||"owner");
  const plans=records.filter(record=>record?.kind==="plansemanal"&&inProfile(record)&&record.data?.weekOf===start);
- const byId=new Map(records.filter(record=>record?.kind==="nutricion"&&inProfile(record)).map(record=>[record.id,record]));
+ const nutrition=records.filter(record=>record?.kind==="nutricion"&&inProfile(record));
+ const byId=new Map(nutrition.map(record=>[record.id,record]));
+ const linkedByPlan=new Map();
+ for(const record of nutrition){
+  for(const key of [record.data?.plannedMealId,record.data?.sourcePlanId]){
+   const planId=String(key||"").trim();
+   if(planId&&!linkedByPlan.has(planId))linkedByPlan.set(planId,record);
+  }
+ }
  const completed=plans.flatMap(plan=>{
   const id=String(plan.data?.nutritionRecordId||"").trim();
-  if(!id)return [];
-  const actual=byId.get(id);
+  const actual=id?byId.get(id):linkedByPlan.get(plan.id);
   if(!actual||actual.data?.plannedMealId!==plan.id&&actual.data?.sourcePlanId!==plan.id)return [];
   const consumedDay=localDay(actual.createdAt);
   if(!consumedDay||consumedDay<start||consumedDay>=end||Date.parse(actual.createdAt)>current.getTime())return [];
