@@ -325,10 +325,10 @@ assert.deepEqual(editedPlan.data.nutritionSnapshot, {
 assert.equal(updateWeeklyPlanDraft(editablePlan, { servings: 0 }), null);
 assert.equal(updateWeeklyPlanDraft(editablePlan, { servings: 31 }), null);
 assert.equal(updateWeeklyPlanDraft(editablePlan, { day: "Día inválido" }), null);
-assert.equal(updateWeeklyPlanDraft({ ...editablePlan, data: { ...editablePlan.data, completedAt: "2026-12-18T10:00:00Z" } }, { servings: 4 }), null,
-  "Completed plans cannot be edited.");
-assert.equal(updateWeeklyPlanDraft({ ...editablePlan, data: { ...editablePlan.data, nutritionRecordId: "nutrition-1" } }, { servings: 4 }), null,
-  "Plans linked to a nutrition record cannot be edited.");
+assert.equal(updateWeeklyPlanDraft({ ...editablePlan, data: { ...editablePlan.data, completedAt: "2026-12-18T10:00:00Z" } }, { servings: 4 }).data.servings, 4,
+  "A stale completion timestamp alone must not lock a plan; the UI verifies real consumption.");
+assert.equal(updateWeeklyPlanDraft({ ...editablePlan, data: { ...editablePlan.data, nutritionRecordId: "missing-nutrition-record" } }, { servings: 4 }).data.servings, 4,
+  "A dangling nutrition record ID alone must not lock a plan.");
 const legacyEditable = updateWeeklyPlanDraft({
   id: "legacy", kind: "plansemanal", data: { day: "Lunes", meal: "Comida", servings: 1, recipeId: "saved-personal" }
 }, { servings: 2 }, personalSavedRecipe);
