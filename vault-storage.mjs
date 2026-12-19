@@ -46,6 +46,69 @@ export class VaultStorageService {
   allPreferences() { return this.repository.getAll('preferences'); }
   allOutbox() { return this.repository.getAll('outbox'); }
 
+  /**
+   * Import a validated backup as one encrypted repository batch.
+   * Every imported record/preference receives a matching upsert operation;
+   * validated backup operations then replace those generated entries by key.
+   * Existing unrelated local data and pending operations remain untouched.
+   */
+  async importBatch({ records = [], preferences = [], outbox = [] } = {}) {
+    if (!Array.isArray(records) || !Array.isArray(preferences) || !Array.isArray(outbox)) {
+      throw new TypeError('El respaldo contiene conjuntos inválidos.');
+    }
+    const unique = (rows, key, label) => {
+      const seen = new Set();
+      for (const row of rows) {
+        const id = row?.[key];
+        if (typeof id !== 'string' || !id.trim() || seen.has(id)) {
+          throw new Error(`El respaldo contiene ${label} con identificadores inválidos o duplicados.`);
+        }
+        seen.add(id);
+      }
+    };
+    unique(records, 'id', 'registros');
+    unique(preferences, 'key', 'preferencias');
+    unique(outbox, 'opId', 'operaciones');
+    const operations = new Map();
+    for (const record of records) {
+      if (typeof record.kind !== 'string' || !record.data || typeof record.data !== 'object' || Array.isArray(record.data)) {
+        throw new Error('El respaldo contiene un registro inválido.');
+      }
+      const id = record.id;
+      operations.set(`record:${id}`, {
+        opId: `record:${id}`, entity: 'record', action: 'upsert', id,
+        profileId: record.profileId || 'owner', payload: record,
+        updatedAt: record.updatedAt || record.createdAt || new Date().toISOString(),
+        createdAt: new Date().toISOString()
+      });
+    }
+    for (const preference of preferences) {
+      const key = preference.key;
+      if (preference.value === undefined) throw new Error('El respaldo contiene una preferencia inválida.');
+      operations.set(`preference:${key}`, {
+        opId: `preference:${key}`, entity: 'preference', action: 'upsert', id: key,
+        profileId: key.match(/^profile:([A-Za-z0-9_-]{1,128}):/)?.[1] || 'owner',
+        payload: preference, updatedAt: preference.updatedAt || new Date().toISOString(),
+        createdAt: new Date().toISOString()
+      });
+    }
+    for (const operation of outbox) {
+      if (!operation || typeof operation.opId !== 'string' ||
+          !['record', 'preference'].includes(operation.entity) ||
+          !['upsert', 'delete'].includes(operation.action) ||
+          operation.opId !== `${operation.entity}:${operation.id}`) {
+        throw new Error('El respaldo contiene una operación pendiente inválida.');
+      }
+      operations.set(operation.opId, operation);
+    }
+    const puts = [
+      ...records.map(item => ({ kind: 'records', item })),
+      ...preferences.map(item => ({ kind: 'preferences', item })),
+      ...operations.values().map(item => ({ kind: 'outbox', item }))
+    ];
+    return this.repository.applyBatch({ puts });
+  }
+
   async applyProfileMutation({puts=[],deletes=[]}={}) {
     if(!Array.isArray(puts)||!Array.isArray(deletes)) throw new TypeError("Mutación de perfil inválida.");
     for(const entry of puts) {
