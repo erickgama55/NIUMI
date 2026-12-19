@@ -1,5 +1,6 @@
 // NIÚMI · Recomendación determinista basada en consumo real y recetas del perfil activo.
 import { rankMealOptions, matchMealInventory, remainingTargets } from "./smart-meals.mjs";
+import { summarizeDailyNutrition } from "./food-flow-engine.mjs";
 const numeric=value=>value!==null&&value!==undefined&&value!==""&&Number.isFinite(Number(value));
 const localDay=value=>{const date=value instanceof Date?value:new Date(value);return Number.isNaN(date.getTime())?null:date.getFullYear()+"-"+String(date.getMonth()+1).padStart(2,"0")+"-"+String(date.getDate()).padStart(2,"0");};
 const normalize=value=>String(value??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("es-MX").trim();
@@ -27,11 +28,11 @@ export function buildNextMealGuidance({records=[],profileId="owner",targets=null
  if(!today||!Number.isFinite(current.getTime()))return {status:"invalid_date"};
  const targetCalories=targets?.calories,targetProtein=targets?.protein;
  if(targets?.source!=="confirmed-assessment"||!numeric(targetCalories)||Number(targetCalories)<=0||!numeric(targetProtein)||Number(targetProtein)<=0)return {status:"targets_unconfirmed"};
- const meals=scopedRecords.filter(record=>record?.kind==="nutricion"&&localDay(record.createdAt)===today&&Date.parse(record.createdAt)<=current.getTime());
+ const daily=summarizeDailyNutrition(scopedRecords,{profileId,now:current}),meals=daily.meals;
  if(!meals.length)return {status:"no_meals"};
- const missing=[];for(const key of ["calories","protein"])if(meals.some(record=>!numeric(record.data?.[key])))missing.push(key);
+ const missing=["calories","protein"].filter(key=>!daily.totals[key]||!daily.totals[key].complete);
  if(missing.length)return {status:"incomplete_data",missing,mealCount:meals.length};
- const consumed={calories:meals.reduce((sum,record)=>sum+Number(record.data.calories),0),protein:meals.reduce((sum,record)=>sum+Number(record.data.protein),0)};
+ const consumed={calories:daily.totals.calories.value,protein:daily.totals.protein.value};
  const remaining=remainingTargets({calories:Number(targetCalories),protein:Number(targetProtein)},consumed);
  const logged=new Set(meals.map(record=>normalize(record.data?.meal)).filter(Boolean));
  const preferred=current.getHours()<11?["Desayuno","Comida","Cena"]:current.getHours()<16?["Comida","Cena","Desayuno"]:["Cena","Desayuno","Comida"];
