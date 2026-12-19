@@ -2669,7 +2669,7 @@ async function refreshMembershipAndSync(){
     // pendiente de activación; eso no debe impedir comprobar el rol remoto.
     await reload(currentUser);
     if(!currentUser.emailVerified){
-      currentMembership=null;
+      currentMembership=null;clearSyncRetry(true);syncRequested=false;
       setCloudStatus("Tu correo todavía no aparece verificado en Firebase. Pulsa Actualizar verificación e inténtalo de nuevo.");
       refreshCurrentPage();
       return;
@@ -2678,7 +2678,7 @@ async function refreshMembershipAndSync(){
     if(membershipUnsub){membershipUnsub();membershipUnsub=null;}
     const snap=await getDoc(ref);
     if(!snap.exists()||snap.data().status!=="active"||!["admin","member"].includes(snap.data().role)){
-      currentMembership=null;
+      currentMembership=null;clearSyncRetry(true);syncRequested=false;
       setCloudStatus("Cuenta sin invitación activa · sincronización bloqueada.");
       $("#accountStatus").textContent=`${currentUser.email} · falta una invitación válida`;
       refreshCurrentPage();
