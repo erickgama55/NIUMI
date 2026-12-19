@@ -39,7 +39,7 @@ export function buildDailySnapshot({records=[], nutritionTargets=null, waterGoal
   const lastExercise=exerciseRows[0]||null;
   const exerciseDate=lastExercise?Date.parse(lastExercise.createdAt):null;
   const daysSince=exerciseDate===null?null:Math.max(0,Math.floor((new Date(now).setHours(0,0,0,0)-new Date(exerciseDate).setHours(0,0,0,0))/86400000));
-  const waterTarget=n(waterGoal);
+  const rawWaterTarget=n(waterGoal),waterTarget=rawWaterTarget!==null&&rawWaterTarget>0?rawWaterTarget:null;
   const remaining={
     calories:caloriesTarget!==null&&calories.value!==null?Math.max(0,caloriesTarget-calories.value):null,
     protein:proteinTarget!==null&&protein.value!==null?Math.max(0,proteinTarget-protein.value):null
