@@ -51,7 +51,7 @@ const outbox = [];
 for (const profileId of ["owner", patyId]) {
   outbox.push(await outboxRow(profileId, {
     opId: "record:r1", entity: "record", action: "upsert", id: "r1",
-    profileId, payload: { id: "r1", profileId, kind: "nutrition", data: { food: "private-outbox-secret" } },
+    profileId, payload: structuredClone(records.find(row => row.profileId === profileId && row.logicalId === "r1")),
     createdAt: "2026-12-16T08:00:00.000Z"
   }, keys.get(profileId)));
 }
@@ -62,6 +62,17 @@ outbox.push(await outboxRow("owner", {
   profileId: "owner", updatedAt: "2026-12-16T09:00:00.000Z",
   createdAt: "2026-12-16T09:00:00.000Z"
 }, keys.get("owner")));
+const contradictoryDelete = await outboxRow("owner", {
+  opId: "record:r1", entity: "record", action: "delete", id: "r1",
+  profileId: "owner", updatedAt: "2026-12-16T09:00:00.000Z",
+  createdAt: "2026-12-16T09:00:00.000Z"
+}, keys.get("owner"));
+await assert.rejects(() => createFamilyVaultBackupEnvelope({
+  familyAccessState: state, records, preferences, outbox: [contradictoryDelete],
+  familyVaultKey: sourceVault.key, keyResolver: id => keys.get(id),
+  passphrase: "portable-family-backup-passphrase"
+}), /eliminación pendiente contradice/);
+
 const envelope = await createFamilyVaultBackupEnvelope({
   familyAccessState: state, records, preferences, outbox,
   familyVaultKey: sourceVault.key, keyResolver: id => keys.get(id),
