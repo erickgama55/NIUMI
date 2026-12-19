@@ -220,7 +220,7 @@ export function buildAdaptiveRoutine({equipment="none",minutes=20,experience="be
   if(assessment?.exercise?.status==="review_required"||assessment?.exercise?.status==="restricted"||assessment?.flags?.length) {
     return {status:"review_required",duration:Number(minutes)||20,items:[],message:"La evaluación requiere revisión antes de generar actividad."};
   }
-  const asList=value=>Array.isArray(value)?value:String(value??"").split(/[,;\\n]/).map(item=>item.trim()).filter(Boolean);
+  const asList=value=>Array.isArray(value)?value:String(value??"").split(/[,;\n]/).map(item=>item.trim()).filter(Boolean);
   const equipmentOptions=["none","bands","dumbbells","gym"];
   const experienceOptions=["beginner","intermediate","advanced","none"];
   const selectedEquipment=equipmentOptions.includes(equipment)?equipment:(equipmentOptions.includes(preferences.equipment)?preferences.equipment:"none");
