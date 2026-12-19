@@ -50,6 +50,8 @@ assert.ok(app.includes('syncAllowed = !!currentUser && currentMembership?.status
 assert.ok(app.includes('const retry=cloudUnsub?flushOutbox():mergeCloudData(currentUser);'), 'Automatic retries must rerun initial reconciliation until the remote snapshot listener is installed');
 assert.ok(app.includes('(cloudUnsub ? flushOutbox() : mergeCloudData(currentUser)).catch(console.warn);'), 'Returning to a visible tab must reconcile the initial cloud snapshot when no listener is installed');
 assert.ok(app.includes('if(syncAllowed)scheduleSyncRetry();'), 'Transient initial reconciliation failures must schedule bounded retries');
+assert.ok(app.includes('const retryScheduled=scheduleSyncRetry();'), 'Outbox status must reflect whether another automatic retry was actually scheduled');
+assert.ok(app.includes('reintentos automáticos agotados; vuelve a sincronizar manualmente o al recuperar la conexión.'), 'Exhausted retries must not be reported as if another timer were pending');
 assert.ok(sw.includes('/sync-retry-policy.mjs') || swc.includes('/sync-retry-policy.mjs'), 'Service worker must cache the sync retry policy');
 assert.ok(syncRetryPolicy.includes('RETRY_DELAYS_MS') && syncRetryPolicy.includes('shouldScheduleSyncRetry'), 'Sync retry policy must enforce bounded attempts and eligibility');
 assert.ok(app.includes('import { resolveOutboxSettlement } from "./sync-outbox-settlement.mjs";'), 'Outbox settlement must use the independently tested policy');
