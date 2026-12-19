@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
+import { computeRankCompetitiveScore, getRankSeason } from '../rank-engine.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
@@ -37,6 +38,21 @@ assert.ok(app.includes('buildRankSnapshot'), 'RANK must use the isolated competi
 assert.ok(html.includes('>RANK</button>'), 'Primary navigation must expose RANK');
 assert.ok(sw.includes('/rank-engine.mjs'), 'Service worker must cache the RANK engine');
 assert.ok(fs.existsSync(path.join(root, 'firebase/RULES-TEST-MATRIX.md')));
+const rankBoundaryNow = new Date('2026-12-21T12:00:00.000Z');
+const rankBoundary = computeRankCompetitiveScore([
+  { id: 'sunday', kind: 'ejercicio', createdAt: '2026-12-20T23:59:00.000Z', profileId: 'owner' },
+  { id: 'monday', kind: 'ejercicio', createdAt: '2026-12-21T00:01:00.000Z', profileId: 'owner' },
+  { id: 'other-profile', kind: 'ejercicio', createdAt: '2026-12-21T00:02:00.000Z', profileId: 'paty' },
+  { id: 'future', kind: 'checkin', createdAt: '2099-12-21T00:00:00.000Z', profileId: 'owner' }
+], { now: rankBoundaryNow, profileId: 'owner' });
+assert.equal(rankBoundary.xp, 40, 'RANK global XP must include valid records across UTC days and exclude other profiles/future records');
+assert.equal(rankBoundary.weeklyXp, 20, 'RANK weekly XP must begin Monday at 00:00 UTC');
+assert.equal(rankBoundary.seasonId, getRankSeason(rankBoundaryNow).id, 'RANK server and client must share the same 28-day season identifier');
+const seasonBoundary = getRankSeason(new Date('2026-02-02T00:00:00.000Z'));
+assert.equal(seasonBoundary.startsAt, '2026-02-02', 'RANK season boundary must be inclusive at 00:00 UTC');
+assert.equal(getRankSeason(new Date('2026-02-01T23:59:59.999Z')).id, 'season-1', 'RANK previous season must remain active until the UTC boundary');
+assert.equal(seasonBoundary.id, 'season-2', 'RANK must advance the season exactly every 28 UTC days');
+
 console.log('PASS: all local ES module imports, service-worker cache assets, HTML references, Firebase Rules path and deployment artifacts exist.');
 
 assert.ok(app.includes('function bindRankIdentityControls()'), 'RANK must expose alias identity controls');
