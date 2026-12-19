@@ -112,6 +112,7 @@ assert.match(app, /const drafts=new Map\(\)/, 'Quick-entry forms must retain sep
 assert.match(app, /const captureDraft=\(\)=>\{if\(currentKind&& !wrap\.hidden\)drafts\.set\(currentKind,Object\.fromEntries\(new FormData\(form\)\.entries\(\)\)\)\}/, 'Leaving a quick-entry form must preserve its entered values');
 assert.match(app, /const restored=record\?\.data\|\|drafts\.get\(kind\)/, 'Reopening a quick-entry category must restore its draft unless repeating a saved record');
 assert.match(app, /close\(\);drafts\.delete\(kind\);toast\("Registro guardado\."/,'A successfully saved quick-entry form must clear only its own draft after closing');
+assert.match(app, /if\(wasPending&&reset\.dataset\.busy!=="1"\)setFeedback\("Cambio cancelado\."\)/, "A failed family PIN reset must preserve its actual error instead of overwriting it with a cancellation message");
 console.log('PASS: NIÚMI navigation, dashboard, shortcuts, mobile icons, responsive styles, focus containment and quick-entry forms are consistent.');
 
 // The drawer has exactly one owner: app.js. ui-polish must not create a competing backdrop,
