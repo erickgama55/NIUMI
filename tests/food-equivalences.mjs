@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { normalizeFoodEquivalenceKey, validateFoodEquivalence, resolveFoodQuantityToGrams } from "../food-equivalences.mjs";
+import { normalizeFoodEquivalenceKey, validateFoodEquivalence, resolveFoodQuantityToGrams, resolveRecipeIngredientGrams } from "../food-equivalences.mjs";
 
 assert.equal(normalizeFoodEquivalenceKey("  Manzána Verde "), "manzana verde");
 assert.equal(validateFoodEquivalence({foodName:"",unit:"pieza",gramsPerUnit:150,confirmed:true}).code,"FOOD_REQUIRED");
@@ -20,3 +20,12 @@ assert.equal(resolveFoodQuantityToGrams({foodName:"Huevo",quantity:2,unit:"taza"
 assert.equal(resolveFoodQuantityToGrams({foodName:"Huevo",quantity:100,unit:"g",equivalences}).grams,100);
 assert.equal(resolveFoodQuantityToGrams({foodName:"Huevo",quantity:0,unit:"pieza",equivalences}).code,"QUANTITY_INVALID");
 console.log("NIÚMI food equivalences: PASS");
+
+const recipeIngredient = { name: "Manzanas", quantityValue: 2, quantityUnit: "pieza", grams: null };
+assert.deepEqual(resolveRecipeIngredientGrams(recipeIngredient, appleEquivalences), {
+  ok: true, grams: 300, method: "user-confirmed", equivalenceId: "eq-apple", gramsPerUnit: 150
+});
+assert.equal(resolveRecipeIngredientGrams({ name: "Aguacate", quantityValue: 1, quantityUnit: "pieza" }, []).code, "EQUIVALENCE_NOT_FOUND");
+assert.deepEqual(resolveRecipeIngredientGrams({ name: "Arroz", grams: 75, quantityValue: 1, quantityUnit: "taza" }, []), {
+  ok: true, grams: 75, method: "saved-mass"
+});
