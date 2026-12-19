@@ -105,10 +105,12 @@ export async function persistFamilyVaultRestorePlan({
   }
   const preferences = withFamilyStatePreference(plan);
   const byKey = (rows, key) => [...rows].sort((a, b) => String(a[key]).localeCompare(String(b[key])));
+  // Bind the fingerprint to profile-scoped records and pending operations.
+  // Preferences (including the administrative manifest) are separately
+  // authenticated during restore preflight and profile unlock.
   const sourceFingerprint = await fingerprint({
     profileIds: [...plan.profileIds].sort(),
     records: byKey(plan.records, "id"),
-    preferences: byKey(preferences, "key"),
     outbox: byKey(plan.outbox, "opId")
   });
   let previous = await metaAdapter.readMeta("familyVaultRestore");
