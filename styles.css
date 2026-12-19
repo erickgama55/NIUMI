@@ -600,3 +600,19 @@ body[data-experience-mode="advanced"] .module-card [data-advanced-only]{display:
 .recipe-action-buttons{grid-column:1/-1;display:flex;gap:7px;flex-wrap:wrap}
 .recipe-action-buttons .btn{flex:1;min-width:135px}
 @media(max-width:480px){.recipe-quick-actions{grid-template-columns:minmax(0,1fr) minmax(90px,.65fr)}.recipe-action-buttons{display:grid;grid-template-columns:1fr}.recipe-action-buttons .btn{width:100%}}
+
+/* NIÚMI — resumen y filtros del menú semanal */
+.weekly-menu-progress{margin:12px 0;padding:13px;border:1px solid #eee9df;border-radius:12px;background:#fbfaf6}
+.weekly-menu-progress-head{display:flex;justify-content:space-between;align-items:center;font-size:10px;color:#5f6058}
+.weekly-menu-progress-head strong{font:700 18px Manrope;color:#8d713d}
+.weekly-menu-progress-track{height:7px;border-radius:99px;background:#e9e5dc;overflow:hidden;margin:10px 0 8px}
+.weekly-menu-progress-track span{display:block;width:0;height:100%;border-radius:inherit;background:#9b8150;transition:width .2s ease}
+.weekly-menu-counts{display:flex;gap:12px;flex-wrap:wrap;color:#898980;font-size:9px}
+.weekly-menu-counts b{color:#55574f}
+.weekly-menu-filters{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
+.weekly-menu-filters button{border:1px solid #e5e0d5;background:#fff;color:#777267;border-radius:20px;padding:7px 12px;font-size:9px}
+.weekly-menu-filters button.active{background:#292923;color:#fff;border-color:#292923}
+.weekly-menu-item.is-completed{border-color:#e1e8dc;background:#fbfcfa}
+.weekly-menu-item.is-pending{border-color:#eee7d9}
+.weekly-menu-item .record-actions{flex-shrink:0}
+@media(max-width:500px){.weekly-menu-item{align-items:flex-start;flex-direction:column}.weekly-menu-item .record-actions{width:100%;flex-direction:row;align-items:center}.weekly-menu-item .record-actions button{flex:1}}
