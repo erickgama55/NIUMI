@@ -1,6 +1,7 @@
 import { parseAppleHealthExport } from "./apple-health-import.mjs";
 import { assessmentPanelMarkup, bindAssessmentPanel } from "./assessment-ui.mjs";
 import { rankMealOptions, remainingTargets, SMART_MEALS, matchMealInventory } from "./smart-meals.mjs";
+import { buildNextMealGuidance } from "./next-meal-guidance.mjs";
 import { buildDailySnapshot, chooseNextAction, buildConsistencySummary, buildRoutineDraft, isRecordFresh } from "./daily-guidance.mjs";
 import { scaleFood, compareSubstitution, buildEmergencyMeals, auditWeeklyInventory, analyzeRecipeAvailability, suggestRecipeSubstitutions } from "./recipe-engine.mjs";
 import { validateFoodEquivalence, resolveFoodQuantityToGrams } from "./food-equivalences.mjs";
@@ -1330,21 +1331,20 @@ async function refreshDashboard(){
  if(actionHost){
   const dest=action.type==="planned_training"?"agenda":action.action==="meal"?"recetas":action.action==="exercise"?"ejercicio":action.action==="review"?"perfil":action.action==="checkin"?"checkin":action.action==="water"?"hidratacion":action.action==="recovery"?"recuperacion":"recuperacion";
   const label=action.type==="planned_training"?"Abrir entrenamiento en Agenda":action.action==="meal"?"Ver ideas de comida":action.action==="exercise"?"Ver opciones de movimiento":action.action==="review"?"Revisar evaluación":action.action==="checkin"?"Hacer revisión diaria":action.action==="water"?"Registrar hidratación":"Ver recuperación";
-  let mealSuggestions="";
-  if(action.action==="meal"&&snapshot.protein.remaining!==null){
-   const mealTypes=["Desayuno","Comida","Cena"],loggedTypes=new Set(meals.map(r=>r.data?.meal)),mealType=mealTypes.find(type=>!loggedTypes.has(type));
-   if(mealType){
-    const inventory=all.filter(r=>r.kind==="inventario"&&r.data?.status==="Disponible").map(r=>r.data?.product).filter(Boolean);
-    const config=assessment?.confirmed===true?assessment.evaluation?.hardConstraints||{}:{};
-    const overrides=smartMealCostOverrides||{};
-    const options=rankMealOptions(mealType,{calories:snapshot.calories.remaining,protein:snapshot.protein.remaining},Infinity,"",overrides,config);
-    const ranked=options.map(meal=>({...meal,stockMatch:matchMealInventory(meal,inventory)})).sort((a,b)=>b.stockMatch.matchedCount-a.stockMatch.matchedCount||a.score-b.score).slice(0,2);
-    if(ranked.length){
-     mealSuggestions='<div class="dashboard-meal-suggestions"><b>Ideas para '+esc(mealType.toLocaleLowerCase("es-MX"))+'</b>'+ranked.map(meal=>'<article class="dashboard-meal-option"><strong>'+esc(meal.name)+'</strong><span>'+meal.protein+' g de proteína · '+meal.kcal+' kcal · '+meal.minutes+' min</span><small>'+(meal.stockMatch.hasInventory?meal.stockMatch.matchedCount+' de '+meal.stockMatch.totalIngredients+' ingredientes coinciden con tu inventario':'Sin existencias registradas para comparar')+'</small>'+(meal.stockMatch.hasInventory&&meal.stockMatch.missingIngredients.length?'<small>Por revisar o conseguir: '+meal.stockMatch.missingIngredients.map(esc).join(', ')+'</small>':'')+'</article>').join("")+(ranked.some(meal=>meal.stockMatch.hasInventory&&meal.stockMatch.missingIngredients.length)?'<button class="link-btn" type="button" data-open="inventario">Revisar mi inventario →</button>':'')+'</div>';
-    }
-   }
-  }
+  const mealSuggestions="";
   actionHost.innerHTML='<span class="daily-action-type">'+esc(action.title)+'</span><p>'+esc(action.message)+'</p>'+mealSuggestions+'<button class="btn btn-outline" type="button" data-open="'+dest+'">'+label+' →</button>';
+ }
+ const nextMealHost=$("#nextMealRecommendation");
+ if(nextMealHost){
+  const guidance=buildNextMealGuidance({records:all,targets,assessment,costOverrides:smartMealCostOverrides||{},now});
+  const messages={targets_unconfirmed:"Confirma tus objetivos nutricionales en la evaluación para comparar tus registros con una referencia personal.",no_meals:"Registra al menos una comida de hoy con sus calorías y proteína para personalizar la siguiente sugerencia.",incomplete_data:"Hay comidas de hoy sin calorías o proteína registradas. Completa esos datos si los conoces; NIÚMI no rellenará los espacios con estimaciones.",all_meals_logged:"Ya registraste desayuno, comida y cena. Puedes consultar otras ideas en tu biblioteca de recetas.",no_options:"No hay opciones compatibles con los filtros y restricciones actuales. Revisa tu evaluación o la biblioteca de recetas.",invalid_date:"No se pudo determinar la fecha actual para preparar una sugerencia."};
+  if(guidance.status==="ready"){
+   const consumedCalories=Math.round(guidance.consumed.calories),consumedProtein=guidance.consumed.protein.toFixed(1),remainingCalories=Math.round(guidance.remaining.calories),remainingProtein=guidance.remaining.protein.toFixed(1);
+   const options=guidance.options.map(meal=>'<article class="next-meal-option"><div><b>'+esc(meal.name)+'</b><small>'+meal.protein+' g proteína · '+meal.kcal+' kcal · '+meal.minutes+' min · ≈ $'+Number(meal.cost).toFixed(2)+' MXN</small><small>'+(meal.stockMatch.hasInventory?meal.stockMatch.matchedCount+'/'+meal.stockMatch.totalIngredients+' ingredientes coinciden con la despensa':'Sin existencias registradas para comparar')+'</small>'+(meal.stockMatch.hasInventory&&meal.stockMatch.missingIngredients.length?'<small>Faltaría revisar: '+meal.stockMatch.missingIngredients.map(esc).join(', ')+'</small>':'')+'</div></article>').join('');
+   nextMealHost.innerHTML='<div class="next-meal-intake"><span>Registrado hoy</span><b>'+consumedCalories+' kcal · '+consumedProtein+' g proteína</b><small>Restante respecto a tus metas confirmadas: '+remainingCalories+' kcal · '+remainingProtein+' g proteína</small></div><p class="next-meal-context">Ideas para tu próxima comida: <b>'+esc(guidance.mealType.toLocaleLowerCase("es-MX"))+'</b></p><div class="next-meal-options">'+options+'</div><button class="link-btn" type="button" data-open="recetas">Abrir biblioteca de recetas →</button><small class="next-meal-disclaimer">Las cifras de las recetas son estimaciones por porción. Verifica cantidades y preparación. Esta sugerencia no registra consumo ni modifica metas o planes.</small>';
+  }else{
+   nextMealHost.innerHTML='<p class="next-meal-empty">'+esc(messages[guidance.status]||"Aún no hay información suficiente para recomendar una siguiente comida.")+'</p><button class="link-btn" type="button" data-open="'+(guidance.status==="targets_unconfirmed"?"perfil":guidance.status==="incomplete_data"?"nutricion":"recetas")+'">'+(guidance.status==="targets_unconfirmed"?"Revisar objetivos →":guidance.status==="incomplete_data"?"Completar registro nutricional →":"Consultar recetas →")+'</button>';
+  }
  }
  const game=buildGamificationSnapshot(all,{now,profileId});set("dashGameLevel","Nivel "+game.level);set("dashGameXP",game.xp.toLocaleString("es-MX")+" XP");set("dashGameWeek",game.weekActiveDays+" / "+game.weekGoal);set("dashGameBadges",game.unlockedBadges+" / "+game.totalBadges);const gameBar=$("#dashGameBar");if(gameBar)gameBar.style.width=game.levelProgress+"%";set("dashGameNext",game.xpToNext?game.xpToNext+" XP para el siguiente nivel":"¡Nuevo nivel alcanzado!");
  const consistency=integrated.consistency;set("dashConsistency",consistency.message+(integrated.progress.status==="trend_available"?" · Tendencia de peso: "+(integrated.progress.direction==="down"?"descendente":integrated.progress.direction==="up"?"ascendente":"estable"):" · Tendencia corporal pendiente de más mediciones"));
