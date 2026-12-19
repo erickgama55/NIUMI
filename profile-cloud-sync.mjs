@@ -41,7 +41,7 @@ export async function flushProfileEncryptedOutbox({storage,profileId,transport})
       let result;
       if(op.entity==="record"&&(op.action==="upsert"||op.action==="delete")) {
         const documentId=recordDocumentId(profileId,op.id);
-        if(op.action==="upsert") assertEncryptedRecord(op.payload,profileId,op.id);
+        if(op.action==="upsert") assertEncryptedRecord(op.payload,profileId,op.id,{allowLogicalId:true});
         result=await transport.mergeRecord(documentId,{...op,profileId,documentId});
         if(result?.remote&&!result.remote._deleted) assertEncryptedRecord(result.remote,profileId,op.id);
         if(result?.outcome==="remote-wins"||result?.outcome==="already-deleted") summary.remoteWins++;
