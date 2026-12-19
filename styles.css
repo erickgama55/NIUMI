@@ -568,3 +568,30 @@ body[data-experience-mode="advanced"] .module-card [data-advanced-only]{display:
 
 /* Visible keyboard focus inside the mobile navigation drawer. */
 .sidebar :is(a,button,summary):focus-visible{outline:2px solid var(--gold2);outline-offset:2px}
+
+
+/* NIÚMI 3.3.15 · Alimentación conectada: plan, registro y despensa */
+.food-flow-panel{position:relative;overflow:hidden;margin:0 0 18px;padding:22px;border:1px solid #ded8c9;border-radius:16px;background:linear-gradient(125deg,#fbfaf5 0%,#f1f4ed 100%);box-shadow:0 10px 28px #25251b08}
+.food-flow-panel::before{content:"";position:absolute;inset:0 0 auto;height:3px;background:linear-gradient(90deg,#8ca184,var(--gold),#e6d9bd)}
+.food-flow-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
+.food-flow-heading h3{margin:3px 0 6px;font:700 19px Manrope;letter-spacing:-.03em;color:var(--ink)}
+.food-flow-heading p:not(.eyebrow){margin:0;max-width:620px;color:var(--muted);font-size:12px;line-height:1.55}
+.food-flow-mark{display:grid;place-items:center;flex:0 0 auto;width:38px;height:38px;border-radius:50%;background:#e6ecdf;color:#71866a;font-size:20px}
+.food-flow-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:17px 0 13px}
+.food-flow-stats article{min-width:0;padding:13px;border:1px solid #e5e0d5;border-radius:12px;background:#ffffffc9}
+.food-flow-stats span,.food-flow-stats small{display:block;color:var(--muted);font-size:10px}
+.food-flow-stats b{display:block;margin:5px 0 2px;color:var(--ink);font:700 22px Manrope;letter-spacing:-.04em}
+.food-flow-links{display:flex;flex-wrap:wrap;gap:8px}
+.food-flow-links button{display:inline-flex;align-items:center;justify-content:space-between;gap:12px;min-height:40px;padding:9px 12px;border:1px solid #dcd5c5;border-radius:9px;background:#fff;color:#465346;font:650 11px Manrope;cursor:pointer}
+.food-flow-links button:hover{border-color:#b8a77f;background:#fffdf8}
+.food-flow-links button span{color:var(--gold-dark,#8d713c)}
+@media(max-width:620px){
+ .food-flow-panel{padding:16px;border-radius:14px}
+ .food-flow-heading h3{font-size:17px}
+ .food-flow-stats{gap:7px}
+ .food-flow-stats article{padding:10px}
+ .food-flow-stats span,.food-flow-stats small{font-size:9px}
+ .food-flow-stats b{font-size:19px}
+ .food-flow-links{display:grid;grid-template-columns:1fr 1fr}
+ .food-flow-links button{width:100%;font-size:10px;padding:9px}
+}
