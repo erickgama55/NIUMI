@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {buildDailySnapshot,chooseNextAction,buildProgressSummary,buildConsistencySummary,buildRoutineDraft,isRecordFresh} from "../daily-guidance.mjs";
+import {buildDailySnapshot,chooseNextAction,buildProgressSummary,buildConsistencySummary,buildRoutineDraft,isRecordFresh,buildDailyDecisionContext} from "../daily-guidance.mjs";
 const now=new Date("2026-12-15T12:00:00");
 const records=[
  {kind:"nutricion",createdAt:"2026-12-15T08:00:00",data:{calories:"800",protein:"45"}},
@@ -101,3 +101,22 @@ assert.equal(invalidWaterTarget.water.target,null,"Zero hydration target is not 
 assert.equal(invalidWaterTarget.water.remaining,null);
 const negativeWaterTarget=buildDailySnapshot({records:[],waterGoal:-100,now});
 assert.equal(negativeWaterTarget.water.target,null,"Negative hydration target is invalid.");
+
+const decisionSnapshot={protein:{remaining:35},water:{remaining:500},sleep:{hours:5.5},exercise:{daysSince:2}};
+const decision=buildDailyDecisionContext(decisionSnapshot,{type:"recovery"},{records:[
+ {kind:"sueno",createdAt:"2026-12-15T07:00:00",data:{hours:5.5}},
+ {kind:"nutricion",createdAt:"2026-12-15T08:00:00",data:{protein:30}}
+],now:new Date("2026-12-15T12:00:00")});
+assert.equal(decision.isPersonalized,true);
+assert.ok(decision.evidence.some(x=>/menos de 6 horas/.test(x)));
+assert.deepEqual(decision.coverage.filter(x=>x.available).map(x=>x.id),["nutrition","sleep"]);
+assert.equal(decision.generatedAt,"2026-12-15T12:00:00.000Z");
+const noContext=buildDailyDecisionContext({}, {type:"checkin"},{records:[],now});
+assert.equal(noContext.isPersonalized,false);
+assert.equal(noContext.evidence.length,0);
+assert.match(noContext.coverageLabel,/No hay registros/);
+
+const staleRecoveryContext=buildDailyDecisionContext({sleep:{hours:7}},{type:"recovery"},{records:[{kind:"recuperacion",createdAt:"2026-12-10T08:00:00"}],recovery:{fatigue:9,recordedAt:"2026-12-10T08:00:00"},now:new Date("2026-12-15T12:00:00")});
+assert.equal(staleRecoveryContext.evidence.some(x=>/recuperación de las últimas/.test(x)),false,"Stale recovery records must not be described as evidence.");
+const freshRecoveryContext=buildDailyDecisionContext({sleep:{hours:7}},{type:"recovery"},{recovery:{fatigue:8,recordedAt:"2026-12-15T08:00:00"},now:new Date("2026-12-15T12:00:00")});
+assert.equal(freshRecoveryContext.evidence.some(x=>/recuperación de las últimas/.test(x)),true,"Fresh recovery data may explain the recommendation.");

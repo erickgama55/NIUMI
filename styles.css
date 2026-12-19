@@ -852,3 +852,9 @@ body[data-experience-mode="advanced"] .module-card [data-advanced-only]{display:
 @media(max-width:520px){.home-focus-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.home-health-category-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.home-focus-metric{padding:10px}.home-focus-metric strong{font-size:16px}}
 
 .home-all-health-list{max-height:420px;overflow-y:auto;overscroll-behavior:contain;padding-right:4px}
+
+.daily-action-evidence{margin:10px 0;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.daily-action-evidence b{display:block;font-size:10px;color:var(--ink)}
+.daily-action-evidence ul{margin:6px 0 0;padding-left:16px}
+.daily-action-evidence li{margin:3px 0;color:var(--muted);font-size:9px;line-height:1.45}
+.daily-action-coverage{display:block;margin:7px 0 10px;color:var(--muted);font-size:8px;line-height:1.5}

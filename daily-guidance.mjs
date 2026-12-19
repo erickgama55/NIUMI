@@ -54,6 +54,58 @@ export function buildDailySnapshot({records=[], nutritionTargets=null, waterGoal
     exercise:{sessionsToday:todays.filter(r=>r.kind==="ejercicio").length,lastAt:lastExercise?.createdAt||null,daysSince}
   };
 }
+export function buildDailyDecisionContext(snapshot={}, action={}, {records=[], recovery=null, now=new Date()}={}) {
+  const kinds=new Set((records||[]).filter(r=>{const t=Date.parse(r?.createdAt||"");return Number.isFinite(t)&&t<=new Date(now).getTime();}).map(r=>r.kind));
+  const evidence=[];
+  const add=(condition,label)=>{if(condition)evidence.push(label);};
+  switch(action.type){
+    case "safety":
+      add(true,"Tu evaluación de seguridad requiere revisión.");
+      break;
+    case "recovery":
+      add(snapshot.sleep?.hours!==null&&snapshot.sleep?.hours!==undefined&&snapshot.sleep.hours<6,"Tu registro reciente muestra menos de 6 horas de sueño.");
+      add(isRecordFresh({recordedAt:recovery?.recordedAt},{now,maxAgeHours:36}),"Se consideró tu registro de recuperación de las últimas 36 horas.");
+      break;
+    case "planned_training":
+      add(true,"Hay una sesión de entrenamiento confirmada en tu agenda para hoy.");
+      break;
+    case "nutrition":
+      add(snapshot.protein?.remaining!==null&&snapshot.protein?.remaining!==undefined,"Tu registro nutricional completo permite calcular proteína pendiente.");
+      break;
+    case "hydration":
+      add(snapshot.water?.remaining!==null&&snapshot.water?.remaining!==undefined,"Hay registros de hidratación y una referencia personal configurada.");
+      break;
+    case "activity":
+      add(snapshot.exercise?.daysSince!==null&&snapshot.exercise?.daysSince!==undefined,"Tu último registro de actividad fue hace "+snapshot.exercise.daysSince+" día(s).");
+      break;
+    case "weekly_target_met":
+      add(true,"Tus sesiones registradas y programadas cubren la meta semanal que definiste.");
+      break;
+    case "planned_rest":
+      add(true,"Tu disponibilidad guardada no incluye el día de hoy.");
+      break;
+    case "rest":
+      add(true,"Ya existe un registro de actividad para hoy.");
+      break;
+    default:
+      add(kinds.size>0,"Se revisaron los registros disponibles del perfil activo.");
+  }
+  const coverage=[
+    {id:"nutrition",label:"Alimentación",available:kinds.has("nutricion")},
+    {id:"hydration",label:"Hidratación",available:kinds.has("hidratacion")},
+    {id:"activity",label:"Actividad",available:kinds.has("ejercicio")},
+    {id:"sleep",label:"Sueño",available:kinds.has("sueno")},
+    {id:"recovery",label:"Recuperación",available:kinds.has("recuperacion")}
+  ];
+  const available=coverage.filter(x=>x.available).map(x=>x.label);
+  return {
+    evidence,
+    coverage,
+    coverageLabel:available.length?available.join(" · "):"No hay registros disponibles para contextualizar el día",
+    generatedAt:new Date(now).toISOString(),
+    isPersonalized:evidence.length>0
+  };
+}
 export function chooseNextAction(snapshot, {assessment=null, recovery=null, preferences={}, records=[], now=snapshot?.generatedAt||new Date()}={}) {
   const flags=assessment?.flags||[];
   if(flags.includes("exercise_symptoms")||assessment?.exercise?.status==="review_required"||assessment?.exercise?.status==="restricted")
