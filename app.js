@@ -2220,40 +2220,53 @@ function removeOutbox(opId) {
 async function applyRemoteRecord(remote) {
   assertLegacyCloudSyncAllowed("la aplicación de datos remotos");
   if (!remote || !remote.id || !isCurrentProfileRecord(remote,activeProfileId)) return;
-  const pending = (await getAllOutbox()).some(op => isCurrentProfileOutbox(op,activeProfileId,legacyProfilesArchive.length>0) && op.entity === "record" && op.id === remote.id);
-  if (pending) return;
-  if (remote._deleted) {
-    await new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE, "readwrite");
-      tx.objectStore(STORE).delete(remote.id);
-      tx.oncomplete = resolve;
-      tx.onerror = () => reject(tx.error);
-    });
-    return;
-  }
-  const local = await getRecord(remote.id);
-  if (!local || compareUpdatedAt(remote, local) >= 0) {
-    await new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE, "readwrite");
-      tx.objectStore(STORE).put(remote);
-      tx.oncomplete = resolve;
-      tx.onerror = () => reject(tx.error);
-    });
-  }
+  const profileId=activeProfileId,allowLegacy=legacyProfilesArchive.length>0;
+  await new Promise((resolve,reject)=>{
+    const tx=db.transaction([STORE,OUTBOX],"readwrite");
+    const records=tx.objectStore(STORE),outbox=tx.objectStore(OUTBOX);
+    let pendingOps=null,localRecord=null,failed=false;
+    const finish=()=>{
+      if(failed||pendingOps===null||localRecord===null)return;
+      failed=true;
+      const pending=pendingOps.some(op=>isCurrentProfileOutbox(op,profileId,allowLegacy)&&op.entity==="record"&&op.id===remote.id);
+      if(pending)return;
+      if(remote._deleted){records.delete(remote.id);return;}
+      if(!localRecord||compareUpdatedAt(remote,localRecord)>=0)records.put(remote);
+    };
+    const pendingRequest=outbox.getAll(),localRequest=records.get(remote.id);
+    pendingRequest.onsuccess=()=>{pendingOps=pendingRequest.result||[];finish();};
+    localRequest.onsuccess=()=>{localRecord=localRequest.result||null;finish();};
+    pendingRequest.onerror=localRequest.onerror=()=>{tx.abort();};
+    tx.oncomplete=resolve;
+    tx.onerror=()=>reject(tx.error||new Error("No se pudo aplicar el registro remoto."));
+    tx.onabort=()=>reject(tx.error||new Error("La aplicación del registro remoto fue cancelada."));
+  });
 }
 async function applyRemoteRemoval(id) {
   assertLegacyCloudSyncAllowed("la aplicación de eliminaciones remotas");
-  const pending = (await getAllOutbox()).some(op => isCurrentProfileOutbox(op,activeProfileId,legacyProfilesArchive.length>0) && op.entity === "record" && op.id === id);
-  if (pending) return null;
-  const local=await getRecord(id);if(!local)return null;
-  const profileId=typeof local.profileId==="string"&&local.profileId?local.profileId:activeProfileId;
-  await new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE, "readwrite");
-    tx.objectStore(STORE).delete(id);
-    tx.oncomplete = resolve;
-    tx.onerror = () => reject(tx.error);
+  const profileId=activeProfileId,allowLegacy=legacyProfilesArchive.length>0;
+  let removedProfileId=null;
+  await new Promise((resolve,reject)=>{
+    const tx=db.transaction([STORE,OUTBOX],"readwrite");
+    const records=tx.objectStore(STORE),outbox=tx.objectStore(OUTBOX);
+    let pendingOps=null,localRecord=null,checked=false;
+    const finish=()=>{
+      if(checked||pendingOps===null||localRecord===null)return;
+      checked=true;
+      if(pendingOps.some(op=>isCurrentProfileOutbox(op,profileId,allowLegacy)&&op.entity==="record"&&op.id===id))return;
+      if(!localRecord)return;
+      removedProfileId=typeof localRecord.profileId==="string"&&localRecord.profileId?localRecord.profileId:profileId;
+      records.delete(id);
+    };
+    const pendingRequest=outbox.getAll(),localRequest=records.get(id);
+    pendingRequest.onsuccess=()=>{pendingOps=pendingRequest.result||[];finish();};
+    localRequest.onsuccess=()=>{localRecord=localRequest.result||null;finish();};
+    pendingRequest.onerror=localRequest.onerror=()=>{tx.abort();};
+    tx.oncomplete=resolve;
+    tx.onerror=()=>reject(tx.error||new Error("No se pudo aplicar la eliminación remota."));
+    tx.onabort=()=>reject(tx.error||new Error("La eliminación remota fue cancelada."));
   });
-  return profileId;
+  return removedProfileId;
 }
 async function applyRemotePreference(remote) {
   assertLegacyCloudSyncAllowed("la aplicación de preferencias remotas");
