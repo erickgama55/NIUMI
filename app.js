@@ -357,7 +357,7 @@ async function initWeeklyMenu(){
  };
  const showGaps=(gaps,host)=>{
   if(!host)return;
-  host.innerHTML=gaps.length?'<b>Revisión de ingredientes</b>'+gaps.map(x=>'<p>'+esc(x.name)+': '+(x.status==="needs_verification"?"equivalencia pendiente; existencias no verificables":x.status==="needs_recipe_quantity"?"la receta no especifica gramos suficientes; revisar antes de comprar":"faltan "+Math.ceil(x.missingGrams)+" g (necesarios "+Math.ceil(x.neededGrams)+" g · disponibles "+Math.floor(x.availableGrams)+" g)")+'</p>').join(""):'No se detectan faltantes en ingredientes con cantidades verificables.';
+  host.innerHTML=gaps.length?'<b>Revisión de ingredientes</b>'+gaps.map(x=>'<p>'+esc(x.name)+': '+(x.status==="needs_verification"?"existencias, caducidad o equivalencia por verificar":x.status==="needs_recipe_quantity"?"la receta no especifica gramos suficientes; revisar antes de comprar":"faltan "+Math.ceil(x.missingGrams)+" g (necesarios "+Math.ceil(x.neededGrams)+" g · disponibles "+Math.floor(x.availableGrams)+" g)")+'</p>').join(""):'No se detectan faltantes en ingredientes con cantidades verificables.';
  };
  const addShopping=async gaps=>{
   const measured=gaps.filter(x=>x.status==="missing"&&x.missingGrams>0),now=new Date().toISOString(),weekOf=date?.value||localDateKey(new Date()),originKey="weekly-menu:"+weekOf;
