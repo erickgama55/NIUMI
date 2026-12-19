@@ -77,26 +77,70 @@ export function getRankSeason(value = new Date()) {
   };
 }
 
-export function buildRankSnapshot(records, { now = new Date(), profileId } = {}) {
-  const snapshot = buildGamificationSnapshot(records, { now, profileId });
+const RANK_KIND_RULES = Object.freeze({
+  nutricion: { points: 8, limit: 2 },
+  hidratacion: { points: 5, limit: 3 },
+  ejercicio: { points: 20, limit: 1 },
+  sueno: { points: 8, limit: 1 },
+  recuperacion: { points: 8, limit: 1 },
+  habitos: { points: 8, limit: 1 },
+  checkin: { points: 10, limit: 1 }
+});
+
+export function computeRankCompetitiveScore(records, { now = new Date(), profileId } = {}) {
+  const nowMs = validDate(now)?.getTime();
+  if (!Number.isFinite(nowMs)) throw new TypeError("RANK requires a valid date.");
+  const unique = new Map();
+  for (const record of records || []) {
+    if (!record || !record.id || !RANK_KIND_RULES[record.kind]) continue;
+    if (profileId !== undefined && (record.profileId || "owner") !== profileId) continue;
+    if (!unique.has(String(record.id))) unique.set(String(record.id), record);
+  }
+  const rows = [...unique.values()]
+    .map(record => ({ ...record, timestamp: Date.parse(record.createdAt) }))
+    .filter(record => Number.isFinite(record.timestamp) && record.timestamp <= nowMs + 300000)
+    .sort((a, b) => a.timestamp - b.timestamp || String(a.id).localeCompare(String(b.id), "en"));
+  const byDay = new Map();
+  for (const record of rows) {
+    const day = new Date(record.timestamp).toISOString().slice(0, 10);
+    if (!byDay.has(day)) byDay.set(day, []);
+    byDay.get(day).push(record);
+  }
   const today = utcDay(now);
   const weekStart = mondayStart(now);
   const season = getRankSeason(now);
   const seasonStart = Date.parse(`${season.startsAt}T00:00:00.000Z`);
-  const weekXp = snapshot.awards.reduce((sum, award) => {
-    const day = Date.parse(`${award.day}T00:00:00.000Z`);
-    return day >= weekStart && day <= today ? sum + award.points : sum;
-  }, 0);
-  const seasonXp = snapshot.awards.reduce((sum, award) => {
-    const day = Date.parse(`${award.day}T00:00:00.000Z`);
-    return day >= seasonStart && day <= today ? sum + award.points : sum;
-  }, 0);
-  const tier = getRankTier(snapshot.xp);
+  const seasonEnd = Date.parse(`${season.endsAt}T23:59:59.999Z`);
+  let xp = 0, weeklyXp = 0, seasonXp = 0;
+  for (const [day, dayRows] of byDay) {
+    const counts = {};
+    let daily = 0;
+    for (const record of dayRows) {
+      const rule = RANK_KIND_RULES[record.kind];
+      const count = counts[record.kind] || 0;
+      if (count >= rule.limit || daily >= 60) continue;
+      const earned = Math.min(rule.points, 60 - daily);
+      if (earned <= 0) continue;
+      counts[record.kind] = count + 1;
+      daily += earned;
+      xp += earned;
+      const timestamp = Date.parse(day + "T00:00:00.000Z");
+      if (timestamp >= weekStart && timestamp <= today) weeklyXp += earned;
+      if (timestamp >= seasonStart && timestamp <= seasonEnd) seasonXp += earned;
+    }
+  }
+  return { xp, weeklyXp, seasonXp, tier: getRankTier(xp).name, seasonId: season.id };
+}
+
+export function buildRankSnapshot(records, { now = new Date(), profileId } = {}) {
+  const snapshot = buildGamificationSnapshot(records, { now, profileId });
+  const competitive = computeRankCompetitiveScore(records, { now, profileId });
+  const season = getRankSeason(now);
   return {
-    xp: snapshot.xp,
-    weeklyXp: weekXp,
-    seasonXp,
-    tier,
+    xp: competitive.xp,
+    weeklyXp: competitive.weeklyXp,
+    seasonXp: competitive.seasonXp,
+    tier: getRankTier(competitive.xp),
     season,
     badges: snapshot.badges,
     unlockedBadges: snapshot.unlockedBadges,
