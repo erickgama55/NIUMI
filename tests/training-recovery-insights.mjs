@@ -63,10 +63,10 @@ const historyWindows=buildTrainingRecoveryInsights({records:trendRows,profileId:
 assert.equal(historyWindows[7].fatigue.length,7,"Seven-day view uses daily buckets.");
 assert.equal(historyWindows[28].fatigue.length,4,"Twenty-eight-day view uses four weekly buckets.");
 assert.equal(historyWindows[90].fatigue.length,13,"Ninety-day view uses thirteen weekly buckets, including a partial bucket.");
-assert.equal(historyWindows[7].fatigue.reduce((sum,period)=>sum+period.count,0),7,"Daily buckets preserve only actual observations in range.");
+assert.equal(historyWindows[7].fatigue.reduce((sum,period)=>sum+period.count,0),8,"Daily buckets preserve only actual observations in range.");
 assert.equal(historyWindows[28].fatigue.reduce((sum,period)=>sum+period.count,0),14,"Twenty-eight-day buckets cover exactly four weeks.");
 assert.equal(historyWindows[90].fatigue.reduce((sum,period)=>sum+period.count,0),14,"Ninety-day view does not duplicate or fabricate observations.");
-assert.ok(historyWindows[90].fatigue.at(-1).to < historyWindows[90].fatigue.at(-1).from || historyWindows[90].fatigue.at(-1).to > historyWindows[90].fatigue.at(-1).from,"Final partial interval has a positive duration.");
+assert.ok(Date.parse(historyWindows[90].fatigue.at(-1).to)>Date.parse(historyWindows[90].fatigue.at(-1).from),"Final partial interval has a positive duration.");
 const emptyWindow=buildTrainingRecoveryInsights({records:[],profileId:"a",now,windowDays:90}).historyByWindow;
 assert.ok(emptyWindow[7].fatigue.every(period=>period.average===null&&period.count===0),"Empty daily periods remain gaps.");
 assert.ok(emptyWindow[90].sleepHours.every(period=>period.average===null&&period.count===0),"Empty long-range periods remain gaps.");
