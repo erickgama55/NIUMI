@@ -220,7 +220,7 @@ async function bindLocalFamilyAccess(){
         event.preventDefault();
         const profileId=pendingProfileId,target=safeProfiles.find(profile=>profile.id===profileId);
         const pin=switchPin.value;
-        if(!target||!/^\\d{6}$/.test(pin)){switchError.textContent="Introduce un PIN válido de seis dígitos.";return;}
+        if(!target||!/^\d{6}$/.test(pin)){switchError.textContent="Introduce un PIN válido de seis dígitos.";return;}
         const submit=switchForm.querySelector('button[type="submit"]');
         submit.disabled=true;switchPin.disabled=true;switchError.textContent="Comprobando acceso…";
         try{
