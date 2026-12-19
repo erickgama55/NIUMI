@@ -62,6 +62,7 @@ async function validateEncryptedRows({ profileIds, records, preferences, outbox,
   assertArray(preferences, "preferencias", MAX_PREFERENCES);
   assertArray(outbox, "operaciones", MAX_ROWS);
   const recordIds = new Set();
+  const recordsByProfileAndId = new Map();
   for (const row of records) {
     const profileId = row?.profileId;
     assertId(profileId);
@@ -72,8 +73,10 @@ async function validateEncryptedRows({ profileIds, records, preferences, outbox,
     recordIds.add(row.id);
     const value = await decryptFamilyProfileValue(profileId, "records", row.logicalId, row.data[MARKER], keyResolver(profileId));
     if (!value || value.id !== row.logicalId || value.profileId !== profileId) throw new Error("Un registro no coincide con su identidad cifrada.");
+    recordsByProfileAndId.set(profileId + ":" + row.logicalId, row);
   }
   const preferenceKeys = new Set();
+  const preferencesByKey = new Map();
   for (const row of preferences) {
     const match = typeof row?.key === "string" && row.key.match(/^profile:([A-Za-z0-9_-]{1,128}):(.+)$/);
     if (!match || !profileIds.has(match[1]) || !row.value?.[MARKER] || !row.value.packet) {
@@ -82,6 +85,7 @@ async function validateEncryptedRows({ profileIds, records, preferences, outbox,
     if (preferenceKeys.has(row.key)) throw new Error("El respaldo contiene preferencias duplicadas.");
     preferenceKeys.add(row.key);
     await decryptFamilyProfileValue(match[1], "preferences", row.key, row.value.packet, keyResolver(match[1]));
+    preferencesByKey.set(row.key, row);
   }
   const outboxIds = new Set();
   for (const row of outbox) {
@@ -109,6 +113,14 @@ async function validateEncryptedRows({ profileIds, records, preferences, outbox,
         throw new Error("La operación outbox contiene una preferencia interna o de otro perfil.");
       }
     }
+    const snapshot = operation.entity === "record"
+      ? recordsByProfileAndId.get(profileId + ":" + operation.id)
+      : preferencesByKey.get(operation.id);
+    if (operation.action === "delete") {
+      if (snapshot) throw new Error("Una eliminación pendiente contradice un elemento que sigue presente en el respaldo familiar.");
+    } else if (!snapshot) {
+      throw new Error("Una actualización pendiente no tiene su elemento correspondiente en el respaldo familiar.");
+    }
     if (operation.action === "upsert") {
       const payload = operation.payload;
       if (!payload || typeof payload !== "object" || Array.isArray(payload) ||
@@ -124,6 +136,9 @@ async function validateEncryptedRows({ profileIds, records, preferences, outbox,
       if (operation.entity === "preference" &&
           (payload.key !== operation.id || !Object.prototype.hasOwnProperty.call(payload, "value"))) {
         throw new Error("La operación outbox de preferencia no coincide con su payload.");
+      }
+      if (stable(payload) !== stable(snapshot)) {
+        throw new Error("La actualización pendiente no coincide con el elemento cifrado incluido en el respaldo familiar.");
       }
     } else if (Object.prototype.hasOwnProperty.call(operation, "payload")) {
       throw new Error("Una operación delete no debe incluir un payload de actualización.");
