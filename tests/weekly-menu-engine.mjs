@@ -280,9 +280,6 @@ const legacyPlanNeeds = analyzeWeeklyMenuNeeds({
 assert.deepEqual(legacyPlanNeeds.map(item => item.name).sort(), ["Brócoli", "Calabaza"],
   "Legacy plans without a snapshot should continue resolving their recipe reference.");
 
-console.log("NIÚMI weekly menu engine: PASS");
-
-
 const editablePlan = {
   id: "editable-plan", kind: "plansemanal", profileId: "owner",
   data: {
@@ -314,7 +311,7 @@ const legacyEditable = updateWeeklyPlanDraft({
 assert.deepEqual(legacyEditable.data.recipeSnapshot, personalSavedRecipe.data,
   "Legacy plans acquire a snapshot only when a saved recipe is available.");
 assert.equal(legacyEditable.data.nutritionSnapshot.protein, 80);
-console.log("NIÚMI weekly plan editing: PASS");
+console.log("NIÚMI weekly menu engine and editing: PASS");
 
 
 const legacySnapshotOnly = updateWeeklyPlanDraft({
