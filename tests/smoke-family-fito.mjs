@@ -96,6 +96,7 @@ assert.ok(app.includes('./fito-endpoint-security.mjs'));
 assert.ok(app.includes('async function setFitoCloudConsent(enabled)'));
 assert.ok(app.includes('if(vaultDescriptor||activeProfileId!=="owner"||!currentUser'), 'Remote Fito preferences must be blocked while the encrypted vault is active.');
 assert.ok(app.includes('if(vaultDescriptor)return fitoLocalReply(message);'), 'Fito must remain local while E2EE sync is unavailable.');
+assert.match(app,/async function fitoReply\(message\)[\s\S]*?if\(!syncAllowed\)return fitoLocalReply\(message\)/, "Remote Fito must use the local engine whenever cloud synchronization is not confirmed, avoiding stale or incomplete remote context.");
 assert.ok(app.includes('data-switch-family-profile'), 'The family UI must expose PIN-gated profile switching after vault activation.');
 assert.ok(app.includes('vaultRuntime.unlockProfile({familyVaultKey:vaultSessionKey,profileId,pin})'), 'Profile switching must authenticate the selected profile through the family runtime.');
 assert.ok(app.includes('activeProfileId=profileId;'), 'The app must update its active profile only after successful authentication.');
