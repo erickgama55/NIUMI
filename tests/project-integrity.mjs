@@ -94,6 +94,8 @@ assert.ok(app.includes('callRankWorker("rank-leaderboards")'), 'RANK must load p
 assert.ok(app.includes('refreshResult?.cached'), 'RANK UI must distinguish a reused recent score from a full recalculation');
 assert.ok(app.includes('callRankWorker("rank-invalidate",profileId)'), "RANK score cache must be invalidated after synced record changes");
 assert.ok(app.includes("rankProfilesToInvalidate.add"), "RANK cache invalidation must be scoped to profiles with synced record operations");
+assert.ok(app.includes("makeDeleteTombstone(id, updatedAt), profileId: activeProfileId"), "Legacy pendingDeletes tombstones must retain their active profile scope");
+assert.ok(app.includes("rankProfilesToInvalidate.add(activeProfileId)"), "Legacy pendingDeletes must invalidate the active profile score cache");
 assert.ok(app.includes('sin volver a leer tus registros'), 'RANK UI must explain cached refresh behavior');
 
 assert.ok(app.includes('function renderRankCommunity(community)'), 'RANK must display aggregated community goals');
