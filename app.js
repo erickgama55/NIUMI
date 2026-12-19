@@ -5,7 +5,7 @@ import { buildNextMealGuidance } from "./next-meal-guidance.mjs";
 import { summarizeDailyNutrition, findPlannedMealConsumption } from "./food-flow-engine.mjs";
 import { buildDailySnapshot, chooseNextAction, buildConsistencySummary, buildRoutineDraft, isRecordFresh } from "./daily-guidance.mjs";
 import { scaleFood, compareSubstitution, buildEmergencyMeals, auditWeeklyInventory, analyzeRecipeAvailability, suggestRecipeSubstitutions } from "./recipe-engine.mjs";
-import { validateFoodEquivalence, resolveFoodQuantityToGrams } from "./food-equivalences.mjs";
+import { validateFoodEquivalence, resolveFoodQuantityToGrams, resolveRecipeIngredientGrams } from "./food-equivalences.mjs";
 import { auditFoodCatalog } from "./food-catalog-quality.mjs";
 import { normalizeImportedFoodRows, markImportedFoodDuplicates } from "./food-csv-import.mjs";
 import { createPersonalFoodDraft } from "./mexican-food-catalog.mjs";
@@ -508,9 +508,9 @@ async function initWeeklyMenu(){
  $("#recipeToShopping")?.addEventListener("click",async()=>{
   const recipe=recipes.find(r=>r.id===$("#shoppingRecipe")?.value),servings=Math.max(1,Number($("#shoppingServings")?.value)||1);
   if(!recipe||!Array.isArray(recipe.data.ingredients)||!recipe.data.ingredients.length){toast("Selecciona una receta con ingredientes guardados.");return;}
-  const factor=servings/(Number(recipe.data.servings)||1),now=new Date().toISOString(),originKey="recipe:"+recipe.id+":"+servings;
-  const candidates=recipe.data.ingredients.map(ing=>({item:ing.name,category:"Otro",quantity:Number(ing.grams)>0?(Number(ing.grams)*factor)+" g":"Cantidad por definir",status:"Pendiente",priority:"Media",fromRecipe:recipe.data.name}));
-  const additions=filterNewShoppingItems(await allRecords(),candidates,originKey);
+  const factor=servings/(Number(recipe.data.servings)||1),now=new Date().toISOString(),originKey="recipe:"+recipe.id+":"+servings,records=await allRecords(),equivalences=records.filter(row=>row.kind==="equivalenciasAlimentos"&&row.data?.confirmed===true);
+  const candidates=recipe.data.ingredients.map(ing=>{const resolved=resolveRecipeIngredientGrams(ing,equivalences),grams=resolved.ok?resolved.grams*factor:null;return {item:ing.name,category:"Otro",quantity:grams!==null?Number(grams.toFixed(2))+" g":"Cantidad por definir",status:"Pendiente",priority:"Media",fromRecipe:recipe.data.name,...(resolved.ok&&resolved.method==="user-confirmed"?{equivalenceId:resolved.equivalenceId,quantityResolution:"equivalencia confirmada"}:{})};});
+  const additions=filterNewShoppingItems(records,candidates,originKey);
   for(const data of additions)await saveRecord({id:crypto.randomUUID?crypto.randomUUID():String(Date.now()+Math.random()),kind:"listaCompras",data,createdAt:now,updatedAt:now,source:"recipe-to-shopping"});
   $("#shoppingFeedback").textContent="Se agregaron "+additions.length+" ingredientes nuevos de "+recipe.data.name+"; "+(candidates.length-additions.length)+" repetidos se omitieron.";toast("Lista de compras actualizada sin duplicados.");
  });
