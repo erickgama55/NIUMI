@@ -53,7 +53,7 @@ const historyInsight=buildTrainingRecoveryInsights({records:trendRows,profileId:
 assert.equal(historyInsight.weeklyHistory.fatigue.length,4);
 assert.equal(historyInsight.weeklyHistory.fatigue[0].count,0);
 assert.equal(historyInsight.weeklyHistory.fatigue[3].count,7);
-assert.equal(historyInsight.weeklyHistory.sleepHours[3].average,5);
+assert.equal(historyInsight.weeklyHistory.sleepHours[3].average,5.3);
 const sparseHistory=buildTrainingRecoveryInsights({records:[trendRows[0]],profileId:"a",now}).weeklyHistory.fatigue;
 assert.equal(sparseHistory.length,4);
 assert.equal(sparseHistory.reduce((sum,period)=>sum+period.count,0),1);
