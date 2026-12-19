@@ -44,7 +44,7 @@ assert.equal(buildTrainingRecoveryGuidance(staleOnly).status,"recovery_unrecorde
 const trendRows=[];
 for(let day=13;day>=0;day--){const date=new Date(now.getTime()-day*86400000).toISOString();trendRows.push({id:"trend-"+day,profileId:"a",kind:"recuperacion",createdAt:date,data:{fatigue:day<7?8:5,soreness:day<7?7:4,stress:6,recovery:day<7?2:4}});trendRows.push({id:"sleep-trend-"+day,profileId:"a",kind:"sueno",createdAt:date,data:{hours:day<7?5:7,quality:day<7?2:4}});}
 const trends=buildTrainingRecoveryInsights({records:trendRows,profileId:"a",now}).weeklyTrends;
-assert.equal(trends.fatigue.direction,"unfavorable");assert.equal(trends.soreness.direction,"unfavorable");assert.equal(trends.recovery.direction,"unfavorable");assert.equal(trends.sleepHours.direction,"unfavorable");assert.equal(trends.stress.direction,"stable");assert.equal(trends.sleepQuality.direction,"unfavorable");assert.equal(trends.fatigue.currentCount,8);
+assert.equal(trends.fatigue.direction,"unfavorable");assert.equal(trends.soreness.direction,"unfavorable");assert.equal(trends.recovery.direction,"unfavorable");assert.equal(trends.sleepHours.direction,"unfavorable");assert.equal(trends.stress.direction,"stable");assert.equal(trends.sleepQuality.direction,"unfavorable");assert.equal(trends.fatigue.currentCount,7);
 const insufficientTrend=buildTrainingRecoveryInsights({records:[trendRows[0]],profileId:"a",now}).weeklyTrends;assert.equal(insufficientTrend.fatigue.direction,"insufficient");assert.equal(insufficientTrend.fatigue.comparable,false);
 const otherProfileTrend=buildTrainingRecoveryInsights({records:trendRows.map(row=>({...row,profileId:"b"})),profileId:"a",now}).weeklyTrends;assert.equal(otherProfileTrend.fatigue.currentCount,0);assert.equal(otherProfileTrend.sleepHours.currentCount,0);
 
@@ -52,7 +52,7 @@ const otherProfileTrend=buildTrainingRecoveryInsights({records:trendRows.map(row
 const historyInsight=buildTrainingRecoveryInsights({records:trendRows,profileId:"a",now});
 assert.equal(historyInsight.weeklyHistory.fatigue.length,4);
 assert.equal(historyInsight.weeklyHistory.fatigue[0].count,0);
-assert.equal(historyInsight.weeklyHistory.fatigue[3].count,8);
+assert.equal(historyInsight.weeklyHistory.fatigue[3].count,7);
 assert.equal(historyInsight.weeklyHistory.sleepHours[3].average,5);
 const sparseHistory=buildTrainingRecoveryInsights({records:[trendRows[0]],profileId:"a",now}).weeklyHistory.fatigue;
 assert.equal(sparseHistory.length,4);
@@ -63,7 +63,7 @@ const historyWindows=buildTrainingRecoveryInsights({records:trendRows,profileId:
 assert.equal(historyWindows[7].fatigue.length,7,"Seven-day view uses daily buckets.");
 assert.equal(historyWindows[28].fatigue.length,4,"Twenty-eight-day view uses four weekly buckets.");
 assert.equal(historyWindows[90].fatigue.length,13,"Ninety-day view uses thirteen weekly buckets, including a partial bucket.");
-assert.equal(historyWindows[7].fatigue.reduce((sum,period)=>sum+period.count,0),8,"Daily buckets preserve only actual observations in range.");
+assert.equal(historyWindows[7].fatigue.reduce((sum,period)=>sum+period.count,0),7,"Daily buckets preserve only actual observations in range.");
 assert.equal(historyWindows[28].fatigue.reduce((sum,period)=>sum+period.count,0),14,"Twenty-eight-day buckets cover exactly four weeks.");
 assert.equal(historyWindows[90].fatigue.reduce((sum,period)=>sum+period.count,0),14,"Ninety-day view does not duplicate or fabricate observations.");
 assert.ok(Date.parse(historyWindows[90].fatigue.at(-1).to)>Date.parse(historyWindows[90].fatigue.at(-1).from),"Final partial interval has a positive duration.");
