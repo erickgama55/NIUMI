@@ -72,3 +72,7 @@ assert.ok(app.includes('niumi-rank[0-9]*') && app.includes('workers\\.dev'), 'RA
 assert.ok(app.includes('async function callRankWorker(action,profileId)'), 'RANK UI must call the score worker with Firebase authentication');
 assert.ok(app.includes('callRankWorker("rank-refresh",profileId)'), 'RANK must request server-side profile-scoped score refresh');
 assert.ok(app.includes('callRankWorker("rank-leaderboards")'), 'RANK must load public period leaderboards from the worker');
+
+assert.ok(app.includes('function renderRankCommunity(community)'), 'RANK must display aggregated community goals');
+assert.ok(app.includes('rankCommunityGoals'), 'RANK community goals container must be present');
+assert.ok(worker.includes('community.weeklyGoal=5000') && worker.includes('community.seasonGoal=25000'), 'RANK worker must calculate shared community XP milestones');
