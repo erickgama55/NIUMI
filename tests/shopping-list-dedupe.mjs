@@ -46,3 +46,8 @@ assert.equal(reconcileShoppingItems([...generated,{id:"new-onion",kind:"listaCom
  "Repeated reconciliation must not create duplicates.");
 assert.equal(reconcileShoppingItems(generated,[{item:"Frijol",quantity:"2 kg"}],origin).additions.length,1,
  "Manual shopping items are not silently claimed by generated origins.");
+
+const noLongerNeeded = [{id:"retired",kind:"listaCompras",data:{item:"Lechuga",quantity:"1 pieza",status:"Ya no se necesita",originKey:origin}}];
+const retiredResult = reconcileShoppingItems(noLongerNeeded,[{item:"Lechuga",quantity:"3 piezas",status:"Pendiente"}],origin);
+assert.equal(retiredResult.updates.length,0,"Items no longer needed must not be reactivated by reconciliation.");
+assert.equal(retiredResult.preserved[0].data.status,"Ya no se necesita");
