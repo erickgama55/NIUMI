@@ -1,0 +1,43 @@
+const n=value=>value!==null&&value!==undefined&&value!==""&&Number.isFinite(Number(value))?Number(value):null;
+const DEFAULT_FOCUSES=["protein","calories","water","activity","sleep","weight"];
+export const HOME_FOCUS_OPTIONS=[
+ {id:"protein",label:"Proteína",category:"Nutrición",page:"nutricion"},
+ {id:"calories",label:"Energía",category:"Nutrición",page:"nutricion"},
+ {id:"water",label:"Hidratación",category:"Nutrición",page:"hidratacion"},
+ {id:"activity",label:"Actividad",category:"Actividad",page:"ejercicio"},
+ {id:"sleep",label:"Sueño",category:"Sueño",page:"sueno"},
+ {id:"weight",label:"Peso",category:"Cuerpo",page:"progreso"},
+ {id:"recovery",label:"Recuperación",category:"Actividad",page:"recuperacion"}
+];
+const latest=(rows,kind)=>rows.filter(r=>r.kind===kind).sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt))[0]||null;
+export function normalizeHomeFocuses(value){
+ const valid=new Set(HOME_FOCUS_OPTIONS.map(x=>x.id));
+ const chosen=Array.isArray(value)?value.filter((x,i,a)=>valid.has(x)&&a.indexOf(x)===i):[];
+ return chosen.length?chosen:DEFAULT_FOCUSES.slice();
+}
+export function buildHomeExperience({snapshot={},records=[],focuses=DEFAULT_FOCUSES,now=new Date()}={}){
+ const rows=records.filter(r=>!r.profileId||r.profileId==="owner"||r.profileId);
+ const weight=latest(rows,"progreso");
+ const recovery=latest(rows,"recuperacion");
+ const exercise=latest(rows,"ejercicio");
+ const sleep=snapshot.sleep||{};
+ const definitions={
+  protein:{value:snapshot.protein?.consumed===null||snapshot.protein?.consumed===undefined?"—":Math.round(snapshot.protein.consumed)+" g",detail:snapshot.protein?.remaining===null||snapshot.protein?.remaining===undefined?"Meta o registro incompleto":Math.round(snapshot.protein.remaining)+" g restantes",known:snapshot.protein?.consumed!==null&&snapshot.protein?.consumed!==undefined},
+  calories:{value:snapshot.calories?.consumed===null||snapshot.calories?.consumed===undefined?"—":Math.round(snapshot.calories.consumed)+" kcal",detail:snapshot.calories?.remaining===null||snapshot.calories?.remaining===undefined?"Meta o registro incompleto":Math.round(snapshot.calories.remaining)+" kcal restantes",known:snapshot.calories?.consumed!==null&&snapshot.calories?.consumed!==undefined},
+  water:{value:snapshot.water?.consumed===null||snapshot.water?.consumed===undefined?"—":Math.round(snapshot.water.consumed).toLocaleString("es-MX")+" ml",detail:snapshot.water?.target===null||snapshot.water?.target===undefined?"Sin referencia personal":snapshot.water.remaining===null?"Registro incompleto":Math.round(snapshot.water.remaining).toLocaleString("es-MX")+" ml restantes",known:snapshot.water?.consumed!==null&&snapshot.water?.consumed!==undefined},
+  activity:{value:snapshot.exercise?.sessionsToday===undefined?"—":String(snapshot.exercise.sessionsToday),detail:exercise?"Última sesión: "+new Date(exercise.createdAt).toLocaleDateString("es-MX"):"Sin sesión registrada",known:!!exercise||snapshot.exercise?.sessionsToday>0},
+  sleep:{value:n(sleep.hours)===null?"—":n(sleep.hours)+" h",detail:sleep.recordedAt?"Registro reciente":"Sin registro reciente",known:n(sleep.hours)!==null},
+  weight:{value:n(weight?.data?.value)===null?"—":n(weight.data.value)+" kg",detail:weight?"Última medición: "+new Date(weight.createdAt).toLocaleDateString("es-MX"):"Sin medición registrada",known:n(weight?.data?.value)!==null},
+  recovery:{value:n(recovery?.data?.recovery)===null?"—":n(recovery.data.recovery)+"/5",detail:recovery?"Último registro: "+new Date(recovery.createdAt).toLocaleDateString("es-MX"):"Sin registro de recuperación",known:n(recovery?.data?.recovery)!==null}
+ };
+ const selected=normalizeHomeFocuses(focuses);
+ const categories=[
+  {id:"nutrition",label:"Nutrición",description:"Comidas, energía, proteína e hidratación.",page:"nutricion",count:rows.filter(r=>["nutricion","hidratacion"].includes(r.kind)).length},
+  {id:"activity",label:"Actividad",description:"Entrenamientos, movimiento y recuperación.",page:"ejercicio",count:rows.filter(r=>["ejercicio","recuperacion"].includes(r.kind)).length},
+  {id:"body",label:"Cuerpo",description:"Peso y evolución de tus mediciones.",page:"progreso",count:rows.filter(r=>r.kind==="progreso").length},
+  {id:"heart",label:"Corazón y salud",description:"Indicadores cardiovasculares y biomarcadores.",page:"cardiovascular",count:rows.filter(r=>["cardiovascular","laboratorios"].includes(r.kind)).length},
+  {id:"sleep",label:"Sueño y bienestar",description:"Descanso, hábitos y bienestar emocional.",page:"sueno",count:rows.filter(r=>["sueno","habitos","mental"].includes(r.kind)).length}
+ ];
+ const chronological=rows.filter(r=>r.createdAt&&Number.isFinite(Date.parse(r.createdAt))).sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt)).slice(0,8).map(r=>({id:r.id,label:r.kind==="nutricion"?"Alimentación":r.kind==="hidratacion"?"Hidratación":r.kind==="ejercicio"?"Actividad":r.kind==="sueno"?"Sueño":r.kind==="progreso"?"Medición corporal":r.kind==="recuperacion"?"Recuperación":r.kind==="habitos"?"Bienestar":r.kind,detail:String(Object.values(r.data||{}).find(v=>v!==null&&v!==undefined&&v!=="")??"Registro guardado"),date:new Date(r.createdAt).toLocaleString("es-MX")}));
+ return {focuses:selected,metrics:selected.map(id=>({...HOME_FOCUS_OPTIONS.find(x=>x.id===id),...definitions[id]})),categories,chronological,totalRecords:rows.length};
+}
