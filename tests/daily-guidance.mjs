@@ -96,7 +96,7 @@ assert.notEqual(isolatedAction.type,"weekly_target_met","Another profile's agend
 const noAvailability=chooseNextAction(exerciseSnapshot,{now:scheduleNow,preferences:{}});
 assert.equal(noAvailability.type,"activity","Missing availability must not be interpreted as an unavailable day.");
 
-const invalidWaterTarget=buildDailySnapshot({records:[row("water","hidratacion",8,{amount:500})],waterGoal:0,now});
+const invalidWaterTarget=buildDailySnapshot({records:[{kind:"hidratacion",createdAt:"2026-12-15T08:00:00",data:{amount:500}}],waterGoal:0,now});
 assert.equal(invalidWaterTarget.water.target,null,"Zero hydration target is not a usable personal reference.");
 assert.equal(invalidWaterTarget.water.remaining,null);
 const negativeWaterTarget=buildDailySnapshot({records:[],waterGoal:-100,now});
