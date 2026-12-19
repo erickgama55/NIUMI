@@ -54,17 +54,20 @@ await assert.rejects(()=>storage.saveRecord({...original,id:"bad",profileId:"pat
 const beforeImport={records:await base.allRecords(),preferences:await base.allPreferences(),outbox:await base.allOutbox()};
 const importResult=await storage.importBatch({
   records:[{id:"batch-r1",kind:"nutricion",profileId:"erick",data:{food:"frijol"}}],
-  preferences:[{key:"profile:erick:imported-settings",value:{units:"metric"}}]
+  preferences:[{key:"profile:erick:imported-settings",value:{units:"metric"}}],
+  outbox:[{opId:"record:removed-r1",entity:"record",action:"delete",id:"removed-r1",profileId:"erick",createdAt:"2026-12-17T10:00:00.000Z"}]
 });
-assert.deepEqual(importResult,{records:1,preferences:1});
+assert.deepEqual(importResult,{records:1,preferences:1,outbox:1});
 assert.deepEqual((await storage.getRecord("batch-r1")).data,{food:"frijol"});
 assert.deepEqual(await storage.getPreference("profile:erick:imported-settings"),{units:"metric"});
-assert.ok((await storage.allOutbox()).length>=beforeImport.outbox.length+2);
+assert.ok((await storage.allOutbox()).some(op=>op.opId==="record:removed-r1"&&op.action==="delete"));
+assert.ok((await base.allOutbox()).some(row=>row.kind==="family-outbox-v1"&&row.familyEncrypted&&row.opId!== "record:removed-r1"));
 const beforeFailedImport={records:await base.allRecords(),preferences:await base.allPreferences(),outbox:await base.allOutbox()};
 base.failAtomic=true;
 await assert.rejects(()=>storage.importBatch({
   records:[{id:"batch-fail",kind:"nutricion",profileId:"erick",data:{food:"arroz"}}],
-  preferences:[{key:"profile:erick:failed-settings",value:{units:"imperial"}}]
+  preferences:[{key:"profile:erick:failed-settings",value:{units:"imperial"}}],
+  outbox:[{opId:"record:failed-delete",entity:"record",action:"delete",id:"failed-delete",profileId:"erick"}]
 }),/simulated atomic transaction failure/);
 assert.deepEqual(await base.allRecords(),beforeFailedImport.records);
 assert.deepEqual(await base.allPreferences(),beforeFailedImport.preferences);
