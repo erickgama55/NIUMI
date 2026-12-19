@@ -47,3 +47,13 @@ const trends=buildTrainingRecoveryInsights({records:trendRows,profileId:"a",now}
 assert.equal(trends.fatigue.direction,"unfavorable");assert.equal(trends.soreness.direction,"unfavorable");assert.equal(trends.recovery.direction,"unfavorable");assert.equal(trends.sleepHours.direction,"unfavorable");assert.equal(trends.stress.direction,"stable");assert.equal(trends.sleepQuality.direction,"unfavorable");assert.equal(trends.fatigue.currentCount,8);
 const insufficientTrend=buildTrainingRecoveryInsights({records:[trendRows[0]],profileId:"a",now}).weeklyTrends;assert.equal(insufficientTrend.fatigue.direction,"insufficient");assert.equal(insufficientTrend.fatigue.comparable,false);
 const otherProfileTrend=buildTrainingRecoveryInsights({records:trendRows.map(row=>({...row,profileId:"b"})),profileId:"a",now}).weeklyTrends;assert.equal(otherProfileTrend.fatigue.currentCount,0);assert.equal(otherProfileTrend.sleepHours.currentCount,0);
+
+
+const historyInsight=buildTrainingRecoveryInsights({records:trendRows,profileId:"a",now});
+assert.equal(historyInsight.weeklyHistory.fatigue.length,4);
+assert.equal(historyInsight.weeklyHistory.fatigue[0].count,0);
+assert.equal(historyInsight.weeklyHistory.fatigue[3].count,8);
+assert.equal(historyInsight.weeklyHistory.sleepHours[3].average,5);
+const sparseHistory=buildTrainingRecoveryInsights({records:[trendRows[0]],profileId:"a",now}).weeklyHistory.fatigue;
+assert.equal(sparseHistory.length,4);
+assert.equal(sparseHistory.reduce((sum,period)=>sum+period.count,0),1);
