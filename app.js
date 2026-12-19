@@ -80,7 +80,7 @@ async function loadFirebaseSDK(){
 }
 (()=>{"use strict";
 const firebaseConfig={apiKey:"AIzaSyCyhdz3UvD5nB3L0pYiVuBQW65Vyhw3G_w",authDomain:"niumioax.firebaseapp.com",projectId:"niumioax",storageBucket:"niumioax.firebasestorage.app",messagingSenderId:"1003692894925",appId:"1:1003692894925:web:076d341a28df6e3e359784"};
-let firebaseApp=null,auth=null,cloud=null,currentUser=null,currentMembership=null,localDataBlocked=false,localDataForeign=false,localDataUnclaimed=false,authBooting=true,signedOutByUser=false,cloudUnsub=null,prefsUnsub=null,membershipUnsub=null,syncBusy=false,syncRequested=false,syncAllowed=false,onlineHandler=null,visibilityHandler=null,syncRetryTimer=null,syncRetryAttempt=0;
+let firebaseApp=null,auth=null,cloud=null,currentUser=null,currentMembership=null,localDataBlocked=false,localDataForeign=false,localDataUnclaimed=false,authBooting=true,signedOutByUser=false,cloudUnsub=null,prefsUnsub=null,membershipUnsub=null,syncBusy=false,syncRequested=false,syncAllowed=false,onlineHandler=null,visibilityHandler=null,syncRetryTimer=null,syncRetryAttempt=0,familySyncGeneration=0;
 const NIUMI_GROUP_ID="niumioax-main";
 const APP_VERSION="3.3.0-integral-wellbeing",DB="niumi_integral_10",VER=8,STORE="records",PREF="prefs",OUTBOX="outbox",VAULT="vaultMeta";
 let vaultDescriptor=null,vaultSessionKey=null,vaultRuntime=null,vaultRememberDeviceUntil=null,vaultPlaintextPurged=false,vaultLifecycle=null,vaultVisibilityHandler=null,vaultPageHideHandler=null,vaultShield=null,vaultRestorePlan=null;
@@ -233,6 +233,7 @@ async function bindLocalFamilyAccess(){
         submit.disabled=true;switchPin.disabled=true;switchError.textContent="Comprobando acceso…";
         try{
           await vaultRuntime.unlockProfile({familyVaultKey:vaultSessionKey,profileId,pin});
+          familySyncGeneration++;
           if(cloudUnsub)cloudUnsub();if(prefsUnsub)prefsUnsub();
           cloudUnsub=null;prefsUnsub=null;
           activeProfileId=profileId;
@@ -2364,9 +2365,12 @@ async function mergeFamilyVaultCloudData(user){
   if(!navigator.onLine){if(cloudUnsub)cloudUnsub();if(prefsUnsub)prefsUnsub();cloudUnsub=null;prefsUnsub=null;syncAllowed=true;setCloudStatus("Sin conexión · los cambios cifrados permanecen en cola local.");return;}
   if(syncBusy){syncRequested=true;return;}
   syncBusy=true;syncAllowed=false;setCloudStatus("Verificando y comparando sobres cifrados del perfil…");
+  const generation=++familySyncGeneration;
   try{
     const runtime=vaultRuntime,storage=runtime.getStorage(),profileId=runtime.activeProfileId;
+    const isCurrent=()=>generation===familySyncGeneration&&vaultRuntime===runtime&&runtime.activeProfileId===profileId&&currentUser?.uid===user.uid&&currentMembership?.status==="active";
     const ownerUid=await runtime.base.getPreference("_accountUid");
+    if(!isCurrent())return;
     if(ownerUid&&ownerUid!==user.uid){
       localDataBlocked=true;localDataForeign=true;localDataUnclaimed=false;
       throw new Error("La bóveda familiar está vinculada a otra cuenta. Los datos permanecen protegidos y no se enviaron.");
@@ -2387,6 +2391,7 @@ async function mergeFamilyVaultCloudData(user){
       getDocs(collection(cloud,"users",user.uid,"records")),
       getDocs(collection(cloud,"users",user.uid,"preferences"))
     ]);
+    if(!isCurrent())return;
     const recordPrefix=`profile:${profileId}:record:`,preferencePrefix=`profile:${profileId}:`;
     const records=recordSnap.docs.map(item=>item.data()).filter(row=>row?.profileId===profileId&&
       (row._deleted===true||typeof row.id==="string"&&row.id.startsWith(`${profileId}::`))&&
@@ -2400,10 +2405,12 @@ async function mergeFamilyVaultCloudData(user){
     if(sent.settled>0){try{await callRankWorker("rank-invalidate",profileId)}catch(error){console.warn("NIÚMI RANK encrypted reconciliation:",error)}}
     if(cloudUnsub)cloudUnsub();if(prefsUnsub)prefsUnsub();
     cloudUnsub=onSnapshot(collection(cloud,"users",user.uid,"records"),snapshot=>{
+      if(!isCurrent())return;
       const changes=snapshot.docChanges().filter(change=>change.doc.id.startsWith(recordPrefix));
       if(!changes.length)return;
       (async()=>{
         for(const change of changes){
+          if(!isCurrent())return;
           if(change.type==="removed"){
             const logicalId=decodeURIComponent(change.doc.id.slice(recordPrefix.length));
             await storage.applyRemoteRemoval(logicalId);
@@ -2416,14 +2423,17 @@ async function mergeFamilyVaultCloudData(user){
         }
         refreshDashboard();const key=$('[data-page].active')[0]?.dataset.page;if(key&&key!=="inicio")loadHistory(key);
       })().catch(error=>{console.warn("NIÚMI encrypted record listener:",error);setCloudStatus("Error al reconciliar un sobre remoto; los datos locales se conservaron.")});
-    });
+    },error=>{if(isCurrent()){console.warn("NIÚMI encrypted record listener:",error);scheduleSyncRetry();setCloudStatus("Error de conexión con registros cifrados; se reintentará.");}});
     prefsUnsub=onSnapshot(collection(cloud,"users",user.uid,"preferences"),snapshot=>{
+      if(!isCurrent())return;
+      const tasks=[];
       for(const change of snapshot.docChanges()){
         if(change.type==="removed")continue;
         const row=change.doc.data();
-        if(row?.key?.startsWith(preferencePrefix))storage.applyRemotePreference(row).catch(error=>console.warn("NIÚMI encrypted preference listener:",error));
+        if(row?.key?.startsWith(preferencePrefix))tasks.push(storage.applyRemotePreference(row));
       }
-    });
+      Promise.all(tasks).then(()=>{if(isCurrent())refreshDashboard()}).catch(error=>{if(isCurrent()){console.warn("NIÚMI encrypted preference listener:",error);scheduleSyncRetry();}});
+    },error=>{if(isCurrent()){console.warn("NIÚMI encrypted preference listener:",error);scheduleSyncRetry();setCloudStatus("Error de conexión con preferencias cifradas; se reintentará.");}});
     setCloudStatus(sent.failed
       ?`Bóveda familiar conectada · ${sent.settled} operaciones cifradas confirmadas; quedan pendientes.`
       :`Bóveda familiar sincronizada · perfil ${profileId}; ${sent.settled} operaciones enviadas.`);
