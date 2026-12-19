@@ -13,7 +13,7 @@ assert.match(html,/id="assessmentResult"/);
 assert.match(html,/Tus respuestas pertenecen/);
 console.log("NIÚMI assessment UI markup: OK");
 
-const prefs=new Map([["personalizationConfig",{confirmed:true,status:"confirmed",evaluation:{safe:true}}],["assessmentResponses",{primaryGoal:"old-confirmed"}]]);
+const prefs=new Map([["personalizationConfig",{confirmed:true,status:"confirmed",evaluation:{safe:true}}],["assessmentResponses",{primaryGoal:"old-confirmed"}],["nutritionTargets",{profileId:"owner",calories:1800,status:"estimated"}]]);
 const writes=[];
 const getPref=async key=>prefs.get(key);
 const setPref=async (key,value)=>{writes.push(key);prefs.set(key,value);};
@@ -22,4 +22,6 @@ await saveAssessmentDraft(draft,{getPref,setPref});
 assert.deepEqual(prefs.get("assessmentDraft"),draft);
 assert.deepEqual(prefs.get("assessmentResponses"),{primaryGoal:"old-confirmed"},"Saving a draft must not replace submitted assessment responses.");
 assert.equal(prefs.get("personalizationConfig").confirmed,false,"Editing a confirmed assessment invalidates its confirmation.");
-assert.deepEqual(writes,["assessmentDraft","personalizationConfig"]);
+assert.equal(prefs.get("nutritionTargets").status,"stale","Saving a changed draft must invalidate the active nutrition target.");
+assert.ok(prefs.get("nutritionTargets").invalidatedAt);
+assert.deepEqual(writes,["assessmentDraft","personalizationConfig","nutritionTargets"]);
