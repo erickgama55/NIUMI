@@ -56,6 +56,8 @@ import { createVaultLifecycle } from "./vault-lifecycle.mjs";
 import { resolvePendingVaultOwnership } from "./vault-pending-ownership.mjs";
 import { authenticateFamilyAdmin, resetFamilyProfilePin } from "./family-profiles.mjs";
 import { FamilyProfileKeyring, createFamilyAccessWithOwner, addFamilyProfileWithDataKey, ensureFamilyProfileDataKeys, familyProfileDescriptorsFromState } from "./family-profile-keyring.mjs";
+import { createProfileFirestoreTransport } from "./profile-firestore-transport.mjs";
+import { flushProfileEncryptedOutbox, reconcileProfileEncryptedSnapshot } from "./profile-cloud-sync.mjs";
 
 // Firebase se carga de forma diferida: si el CDN falla o el dispositivo está
 // desconectado, la interfaz local debe seguir funcionando.
@@ -2333,7 +2335,104 @@ function scheduleSyncRetry() {
   },delay);
   return true;
 }
+async function flushFamilyVaultOutbox(){
+  if(!(vaultRuntime instanceof FamilyVaultRuntime)||!currentUser||!currentMembership||currentMembership.status!=="active"||!syncAllowed||!cloud||!navigator.onLine)return;
+  if(syncBusy){syncRequested=true;return;}
+  syncBusy=true;setCloudStatus("Enviando operaciones cifradas del perfil…");
+  try{
+    const storage=encryptedStorage(),profileId=vaultRuntime.activeProfileId;
+    const transport=createProfileFirestoreTransport({cloud,uid:currentUser.uid,doc,runTransaction});
+    const result=await flushProfileEncryptedOutbox({storage,profileId,transport});
+    if(result.settled>0){try{await callRankWorker("rank-invalidate",profileId)}catch(error){console.warn("NIÚMI RANK encrypted sync invalidation:",error)}}
+    setCloudStatus(result.failed
+      ?`Sincronización cifrada parcial · ${result.settled} operaciones confirmadas; ${result.failed} pendientes por error.`
+      :result.staleLocal
+        ?`Sincronización cifrada · ${result.settled} confirmadas; ${result.staleLocal} cambiaron durante el envío y siguen pendientes.`
+        :result.settled
+          ?`Sincronización cifrada completa · ${result.settled} operaciones confirmadas.`
+          :"Sin cambios cifrados pendientes.");
+    return result;
+  }catch(error){scheduleSyncRetry();setCloudStatus(error?.message||"No se pudo sincronizar la bóveda familiar.");throw error;}
+  finally{syncBusy=false;refreshSyncIndicator();if(syncRequested){syncRequested=false;queueMicrotask(()=>flushFamilyVaultOutbox().catch(error=>console.warn("NIÚMI family sync retry:",error)));}}
+}
+async function mergeFamilyVaultCloudData(user){
+  if(!user||!currentMembership||currentMembership.status!=="active"||!(vaultRuntime instanceof FamilyVaultRuntime))return;
+  if(syncBusy){syncRequested=true;return;}
+  syncBusy=true;syncAllowed=false;setCloudStatus("Verificando y comparando sobres cifrados del perfil…");
+  try{
+    const runtime=vaultRuntime,storage=runtime.getStorage(),profileId=runtime.activeProfileId;
+    const ownerUid=await runtime.base.getPreference("_accountUid");
+    if(ownerUid&&ownerUid!==user.uid){
+      localDataBlocked=true;localDataForeign=true;localDataUnclaimed=false;
+      throw new Error("La bóveda familiar está vinculada a otra cuenta. Los datos permanecen protegidos y no se enviaron.");
+    }
+    if(!ownerUid){
+      const [records,preferences]=await Promise.all([storage.allRecords(),storage.allPreferences()]);
+      if((records.length||preferences.some(item=>!String(item.key).startsWith("_")))&&
+         !confirm("La bóveda familiar contiene datos sin vincular a esta cuenta. ¿Confirmas que son tuyos y autorizas sincronizarlos cifrados?")){
+        localDataBlocked=true;localDataUnclaimed=true;localDataForeign=false;
+        setCloudStatus("Datos cifrados sin vincular · protegidos localmente.");
+        return;
+      }
+      await runtime.base.setPreference("_accountUid",user.uid,new Date().toISOString());
+      localDataBlocked=false;localDataUnclaimed=false;localDataForeign=false;
+    }else{localDataBlocked=false;localDataUnclaimed=false;localDataForeign=false;}
+    syncAllowed=true;
+    const [recordSnap,preferenceSnap]=await Promise.all([
+      getDocs(collection(cloud,"users",user.uid,"records")),
+      getDocs(collection(cloud,"users",user.uid,"preferences"))
+    ]);
+    const recordPrefix=`profile:${profileId}:record:`,preferencePrefix=`profile:${profileId}:`;
+    const records=recordSnap.docs.map(item=>item.data()).filter(row=>row?.profileId===profileId&&
+      (row._deleted===true||typeof row.id==="string"&&row.id.startsWith(`${profileId}::`))&&
+      (row._deleted===true||row.familyEncrypted===true&&row.kind==="family-encrypted-v1"));
+    const preferences=preferenceSnap.docs.map(item=>item.data()).filter(row=>typeof row?.key==="string"&&
+      row.key.startsWith(preferencePrefix)&&row.value?.__niumiFamilyEncryptedV1===true&&row.value.packet);
+    await reconcileProfileEncryptedSnapshot({storage,profileId,records,preferences});
+    const transport=createProfileFirestoreTransport({cloud,uid:user.uid,doc,runTransaction});
+    const sent=await flushProfileEncryptedOutbox({storage,profileId,transport});
+    if(sent.settled>0){try{await callRankWorker("rank-invalidate",profileId)}catch(error){console.warn("NIÚMI RANK encrypted reconciliation:",error)}}
+    if(cloudUnsub)cloudUnsub();if(prefsUnsub)prefsUnsub();
+    cloudUnsub=onSnapshot(collection(cloud,"users",user.uid,"records"),snapshot=>{
+      const changes=snapshot.docChanges().filter(change=>change.doc.id.startsWith(recordPrefix));
+      if(!changes.length)return;
+      (async()=>{
+        for(const change of changes){
+          if(change.type==="removed"){
+            const logicalId=decodeURIComponent(change.doc.id.slice(recordPrefix.length));
+            await storage.applyRemoteRemoval(logicalId);
+          }else{
+            const row=change.doc.data();
+            if(row?.profileId===profileId&&(row._deleted===true||row.familyEncrypted===true)){
+              await storage.applyRemoteRecord(row);
+            }
+          }
+        }
+        refreshDashboard();const key=$('[data-page].active')[0]?.dataset.page;if(key&&key!=="inicio")loadHistory(key);
+      })().catch(error=>{console.warn("NIÚMI encrypted record listener:",error);setCloudStatus("Error al reconciliar un sobre remoto; los datos locales se conservaron.")});
+    });
+    prefsUnsub=onSnapshot(collection(cloud,"users",user.uid,"preferences"),snapshot=>{
+      for(const change of snapshot.docChanges()){
+        if(change.type==="removed")continue;
+        const row=change.doc.data();
+        if(row?.key?.startsWith(preferencePrefix))storage.applyRemotePreference(row).catch(error=>console.warn("NIÚMI encrypted preference listener:",error));
+      }
+    });
+    setCloudStatus(sent.failed
+      ?`Bóveda familiar conectada · ${sent.settled} operaciones cifradas confirmadas; quedan pendientes.`
+      :`Bóveda familiar sincronizada · perfil ${profileId}; ${sent.settled} operaciones enviadas.`);
+    toast("Perfil familiar comparado con Firestore usando sobres cifrados.");
+  }catch(error){
+    syncAllowed=!!currentUser&&currentMembership?.status==="active"&&!localDataBlocked;
+    scheduleSyncRetry();setCloudStatus(error?.message||"No se pudo sincronizar el perfil familiar.");
+    throw error;
+  }finally{
+    syncBusy=false;refreshSyncIndicator();
+    if(syncRequested){syncRequested=false;queueMicrotask(()=>mergeFamilyVaultCloudData(user).catch(error=>console.warn("NIÚMI family reconciliation:",error)));}
+  }
+}
 async function flushOutbox() {
+  if(vaultDescriptor&&vaultRuntime instanceof FamilyVaultRuntime)return flushFamilyVaultOutbox();
   assertLegacyCloudSyncAllowed("el envío de operaciones pendientes");
   if (familyProfiles.some(p => p.id !== "owner")) { setCloudStatus("Se detectaron perfiles locales heredados. La sincronización queda pausada hasta migrar cada perfil individualmente."); return; }
   if (!currentUser || !currentMembership || currentMembership.status!=="active" || !syncAllowed || !cloud || !navigator.onLine) return;
@@ -2495,6 +2594,7 @@ async function syncPreferences(user) {
   }
 }
 async function mergeCloudData(user) {
+  if(vaultDescriptor&&vaultRuntime instanceof FamilyVaultRuntime)return mergeFamilyVaultCloudData(user);
   if (!user || !currentMembership || currentMembership.status !== "active") {
     syncAllowed = false;
     setCloudStatus("Sin membresía activa · sincronización bloqueada.");
@@ -2731,7 +2831,7 @@ async function refreshMembershipAndSync(){
         return;
       }
       currentMembership=next;
-      if(!wasActive&&!vaultDescriptor)mergeCloudData(currentUser).catch(error=>console.warn("NIÚMI membership restored:",error));
+      if(!wasActive&&(!vaultDescriptor||vaultRuntime instanceof FamilyVaultRuntime))mergeCloudData(currentUser).catch(error=>console.warn("NIÚMI membership restored:",error));
       else refreshCurrentPage();
     },error=>{
       currentMembership=null;syncAllowed=false;clearSyncRetry(true);syncRequested=false;
@@ -2786,7 +2886,7 @@ async function refreshMembershipAndSync(){
       localDataBlocked=false;localDataForeign=false;localDataUnclaimed=false;
       await putPrefLocal("_accountUid",currentUser.uid,new Date().toISOString());
     }
-    if(vaultDescriptor){
+    if(vaultDescriptor&&!(vaultRuntime instanceof FamilyVaultRuntime)){
       setCloudStatus("Membresía verificada. Sincronización pausada: Firestore aún no tiene cifrado extremo a extremo.");
       refreshCurrentPage();
       return;
