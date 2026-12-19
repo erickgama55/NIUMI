@@ -1992,6 +1992,39 @@ async function refreshSyncIndicator() {
       : (ops.length ? `◉ ${ops.length} pendiente(s)` : "◉ Solo este dispositivo");
   } catch (_) {}
 }
+function sameOutboxOperation(current, sent) {
+  return !!current && !!sent &&
+    current.opId === sent.opId &&
+    current.entity === sent.entity &&
+    current.action === sent.action &&
+    current.id === sent.id &&
+    current.updatedAt === sent.updatedAt &&
+    current.profileId === sent.profileId &&
+    JSON.stringify(current.payload ?? null) === JSON.stringify(sent.payload ?? null);
+}
+function settleOutboxResult(sent, result) {
+  const stores = sent.entity === "record" ? [STORE, OUTBOX]
+    : sent.entity === "preference" ? [PREF, OUTBOX] : [OUTBOX];
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(stores, "readwrite");
+    const outbox = tx.objectStore(OUTBOX);
+    const request = outbox.get(sent.opId);
+    request.onsuccess = () => {
+      if (!sameOutboxOperation(request.result, sent)) return;
+      if (sent.entity === "record" && result.remote) {
+        const records = tx.objectStore(STORE);
+        if (result.outcome === "remote-deleted" || result.outcome === "already-deleted") records.delete(sent.id);
+        else records.put(result.remote);
+      } else if (sent.entity === "preference" && result.remote) {
+        tx.objectStore(PREF).put({ key: sent.id, value: result.remote.value, updatedAt: result.remote.updatedAt });
+      }
+      outbox.delete(sent.opId);
+    };
+    tx.oncomplete = resolve;
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error || new Error("No se pudo confirmar la operación de sincronización."));
+  });
+}
 function removeOutbox(opId) {
   if(vaultDescriptor)return encryptedStorage().removeOutbox(opId);
   return new Promise((resolve, reject) => {
@@ -2115,18 +2148,7 @@ async function flushOutbox() {
         }
         return { outcome: "ignored" };
       });
-      if (op.entity === "record" && result.remote) {
-        await new Promise((resolve, reject) => {
-          const tx = db.transaction(STORE, "readwrite");
-          if (result.outcome === "remote-deleted" || result.outcome === "already-deleted") tx.objectStore(STORE).delete(op.id);
-          else tx.objectStore(STORE).put(result.remote);
-          tx.oncomplete = resolve;
-          tx.onerror = () => reject(tx.error);
-        });
-      } else if (op.entity === "preference" && result.remote) {
-        await putPrefLocal(op.id, result.remote.value, result.remote.updatedAt);
-      }
-      await removeOutbox(op.opId);
+      await settleOutboxResult(op, result);
     }
     const legacyDeletes = legacyProfilesArchive.length ? [] : await getPref("pendingDeletes");
     if (Array.isArray(legacyDeletes) && legacyDeletes.length) {
