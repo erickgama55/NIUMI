@@ -24,8 +24,21 @@ function assertPlan(plan) {
   if (plan?.format !== FORMAT || plan.mode !== "preflight-only" ||
       plan.writesNothing !== true || plan.activatesNothing !== true ||
       !Array.isArray(plan.profileIds) || !plan.profileIds.includes("owner") ||
-      !plan.familyAccessState || !Array.isArray(plan.familyAccessState.profiles)) {
+      plan.profileIds.length < 1 || plan.profileIds.length > 129 ||
+      !plan.familyAccessState || !Array.isArray(plan.familyAccessState.profiles) ||
+      !plan.counts || typeof plan.counts !== "object") {
     throw new Error("El plan de restauración familiar no es válido.");
+  }
+  const validId = id => typeof id === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(id);
+  if (plan.profileIds.some(id => !validId(id)) ||
+      new Set(plan.profileIds).size !== plan.profileIds.length) {
+    throw new Error("El plan contiene perfiles inválidos o duplicados.");
+  }
+  const stateIds = ["owner", ...plan.familyAccessState.profiles.map(profile => profile?.id)];
+  if (stateIds.some(id => !validId(id)) ||
+      new Set(stateIds).size !== stateIds.length ||
+      stable([...stateIds].sort()) !== stable([...plan.profileIds].sort())) {
+    throw new Error("El manifiesto de perfiles no coincide con el plan.");
   }
   const descriptors = new Map([["owner", plan.familyAccessState.ownerDataKey],
     ...plan.familyAccessState.profiles.map(profile => [profile.id, profile.dataKey])]);
@@ -34,13 +47,35 @@ function assertPlan(plan) {
       descriptors.get(id).profileId !== id)) {
     throw new Error("El manifiesto de claves no coincide con los perfiles del respaldo.");
   }
-  for (const kind of Object.keys(STORES)) if (!Array.isArray(plan[kind])) {
-    throw new Error(`Falta el conjunto de ${kind}.`);
-  }
-  if (plan.records.length !== plan.counts.records ||
-      plan.preferences.length !== plan.counts.preferences ||
-      plan.outbox.length !== plan.counts.outbox) {
-    throw new Error("Los conteos del plan no coinciden.");
+  for (const kind of Object.keys(STORES)) {
+    if (!Array.isArray(plan[kind]) || !Number.isSafeInteger(plan.counts[kind]) ||
+        plan.counts[kind] < 0 || plan[kind].length !== plan.counts[kind]) {
+      throw new Error(`Falta el conjunto de ${kind} o sus conteos no coinciden.`);
+    }
+    const seen = new Set();
+    for (const row of plan[kind]) {
+      const key = row?.[KEY[kind]];
+      if (typeof key !== "string" || !key || seen.has(key) ||
+          row.encrypted !== true || !row.envelope || typeof row.envelope !== "object") {
+        throw new Error(`El staging de ${kind} contiene sobres inválidos o identificadores duplicados.`);
+      }
+      seen.add(key);
+      if (kind === "records" && (!ids.has(row.profileId) || row.familyEncrypted !== true ||
+          row.kind !== "family-encrypted-v1" || typeof row.logicalId !== "string" ||
+          row.id !== `${row.profileId}::${encodeURIComponent(row.logicalId)}` ||
+          !row.data?.__niumiFamilyEncryptedV1)) {
+        throw new Error("El plan contiene un registro cifrado mal asignado.");
+      }
+      if (kind === "preferences") {
+        const match = key.match(/^profile:([A-Za-z0-9_-]{1,128}):.+$/);
+        if (!match || !ids.has(match[1]) || !row.value?.__niumiFamilyEncryptedV1 ||
+            !row.value.packet) throw new Error("El plan contiene una preferencia cifrada inválida.");
+      }
+      if (kind === "outbox" && (!ids.has(row.profileId) || row.kind !== "family-outbox-v1" ||
+          row.familyEncrypted !== true || !row.packet)) {
+        throw new Error("El plan contiene una operación cifrada inválida.");
+      }
+    }
   }
 }
 function withFamilyStatePreference(plan) {
