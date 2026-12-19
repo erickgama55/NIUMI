@@ -36,5 +36,30 @@ export function buildTrainingRecoveryInsights({records=[],profileId="owner",now=
  const paired=new Set(nearby.flatMap(row=>sessions.filter(at=>Math.abs(at-row.at)<=dayMs)));
  const status=repeated.length?"repeated_signals":freshConcern?"single_recent_signal":rows.length?"no_repeated_signal":"no_recovery_data";
  const message={repeated_signals:"Hay señales desfavorables repetidas en los últimos 7 días. Revisa descanso, molestias y exigencia antes de decidir tu próxima sesión.",single_recent_signal:"Hay una señal reciente que merece atención, pero una sola medición no establece una tendencia. Valora cómo te sientes antes de entrenar.",no_repeated_signal:"No se identifican señales desfavorables repetidas en los registros recientes. Esto no garantiza por sí solo que estés recuperado.",no_recovery_data:"Aún no hay registros de recuperación o sueño suficientes para contextualizar la carga."}[status];
- return {profileId,windowDays:days,training:{sessions7d:sessions.filter(at=>at>=recentCut).length,sessions28d:sessions.length},recovery:{entries28d:recovery.length,sleepEntries28d:sleep.length,latest,latestSleep,signals7d:signals},context:{recoveryEntriesWithin24hOfTraining:nearby.length,trainingSessionsNearRecoveryEntries:paired.size,description:"Coincidencia temporal dentro de 24 horas; no implica que una sesión haya causado los cambios percibidos."},status,repeatedSignals:repeated,message,note:"Solo se consideran registros del perfil activo y de los últimos "+days+" días. Las señales repetidas son descriptivas, no diagnósticas. Datos ausentes, inválidos o antiguos no se convierten en cero."};
+ const lastSessionAt=sessions.length?new Date(sessions.at(-1)).toISOString():null;
+ const hoursSinceLastSession=lastSessionAt===null?null:Math.max(0,(safeEnd-Date.parse(lastSessionAt))/3600000);
+ return {profileId,windowDays:days,training:{sessions7d:sessions.filter(at=>at>=recentCut).length,sessions28d:sessions.length,lastSessionAt,hoursSinceLastSession},recovery:{entries28d:recovery.length,sleepEntries28d:sleep.length,latest,latestSleep,signals7d:signals},context:{recoveryEntriesWithin24hOfTraining:nearby.length,trainingSessionsNearRecoveryEntries:paired.size,description:"Coincidencia temporal dentro de 24 horas; no implica que una sesión haya causado los cambios percibidos."},status,repeatedSignals:repeated,message,note:"Solo se consideran registros del perfil activo y de los últimos "+days+" días. Las señales repetidas son descriptivas, no diagnósticas. Datos ausentes, inválidos o antiguos no se convierten en cero."};
+}
+
+
+/** Turns recorded training/recovery context into a cautious, non-diagnostic next-step note. */
+export function buildTrainingRecoveryGuidance(insights={}){
+ const status=insights.status||"no_recovery_data";
+ const hours= numeric(insights.training?.hoursSinceLastSession);
+ const recentTraining=hours!==null&&hours<=36;
+ if(status==="repeated_signals"||status==="single_recent_signal")return {
+  status:"review_before_next_session",label:status==="repeated_signals"?"Revisa antes de entrenar":"Señal reciente por revisar",
+  message:recentTraining?"Hay señales recientes de recuperación y también una sesión registrada en las últimas 36 horas. La coincidencia temporal no demuestra causalidad; valora molestias, fatiga y descanso antes de decidir otra sesión.":"Hay señales recientes que conviene revisar antes de tu próxima sesión. Una medición aislada no establece una tendencia y estos datos no son un diagnóstico.",
+  nextStep:"Revisa tu registro de recuperación y cómo te sientes."
+ };
+ if(status==="no_recovery_data")return {
+  status:recentTraining?"training_without_recovery":"recovery_unrecorded",label:recentTraining?"Actividad reciente · recuperación sin datos":"Faltan datos de recuperación",
+  message:recentTraining?"Hay actividad registrada recientemente, pero no hay registros suficientes de sueño o recuperación para contextualizarla. No se puede concluir si estás recuperado.":"Sin registros recientes de sueño o recuperación, NIÚMI no puede valorar la relación con tu actividad.",
+  nextStep:"Registra sueño o recuperación si deseas contextualizar tu actividad."
+ };
+ return {
+  status:"no_repeated_signals",label:"Sin señales repetidas registradas",
+  message:"Los registros recientes no muestran señales desfavorables repetidas. Esto no garantiza recuperación completa; considera también cómo te sientes.",
+  nextStep:"Mantén el seguimiento y ajusta según tus sensaciones."
+ };
 }
