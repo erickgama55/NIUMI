@@ -75,4 +75,4 @@ assert.ok(app.includes('callRankWorker("rank-leaderboards")'), 'RANK must load p
 
 assert.ok(app.includes('function renderRankCommunity(community)'), 'RANK must display aggregated community goals');
 assert.ok(app.includes('rankCommunityGoals'), 'RANK community goals container must be present');
-assert.ok(worker.includes('community.weeklyGoal=5000') && worker.includes('community.seasonGoal=25000'), 'RANK worker must calculate shared community XP milestones');
+assert.ok(rankWorker.includes('community.weeklyGoal=5000') && rankWorker.includes('community.seasonGoal=25000'), 'RANK worker must calculate shared community XP milestones');
