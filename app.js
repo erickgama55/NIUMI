@@ -1204,6 +1204,8 @@ async function fitoReply(message){
     // that this account/profile is eligible for synchronization. Otherwise the
     // remote context could be stale or omit recent local-only records.
     if(!syncAllowed)return fitoLocalReply(message);
+    const pendingFitoSync=(await getAllOutbox()).filter(op=>isCurrentProfileOutbox(op,activeProfileId,legacyProfilesArchive.length>0));
+    if(pendingFitoSync.length)return fitoLocalReply(message);
     if(!currentUser)throw new Error("Inicia sesión con tu cuenta NIÚMI para utilizar Fito IA. El modo local sigue disponible sin cuenta.");
     if(!currentMembership||currentMembership.status!=="active")throw new Error("Tu cuenta no tiene una membresía activa.");
     const endpoint=await getFitoRemotePreference("_fitoEndpoint");
