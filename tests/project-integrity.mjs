@@ -32,5 +32,9 @@ assert.equal(JSON.parse(fs.readFileSync(path.join(root, '.firebaserc'), 'utf8'))
 assert.ok(sw.includes('/vault-pending-ownership.mjs'), 'Service worker must cache pending-vault ownership module');
 assert.ok(vaultOwnership.includes('resolvePendingVaultOwnership'), 'Pending-vault ownership gate must be present');
 assert.ok(fs.existsSync(path.join(root, 'fito-worker/worker.js')));
+assert.ok(fs.existsSync(path.join(root, 'rank-engine.mjs')), 'RANK competitive engine must be present');
+assert.ok(app.includes('buildRankSnapshot'), 'RANK must use the isolated competitive progression engine');
+assert.ok(html.includes('>RANK</button>'), 'Primary navigation must expose RANK');
+assert.ok(sw.includes('/rank-engine.mjs'), 'Service worker must cache the RANK engine');
 assert.ok(fs.existsSync(path.join(root, 'firebase/RULES-TEST-MATRIX.md')));
 console.log('PASS: all local ES module imports, service-worker cache assets, HTML references, Firebase Rules path and deployment artifacts exist.');
