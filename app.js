@@ -324,7 +324,7 @@ async function initWeeklyMenu(){
  const renderBoard=async()=>{
   const rows=(await allRecords()).filter(r=>r.kind==="plansemanal"&&(!date?.value||r.data.weekOf===date.value)).sort((a,b)=>(a.data.day||"").localeCompare(b.data.day||""));
   const host=$("#weeklyMenuBoard");if(!host)return;
-  host.innerHTML=rows.length?rows.map(r=>'<div class="list-item"><div><b>'+esc(r.data.day||"Día")+' · '+esc(r.data.meal||"Comida")+'</b><small>'+esc(r.data.dish||"Platillo")+' · '+esc(r.data.servings||1)+' porciones</small></div><button class="mini-btn danger" data-menu-delete="'+esc(r.id)+'">Quitar</button></div>').join(""):'<div class="empty-inline">Todavía no hay comidas planeadas.</div>';
+  host.innerHTML=rows.length?rows.map(r=>{const completed=Boolean(r.data.completedAt||r.data.nutritionRecordId);return '<div class="list-item"><div><b>'+esc(r.data.day||"Día")+' · '+esc(r.data.meal||"Comida")+'</b><small>'+esc(r.data.dish||"Platillo")+' · '+esc(r.data.servings||1)+' porciones</small><small>'+(completed?'Consumo registrado':'Comida planeada')+'</small></div><div class="record-actions">'+(completed?'<button class="mini-btn" type="button" disabled>Registrada</button>':'<button class="mini-btn" type="button" data-menu-complete="'+esc(r.id)+'">Registrar consumo</button>')+'<button class="mini-btn danger" data-menu-delete="'+esc(r.id)+'">Quitar</button></div></div>'}).join(""):'<div class="empty-inline">Todavía no hay comidas planeadas.</div>';
  };
  const showGaps=(gaps,host)=>{
   if(!host)return;
@@ -393,7 +393,38 @@ async function initWeeklyMenu(){
   const now=new Date().toISOString();await saveRecord({id:crypto.randomUUID?crypto.randomUUID():String(Date.now()),kind:"plansemanal",data:{day:$("#menuDay").value,meal:$("#menuMeal").value,dish:recipe.data.name,recipeId:recipe.id,servings,weekOf:date?.value||""},createdAt:now,updatedAt:now,source:"local"});
   await renderBoard();loadHistory("plansemanal");toast("Comida agregada al menú.");
  });
- $("#weeklyMenuBoard")?.addEventListener("click",async e=>{const b=e.target.closest("[data-menu-delete]");if(b){await deleteRecord(b.dataset.menuDelete,"plansemanal");await renderBoard();}});
+ const completingPlans=new Set();
+ $("#weeklyMenuBoard")?.addEventListener("click",async e=>{
+  const completeButton=e.target.closest("[data-menu-complete]");
+  if(completeButton){
+   const planId=completeButton.dataset.menuComplete;if(completingPlans.has(planId))return;
+   completingPlans.add(planId);completeButton.disabled=true;
+   try{
+    const current=await allRecords(),plan=current.find(r=>r.id===planId&&r.kind==="plansemanal");
+    if(!plan){toast("La comida planeada ya no está disponible.");await renderBoard();return;}
+    if(plan.data.completedAt||plan.data.nutritionRecordId){toast("Esta comida ya fue registrada.");await renderBoard();return;}
+    const planned=plan.data||{},servings=Math.max(1,Number(planned.servings)||1),recipe=current.find(r=>r.id===planned.recipeId&&r.kind==="recetas"),snapshot=planned.nutritionSnapshot||planned.recipeSnapshot||null;
+    const nutrition={food:planned.dish||"Comida planeada",meal:planned.meal||"Comida",portion:servings+" porción(es)",preparation:"Comida registrada desde el menú semanal",time:new Date().toTimeString().slice(0,5),notes:"Registro creado desde una comida planeada. Se utilizaron únicamente los datos nutricionales guardados; los valores ausentes no se estimaron."};
+    const keys=["calories","protein","carbs","fat","cost"];
+    if(snapshot){
+     for(const key of keys){const value=snapshot[key];if(value!==null&&value!==undefined&&value!==""&&Number.isFinite(Number(value)))nutrition[key]=String(Number(Number(value).toFixed(2)));}
+    }else if(recipe){
+     const base=Math.max(1,Number(recipe.data?.servings)||1),factor=servings/base;
+     for(const key of keys){const value=recipe.data?.[key];if(value!==null&&value!==undefined&&value!==""&&Number.isFinite(Number(value)))nutrition[key]=String(Number((Number(value)*factor).toFixed(2)));}
+    }else{
+     nutrition.notes+=" Esta planificación no conserva una receta ni una copia de nutrientes, por lo que el registro queda sin macros.";
+    }
+    const timestamp=new Date().toISOString(),nutritionId=crypto.randomUUID?crypto.randomUUID():String(Date.now());
+    await saveRecord({id:nutritionId,kind:"nutricion",data:nutrition,createdAt:timestamp,updatedAt:timestamp,source:"planned-meal"});
+    await saveRecord({...plan,data:{...planned,completedAt:timestamp,nutritionRecordId:nutritionId,status:"completed"},updatedAt:timestamp,source:plan.source||"local"});
+    toast("Consumo registrado desde el menú semanal.");await renderBoard();loadHistory("nutricion");loadHistory("plansemanal");refreshDashboard();
+   }catch(error){console.error("NIÚMI: no se pudo registrar la comida planeada",error);toast("No se pudo registrar. La comida sigue pendiente.");}
+   finally{completingPlans.delete(planId);}
+   return;
+  }
+  const removeButton=e.target.closest("[data-menu-delete]");
+  if(removeButton){await deleteRecord(removeButton.dataset.menuDelete,"plansemanal");await renderBoard();}
+ });
  $("#recipeToShopping")?.addEventListener("click",async()=>{
   const recipe=recipes.find(r=>r.id===$("#shoppingRecipe")?.value),servings=Math.max(1,Number($("#shoppingServings")?.value)||1);
   if(!recipe||!Array.isArray(recipe.data.ingredients)||!recipe.data.ingredients.length){toast("Selecciona una receta con ingredientes guardados.");return;}
