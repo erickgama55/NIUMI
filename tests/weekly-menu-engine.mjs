@@ -41,6 +41,30 @@ const uncertainNeeds = analyzeWeeklyMenuNeeds({
 });
 assert.equal(uncertainNeeds[0].status, "needs_verification");
 
+const expiredInventory = summarizeMenuInventory([{
+  data: { product: "Arroz", quantity: 1, unit: "kg", status: "Disponible", expiry: "2000-01-01" }
+}]);
+assert.equal(expiredInventory.has("arroz"), false, "Expired stock must not count as available.");
+const invalidExpiryInventory = summarizeMenuInventory([{
+  data: { product: "Arroz", quantity: 1, unit: "kg", status: "Disponible", expiry: "2026-99-99" }
+}]);
+assert.equal(invalidExpiryInventory.get("arroz").grams, 0);
+assert.equal(invalidExpiryInventory.get("arroz").hasUnknownQuantity, true,
+  "An invalid expiry date must remain uncertain rather than usable stock.");
+const freshInventory = summarizeMenuInventory([{
+  data: { product: "Arroz", quantity: 1, unit: "kg", status: "Disponible", expiry: "2999-12-31" }
+}]);
+assert.equal(freshInventory.get("arroz").grams, 1000);
+const expiredNeeds = analyzeWeeklyMenuNeeds({
+  plans: [{ data: { recipeId: "expired-rice", servings: 1 } }],
+  recipes: [recipe("expired-rice", "Arroz", [{ name: "Arroz", grams: 100 }], 1)],
+  inventory: [{ data: { product: "Arroz", quantity: 1, unit: "kg", status: "Disponible", expiry: "2000-01-01" } }]
+});
+assert.equal(expiredNeeds[0].availableGrams, 0);
+assert.equal(expiredNeeds[0].missingGrams, 100);
+assert.equal(expiredNeeds[0].status, "missing");
+
+
 const emergency = buildEmergencyWeeklyMeals({
   recipes: [recipe("r", "Comida posible", [{ name: "Pollo", grams: 100 }, { name: "Arroz", grams: 100 }], 2)],
   inventory: [
