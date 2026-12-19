@@ -72,3 +72,7 @@ const hydrationReady=buildDashboardControlModel({snapshot:{water:{consumed:0,kno
 assert.equal(hydrationReady.water.percent,0,"A confirmed zero intake is a legitimate zero progress.");
 assert.equal(hydrationReady.water.remaining,2000);
 assert.equal(hydrationReady.sleep.status,"short_rest");
+
+const recoveryContext=buildDashboardControlModel({recovery:{status:"single_recent_signal",trainingGuidance:{status:"review_before_next_session",label:"Señal reciente por revisar",message:"Revisa el contexto.",nextStep:"Consulta tus registros."}}});
+assert.equal(recoveryContext.recovery.trainingGuidance.status,"review_before_next_session");
+assert.equal(recoveryContext.recovery.trainingGuidance.nextStep,"Consulta tus registros.");
