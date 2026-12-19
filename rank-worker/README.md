@@ -27,9 +27,9 @@ Todas las peticiones POST requieren Authorization: Bearer <Firebase ID token>, c
 - El Worker no recibe nombre real, correo, peso, diagnósticos ni perfil clínico.
 - Firebase autoriza las lecturas del propio usuario; no hay credenciales administrativas ni lectura cruzada entre usuarios.
 - KV guarda alias, clave de alias, XP global/semanal/temporada, rango y fecha. La clave interna usa un token opaco del perfil; no se devuelve al cliente.
-- El cliente no envía puntuaciones. El Worker las calcula desde registros Firestore con el mismo profileId y límites diarios del motor local.
+- El cliente no envía puntuaciones. El Worker las calcula desde registros Firestore con el mismo profileId, límites por tipo y un máximo diario de 60 XP. Ignora fechas futuras y duplicados de ID. Si la consulta supera 1,000 registros, rechaza la actualización en lugar de guardar una puntuación parcial; la paginación queda pendiente.
 - Los registros son autodeclarados. El servidor impide inyectar XP arbitrario en la petición, pero no puede probar que una actividad autodeclarada ocurrió realmente. RANK no es competición clínica ni premia cambios de peso.
 - La clasificación se refresca cuando cada participante solicita actualización; puede quedar temporalmente desactualizada si alguien no abre RANK.
-- KV tiene cuotas gratuitas y consistencia eventual. El Worker limita cada UID a 12 solicitudes/minuto por instancia. Si se agotan cuotas gratuitas, el endpoint puede fallar; no se habilita facturación automáticamente.
+- KV tiene cuotas gratuitas y consistencia eventual. El Worker limita cada UID a 12 solicitudes/minuto por instancia; este límite en memoria no es un control global distribuido y puede variar entre instancias. Si se agotan cuotas gratuitas, el endpoint puede fallar; no se habilita facturación automáticamente.
 - La entrada de puntuación caduca tras 90 días sin actualización. Los alias públicos de Firestore se gestionan por separado.
 - Esta entrega no despliega el Worker ni crea namespace KV. Se requiere configuración manual antes de que los endpoints estén disponibles.
