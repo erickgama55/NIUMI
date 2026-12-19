@@ -315,3 +315,12 @@ assert.deepEqual(legacyEditable.data.recipeSnapshot, personalSavedRecipe.data,
   "Legacy plans acquire a snapshot only when a saved recipe is available.");
 assert.equal(legacyEditable.data.nutritionSnapshot.protein, 80);
 console.log("NIÚMI weekly plan editing: PASS");
+
+
+const legacySnapshotOnly = updateWeeklyPlanDraft({
+  id: "legacy-snapshot-only", kind: "plansemanal",
+  data: { day: "Lunes", meal: "Comida", servings: 2, nutritionSnapshot: { calories: 500, protein: 30, carbs: null, fat: 10, cost: 20 } }
+}, { servings: 3 });
+assert.deepEqual(legacySnapshotOnly.data.nutritionSnapshot, {
+  calories: 750, protein: 45, carbs: null, fat: 15, cost: 30
+}, "Legacy nutrition-only snapshots must scale from their previous planned servings.");
