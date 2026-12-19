@@ -1,11 +1,11 @@
 // NIÚMI · conciliación del flujo de comidas: planificar no equivale a consumir.
 const numberOrNull = value => value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value)) ? Number(value) : null;
-export function selectDailyNutritionRecords(records = [], { profileId = "owner", now = new Date() } = {}) {
+export function selectDailyNutritionRecords(records = [], { profileId = null, now = new Date() } = {}) {
   const current = now instanceof Date ? now : new Date(now);
   if (!Number.isFinite(current.getTime())) return [];
   const day = [current.getFullYear(), String(current.getMonth() + 1).padStart(2, "0"), String(current.getDate()).padStart(2, "0")].join("-");
   const scoped = records.filter(record => {
-    if (record?.kind !== "nutricion" || String(record.profileId || "owner") !== String(profileId || "owner")) return false;
+    if (record?.kind !== "nutricion" || (profileId !== null && String(record.profileId || "owner") !== String(profileId || "owner"))) return false;
     const timestamp = Date.parse(record.createdAt || "");
     if (!Number.isFinite(timestamp) || timestamp > current.getTime()) return false;
     const date = new Date(timestamp);
