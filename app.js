@@ -2299,7 +2299,8 @@ function scheduleSyncRetry() {
   syncRetryTimer=setTimeout(()=>{
     syncRetryTimer=null;
     if(!navigator.onLine||!currentUser||currentMembership?.status!=="active")return;
-    flushOutbox().catch(error=>{
+    const retry=cloudUnsub?flushOutbox():mergeCloudData(currentUser);
+    retry.catch(error=>{
       console.warn("NIÚMI sync retry:",error);
       setCloudStatus("Sincronización pendiente · se volverá a intentar automáticamente.");
     });
@@ -2584,6 +2585,7 @@ async function mergeCloudData(user) {
   } catch (error) {
     // Keep the retry path enabled after ownership and membership have been verified.
     syncAllowed = !!currentUser && currentMembership?.status==="active" && !vaultDescriptor && !localDataBlocked && !familyProfiles.some(profile => profile.id !== "owner");
+    if(syncAllowed)scheduleSyncRetry();
     console.error("NIÚMI sync:", error);
     setCloudStatus(error?.message || "No se pudo completar la sincronización. Tus datos locales siguen disponibles.");
     toast(error?.message || "Error de sincronización. Se conservaron los datos locales.");
