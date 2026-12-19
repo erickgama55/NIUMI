@@ -113,9 +113,8 @@ assert.match(app, /const captureDraft=\(\)=>\{if\(currentKind&& !wrap\.hidden\)d
 assert.match(app, /const restored=record\?\.data\|\|drafts\.get\(kind\)/, 'Reopening a quick-entry category must restore its draft unless repeating a saved record');
 assert.match(app, /close\(\);drafts\.delete\(kind\);toast\("Registro guardado\."/,'A successfully saved quick-entry form must clear only its own draft after closing');
 assert.match(app, /if\(wasPending&&reset\.dataset\.busy!=="1"\)setFeedback\("Cambio cancelado\."\)/, "A failed family PIN reset must preserve its actual error instead of overwriting it with a cancellation message");
-assert.match(app, /function sameOutboxOperation\(current, sent\)/, 'Outbox acknowledgements must verify the exact operation snapshot that was sent');
-assert.match(app, /current\.updatedAt === sent\.updatedAt[\s\S]*?JSON\.stringify\(current\.payload \?\? null\) === JSON\.stringify\(sent\.payload \?\? null\)/, 'Outbox identity must include the update timestamp and payload');
-assert.match(app, /function settleOutboxResult\(sent, result\)[\s\S]*?db\.transaction\(stores, "readwrite"\)[\s\S]*?outbox\.get\(sent\.opId\)[\s\S]*?if \(!sameOutboxOperation\(request\.result, sent\)\) return[\s\S]*?outbox\.delete\(sent\.opId\)/, 'Applying a remote result and deleting its outbox item must be atomic and conditional');
+assert.match(app, /import \{ resolveOutboxSettlement \} from "\.\/sync-outbox-settlement\.mjs";/, 'Outbox acknowledgements must use the independently tested settlement policy');
+assert.match(app, /function settleOutboxResult\(sent, result\)[\s\S]*?db\.transaction\(stores, "readwrite"\)[\s\S]*?outbox\.get\(sent\.opId\)[\s\S]*?resolveOutboxSettlement\(request\.result, sent, result\)[\s\S]*?outbox\.delete\(sent\.opId\)/, 'Applying a remote result and deleting its outbox item must be atomic and conditional');
 assert.match(app, /await settleOutboxResult\(op, result\)/, 'The sync loop must settle acknowledgements through the conditional atomic transaction');
 console.log('PASS: NIÚMI navigation, dashboard, shortcuts, mobile icons, responsive styles, focus containment and quick-entry forms are consistent.');
 
