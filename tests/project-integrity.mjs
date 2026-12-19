@@ -40,6 +40,8 @@ assert.ok(fs.existsSync(path.join(root, 'tests/sync-outbox-settlement.mjs')), 'O
 assert.ok(fs.existsSync(path.join(root, 'tests/sync-retry-policy.mjs')), 'Bounded sync retry tests must exist');
 assert.ok(app.includes('import { getSyncRetryDelay, shouldScheduleSyncRetry } from "./sync-retry-policy.mjs";'), 'Outbox recovery must use the tested retry policy');
 assert.ok(app.includes('function scheduleSyncRetry()') && app.includes('scheduleSyncRetry();'), 'Transient outbox failures must schedule bounded automatic retries');
+assert.ok(app.includes('const remainingOps=(await getAllOutbox()).filter(op=>isCurrentProfileOutbox(op,activeProfileId,legacyProfilesArchive.length>0));'), 'Outbox completion must verify that the active profile queue is actually empty');
+assert.ok(app.includes('if(remainingOps.length){') && app.includes('scheduleSyncRetry();') && app.includes('clearSyncRetry(true);'), 'Remaining operations must retain bounded retries; retry state resets only after the queue drains');
 assert.ok(sw.includes('/sync-retry-policy.mjs') || swc.includes('/sync-retry-policy.mjs'), 'Service worker must cache the sync retry policy');
 assert.ok(syncRetryPolicy.includes('RETRY_DELAYS_MS') && syncRetryPolicy.includes('shouldScheduleSyncRetry'), 'Sync retry policy must enforce bounded attempts and eligibility');
 assert.ok(app.includes('import { resolveOutboxSettlement } from "./sync-outbox-settlement.mjs";'), 'Outbox settlement must use the independently tested policy');
