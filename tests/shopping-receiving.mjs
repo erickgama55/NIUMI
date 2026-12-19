@@ -26,8 +26,12 @@ assert.equal(receipt.inventoryRecord.data.quantity, "0.75", "Received quantity m
 
 assert.equal(prepareShoppingReceipt({ shoppingRecord: { ...purchased, data: { ...purchased.data, status: "Pendiente" } }, quantity: 1, unit: "kg", storage: "Despensa" }).error, "PURCHASE_NOT_CONFIRMED");
 assert.equal(prepareShoppingReceipt({ shoppingRecord: purchased, quantity: 0, unit: "kg", storage: "Despensa" }).error, "RECEIVED_QUANTITY_INVALID");
-assert.equal(prepareShoppingReceipt({ shoppingRecord: purchased, quantity: 1, unit: "caja", storage: "Despensa" }).error, "RECEIVED_UNIT_INVALID");
+assert.equal(prepareShoppingReceipt({ shoppingRecord: purchased, quantity: 1, unit: "servicio", storage: "Despensa" }).error, "RECEIVED_UNIT_INVALID");
 assert.equal(prepareShoppingReceipt({ shoppingRecord: purchased, quantity: 1, unit: "kg", storage: "Otro" }).error, "RECEIVED_STORAGE_INVALID");
+
+const packageReceipt = prepareShoppingReceipt({ shoppingRecord: purchased, quantity: 2, unit: "caja", storage: "Despensa" });
+assert.equal(packageReceipt.ok, true, "Supported package aliases such as caja must remain valid.");
+assert.equal(packageReceipt.inventoryRecord.data.unit, "paquete");
 
 const recovered = prepareShoppingReceipt({
   shoppingRecord: purchased,
