@@ -10,7 +10,7 @@ import { normalizeImportedFoodRows, markImportedFoodDuplicates } from "./food-cs
 import { createPersonalFoodDraft } from "./mexican-food-catalog.mjs";
 import { createUsdaFoodRecord } from "./usda-foundation-foods.mjs";
 import { searchFoodIndex } from "./food-search-index.mjs";
-import { generateWeeklyMenu, analyzeWeeklyMenuNeeds, buildWeeklyShoppingList, buildEmergencyWeeklyMeals, buildSmartMealCandidates, buildPlannedNutritionSnapshot, filterDuplicateWeeklyPlans } from "./weekly-menu-engine.mjs";
+import { generateWeeklyMenu, analyzeWeeklyMenuNeeds, buildWeeklyShoppingList, buildEmergencyWeeklyMeals, buildSmartMealCandidates, buildPlannedNutritionSnapshot, filterDuplicateWeeklyPlans, updateWeeklyPlanDraft } from "./weekly-menu-engine.mjs";
 import { filterNewShoppingItems } from "./shopping-list-dedupe.mjs";
 import { buildAdaptiveNutritionTargets } from "./nutrition-engine.mjs";
 import { buildGamificationSnapshot } from "./gamification.mjs";
@@ -336,7 +336,7 @@ async function initWeeklyMenu(){
  ["#menuRecipe","#shoppingRecipe"].forEach(q=>{const el=$(q);if(el)el.innerHTML=options;});
  const date=$("#menuDate");
  if(date&&!date.value){const d=new Date(),offset=(d.getDay()+6)%7;d.setDate(d.getDate()-offset);date.value=localDateKey(d);}
- let lastAuditGaps=[],lastDraft=[],menuFilter="all";
+ let lastAuditGaps=[],lastDraft=[],menuFilter="all",editingPlanId=null;
  const renderBoard=async()=>{
   const rows=(await allRecords()).filter(r=>r.kind==="plansemanal"&&(!date?.value||r.data.weekOf===date.value));
   const dayOrder=["lunes","martes","miércoles","jueves","viernes","sábado","domingo"];
@@ -348,7 +348,7 @@ async function initWeeklyMenu(){
   if(bar)bar.style.width=percent+"%";
   if(counts)counts.innerHTML='<span><b>'+rows.length+'</b> planeadas</span><span><b>'+completed+'</b> realizadas</span><span><b>'+pending+'</b> pendientes</span>';
   const filtered=rows.filter(r=>menuFilter==="all"||(menuFilter==="completed"?Boolean(r.data.completedAt||r.data.nutritionRecordId):!r.data.completedAt&&!r.data.nutritionRecordId));
-  host.innerHTML=filtered.length?filtered.map(r=>{const done=Boolean(r.data.completedAt||r.data.nutritionRecordId);return '<div class="list-item weekly-menu-item '+(done?'is-completed':'is-pending')+'"><div><b>'+esc(r.data.day||"Día")+' · '+esc(r.data.meal||"Comida")+'</b><small>'+esc(r.data.dish||"Platillo")+' · '+esc(r.data.servings||1)+' porciones</small><small>'+(done?'✓ Realizada · consumo registrado':'Pendiente de realizar')+'</small></div><div class="record-actions">'+(done?'<button class="mini-btn" type="button" disabled>Registrada</button>':'<button class="mini-btn" type="button" data-menu-complete="'+esc(r.id)+'">Registrar consumo</button>')+'<button class="mini-btn danger" data-menu-delete="'+esc(r.id)+'">Quitar</button></div></div>'}).join(""):rows.length?'<div class="empty-inline">No hay comidas en este filtro.</div>':'<div class="empty-inline">Todavía no hay comidas planeadas para esta semana.</div>';
+   host.innerHTML=filtered.length?filtered.map(r=>{const done=Boolean(r.data.completedAt||r.data.nutritionRecordId),editing=editingPlanId===r.id;return '<div class="list-item weekly-menu-item '+(done?'is-completed':'is-pending')+'"><div><b>'+esc(r.data.day||"Día")+' · '+esc(r.data.meal||"Comida")+'</b><small>'+esc(r.data.dish||"Platillo")+' · '+esc(r.data.servings||1)+' porciones</small><small>'+(done?'✓ Realizada · consumo registrado':'Pendiente de realizar')+'</small>'+(editing?'<div class="form-grid weekly-plan-editor"><div class="field"><label>Día</label><select data-menu-edit-day>'+["Lunes","Martes","Miércoles","Jueves","Viernes","Sábado","Domingo"].map(day=>'<option '+(day===r.data.day?'selected':'')+' value="'+day+'">'+day+'</option>').join("")+'</select></div><div class="field"><label>Comida</label><select data-menu-edit-meal>'+["Desayuno","Colación","Comida","Cena"].map(meal=>'<option '+(meal===r.data.meal?'selected':'')+' value="'+meal+'">'+meal+'</option>').join("")+'</select></div><div class="field"><label>Porciones (1–30)</label><input data-menu-edit-servings type="number" min="1" max="30" step="1" value="'+esc(r.data.servings||1)+'"></div><div class="btn-row"><button class="mini-btn" type="button" data-menu-edit-save="'+esc(r.id)+'">Guardar cambios</button><button class="mini-btn" type="button" data-menu-edit-cancel>Cancelar</button></div></div>':'')+'</div><div class="record-actions">'+(done?'<button class="mini-btn" type="button" disabled>Registrada</button>':'<button class="mini-btn" type="button" data-menu-edit="'+esc(r.id)+'">Editar</button><button class="mini-btn" type="button" data-menu-complete="'+esc(r.id)+'">Registrar consumo</button>')+'<button class="mini-btn danger" data-menu-delete="'+esc(r.id)+'">Quitar</button></div></div>'}).join(""):rows.length?'<div class="empty-inline">No hay comidas en este filtro.</div>':'<div class="empty-inline">Todavía no hay comidas planeadas para esta semana.</div>';
   document.querySelectorAll("[data-menu-filter]").forEach(button=>{const active=button.dataset.menuFilter===menuFilter;button.classList.toggle("active",active);button.setAttribute("aria-pressed",String(active));});
  };
  const showGaps=(gaps,host)=>{
@@ -435,7 +435,33 @@ async function initWeeklyMenu(){
  });
  $("#weeklyMenuBoard")?.parentElement?.addEventListener("click",e=>{const filter=e.target.closest("[data-menu-filter]");if(filter){menuFilter=filter.dataset.menuFilter||"all";renderBoard();}});
  const completingPlans=new Set();
+ const savingPlanEdits=new Set();
  $("#weeklyMenuBoard")?.addEventListener("click",async e=>{
+  const editButton=e.target.closest("[data-menu-edit]");
+  if(editButton){editingPlanId=editButton.dataset.menuEdit;await renderBoard();return;}
+  if(e.target.closest("[data-menu-edit-cancel]")){editingPlanId=null;await renderBoard();return;}
+  const saveEdit=e.target.closest("[data-menu-edit-save]");
+  if(saveEdit){
+   const planId=saveEdit.dataset.menuEditSave;
+   if(savingPlanEdits.has(planId))return;
+   savingPlanEdits.add(planId);saveEdit.disabled=true;
+   try{
+    const current=await allRecords(),plan=current.find(r=>r.id===planId&&r.kind==="plansemanal");
+    if(!plan){toast("La comida planeada ya no está disponible.");editingPlanId=null;await renderBoard();return;}
+    if(plan.data?.completedAt||plan.data?.nutritionRecordId){toast("Esta comida ya fue registrada y no puede editarse.");editingPlanId=null;await renderBoard();return;}
+    const recipe=current.find(r=>r.id===plan.data?.recipeId&&r.kind==="recetas");
+    const updated=updateWeeklyPlanDraft(plan,{
+     day:$("#weeklyMenuBoard [data-menu-edit-day]")?.value,
+     meal:$("#weeklyMenuBoard [data-menu-edit-meal]")?.value,
+     servings:$("#weeklyMenuBoard [data-menu-edit-servings]")?.value
+    },recipe);
+    if(!updated){toast("Revisa el día, tipo de comida y porciones (1–30).");return;}
+    await saveRecord({...updated,updatedAt:new Date().toISOString()});
+    editingPlanId=null;toast("Comida planeada actualizada. Se conservaron sus datos originales.");await renderBoard();loadHistory("plansemanal");
+   }catch(error){console.error("NIÚMI: no se pudo editar la comida planeada",error);toast("No se pudieron guardar los cambios.");}
+   finally{savingPlanEdits.delete(planId);}
+   return;
+  }
   const completeButton=e.target.closest("[data-menu-complete]");
   if(completeButton){
    const planId=completeButton.dataset.menuComplete;if(completingPlans.has(planId))return;
