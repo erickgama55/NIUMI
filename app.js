@@ -752,7 +752,7 @@ async function refreshRankLeaderboards(refreshOwn=false){
  buttons.forEach(button=>{if(button)button.disabled=true});
  if(status)status.textContent=refreshOwn?"Recalculando tu puntuación con tus registros del perfil…":"Consultando clasificaciones…";
  try{
-  if(refreshOwn)await callRankWorker("rank-refresh",profileId);
+  const refreshResult=refreshOwn?await callRankWorker("rank-refresh",profileId):null;
   if(profileId!==activeProfileId)return;
   const result=await callRankWorker("rank-leaderboards");
   if(profileId!==activeProfileId)return;
@@ -761,7 +761,7 @@ async function refreshRankLeaderboards(refreshOwn=false){
   renderRankBoard($("#rankBoardWeekly"),boards.weekly);
   renderRankBoard($("#rankBoardSeason"),boards.season);
   renderRankCommunity(result.community);
-  if(status)status.textContent=refreshOwn?"Puntuación actualizada. Las clasificaciones muestran los datos disponibles de participantes.":"Clasificaciones actualizadas.";
+  if(status)status.textContent=refreshOwn?(refreshResult?.cached?"Tu puntuación ya estaba actualizada. Se reutilizó el cálculo reciente sin volver a leer tus registros.":"Puntuación recalculada. Las clasificaciones muestran los datos disponibles de participantes."):"Clasificaciones actualizadas.";
  }catch(error){if(status)status.textContent=String(error?.message||error);renderRankCommunity(null);for(const id of ["rankBoardGlobal","rankBoardWeekly","rankBoardSeason"]){const host=$("#"+id);if(host)host.innerHTML='<div class="empty-inline">Clasificación no disponible.</div>'}}
  finally{buttons.forEach(button=>{if(button)button.disabled=false})}
 }
