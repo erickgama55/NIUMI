@@ -76,3 +76,6 @@ assert.equal(hydrationReady.sleep.status,"short_rest");
 const recoveryContext=buildDashboardControlModel({recovery:{status:"single_recent_signal",trainingGuidance:{status:"review_before_next_session",label:"Señal reciente por revisar",message:"Revisa el contexto.",nextStep:"Consulta tus registros."}}});
 assert.equal(recoveryContext.recovery.trainingGuidance.status,"review_before_next_session");
 assert.equal(recoveryContext.recovery.trainingGuidance.nextStep,"Consulta tus registros.");
+
+
+const trendModel=buildDashboardControlModel({recovery:{weeklyTrends:{fatigue:{label:"Fatiga",direction:"unfavorable",currentAverage:8,unit:"/10",currentCount:3,previousCount:2,delta:2,comparable:true}}}});assert.equal(trendModel.recovery.weeklyTrends.fatigue.direction,"unfavorable");
