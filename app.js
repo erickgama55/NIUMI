@@ -831,7 +831,8 @@ function setSidebarOpen(open){
   const sidebar=$("#sidebar");
   if(!sidebar)return;
   const mobile=window.matchMedia("(max-width:700px)").matches;
-  const drawerMode=mobile||sidebar.classList.contains("open")||open;
+  const wasOpen=sidebar.classList.contains("open");
+  const drawerMode=mobile||wasOpen||open;
   if(!drawerMode)return;
   const backdrop=$("#sidebarBackdrop");
   if(open){
@@ -849,7 +850,7 @@ function setSidebarOpen(open){
   if(open){
     const first=sidebar.querySelector(".nav-item:not([disabled])");
     (first||sidebar).focus({preventScroll:true});
-  }else{
+  }else if(wasOpen){
     const target=sidebarOpener;
     sidebarOpener=null;
     if(target?.isConnected&&!target.disabled)target.focus({preventScroll:true});
