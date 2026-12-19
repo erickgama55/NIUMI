@@ -210,6 +210,10 @@ assert.deepEqual([...db.stores.get("profileVaultRecords").entries()],activeRowsB
   "Corrupted restore staging must never replace active family records.");
 assert.equal(runtime.state,"ready","A corrupted restore staging must leave the current vault unlocked.");
 restoreRows.set(stagedOwnerSnapshot.id,stagedOwnerSnapshot);
+assert.deepEqual(await restoreTarget.repository.getAll("records"), restorePlan.records,
+  "Restored staging records must match the preflight plan before activation.");
+assert.deepEqual(await restoreTarget.repository.getAll("outbox"), restorePlan.outbox,
+  "Restored staging outbox must match the preflight plan before activation.");
 
 const restored=await runtime.activateRestore({
   familyVaultKey:family.key,authorizationPin:"135790",masterPin:"135790",profileId:"owner",pin:"135790"
