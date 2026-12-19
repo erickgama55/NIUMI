@@ -2397,8 +2397,10 @@ async function flushOutbox() {
     await registerDevice(currentUser);
     const remainingOps=(await getAllOutbox()).filter(op=>isCurrentProfileOutbox(op,activeProfileId,legacyProfilesArchive.length>0));
     if(remainingOps.length){
-      scheduleSyncRetry();
-      setCloudStatus("Quedan cambios pendientes · se reintentará automáticamente.");
+      const retryScheduled=scheduleSyncRetry();
+      setCloudStatus(retryScheduled
+        ?"Quedan cambios pendientes · próximo reintento automático programado."
+        :"Quedan cambios pendientes · reintentos automáticos agotados; vuelve a sincronizar manualmente o al recuperar la conexión.");
     }else{
       clearSyncRetry(true);
       setCloudStatus("Sincronización completa · todos los cambios enviados");
