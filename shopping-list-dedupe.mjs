@@ -57,3 +57,12 @@ export function reconcileShoppingItems(existingRecords = [], candidates = [], or
   }
   return { additions, updates, preserved, unchanged: seenCandidates.size - additions.length - updates.length - preserved.length };
 }
+
+/** Preserve generated-item provenance when a user edits visible shopping fields. */
+export function mergeShoppingItemEdit(existingData = {}, editedData = {}) {
+  const merged = { ...editedData };
+  for (const field of ["originKey", "fromRecipe", "quantityResolution", "equivalenceId"]) {
+    if (existingData[field] !== undefined) merged[field] = existingData[field];
+  }
+  return merged;
+}
