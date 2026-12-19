@@ -3,13 +3,15 @@ import { toComparableMass } from "./inventory-units.mjs";
 const num=v=>v!==null&&v!==undefined&&v!==""&&Number.isFinite(Number(v))?Number(v):null;
 const nutrientKeys=["calories","protein","carbs","fat"];
 export function scaleFood(food,grams){
- const portionText=String(food?.data?.portion||"100 g").trim(),portionMatch=portionText.match(/^([\d.]+)\s*(kg|g)?$/i),portionValue=portionMatch?Number(portionMatch[1]):null,portionUnit=(portionMatch?.[2]||"g").toLowerCase(),portion=portionValue!==null&&portionValue>0?(portionUnit==="kg"?portionValue*1000:portionValue):null,factor=portion!==null&&Number(grams)>0?Number(grams)/portion:null;
+ const portionText=String(food?.data?.portion??"").trim(),portionMatch=portionText.match(/^([\d.]+)\s*(kg|g)?$/i),portionValue=portionMatch?Number(portionMatch[1]):null,portionUnit=(portionMatch?.[2]||"g").toLowerCase(),portion=portionValue!==null&&portionValue>0?(portionUnit==="kg"?portionValue*1000:portionValue):null,factor=portion!==null&&Number(grams)>0?Number(grams)/portion:null;
  const values={};for(const k of nutrientKeys)values[k]=factor===null||num(food?.data?.[k])===null?null:num(food.data[k])*factor;
  const unitCost=num(food?.data?.cost),cost=factor===null||unitCost===null?null:unitCost*factor;
  return {foodId:food.id,name:food.data?.food||"Alimento",grams:Number(grams),...values,cost};
 }
 export function compareSubstitution(original,replacement){
- const a=scaleFood(original,Number(original.grams)||100),b=scaleFood(replacement,Number(original.grams)||100);
+ const grams=num(original?.grams);
+ if(grams===null||grams<=0)throw new Error("Indica una cantidad en gramos verificables antes de comparar la sustitución.");
+ const a=scaleFood(original,grams),b=scaleFood(replacement,grams);
  const delta={};for(const k of nutrientKeys)delta[k]=a[k]===null||b[k]===null?null:b[k]-a[k];
  return {original:a,replacement:b,delta,complete:nutrientKeys.every(k=>delta[k]!==null),costDelta:a.cost===null||b.cost===null?null:b.cost-a.cost};
 }
