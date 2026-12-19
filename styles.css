@@ -915,3 +915,12 @@ body[data-experience-mode="advanced"] .module-card [data-advanced-only]{display:
 .family-pin-confirm-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:12px}
 .family-pin-confirm-actions button{min-height:42px}
 @media(max-width:520px){.family-pin-confirm{padding:13px}.family-pin-confirm-actions{display:grid;grid-template-columns:1fr 1fr}.family-pin-confirm-actions button{width:100%;min-height:46px;padding-inline:8px}}
+
+
+/* Diálogo nativo de confirmación para restablecer PIN */
+.family-pin-dialog .family-switch-card h4{margin:0;color:var(--ink);font:750 18px Manrope}
+.family-pin-dialog .family-switch-card p:not(.eyebrow){margin:0;color:var(--muted);font-size:12px;line-height:1.6}
+.family-pin-dialog .family-switch-card p strong{color:var(--ink)}
+.family-pin-dialog .family-pin-confirm-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:8px}
+.family-pin-dialog .family-pin-confirm-actions button{min-height:44px}
+@media(max-width:520px){.family-pin-dialog .family-pin-confirm-actions{display:grid;grid-template-columns:1fr 1fr}.family-pin-dialog .family-pin-confirm-actions button{width:100%;min-height:48px;padding-inline:8px}}
