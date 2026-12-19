@@ -59,6 +59,11 @@ const foreign={...encryptedRecord("r3","2026-12-19T10:00:00.000Z"),id:"r3",profi
 pending.push({opId:"record:r3",entity:"record",action:"upsert",id:"r3",profileId,payload:foreign,updatedAt:foreign.updatedAt});
 const rejected=await flushProfileEncryptedOutbox({storage,profileId,transport});
 assert.equal(rejected.failed,1,"A foreign profile envelope must fail closed.");
+pending.push({opId:"record:r5",entity:"record",action:"delete",id:"r5",profileId,updatedAt:"2026-12-19T12:00:00.000Z"});
+const deletion=await flushProfileEncryptedOutbox({storage,profileId,transport});
+assert.equal(deletion.settled,1,"A profile-scoped delete tombstone should settle atomically.");
+assert.equal(remoteRecords.get(profileRecordDocumentId(profileId,"r5"))._deleted,true,"Remote deletion must be represented by a tombstone.");
+
 const snapshot=await reconcileProfileEncryptedSnapshot({storage,profileId,
  records:[encryptedRecord("r4","2026-12-19T11:00:00.000Z"),{...encryptedRecord("x","2026-12-19T11:00:00.000Z"),profileId:"other"}],
  preferences:[encryptedPreference("profile:owner:settings","2026-12-19T11:00:00.000Z"),encryptedPreference("profile:other:settings","2026-12-19T11:00:00.000Z")]});
