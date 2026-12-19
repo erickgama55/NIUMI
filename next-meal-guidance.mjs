@@ -3,7 +3,7 @@
 import { rankMealOptions, matchMealInventory, remainingTargets } from "./smart-meals.mjs";
 const numeric=value=>value!==null&&value!==undefined&&value!==""&&Number.isFinite(Number(value));
 const localDay=value=>{const date=value instanceof Date?value:new Date(value);return Number.isNaN(date.getTime())?null:date.getFullYear()+"-"+String(date.getMonth()+1).padStart(2,"0")+"-"+String(date.getDate()).padStart(2,"0");};
-const normalize=value=>String(value??"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLocaleLowerCase("es-MX").trim();
+const normalize=value=>String(value??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("es-MX").trim();
 export function buildNextMealGuidance({records=[],targets=null,assessment=null,costOverrides={},now=new Date()}={}){
  const current=now instanceof Date?now:new Date(now),today=localDay(current);
  if(!today||!Number.isFinite(current.getTime()))return {status:"invalid_date"};
