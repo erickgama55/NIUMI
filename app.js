@@ -1417,7 +1417,7 @@ async function refreshDashboard(){
   const dest=action.type==="planned_training"?"agenda":action.action==="meal"?"recetas":action.action==="exercise"?"ejercicio":action.action==="review"?"perfil":action.action==="checkin"?"checkin":action.action==="water"?"hidratacion":action.action==="recovery"?"recuperacion":"recuperacion";
   const label=action.type==="planned_training"?"Abrir entrenamiento en Agenda":action.action==="meal"?"Ver ideas de comida":action.action==="exercise"?"Ver opciones de movimiento":action.action==="review"?"Revisar evaluación":action.action==="checkin"?"Hacer revisión diaria":action.action==="water"?"Registrar hidratación":"Ver recuperación";
   const mealSuggestions="";
-  const decisionContext=buildDailyDecisionContext(snapshot,action,{records:all.filter(r=>(r.profileId||"owner")===profileId),now});
+  const decisionContext=buildDailyDecisionContext(snapshot,action,{records:all.filter(r=>(r.profileId||"owner")===profileId),recovery:recovery?{...recovery.data,recordedAt:recovery.createdAt}:null,now});
   const evidenceHtml=decisionContext.evidence.length?'<div class="daily-action-evidence"><b>Por qué aparece esta recomendación</b><ul>'+decisionContext.evidence.map(item=>'<li>'+esc(item)+'</li>').join("")+'</ul></div>':"";
   const coverageHtml='<small class="daily-action-coverage">Contexto disponible: '+esc(decisionContext.coverageLabel)+'</small>';
   actionHost.innerHTML='<span class="daily-action-type">'+esc(action.title)+'</span><p>'+esc(action.message)+'</p>'+evidenceHtml+coverageHtml+mealSuggestions+'<button class="btn btn-outline" type="button" data-open="'+dest+'">'+label+' →</button>';
