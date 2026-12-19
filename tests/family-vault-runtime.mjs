@@ -174,6 +174,21 @@ assert.deepEqual([...db.stores.get("profileVaultRecords").entries()],activeRowsB
 assert.equal(runtime.state,"ready","A wrong destination profile PIN must preserve the currently unlocked vault.");
 assert.deepEqual((await runtime.getStorage().allRecords()).map(x=>x.data.privateFor),["owner"]);
 
+// Authenticated but changed staging content must fail the verified fingerprint check.
+const originalRestoreRecord = structuredClone(restorePlan.records[0]);
+const alteredRestoreRecord = structuredClone(originalRestoreRecord);
+alteredRestoreRecord.data = { ...alteredRestoreRecord.data, integrityProbe: "changed-after-verification" };
+await restoreTarget.repository.put("records", alteredRestoreRecord);
+const activeBeforeChangedRestore = [...db.stores.get("profileVaultRecords").entries()];
+await assert.rejects(
+  ()=>runtime.activateRestore({familyVaultKey:family.key,authorizationPin:"135790",masterPin:"135790",profileId:"owner",pin:"135790"}),
+  /huella verificada/
+);
+assert.deepEqual([...db.stores.get("profileVaultRecords").entries()],activeBeforeChangedRestore,
+  "Authenticated staging changes must not replace active family records.");
+assert.equal(runtime.state,"ready","A fingerprint mismatch must leave the active vault usable.");
+await restoreTarget.repository.put("records", originalRestoreRecord);
+
 // Corrupted encrypted staging must fail closed without replacing active family data.
 const restoreRows=db.stores.get("familyRestoreVaultRecords");
 const stagedOwnerRow=[...restoreRows.values()][0];
