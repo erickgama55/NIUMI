@@ -1,4 +1,5 @@
 import { evaluateAssessment } from "./personalization-engine.mjs";
+import { invalidateNutritionTarget } from "./nutrition-target-lifecycle.mjs";
 
 const GROUPS = [
  {id:"personal",title:"1. Datos personales y medidas",fields:[
@@ -87,8 +88,12 @@ function hydrate(form,data={}){
 }
 export async function saveAssessmentDraft(value,{getPref,setPref}) {
  await setPref("assessmentDraft",value);
+ const now = new Date().toISOString();
  const current=await getPref("personalizationConfig")||{};
- if(current.confirmed===true)await setPref("personalizationConfig",{...current,status:"pending",confirmed:false,invalidatedAt:new Date().toISOString(),invalidationReason:"La evaluación cambió; requiere nueva revisión y confirmación."});
+ if(current.confirmed===true)await setPref("personalizationConfig",{...current,status:"pending",confirmed:false,invalidatedAt:now,invalidationReason:"La evaluación cambió; requiere nueva revisión y confirmación."});
+ const target = await getPref("nutritionTargets");
+ const invalidatedTarget = invalidateNutritionTarget(target, { now });
+ if (invalidatedTarget) await setPref("nutritionTargets", invalidatedTarget);
  return value;
 }
 export async function bindAssessmentPanel({getPref,setPref,toast=()=>{}}){
