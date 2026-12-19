@@ -53,3 +53,8 @@ assert.equal(zeroIntake.protein.percent,0,"A verified zero protein intake is a l
 const overTarget=buildDashboardControlModel({snapshot:{calories:{consumed:2400,target:1800,complete:true,remaining:0},protein:{consumed:150,target:120,complete:true,remaining:0}}});
 assert.equal(overTarget.calories.percent,100,"Visual progress is capped at 100%.");
 assert.equal(overTarget.protein.percent,100,"Visual progress is capped at 100%.");
+
+const unconfigured=buildDashboardControlModel({snapshot:{calories:{consumed:0,target:null,complete:true,remaining:null},protein:{consumed:25,target:null,complete:true,remaining:null}}});
+assert.equal(unconfigured.calories.percent,null,"A missing confirmed target must never produce a percentage.");
+assert.equal(unconfigured.protein.percent,null,"A missing confirmed protein target must never produce a percentage.");
+assert.equal(unconfigured.calories.remaining,null);
