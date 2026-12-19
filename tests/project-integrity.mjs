@@ -53,7 +53,7 @@ assert.ok(app.includes('async function publishRankAlias(alias,profileId)'), 'RAN
 assert.ok(app.includes('transaction.set(identityRef') && app.includes('transaction.set(publicRef'), 'RANK must atomically save private identity and public alias');
 assert.ok(app.includes('transaction.set(claimRef') && app.includes('transaction.set(publicRef'), 'RANK must atomically save private alias claim and public alias');
 assert.ok(app.includes('rankAliasClaims'), 'RANK private alias claims must be stored separately from the public directory');
-assert.ok(!/transaction\\.set\\(publicRef,\\{[^}]*profileId/.test(app), 'RANK public aliases must not expose profileId');
+assert.ok(!/transaction\.set\(publicRef,\{[^}]*profileId/.test(app), 'RANK public aliases must not expose profileId');
 assert.ok(firestoreRules.includes('match /users/{uid}/rankAliasClaims/{aliasKey}'), 'RANK private alias claims must have explicit rules');
 assert.ok(firestoreRules.includes("request.resource.data.keys().hasOnly(['alias', 'aliasKey', 'ownerToken', 'createdAt'])"), 'RANK public alias schema must exclude profileId');
 assert.ok(!firestoreRules.includes('allow read, write: if signedIn() && request.auth.uid == uid && activeMember(\'niumioax-main\');\n    }\n\n    // Everything else'), 'RANK rules must not rely on broad recursive user access');
