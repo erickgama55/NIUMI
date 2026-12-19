@@ -905,3 +905,13 @@ body[data-experience-mode="advanced"] .module-card [data-advanced-only]{display:
 #createLocalFamilyProfile[aria-busy="true"],#resetLocalFamilyPin[aria-busy="true"]{opacity:.82}
 #createLocalFamilyProfile button:disabled,#resetLocalFamilyPin button:disabled{cursor:wait;opacity:.65}
 @media(max-width:520px){#createLocalFamilyProfile,#resetLocalFamilyPin{padding:16px;border-radius:16px}#createLocalFamilyProfile input,#resetLocalFamilyPin input,#resetLocalFamilyPin select{min-height:48px;font-size:16px}#createLocalFamilyProfile>button,#resetLocalFamilyPin button{width:100%;min-height:46px}.family-admin-feedback{font-size:12px}}
+
+
+/* NIÚMI — confirmación explícita del restablecimiento de PIN */
+.family-pin-confirm{margin:12px 0;padding:14px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.family-pin-confirm h4{margin:0 0 6px;color:var(--ink);font:700 13px Manrope}
+.family-pin-confirm p{margin:0;color:var(--muted);font-size:11px;line-height:1.55;overflow-wrap:anywhere}
+.family-pin-confirm p strong{color:var(--ink)}
+.family-pin-confirm-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:12px}
+.family-pin-confirm-actions button{min-height:42px}
+@media(max-width:520px){.family-pin-confirm{padding:13px}.family-pin-confirm-actions{display:grid;grid-template-columns:1fr 1fr}.family-pin-confirm-actions button{width:100%;min-height:46px;padding-inline:8px}}
