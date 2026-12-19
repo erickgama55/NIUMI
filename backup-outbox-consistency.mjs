@@ -14,6 +14,10 @@ function sameValue(a,b) {
   return ak.length===bk.length && ak.every((key,index)=>key===bk[index]&&sameValue(a[key],b[key]));
 }
 function recordSnapshotMatches(payload, record) {
+  if(payload?.familyEncrypted===true) {
+    return payload.logicalId===record?.id && payload.id===record?.id &&
+      payload.profileId===(record.profileId||"owner");
+  }
   return payload?.id===record?.id && payload?.kind===record?.kind &&
     sameValue(payload?.data,record?.data) &&
     (payload?.createdAt||null)===(record?.createdAt||null) &&
@@ -45,7 +49,8 @@ export function validateBackupOutboxConsistency({records=[],preferences=[],outbo
     }
     if(operation.entity==="preference"&&
        (operation.payload?.key!==snapshot.key||!sameValue(operation.payload?.value,snapshot.value)||
-        (operation.payload?.updatedAt||null)!==(snapshot.updatedAt||null))) {
+        (operation.payload?.updatedAt||null)!==(snapshot.updatedAt||null)||
+        operation.payload?.value?.__niumiFamilyEncryptedV1===true&&operation.payload?.key!==snapshot.key)) {
       throw new Error("La actualización pendiente de una preferencia no coincide con la copia incluida en el respaldo.");
     }
   }
