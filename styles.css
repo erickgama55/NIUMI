@@ -850,3 +850,5 @@ body[data-experience-mode="advanced"] .module-card [data-advanced-only]{display:
 .home-all-health-row small{margin-top:3px;color:var(--muted);font-size:9px;overflow-wrap:anywhere}
 .home-all-health-row time{font-size:8px;color:var(--muted);text-align:right}
 @media(max-width:520px){.home-focus-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.home-health-category-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.home-focus-metric{padding:10px}.home-focus-metric strong{font-size:16px}}
+
+.home-all-health-list{max-height:420px;overflow-y:auto;overscroll-behavior:contain;padding-right:4px}
