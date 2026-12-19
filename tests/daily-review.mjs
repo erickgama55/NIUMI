@@ -51,3 +51,10 @@ const completeHome=buildDailyReviewDashboard({records:completeRecords,profileId:
 assert.equal(completeHome.complete,true);
 assert.equal(completeHome.actions.length,0);
 console.log("NIÚMI daily review Home checklist: PASS");
+
+const estimatedReview=buildDailyReview({records:[{id:"estimate",profileId:"p1",kind:"nutricion",source:"smart-meals",createdAt:"2026-12-18T09:00:00",data:{calories:420,protein:22,notes:"Estimación de receta NIÚMI"}}],profileId:"p1",date:"2026-12-18",now});
+assert.equal(estimatedReview.areas.find(x=>x.id==="nutrition").status,"pending");
+assert.match(estimatedReview.areas.find(x=>x.id==="nutrition").detail,/estimados por confirmar/);
+assert.equal(estimatedReview.nutrition.estimatedEntries,1);
+assert.equal(estimatedReview.nutrition.caloriesComplete,false);
+console.log("NIÚMI estimated nutrition provenance: PASS");
