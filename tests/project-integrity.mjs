@@ -3,6 +3,7 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { computeRankCompetitiveScore, getRankSeason } from '../rank-engine.mjs';
+import { VaultStorageService } from '../vault-storage.mjs';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
@@ -79,6 +80,26 @@ const seasonBoundary = getRankSeason(new Date('2026-02-02T00:00:00.000Z'));
 assert.equal(seasonBoundary.startsAt, '2026-02-02', 'RANK season boundary must be inclusive at 00:00 UTC');
 assert.equal(getRankSeason(new Date('2026-02-01T23:59:59.999Z')).id, 'season-1', 'RANK previous season must remain active until the UTC boundary');
 assert.equal(seasonBoundary.id, 'season-2', 'RANK must advance the season exactly every 28 UTC days');
+
+// Encrypted backup import must enqueue every imported snapshot item in one atomic repository batch.
+let capturedVaultBatch = null;
+const vaultStorage = new VaultStorageService({
+  put: async () => {}, get: async () => undefined, getAll: async () => [],
+  delete: async () => {}, clear: async () => {},
+  applyBatch: async batch => { capturedVaultBatch = batch; return { puts: batch.puts.length, deletes: batch.deletes.length }; }
+});
+const importRecord = { id: 'import-record', profileId: 'owner', kind: 'nutricion', data: { food: 'avena' }, createdAt: '2026-12-19T08:00:00.000Z', updatedAt: '2026-12-19T08:00:00.000Z' };
+const importPreference = { key: 'profile:owner:settings', value: { units: 'metric' }, updatedAt: '2026-12-19T08:00:00.000Z' };
+const importResult = await vaultStorage.importBatch({ records: [importRecord], preferences: [importPreference], outbox: [
+  { opId: 'record:import-record', entity: 'record', action: 'upsert', id: 'import-record', profileId: 'owner', payload: importRecord, updatedAt: importRecord.updatedAt },
+  { opId: 'preference:profile:owner:settings', entity: 'preference', action: 'upsert', id: importPreference.key, profileId: 'owner', payload: importPreference, updatedAt: importPreference.updatedAt }
+] });
+assert.equal(importResult.puts, 4, 'Encrypted backup import must batch records, preferences and their outbox entries');
+assert.equal(capturedVaultBatch.puts.filter(item => item.kind === 'records').length, 1);
+assert.equal(capturedVaultBatch.puts.filter(item => item.kind === 'preferences').length, 1);
+assert.equal(capturedVaultBatch.puts.filter(item => item.kind === 'outbox').length, 2);
+assert.throws(() => vaultStorage.importBatch({ records: [importRecord, importRecord] }), /identificadores inválidos o duplicados/, 'Duplicate imported records must be rejected before mutation');
+assert.ok(app.includes('await storage.importBatch({records:importedRecords,preferences,outbox:importedOutbox.map'), 'Encrypted restore route must call the atomic encrypted import implementation');
 
 console.log('PASS: all local ES module imports, service-worker cache assets, HTML references, Firebase Rules path and deployment artifacts exist.');
 
