@@ -109,16 +109,19 @@ export function buildRankSnapshot(records, { now = new Date(), profileId } = {})
   };
 }
 
-export function buildRankLeaderboard(entries, { limit = 100, visibility = "all" } = {}) {
+export function buildRankLeaderboard(entries, { limit = 100, visibility = "all", period = "global" } = {}) {
+  const periodFields = { global: "xp", weekly: "weeklyXp", season: "seasonXp" };
+  const scoreField = periodFields[period];
+  if (!scoreField) throw new RangeError("Unsupported RANK leaderboard period.");
   const safeLimit = Math.max(1, Math.min(100, Math.floor(Number(limit) || 100)));
   const unique = new Map();
   for (const entry of entries || []) {
     if (!entry || typeof entry.uid !== "string" || !entry.uid || unique.has(entry.uid)) continue;
     if (visibility === "opt-in" && entry.publicVisible !== true) continue;
     const alias = sanitizeRankAlias(entry.alias);
-    const xp = Number(entry.xp);
-    if (!alias.valid || !Number.isSafeInteger(xp) || xp < 0) continue;
-    unique.set(entry.uid, { alias: alias.alias, xp, tier: getRankTier(xp).name });
+    const score = Number(entry[scoreField] ?? (period === "global" ? entry.xp : 0));
+    if (!alias.valid || !Number.isSafeInteger(score) || score < 0) continue;
+    unique.set(entry.uid, { alias: alias.alias, xp: score, tier: getRankTier(score).name });
   }
   return [...unique.values()]
     .sort((a, b) => b.xp - a.xp || a.alias.localeCompare(b.alias, "en"))
@@ -126,4 +129,10 @@ export function buildRankLeaderboard(entries, { limit = 100, visibility = "all" 
     .map((entry, index) => ({ position: index + 1, alias: entry.alias, xp: entry.xp, tier: entry.tier }));
 }
 
-// The personal progression engine is the single XP source; RANK never reads clinical fields.
+export function buildRankLeaderboards(entries, { limit = 100, visibility = "all" } = {}) {
+  return {
+    global: buildRankLeaderboard(entries, { limit, visibility, period: "global" }),
+    weekly: buildRankLeaderboard(entries, { limit, visibility, period: "weekly" }),
+    season: buildRankLeaderboard(entries, { limit, visibility, period: "season" })
+  };
+}
