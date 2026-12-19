@@ -358,9 +358,15 @@ export function updateWeeklyPlanDraft(plan, updates = {}, recipeFallback = null)
   if (!allowedDays.includes(day) || !allowedMeals.includes(meal) || !Number.isInteger(servingsValue) || servingsValue < 1 || servingsValue > 30) return null;
   const recipeData = data.recipeSnapshot || recipeFallback?.data || null;
   const recipeSnapshot = data.recipeSnapshot || (recipeData ? { ...recipeData } : null);
+  const previousServings = Math.max(1, n(data.servings) || 1);
   const nutritionSnapshot = recipeData
     ? buildPlannedNutritionSnapshot({ data: recipeData }, servingsValue)
-    : (data.nutritionSnapshot || null);
+    : data.nutritionSnapshot && typeof data.nutritionSnapshot === "object"
+      ? Object.fromEntries(["calories", "protein", "carbs", "fat", "cost"].map(key => {
+          const value = n(data.nutritionSnapshot[key]);
+          return [key, value === null ? null : Number((value * servingsValue / previousServings).toFixed(2))];
+        }))
+      : (data.nutritionSnapshot || null);
   return { ...plan, data: { ...data, day, meal, servings: servingsValue,
     ...(recipeSnapshot ? { recipeSnapshot } : {}),
     ...(nutritionSnapshot ? { nutritionSnapshot } : {})
