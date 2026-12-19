@@ -924,3 +924,20 @@ body[data-experience-mode="advanced"] .module-card [data-advanced-only]{display:
 .family-pin-dialog .family-pin-confirm-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:8px}
 .family-pin-dialog .family-pin-confirm-actions button{min-height:44px}
 @media(max-width:520px){.family-pin-dialog .family-pin-confirm-actions{display:grid;grid-template-columns:1fr 1fr}.family-pin-dialog .family-pin-confirm-actions button{width:100%;min-height:48px;padding-inline:8px}}
+
+
+/* NIÚMI — formularios de registro legibles y táctiles en móvil */
+@media(max-width:700px){
+  #recordForm .form-grid{grid-template-columns:minmax(0,1fr);gap:13px}
+  #recordForm .field{min-width:0;gap:7px;margin-bottom:2px}
+  #recordForm .field label{font-size:12px;line-height:1.4}
+  #recordForm .field input,
+  #recordForm .field select,
+  #recordForm .field textarea{
+    min-height:48px;padding:12px 13px;font-size:16px;line-height:1.35;border-radius:11px
+  }
+  #recordForm .field textarea{min-height:104px}
+  #recordForm .btn-row{gap:9px}
+  #recordForm .btn-row .btn{min-height:46px;flex:1 1 145px;font-size:12px}
+}
+@media(max-width:380px){#recordForm .btn-row .btn{flex-basis:100%}}
