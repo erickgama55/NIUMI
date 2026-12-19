@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {
   analyzeWeeklyMenuNeeds, buildWeeklyShoppingList, buildEmergencyWeeklyMeals,
-  generateWeeklyMenu, summarizeMenuInventory, buildSmartMealCandidates, buildPlannedNutritionSnapshot
+  generateWeeklyMenu, summarizeMenuInventory, buildSmartMealCandidates, buildPlannedNutritionSnapshot, filterDuplicateWeeklyPlans
 } from "../weekly-menu-engine.mjs";
 
 const recipe = (id, name, ingredients, servings = 2, macros = {}) => ({
@@ -232,5 +232,27 @@ assert.deepEqual(buildPlannedNutritionSnapshot({ data: personalSavedRecipe.data 
 assert.deepEqual(buildPlannedNutritionSnapshot({ data: { servings: 2, calories: 500 } }, 3), {
   calories: 750, protein: null, carbs: null, fat: null, cost: null
 }, "Unknown nutrients must remain null in the snapshot.");
+
+
+
+const existingWeekly = [
+  { id: "old-1", kind: "plansemanal", profileId: "owner", data: { weekOf: "2026-12-21", day: "Lunes", meal: "Comida", recipeId: "saved-personal" } },
+  { id: "paty-1", kind: "plansemanal", profileId: "paty", data: { weekOf: "2026-12-21", day: "Lunes", meal: "Comida", recipeId: "paty-recipe" } }
+];
+const proposedWeekly = [
+  { kind: "plansemanal", data: { weekOf: "2026-12-21", day: "Lunes", meal: "Comida", recipeId: "saved-personal" } },
+  { kind: "plansemanal", data: { weekOf: "2026-12-21", day: "Lunes", meal: "Comida", recipeId: "saved-personal" } },
+  { kind: "plansemanal", data: { weekOf: "2026-12-21", day: "Lunes", meal: "Comida", recipeId: "another-recipe" } },
+  { kind: "plansemanal", data: { weekOf: "2026-12-28", day: "Lunes", meal: "Comida", recipeId: "saved-personal" } },
+  { kind: "plansemanal", data: { weekOf: "2026-12-21", day: "Martes", meal: "Comida", recipeId: "saved-personal" } },
+  { kind: "plansemanal", data: { weekOf: "2026-12-21", day: "Lunes", meal: "Comida", recipeId: "paty-recipe" } }
+];
+const dedupedOwner = filterDuplicateWeeklyPlans(existingWeekly, proposedWeekly, "owner");
+assert.equal(dedupedOwner.duplicates.length, 2, "Existing slots and repeated candidates in one batch must be rejected.");
+assert.equal(dedupedOwner.accepted.length, 4, "Different recipes, weeks, days, and profile-specific plans remain eligible.");
+const dedupedPaty = filterDuplicateWeeklyPlans(existingWeekly, [proposedWeekly[5]], "paty");
+assert.equal(dedupedPaty.accepted.length, 0, "A profile must detect its own existing plan.");
+const noRecipeId = filterDuplicateWeeklyPlans(existingWeekly, [{ kind: "plansemanal", data: { weekOf: "2026-12-21", day: "Lunes", meal: "Comida" } }], "owner");
+assert.equal(noRecipeId.accepted.length, 1, "Entries without recipe IDs are not deduplicated heuristically.");
 
 console.log("NIÚMI weekly menu engine: PASS");
