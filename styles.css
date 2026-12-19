@@ -633,3 +633,18 @@ body[data-experience-mode="advanced"] .module-card [data-advanced-only]{display:
 .home-weekly-day b{color:#62645c;font-weight:600}
 .home-weekly-note{display:block;margin-top:10px;color:#9a998f;font-size:9px;line-height:1.5}
 @media(max-width:500px){.home-weekly-days{grid-template-columns:1fr}}
+
+/* NIÚMI — conciliación de nutrición planeada y consumida */
+.home-weekly-reconcile{margin-top:13px;padding-top:12px;border-top:1px solid #eeeae1}
+.home-weekly-reconcile> b{display:block;font-size:10px;color:#5d5f57}
+.home-weekly-reconcile>small{display:block;margin-top:4px;color:#99988e;font-size:9px}
+.home-weekly-deltas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:9px}
+.home-weekly-delta{display:flex;flex-direction:column;gap:4px;padding:9px;border:1px solid #eeeae1;border-radius:8px;min-width:0}
+.home-weekly-delta span{font-size:9px;color:#777970}
+.home-weekly-delta b{font-size:10px;overflow-wrap:anywhere}
+.home-weekly-delta small{font-size:8px;line-height:1.45;color:#929188}
+.home-weekly-delta.is-over b{color:#956d42}
+.home-weekly-delta.is-under b{color:#687d62}
+.home-weekly-delta.is-even b{color:#687d62}
+.home-weekly-delta.is-unknown b{color:#999}
+@media(max-width:500px){.home-weekly-deltas{grid-template-columns:1fr}}
