@@ -153,30 +153,12 @@ service cloud.firestore {
       allow create, update: if signedIn()
         && request.auth.uid == uid
         && activeMember('niumioax-main')
-        && profileId.matches('^[a-zA-Z0-9_-]{1,64}
-    match /{document=**} {
-      allow read, write: if false;
-    }
-  }
-}
-)
+        && profileId.matches('^[a-zA-Z0-9_-]{1,64}$')
         && request.resource.data.profileId == profileId
         && request.resource.data.alias is string
-        && request.resource.data.alias.matches('^[A-Za-z0-9_-]{3,20}
-    match /{document=**} {
-      allow read, write: if false;
-    }
-  }
-}
-)
+        && request.resource.data.alias.matches('^[A-Za-z0-9_-]{3,20}$')
         && request.resource.data.aliasKey == request.resource.data.alias.lower()
-        && request.resource.data.aliasKey.matches('^[a-z0-9_-]{3,20}
-    match /{document=**} {
-      allow read, write: if false;
-    }
-  }
-}
-)
+        && request.resource.data.aliasKey.matches('^[a-z0-9_-]{3,20}$')
         && request.resource.data.ownerToken is string
         && request.resource.data.ownerToken.size() == 36
         && request.resource.data.updatedAt is timestamp
@@ -186,34 +168,23 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/rankAliases/$(request.resource.data.aliasKey)).data.ownerToken == request.resource.data.ownerToken
         && (!exists(/databases/$(database)/documents/users/$(uid)/rankProfiles/$(profileId))
           || get(/databases/$(database)/documents/users/$(uid)/rankProfiles/$(profileId)).data.ownerToken == request.resource.data.ownerToken)
-        && ( !exists(/databases/$(database)/documents/users/$(uid)/rankProfiles/$(profileId))
+        && (!exists(/databases/$(database)/documents/users/$(uid)/rankProfiles/$(profileId))
           || get(/databases/$(database)/documents/users/$(uid)/rankProfiles/$(profileId)).data.aliasKey == request.resource.data.aliasKey
-          || !existsAfter(/databases/$(database)/documents/rankAliases/$(resource.data.aliasKey)) );
+          || !existsAfter(/databases/$(database)/documents/rankAliases/$(resource.data.aliasKey)));
       allow delete: if false;
     }
 
     match /rankAliases/{aliasKey} {
       allow get, list: if activeMember('niumioax-main');
       allow create: if activeMember('niumioax-main')
-        && aliasKey.matches('^[a-z0-9_-]{3,20}
-    match /{document=**} {
-      allow read, write: if false;
-    }
-  }
-}
-)
+        && aliasKey.matches('^[a-z0-9_-]{3,20}$')
         && request.resource.data.alias is string
-        && request.resource.data.alias.matches('^[A-Za-z0-9_-]{3,20}
-    match /{document=**} {
-      allow read, write: if false;
-    }
-  }
-}
-)
+        && request.resource.data.alias.matches('^[A-Za-z0-9_-]{3,20}$')
         && request.resource.data.alias.lower() == aliasKey
         && request.resource.data.aliasKey == aliasKey
         && request.resource.data.profileId is string
-        && request.resource.data.profileId.matches('^[a-zA-Z0-9_-]{1,64}
+        && request.resource.data.profileId.matches('^[a-zA-Z0-9_-]{1,64}$')
+        && request.resource.data.ownerToken is string
         && request.resource.data.ownerToken.size() == 36
         && request.resource.data.createdAt is timestamp
         && request.resource.data.keys().hasOnly(['alias', 'aliasKey', 'ownerToken', 'profileId', 'createdAt'])
