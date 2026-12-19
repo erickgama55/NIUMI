@@ -12,7 +12,9 @@ assert.equal(shouldApplyRemoteRecord(newer, local, true), false, "Pending local 
 assert.equal(shouldApplyRemoteRecord(newer, local, false), true, "A newer remote record must be applied");
 assert.equal(shouldApplyRemoteRecord(older, local, false), false, "An older remote record must not overwrite local data");
 assert.equal(shouldApplyRemoteRecord(tie, local, false), true, "Equal timestamps preserve the established remote-wins tie rule");
-assert.equal(shouldApplyRemoteRecord({ ...newer, _deleted: true }, local, false), true, "A remote tombstone must be applied when no local operation is pending");
+assert.equal(shouldApplyRemoteRecord({ ...newer, _deleted: true }, local, false), true, "A newer remote tombstone must be applied");
+assert.equal(shouldApplyRemoteRecord({ ...older, _deleted: true }, local, false), false, "An older remote tombstone must not erase a newer local edit");
+assert.equal(shouldApplyRemoteRecord({ ...tie, _deleted: true }, local, false), true, "An equal-time remote tombstone follows the established remote-wins tie rule");
 assert.equal(shouldApplyRemoteRecord({ ...newer, _deleted: true }, local, true), false, "A remote tombstone must not erase a pending local edit");
 assert.equal(shouldApplyRemoteRecord(newer, null, false), true, "A valid remote record must populate an empty local store");
 
