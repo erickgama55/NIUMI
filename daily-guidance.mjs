@@ -54,7 +54,7 @@ export function buildDailySnapshot({records=[], nutritionTargets=null, waterGoal
     exercise:{sessionsToday:todays.filter(r=>r.kind==="ejercicio").length,lastAt:lastExercise?.createdAt||null,daysSince}
   };
 }
-export function buildDailyDecisionContext(snapshot={}, action={}, {records=[], now=new Date()}={}) {
+export function buildDailyDecisionContext(snapshot={}, action={}, {records=[], recovery=null, now=new Date()}={}) {
   const kinds=new Set((records||[]).filter(r=>{const t=Date.parse(r?.createdAt||"");return Number.isFinite(t)&&t<=new Date(now).getTime();}).map(r=>r.kind));
   const evidence=[];
   const add=(condition,label)=>{if(condition)evidence.push(label);};
@@ -64,7 +64,7 @@ export function buildDailyDecisionContext(snapshot={}, action={}, {records=[], n
       break;
     case "recovery":
       add(snapshot.sleep?.hours!==null&&snapshot.sleep?.hours!==undefined&&snapshot.sleep.hours<6,"Tu registro reciente muestra menos de 6 horas de sueño.");
-      add(kinds.has("recuperacion"),"Se consideró tu registro reciente de recuperación.");
+      add(isRecordFresh({recordedAt:recovery?.recordedAt},{now,maxAgeHours:36}),"Se consideró tu registro de recuperación de las últimas 36 horas.");
       break;
     case "planned_training":
       add(true,"Hay una sesión de entrenamiento confirmada en tu agenda para hoy.");
@@ -101,7 +101,7 @@ export function buildDailyDecisionContext(snapshot={}, action={}, {records=[], n
   return {
     evidence,
     coverage,
-    coverageLabel:available.length?available.join(" · "):"Aún no hay registros recientes para contextualizar el día",
+    coverageLabel:available.length?available.join(" · "):"No hay registros disponibles para contextualizar el día",
     generatedAt:new Date(now).toISOString(),
     isPersonalized:evidence.length>0
   };
