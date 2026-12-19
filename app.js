@@ -2186,6 +2186,7 @@ async function refreshSyncIndicator() {
   } catch (_) {}
 }
 function settleOutboxResult(sent, result) {
+  assertLegacyCloudSyncAllowed("la confirmación de operaciones pendientes");
   const stores = sent.entity === "record" ? [STORE, OUTBOX]
     : sent.entity === "preference" ? [PREF, OUTBOX] : [OUTBOX];
   return new Promise((resolve, reject) => {
