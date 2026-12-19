@@ -635,6 +635,31 @@ function nutritionTools(){return `<article class="module-card"><h3>Objetivos nut
 async function loadNutritionTools(){const profileId=activeProfileId;const [responses,config,target,history]=await Promise.all([getPref("assessmentResponses",profileId),getPref("personalizationConfig",profileId),getPref("nutritionTargets",profileId),getPref("nutritionTargetHistory",profileId)]);if(profileId!==activeProfileId)return;const status=$("#nutritionAssessmentStatus"),button=$("#calculateNutrition");if(button)button.disabled=config?.confirmed!==true;if(status){status.textContent=config?.confirmed===true?"Evaluación confirmada. Puedes generar una propuesta nueva para este perfil.":config?.evaluation?.status==="professional_review_required"?"La evaluación indica que necesitas revisión profesional; no se calcularán metas automáticas.":"Completa y confirma la evaluación en Perfil antes de generar metas nutricionales.";}const usableTarget = isNutritionTargetUsable(target, { profileId: activeProfileId, personalizationConfig: config });if(usableTarget)showNutritionTargets(target);else{const el=$("#nutritionTargets");if(el)el.textContent=target?"La meta anterior quedó pendiente: confirma una evaluación actual y genera una nueva propuesta para volver a utilizarla.":"Aún no hay una meta nutricional vigente para este perfil.";}const hist=$("#nutritionTargetHistory");if(hist){const rows=Array.isArray(history)?history.slice(-10).reverse():[];hist.innerHTML=rows.length?rows.map((x,i)=>`<div class="list-item"><div><b>Meta anterior ${rows.length-i}</b><small>${Number(x.calories)||"—"} kcal · P ${Number(x.protein)||"—"} g · C ${Number(x.carbs)||"—"} g · G ${Number(x.fat)||"—"} g</small><small>${x.archivedAt?new Date(x.archivedAt).toLocaleString("es-MX"):"Fecha no disponible"}</small></div></div>`).join(""):'<div class="empty-inline">No hay metas anteriores archivadas.</div>';}const dailyNutrition=summarizeDailyNutrition(await allRecords(profileId),{profileId,now:new Date()});if(profileId!==activeProfileId)return;const meals=dailyNutrition.meals,totals=dailyNutrition.totals;const todayEl=$("#nutritionToday");if(todayEl)todayEl.innerHTML=meals.length?`<div class="module-tiles">${[["Energía","calories","kcal"],["Proteína","protein","g"],["Carbohidratos","carbs","g"],["Grasas","fat","g"]].map(([label,key,unit])=>`<div class="tile"><span>${label}</span><b>${totals[key]?`${totals[key].estimated?"≈":""}${Math.round(totals[key].value)} ${unit}`:"Sin datos"}</b><small>${totals[key]?`${totals[key].known} de ${meals.length} comidas con dato${totals[key].estimated?` · ${totals[key].estimated} estimada(s)`:""}`:"No se registró este nutriente"}</small></div>`).join("")}</div>`:'Aún no hay comidas registradas hoy.';await refreshFoodFlowSummary("nutrition");}
 function showNutritionTargets(target){const el=$("#nutritionTargets");if(!el)return;const warnings=Array.isArray(target.warnings)?target.warnings:[];el.innerHTML=`<div class="module-tiles"><div class="tile"><span>Energía diaria estimada</span><b>${Math.round(target.calories)} kcal</b></div><div class="tile"><span>Proteína estimada</span><b>≈ ${Math.round(target.protein)} g</b></div><div class="tile"><span>Carbohidratos estimados</span><b>≈ ${Math.round(target.carbs)} g</b></div><div class="tile"><span>Grasas estimadas</span><b>≈ ${Math.round(target.fat)} g</b></div><div class="tile"><span>IMC orientativo</span><b>${target.bmi??"—"}</b></div><div class="tile"><span>Peso de referencia para proteína</span><b>${target.referenceWeight??"—"} kg</b></div></div><small>${esc(target.method||"Estimación basada en evaluación confirmada")} · ${esc(target.macroMethod||"Macronutrientes orientativos; revisar antes de adoptar")} · ${target.updatedAt?new Date(target.updatedAt).toLocaleString("es-MX"):"Fecha no disponible"}</small>${warnings.length?`<div class="notice warn"><b>Consideraciones</b><ul>${warnings.map(x=>`<li>${esc(x)}</li>`).join("")}</ul></div>`:""}`;}
 async function calculateNutrition(){const profileId=activeProfileId,assessmentResponses=await getPref("assessmentResponses",profileId);if(profileId!==activeProfileId)return;const personalizationConfig=await getPref("personalizationConfig",profileId);if(profileId!==activeProfileId)return;const result=buildAdaptiveNutritionTargets({assessmentResponses:assessmentResponses||{},personalizationConfig:personalizationConfig||{}});if(!result.ok){const status=$("#nutritionAssessmentStatus");if(status)status.textContent=result.message;toast(result.message);return;}const previous=await getPref("nutritionTargets",profileId);if(profileId!==activeProfileId)return;const historyValue=await getPref("nutritionTargetHistory",profileId);if(profileId!==activeProfileId)return;const history=Array.isArray(historyValue)?historyValue:[];if(previous&&Number.isFinite(Number(previous.calories)))history.push({...previous,archivedAt:new Date().toISOString(),profileId});const target={...result.target,profileId,source:"confirmed-assessment"};await setPref("nutritionTargetHistory",history,profileId);if(profileId!==activeProfileId)return;await setPref("nutritionTargets",target,profileId);if(profileId!==activeProfileId)return;showNutritionTargets(target);await loadNutritionTools();toast("Propuesta nutricional guardada en el perfil que inició el cálculo.");}
+async function publishRankAlias(alias,profileId){
+ if(!currentUser)throw new Error("Inicia sesión con una cuenta NIÚMI para publicar tu alias.");
+ if(!currentUser.emailVerified)throw new Error("Verifica el correo de tu cuenta antes de publicar el alias.");
+ await initializeFirebase();
+ if(!cloud||!currentUser?.uid)throw new Error("La conexión segura con Firebase no está disponible.");
+ if(!/^[a-zA-Z0-9_-]{1,64}$/.test(String(profileId)))throw new Error("El perfil activo no puede registrarse en RANK.");
+ const aliasKey=alias.toLowerCase();
+ const publicRef=doc(cloud,"rankAliases",aliasKey);
+ const identityRef=doc(cloud,"users",currentUser.uid,"rankProfiles",profileId);
+ await runTransaction(cloud,async transaction=>{
+  const [publicSnapshot,identitySnapshot]=await Promise.all([transaction.get(publicRef),transaction.get(identityRef)]);
+  const previous=identitySnapshot.exists()?identitySnapshot.data():null;
+  if(publicSnapshot.exists()&&(!previous||publicSnapshot.data().ownerToken!==previous.ownerToken))throw new Error("Ese alias ya está ocupado. Elige otro.");
+  const ownerToken=previous?.ownerToken||crypto.randomUUID();
+  const oldAliasKey=previous?.aliasKey||"";
+  let oldPublicSnapshot=null,oldPublicRef=null;
+  if(oldAliasKey&&oldAliasKey!==aliasKey){
+   oldPublicRef=doc(cloud,"rankAliases",oldAliasKey);
+   oldPublicSnapshot=await transaction.get(oldPublicRef);
+  }
+  transaction.set(identityRef,{alias,aliasKey,ownerToken,profileId,updatedAt:serverTimestamp()});
+  if(!publicSnapshot.exists())transaction.set(publicRef,{alias,aliasKey,ownerToken,createdAt:serverTimestamp()});
+  if(oldPublicSnapshot?.exists()&&oldPublicSnapshot.data().ownerToken===ownerToken)transaction.delete(oldPublicRef);
+ });
+}
 function bindRankIdentityControls(){
  const input=$("#rankAliasInput"),button=$("#saveRankAlias"),status=$("#rankAliasStatus");
  if(!input||!button||button.dataset.bound==="1")return;
@@ -646,12 +671,20 @@ function bindRankIdentityControls(){
   try{
    await setPref("rankSettings",{alias:alias.alias,updatedAt:new Date().toISOString()},profileId);
    if(profileId!==activeProfileId)return;
-   status.textContent="Alias guardado en este perfil. La publicación pública se habilitará al completar el registro seguro.";
-   toast("Alias de RANK guardado.");
+   try{
+    await publishRankAlias(alias.alias,profileId);
+    if(profileId!==activeProfileId)return;
+    status.textContent="Alias publicado. Los demás miembros de NIÚMI podrán identificarte únicamente con este alias.";
+    toast("Alias de RANK publicado.");
+   }catch(publicationError){
+    status.textContent="Alias guardado de forma privada. No se pudo publicar: "+String(publicationError?.message||publicationError);
+    toast("Alias guardado; publicación pendiente.");
+   }
   }catch(error){status.textContent="No se pudo guardar el alias: "+String(error?.message||error);toast("No se pudo guardar el alias.")}
   finally{button.disabled=false}
  });
 }
+
 function gamificationPage(){return `<div class="page-head"><div><p class="eyebrow">NIÚMI · COMPETITIVE WELLNESS</p><h2>RANK</h2><p>Compite con constancia. Avanza de rango sin poner tu salud en juego.</p></div><span class="pill rank-live-pill">RANK · SEASON SYSTEM</span></div><div id="gamificationContent"><div class="empty-inline">Preparando tu perfil competitivo…</div></div>`;}
 async function renderGamificationPage(){
  const host=$("#gamificationContent");if(!host)return;
