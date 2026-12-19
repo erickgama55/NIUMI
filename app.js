@@ -35,6 +35,7 @@ import { compareUpdatedAt, shouldPreferLocal, makeDeleteTombstone } from "./sync
 import { shouldApplyRemoteRecord, shouldApplyRemoteRemoval } from "./sync-remote-reconciliation.mjs";
 import { resolveOutboxSettlement } from "./sync-outbox-settlement.mjs";
 import { validateBackupOutboxConsistency } from "./backup-outbox-consistency.mjs";
+import { getSyncRetryDelay, shouldScheduleSyncRetry } from "./sync-retry-policy.mjs";
 import { assertCurrentProfilePreferenceKey, assertCurrentProfileRecord, isCurrentProfilePreferenceKey, isCurrentProfileOutbox, isCurrentProfileRecord, normalizeProfilePreferenceKey } from "./profile-isolation.mjs";
 import { isAllowedFitoEndpoint } from "./fito-endpoint-security.mjs";
 import { encryptBackupEnvelope, decryptBackupEnvelope } from "./backup-crypto.mjs";
@@ -77,7 +78,7 @@ async function loadFirebaseSDK(){
 }
 (()=>{"use strict";
 const firebaseConfig={apiKey:"AIzaSyCyhdz3UvD5nB3L0pYiVuBQW65Vyhw3G_w",authDomain:"niumioax.firebaseapp.com",projectId:"niumioax",storageBucket:"niumioax.firebasestorage.app",messagingSenderId:"1003692894925",appId:"1:1003692894925:web:076d341a28df6e3e359784"};
-let firebaseApp=null,auth=null,cloud=null,currentUser=null,currentMembership=null,localDataBlocked=false,localDataForeign=false,localDataUnclaimed=false,authBooting=true,signedOutByUser=false,cloudUnsub=null,prefsUnsub=null,membershipUnsub=null,syncBusy=false,syncRequested=false,syncAllowed=false,onlineHandler=null,visibilityHandler=null;
+let firebaseApp=null,auth=null,cloud=null,currentUser=null,currentMembership=null,localDataBlocked=false,localDataForeign=false,localDataUnclaimed=false,authBooting=true,signedOutByUser=false,cloudUnsub=null,prefsUnsub=null,membershipUnsub=null,syncBusy=false,syncRequested=false,syncAllowed=false,onlineHandler=null,visibilityHandler=null,syncRetryTimer=null,syncRetryAttempt=0;
 const NIUMI_GROUP_ID="niumioax-main";
 const APP_VERSION="3.3.0-integral-wellbeing",DB="niumi_integral_10",VER=8,STORE="records",PREF="prefs",OUTBOX="outbox",VAULT="vaultMeta";
 let vaultDescriptor=null,vaultSessionKey=null,vaultRuntime=null,vaultRememberDeviceUntil=null,vaultPlaintextPurged=false,vaultLifecycle=null,vaultVisibilityHandler=null,vaultPageHideHandler=null,vaultShield=null,vaultRestorePlan=null;
@@ -2280,6 +2281,31 @@ async function applyRemotePreference(remote) {
     await putPrefLocal(canonicalKey, remote.value, remote.updatedAt);
   }
 }
+function clearSyncRetry(resetAttempts=false) {
+  if(syncRetryTimer!==null){clearTimeout(syncRetryTimer);syncRetryTimer=null;}
+  if(resetAttempts)syncRetryAttempt=0;
+}
+function scheduleSyncRetry() {
+  const attempt=syncRetryAttempt+1;
+  if(!shouldScheduleSyncRetry({
+    online: navigator.onLine,
+    authenticated: !!currentUser,
+    activeMembership: currentMembership?.status==="active",
+    attempt,
+    timerPending: syncRetryTimer!==null
+  })) return false;
+  const delay=getSyncRetryDelay(attempt);
+  syncRetryAttempt=attempt;
+  syncRetryTimer=setTimeout(()=>{
+    syncRetryTimer=null;
+    if(!navigator.onLine||!currentUser||currentMembership?.status!=="active")return;
+    flushOutbox().catch(error=>{
+      console.warn("NIÚMI sync retry:",error);
+      setCloudStatus("Sincronización pendiente · se volverá a intentar automáticamente.");
+    });
+  },delay);
+  return true;
+}
 async function flushOutbox() {
   assertLegacyCloudSyncAllowed("el envío de operaciones pendientes");
   if (familyProfiles.some(p => p.id !== "owner")) { setCloudStatus("Se detectaron perfiles locales heredados. La sincronización queda pausada hasta migrar cada perfil individualmente."); return; }
@@ -2368,9 +2394,13 @@ async function flushOutbox() {
     }
     for(const profileId of rankProfilesToInvalidate){try{await callRankWorker("rank-invalidate",profileId)}catch(error){console.warn("NIÚMI RANK cache invalidation:",error)}}
     await registerDevice(currentUser);
+    clearSyncRetry(true);
     setCloudStatus((await getAllOutbox()).filter(op=>isCurrentProfileOutbox(op,activeProfileId,legacyProfilesArchive.length>0)).length
       ? "Quedan cambios pendientes; se reintentará automáticamente."
       : "Sincronización completa · todos los cambios enviados");
+  } catch(error) {
+    scheduleSyncRetry();
+    throw error;
   } finally {
     syncBusy = false;
     refreshSyncIndicator();
@@ -2578,6 +2608,7 @@ function bindConnectivity() {
   }
   onlineHandler = () => {
     if (navigator.onLine && currentUser) {
+      clearSyncRetry(true);
       setCloudStatus("Conexión recuperada · sincronizando…");
       (cloudUnsub ? flushOutbox() : mergeCloudData(currentUser)).catch(e => {
         console.warn(e);
