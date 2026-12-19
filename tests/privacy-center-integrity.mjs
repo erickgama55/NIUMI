@@ -36,6 +36,9 @@ assert.ok(app.includes('function getPref(key,profileId=activeProfileId)'), 'Pref
 assert.ok(app.includes('function setPref(key,value,profileId=activeProfileId)'), 'Preference writes must support an explicit profile scope');
 assert.ok(app.includes('function allRecords(profileId=activeProfileId)'), 'Record reads must support an explicit profile scope');
 assert.ok(app.includes('setPref("nutritionTargets",target,profileId)'), 'Nutrition targets must be written to the profile that initiated the calculation');
+assert.ok(app.includes('async function loadSmartMealPlanner(){const profileId=activeProfileId'), 'Smart meal planning must capture its initiating profile');
+assert.ok(app.includes('getPref("nutritionTargets",profileId)'), 'Smart meal planning must read nutrition targets from its initiating profile');
+assert.ok(app.includes('source:"smart-meals"},profileId)'), 'Smart meal actions must save records to the initiating profile');
 assert.ok(app.includes('createFamilyAccessWithOwner(master,vaultSessionKey)'), 'Initial family setup must create an owner data-key descriptor wrapped by the vault');
 assert.ok(app.includes('addFamilyProfileWithDataKey(state,{name,pin},keyring)'), 'New family profiles must receive independent data-key descriptors');
 assert.ok(app.includes('ensureFamilyProfileDataKeys(state,keyring)'), 'Legacy family states must be upgraded after administrator authentication');
