@@ -2244,14 +2244,16 @@ async function applyRemoteRecord(remote) {
 async function applyRemoteRemoval(id) {
   assertLegacyCloudSyncAllowed("la aplicación de eliminaciones remotas");
   const pending = (await getAllOutbox()).some(op => isCurrentProfileOutbox(op,activeProfileId,legacyProfilesArchive.length>0) && op.entity === "record" && op.id === id);
-  if (pending) return;
-  const local=await getRecord(id);if(!local)return;
+  if (pending) return null;
+  const local=await getRecord(id);if(!local)return null;
+  const profileId=typeof local.profileId==="string"&&local.profileId?local.profileId:activeProfileId;
   await new Promise((resolve, reject) => {
     const tx = db.transaction(STORE, "readwrite");
     tx.objectStore(STORE).delete(id);
     tx.oncomplete = resolve;
     tx.onerror = () => reject(tx.error);
   });
+  return profileId;
 }
 async function applyRemotePreference(remote) {
   assertLegacyCloudSyncAllowed("la aplicación de preferencias remotas");
@@ -2502,8 +2504,12 @@ async function mergeCloudData(user) {
             ? remoteRecord.profileId
             : activeProfileId;
           rankProfilesToInvalidate.add(profileId);
-          if (change.type === "removed") await applyRemoteRemoval(change.doc.id);
-          else await applyRemoteRecord(remoteRecord);
+          if (change.type === "removed") {
+            const removedProfileId = await applyRemoteRemoval(change.doc.id);
+            if (removedProfileId) rankProfilesToInvalidate.add(removedProfileId);
+          } else {
+            await applyRemoteRecord(remoteRecord);
+          }
         }));
         for (const profileId of rankProfilesToInvalidate) {
           try { await callRankWorker("rank-invalidate", profileId); }
