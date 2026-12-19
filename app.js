@@ -745,7 +745,7 @@ function renderRankCommunity(community){
 function renderRankBoard(host,rows){
  if(!host)return;
  if(!Array.isArray(rows)||!rows.length){host.innerHTML='<div class="empty-inline">Aún no hay puntuaciones disponibles. Los participantes deben actualizar su RANK.</div>';return}
- host.innerHTML=rows.slice(0,100).map(item=>'<div class="rank-score-row"><span class="rank-score-position">#'+Number(item.position||0)+'</span><b>'+esc(item.alias)+'</b><span>'+Number(item.xp||0).toLocaleString("es-MX")+' XP</span><small>'+esc(item.tier||"Rookie")+'</small></div>').join("");
+ host.innerHTML=rows.slice(0,100).map(item=>{const updated=Date.parse(item.updatedAt),updatedLabel=Number.isFinite(updated)?new Date(updated).toLocaleString("es-MX",{dateStyle:"short",timeStyle:"short"}):"Sin fecha";return '<div class="rank-score-row"><span class="rank-score-position">#'+Number(item.position||0)+'</span><b>'+esc(item.alias)+'</b><span>'+Number(item.xp||0).toLocaleString("es-MX")+' XP</span><small>'+esc(item.tier||"Rookie")+'</small><small class="rank-score-updated" title="Última actualización de puntuación">Actualizado: '+esc(updatedLabel)+'</small></div>'}).join("");
 }
 async function refreshRankLeaderboards(refreshOwn=false){
  const profileId=activeProfileId,status=$("#rankWorkerStatus"),buttons=[$("#refreshRankScore"),$("#loadRankLeaderboards")];
