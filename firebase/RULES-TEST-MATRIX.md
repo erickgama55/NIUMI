@@ -54,7 +54,7 @@ Las reglas de usuario se limitan intencionalmente a `records`, `preferences` y `
 
 | Actor | Operación | Resultado esperado |
 |---|---|---|
-| Miembro A verificado y activo | Leer/listar `rankAliases` | Permitido; solo alias, clave de alias y token opaco |
+| Miembro A verificado y activo | Leer/listar `rankAliases` | Permitido; solo alias, clave de alias y token opaco, sin profileId |
 | Miembro A verificado y activo | Crear alias libre junto con su identidad privada en una transacción | Permitido |
 | Miembro A verificado y activo | Registrar alias ya reservado por B | Denegado |
 | Miembro A verificado y activo | Crear alias sin identidad privada correspondiente | Denegado |
@@ -65,4 +65,8 @@ Las reglas de usuario se limitan intencionalmente a `records`, `preferences` y `
 | Usuario sin membresía o miembro revocado | Leer o escribir alias públicos o identidad RANK | Denegado |
 | Cualquier usuario | Publicar email, UID, nombre real o campos extra en alias público | Denegado por esquema estricto |
 
-El documento público `rankAliases/{aliasKey}` no contiene UID, correo ni identificador de perfil. La relación de propiedad queda en `users/{uid}/rankProfiles/{profileId}`, accesible solo al UID autenticado. La reserva, publicación y cambio de alias deben ejecutarse como una única transacción Firestore. La puntuación competitiva todavía no se escribe en esta colección ni se confía al cliente.
+El documento público `rankAliases/{aliasKey}` contiene únicamente alias, clave, token opaco y fecha; no contiene UID, correo ni identificador de perfil. La relación de propiedad queda en `users/{uid}/rankProfiles/{profileId}` y `users/{uid}/rankAliasClaims/{aliasKey}`, ambas privadas y accesibles solo al UID autenticado. La reserva, publicación y cambio de alias deben ejecutarse como una única transacción Firestore. La puntuación competitiva todavía no se escribe en esta colección ni se confía al cliente.
+
+| Miembro A verificado y activo | Leer/listar `users/A/rankAliasClaims` | Denegado |
+| Miembro A verificado y activo | Crear claim privado y alias público en transacción | Permitido |
+| Miembro A verificado y activo | Publicar alias público sin claim privado coincidente | Denegado |
