@@ -2582,7 +2582,8 @@ async function mergeCloudData(user) {
     setCloudStatus("Cuenta conectada · escuchando cambios");
     toast("Datos locales y nube comparados.");
   } catch (error) {
-    syncAllowed = false;
+    // Keep the retry path enabled after ownership and membership have been verified.
+    syncAllowed = !!currentUser && currentMembership?.status==="active" && !vaultDescriptor && !localDataBlocked && !familyProfiles.some(profile => profile.id !== "owner");
     console.error("NIÚMI sync:", error);
     setCloudStatus(error?.message || "No se pudo completar la sincronización. Tus datos locales siguen disponibles.");
     toast(error?.message || "Error de sincronización. Se conservaron los datos locales.");
