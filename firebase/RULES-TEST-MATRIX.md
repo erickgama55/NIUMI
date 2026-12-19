@@ -49,3 +49,20 @@ Estas pruebas deben ejecutarse con Firebase Emulator Suite o en un proyecto de p
 ## Rutas explícitas
 
 Las reglas de usuario se limitan intencionalmente a `records`, `preferences` y `devices`. El consentimiento `consents/fitoIA` tiene reglas propias. No se usa un comodín recursivo bajo `users/{uid}` porque se superpondría con el consentimiento y podría volver a permitir operaciones que su regla específica prohíbe.
+
+## RANK — identidad pública por alias
+
+| Actor | Operación | Resultado esperado |
+|---|---|---|
+| Miembro A verificado y activo | Leer/listar `rankAliases` | Permitido; solo alias, clave de alias y token opaco |
+| Miembro A verificado y activo | Crear alias libre junto con su identidad privada en una transacción | Permitido |
+| Miembro A verificado y activo | Registrar alias ya reservado por B | Denegado |
+| Miembro A verificado y activo | Crear alias sin identidad privada correspondiente | Denegado |
+| Miembro A verificado y activo | Cambiar alias propio creando el nuevo y retirando el anterior en una transacción | Permitido |
+| Miembro A verificado y activo | Modificar o borrar directamente un alias público | Denegado |
+| Miembro A verificado y activo | Leer identidad privada de otro UID | Denegado |
+| Miembro A verificado y activo | Leer/listar identidades privadas de perfiles | Denegado salvo lectura individual propia |
+| Usuario sin membresía o miembro revocado | Leer o escribir alias públicos o identidad RANK | Denegado |
+| Cualquier usuario | Publicar email, UID, nombre real o campos extra en alias público | Denegado por esquema estricto |
+
+El documento público `rankAliases/{aliasKey}` no contiene UID, correo ni identificador de perfil. La relación de propiedad queda en `users/{uid}/rankProfiles/{profileId}`, accesible solo al UID autenticado. La reserva, publicación y cambio de alias deben ejecutarse como una única transacción Firestore. La puntuación competitiva todavía no se escribe en esta colección ni se confía al cliente.
