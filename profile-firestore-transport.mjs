@@ -21,7 +21,10 @@ export function createProfileFirestoreTransport({cloud,uid,doc,runTransaction}) 
       return runTransaction(cloud,async tx=>{
         const snap=await tx.get(ref),remote=snap.exists()?snap.data():null;
         if(operation.action==="delete") {
-          if(!remote||remote._deleted===true||compareUpdatedAt(operation,remote)>=0) {
+          // Tombstones are terminal in this sync protocol: stale devices cannot
+          // replace a newer deletion with an older timestamp.
+          if(remote?._deleted===true) return {outcome:"already-deleted",remote};
+          if(!remote||compareUpdatedAt(operation,remote)>=0) {
             const tombstone={...makeDeleteTombstone(operation.id,operation.updatedAt),
               id:operation.id,logicalId:operation.id,profileId:operation.profileId,documentId};
             tx.set(ref,tombstone);
@@ -30,6 +33,9 @@ export function createProfileFirestoreTransport({cloud,uid,doc,runTransaction}) 
           return {outcome:"remote-wins",remote};
         }
         if(operation.action!=="upsert") throw new Error("Unsupported profile record operation.");
+        // Restoring a tombstoned record requires a separate explicit restore
+        // protocol; ordinary upserts can never resurrect deleted data.
+        if(remote?._deleted===true) return {outcome:"already-deleted",remote};
         if(!remote||compareUpdatedAt(operation.payload,remote)>0) {
           const wire={...operation.payload,id:`${operation.profileId}::${encodeURIComponent(operation.id)}`,documentId};
           tx.set(ref,wire);
