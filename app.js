@@ -2344,10 +2344,11 @@ async function flushOutbox() {
           const snap = await transaction.get(ref);
           const remote = snap.exists() ? snap.data() : null;
           if (!remote || compareUpdatedAt({ updatedAt }, remote) >= 0) {
-            transaction.set(ref, makeDeleteTombstone(id, updatedAt));
+            transaction.set(ref, { ...makeDeleteTombstone(id, updatedAt), profileId: activeProfileId });
           }
         });
       }
+      rankProfilesToInvalidate.add(activeProfileId);
       await putPrefLocal("pendingDeletes", [], new Date().toISOString());
     }
     for(const profileId of rankProfilesToInvalidate){try{await callRankWorker("rank-invalidate",profileId)}catch(error){console.warn("NIÚMI RANK cache invalidation:",error)}}
