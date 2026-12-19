@@ -21,12 +21,13 @@ function personalRecipeOptions(records,remaining,inventory,constraints){
   return [{id:record.id,meal:"Personal",name:String(data.name||"Receta personal"),kcal:Math.round(kcal),protein:Number(protein.toFixed(1)),minutes:numeric(data.minutes)?Number(data.minutes):null,cost:cost===null?null:Number(cost.toFixed(2)),score:Number(score.toFixed(1)),ingredients:names,origin:"personal",stockMatch:matchMealInventory({ingredients:names},inventory)}];
  });
 }
-export function buildNextMealGuidance({records=[],targets=null,assessment=null,costOverrides={},now=new Date()}={}){
+export function buildNextMealGuidance({records=[],profileId="owner",targets=null,assessment=null,costOverrides={},now=new Date()}={}){
+ const scopedRecords=records.filter(record=>(record?.profileId||"owner")===profileId);
  const current=now instanceof Date?now:new Date(now),today=localDay(current);
  if(!today||!Number.isFinite(current.getTime()))return {status:"invalid_date"};
  const targetCalories=targets?.calories,targetProtein=targets?.protein;
  if(targets?.source!=="confirmed-assessment"||!numeric(targetCalories)||Number(targetCalories)<=0||!numeric(targetProtein)||Number(targetProtein)<=0)return {status:"targets_unconfirmed"};
- const meals=records.filter(record=>record?.kind==="nutricion"&&localDay(record.createdAt)===today&&Date.parse(record.createdAt)<=current.getTime());
+ const meals=scopedRecords.filter(record=>record?.kind==="nutricion"&&localDay(record.createdAt)===today&&Date.parse(record.createdAt)<=current.getTime());
  if(!meals.length)return {status:"no_meals"};
  const missing=[];for(const key of ["calories","protein"])if(meals.some(record=>!numeric(record.data?.[key])))missing.push(key);
  if(missing.length)return {status:"incomplete_data",missing,mealCount:meals.length};
@@ -37,9 +38,9 @@ export function buildNextMealGuidance({records=[],targets=null,assessment=null,c
  const mealType=preferred.find(type=>!logged.has(normalize(type)));
  if(!mealType)return {status:"all_meals_logged",consumed,remaining,mealCount:meals.length};
  const hard=assessment?.confirmed===true?assessment.evaluation?.hardConstraints||{}:{};
- const inventory=records.filter(record=>record?.kind==="inventario"&&record.data?.status==="Disponible").map(record=>record.data?.product||record.data?.name).filter(Boolean);
+ const inventory=scopedRecords.filter(record=>record?.kind==="inventario"&&record.data?.status==="Disponible").map(record=>record.data?.product||record.data?.name).filter(Boolean);
  const library=rankMealOptions(mealType,remaining,Infinity,"",costOverrides,hard).map(meal=>({...meal,origin:"library",stockMatch:matchMealInventory(meal,inventory)}));
- const personal=personalRecipeOptions(records,remaining,inventory,hard);
+ const personal=personalRecipeOptions(scopedRecords,remaining,inventory,hard);
  const ranked=[...library,...personal].sort((a,b)=>b.stockMatch.matchedCount-a.stockMatch.matchedCount||a.score-b.score).slice(0,2);
  if(!ranked.length)return {status:"no_options",mealType,consumed,remaining,mealCount:meals.length};
  return {status:"ready",mealType,consumed,remaining,mealCount:meals.length,options:ranked,inventoryAvailable:inventory.length>0};
