@@ -98,7 +98,7 @@ assert.equal(importResult.puts, 4, 'Encrypted backup import must batch records, 
 assert.equal(capturedVaultBatch.puts.filter(item => item.kind === 'records').length, 1);
 assert.equal(capturedVaultBatch.puts.filter(item => item.kind === 'preferences').length, 1);
 assert.equal(capturedVaultBatch.puts.filter(item => item.kind === 'outbox').length, 2);
-assert.throws(() => vaultStorage.importBatch({ records: [importRecord, importRecord] }), /identificadores inválidos o duplicados/, 'Duplicate imported records must be rejected before mutation');
+await assert.rejects(vaultStorage.importBatch({ records: [importRecord, importRecord] }), /identificadores inválidos o duplicados/, 'Duplicate imported records must be rejected before mutation');
 assert.ok(app.includes('await storage.importBatch({records:importedRecords,preferences,outbox:importedOutbox.map'), 'Encrypted restore route must call the atomic encrypted import implementation');
 
 console.log('PASS: all local ES module imports, service-worker cache assets, HTML references, Firebase Rules path and deployment artifacts exist.');
