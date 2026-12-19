@@ -50,6 +50,14 @@ assert.match(app, /quickFavorites/, 'Quick registration favorites must be saved 
 assert.match(app, /data-quick-repeat/, 'Recent records must be reusable from quick registration');
 assert.match(css, /\.quick-action-fab/, 'Quick registration button must be styled');
 assert.match(css, /\.quick-action-sheet/, 'Quick registration sheet must be styled responsively');
+assert.match(css, /\.mobile-bar button\{[^}]*min-height:48px/, 'Mobile navigation buttons must keep a minimum 48px touch target');
+assert.match(css, /\.quick-action-close\{[^}]*width:44px;height:44px/, 'Quick-entry close control must meet the 44px touch target');
+assert.match(css, /\.quick-action-back\{[^}]*min-height:44px/, 'Quick-entry back control must meet the 44px touch target');
+assert.match(css, /\.quick-action-favorite-chip\{[^}]*min-height:44px/, 'Quick-entry favorite controls must meet the 44px touch target');
+assert.match(css, /\.quick-action-recent-item\{[^}]*min-height:48px/, 'Quick-entry recent-record controls must meet the 48px touch target');
+assert.match(app, /<h2 id="quickActionTitle" tabindex="-1">/, 'The quick-entry dialog heading must be programmatically focusable');
+assert.match(app, /const showHome=async\(returnFocus=false\)=>\{[\s\S]*?if\(returnFocus\)\$\("#quickActionTitle"\)\.focus\(\{preventScroll:true\}\)/, 'Returning to quick-entry categories must move focus out of the hidden form');
+assert.match(app, /\$\("#quickActionBack"\)\.addEventListener\("click",\(\)=>showHome\(true\)\)/, 'The back control must restore focus to the visible category heading');
 
 // Mobile navigation and quick-entry regression coverage.
 assert.match(html, /id="sidebarBackdrop"[^>]*hidden/, 'Mobile navigation must provide one initially hidden, persistent backdrop node');
