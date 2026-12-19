@@ -1276,7 +1276,27 @@ async function refreshDashboard(){
   const dailyMeals=weekDone.filter(r=>localDateKey(r.data.completedAt||r.createdAt)===today);
   const byDay=["Lunes","Martes","Miércoles","Jueves","Viernes","Sábado","Domingo"].map(day=>({day,items:weekPlans.filter(r=>String(r.data.day||"").toLocaleLowerCase("es-MX")===day.toLocaleLowerCase("es-MX"))}));
   const daysHtml=byDay.filter(x=>x.items.length).map(x=>'<div class="home-weekly-day"><b>'+x.day+'</b><span>'+x.items.filter(r=>r.data.completedAt||r.data.nutritionRecordId).length+'/'+x.items.length+' realizadas</span></div>').join("");
-  weekHost.innerHTML=weekPlans.length?'<div class="home-weekly-summary"><div><strong>'+weekDone.length+' / '+weekPlans.length+'</strong><span>comidas realizadas esta semana</span></div><b>'+pct+'%</b></div><div class="home-weekly-track" role="progressbar" aria-label="Cumplimiento de comidas planeadas" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+pct+'"><i style="width:'+pct+'%"></i></div><div class="home-weekly-stats"><span><b>'+weekPending+'</b> pendientes</span><span><b>'+dailyMeals.length+'</b> registradas hoy</span></div><div class="home-weekly-days">'+daysHtml+'</div><small class="home-weekly-note">El avance cuenta únicamente las comidas marcadas como realizadas. No interpreta una comida pendiente como incumplimiento.</small>':'<div class="empty-inline">Aún no hay comidas planeadas para esta semana. Puedes organizar tu menú y darle seguimiento aquí.</div>';
+  const numeric=(value)=>value!==null&&value!==undefined&&value!==""&&Number.isFinite(Number(value));
+  const byId=new Map(all.map(record=>[record.id,record]));
+  const comparisons=weekDone.map(plan=>{
+   const actual=byId.get(plan.data?.nutritionRecordId);
+   if(!actual||actual.kind!=="nutricion")return null;
+   const recipe=byId.get(plan.data?.recipeId),snapshot=plan.data?.nutritionSnapshot||plan.data?.recipeSnapshot||null,planned={};
+   for(const key of ["calories","protein","carbs","fat"]){
+    if(snapshot&&numeric(snapshot[key]))planned[key]=Number(snapshot[key]);
+    else if(recipe?.kind==="recetas"&&numeric(recipe.data?.[key]))planned[key]=Number(recipe.data[key])*Math.max(1,Number(plan.data?.servings)||1)/Math.max(1,Number(recipe.data?.servings)||1);
+   }
+   return {planned,actual:actual.data||{}};
+  }).filter(Boolean);
+  const metricRows=[["calories","Calorías","kcal",0],["protein","Proteína","g",1],["carbs","Carbohidratos","g",1],["fat","Grasas","g",1]].map(([key,label,unit,digits])=>{
+   const pairs=comparisons.filter(row=>numeric(row.planned[key])&&numeric(row.actual[key]));
+   if(!pairs.length)return '<div class="home-weekly-delta is-unknown"><span>'+label+'</span><b>Sin datos comparables</b></div>';
+   const plannedTotal=pairs.reduce((sum,row)=>sum+Number(row.planned[key]),0),actualTotal=pairs.reduce((sum,row)=>sum+Number(row.actual[key]),0),delta=actualTotal-plannedTotal,abs=Math.abs(delta),direction=abs<Math.pow(10,-digits)/2?"En línea":delta>0?"Por encima":"Por debajo";
+   return '<div class="home-weekly-delta '+(abs<Math.pow(10,-digits)/2?'is-even':delta>0?'is-over':'is-under')+'"><span>'+label+'</span><b>'+direction+' · '+(delta>0?"+":delta<0?"−":"")+abs.toFixed(digits)+' '+unit+'</b><small>Planeado '+plannedTotal.toFixed(digits)+' · Consumido '+actualTotal.toFixed(digits)+' ('+pairs.length+' comidas)</small></div>';
+  }).join("");
+  const comparable=comparisons.filter(row=>["calories","protein","carbs","fat"].some(key=>numeric(row.planned[key])&&numeric(row.actual[key]))).length;
+  const reconciliation='<div class="home-weekly-reconcile"><b>Planeado frente a consumido</b><small>'+comparable+' comidas con datos comparables · se excluyen nutrientes ausentes</small><div class="home-weekly-deltas">'+metricRows+'</div></div>';
+  weekHost.innerHTML=weekPlans.length?'<div class="home-weekly-summary"><div><strong>'+weekDone.length+' / '+weekPlans.length+'</strong><span>comidas realizadas esta semana</span></div><b>'+pct+'%</b></div><div class="home-weekly-track" role="progressbar" aria-label="Cumplimiento de comidas planeadas" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+pct+'"><i style="width:'+pct+'%"></i></div><div class="home-weekly-stats"><span><b>'+weekPending+'</b> pendientes</span><span><b>'+dailyMeals.length+'</b> registradas hoy</span></div><div class="home-weekly-days">'+daysHtml+'</div>'+reconciliation+'<small class="home-weekly-note">La comparación suma únicamente comidas realizadas con un registro nutricional vinculado. No estima datos faltantes ni interpreta diferencias como errores.</small>':'<div class="empty-inline">Aún no hay comidas planeadas para esta semana. Puedes organizar tu menú y darle seguimiento aquí.</div>';
  }
  const waterBar=$("#waterBar");
  if(waterBar){waterBar.style.width=waterGoal&&water!==null?Math.min(100,water/waterGoal*100)+"%":"0%";waterBar.parentElement.dataset.unconfigured=String(!(waterGoal&&water!==null));}
