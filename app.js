@@ -1326,6 +1326,8 @@ async function refreshDashboard(){
  set("dashTrainingVolume",dashboard.training.volume7d===null?"No calculable":Math.round(dashboard.training.volume7d).toLocaleString("es-MX")+" kg");
 
  set("dashRecoveryDetail",dashboard.recovery.trainingGuidance.message+" "+dashboard.recovery.trainingGuidance.nextStep);
+ const trendHost=$("#dashRecoveryTrends");
+ if(trendHost){const order=["fatigue","soreness","stress","recovery","sleepHours","sleepQuality"],labels={favorable:"Mejora numérica",unfavorable:"Cambio desfavorable",stable:"Sin cambio relevante",insufficient:"Datos insuficientes"};trendHost.innerHTML='<div class="recovery-trend-heading"><b>Tendencias semanales</b><small>Últimos 7 días frente a los 7 anteriores</small></div><div class="recovery-trend-grid">'+order.map(key=>{const item=dashboard.recovery.weeklyTrends[key];if(!item)return "";const value=item.currentAverage===null?"—":item.currentAverage+item.unit,change=item.comparable?(item.delta>0?"+":"")+item.delta+item.unit:"";return '<article class="recovery-trend-item"><span>'+esc(item.label)+'</span><b>'+value+'</b><small>'+labels[item.direction]+(change?" · "+esc(change):"")+'</small><small>'+item.currentCount+' dato(s) recientes · '+item.previousCount+' anteriores</small></article>';}).join("")+'</div><p class="recovery-trend-note">La comparación requiere al menos dos mediciones válidas en cada periodo. Son cambios descriptivos, no diagnósticos.</p>';}
  const reviewHome=buildDailyReviewDashboard({records:all,profileId,now});
  const reviewHost=$("#dailyReviewHome");
  if(reviewHost){
