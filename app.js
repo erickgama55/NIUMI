@@ -2301,6 +2301,7 @@ async function flushOutbox() {
       });
     }
     const ops = (await getAllOutbox()).filter(op=>isCurrentProfileOutbox(op,activeProfileId,legacyProfilesArchive.length>0)).sort((a, b) => Date.parse(a.createdAt || 0) - Date.parse(b.createdAt || 0));
+    const rankProfilesToInvalidate = new Set();
     for (const op of ops) {
       if (!currentUser) break;
       const collectionName = op.entity === "record" ? "records" : "preferences";
@@ -2332,6 +2333,7 @@ async function flushOutbox() {
         return { outcome: "ignored" };
       });
       await settleOutboxResult(op, result);
+      if(op.entity==="record")rankProfilesToInvalidate.add(op.profileId||op.payload?.profileId||activeProfileId);
     }
     const legacyDeletes = legacyProfilesArchive.length ? [] : await getPref("pendingDeletes");
     if (Array.isArray(legacyDeletes) && legacyDeletes.length) {
@@ -2348,6 +2350,7 @@ async function flushOutbox() {
       }
       await putPrefLocal("pendingDeletes", [], new Date().toISOString());
     }
+    for(const profileId of rankProfilesToInvalidate){try{await callRankWorker("rank-invalidate",profileId)}catch(error){console.warn("NIÚMI RANK cache invalidation:",error)}}
     await registerDevice(currentUser);
     setCloudStatus((await getAllOutbox()).filter(op=>isCurrentProfileOutbox(op,activeProfileId,legacyProfilesArchive.length>0)).length
       ? "Quedan cambios pendientes; se reintentará automáticamente."
