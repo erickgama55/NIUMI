@@ -1,4 +1,5 @@
 import { evaluateAssessment } from "./personalization-engine.mjs";
+import { invalidateNutritionTarget } from "./nutrition-target-lifecycle.mjs";
 
 const GROUPS = [
  {id:"personal",title:"1. Datos personales y medidas",fields:[
