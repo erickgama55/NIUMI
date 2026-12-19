@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { buildRankLeaderboard, buildRankSnapshot, getRankSeason, getRankTier, sanitizeRankAlias } from "../rank-engine.mjs";
+import { buildRankLeaderboard, buildRankLeaderboards, buildRankSnapshot, getRankSeason, getRankTier, sanitizeRankAlias } from "../rank-engine.mjs";
 
 assert.deepEqual(sanitizeRankAlias("ERICK_07"), { valid: true, alias: "ERICK_07" });
 assert.equal(sanitizeRankAlias("A").valid, false);
@@ -47,3 +47,16 @@ assert.equal(buildRankLeaderboard([
 ], { visibility: "opt-in" }).length, 1);
 
 console.log("NIÚMI RANK engine: aliases, rank tiers, seasons, period XP, profile isolation and privacy-safe leaderboard projection: PASS");
+
+const periodEntries = [
+  { uid: "p1", alias: "ALFA_01", xp: 900, weeklyXp: 20, seasonXp: 120 },
+  { uid: "p2", alias: "BETA_02", xp: 400, weeklyXp: 80, seasonXp: 40 },
+  { uid: "p3", alias: "GAMMA_03", xp: 600, weeklyXp: 50, seasonXp: 100 }
+];
+assert.deepEqual(buildRankLeaderboard(periodEntries, { period: "global" }).map(row => row.alias), ["ALFA_01", "GAMMA_03", "BETA_02"]);
+assert.deepEqual(buildRankLeaderboard(periodEntries, { period: "weekly" }).map(row => row.alias), ["BETA_02", "GAMMA_03", "ALFA_01"]);
+assert.deepEqual(buildRankLeaderboard(periodEntries, { period: "season" }).map(row => row.alias), ["ALFA_01", "GAMMA_03", "BETA_02"]);
+assert.deepEqual(Object.keys(buildRankLeaderboards(periodEntries)), ["global", "weekly", "season"]);
+assert.throws(() => buildRankLeaderboard(periodEntries, { period: "monthly" }), RangeError);
+assert.equal(buildRankLeaderboard([{ uid: "p4", alias: "DELTA_04", xp: 999, weeklyXp: 0 }], { period: "weekly" })[0].xp, 0);
+console.log("NIÚMI RANK periods: independent global, weekly and seasonal ordering: PASS");
