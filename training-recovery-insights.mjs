@@ -32,8 +32,8 @@ export function buildTrainingRecoveryInsights({records=[],profileId="owner",now=
  const signals={fatigue:count(recentRecovery,"fatigue",7,true),soreness:count(recentRecovery,"soreness",7,true),stress:count(recentRecovery,"stress",8,true),recovery:count(recentRecovery,"recovery",2,false),sleep:recentSleep.filter(row=>row.hours!==null&&row.hours<6).length};
  const repeated=Object.entries(signals).filter(([,value])=>value>=2).map(([key])=>key);
  const freshConcern=!!(latest&&((latest.fatigue!==null&&latest.fatigue>=7)||(latest.soreness!==null&&latest.soreness>=7)||(latest.stress!==null&&latest.stress>=8)||(latest.recovery!==null&&latest.recovery<=2)))||!!(latestSleep&&latestSleep.hours!==null&&latestSleep.hours<6);
- const nearby=rows.filter(row=>sessions.some(at=>Math.abs(at-row.at)<=dayMs));
- const paired=new Set(nearby.flatMap(row=>sessions.filter(at=>Math.abs(at-row.at)<=dayMs)));
+ const nearby=rows.filter(row=>row.at>=recentCut&&sessions.some(at=>at>=recentCut&&Math.abs(at-row.at)<=dayMs));
+ const paired=new Set(nearby.flatMap(row=>sessions.filter(at=>at>=recentCut&&Math.abs(at-row.at)<=dayMs)));
  const hasRecentRecoveryData=recentRecovery.length>0||recentSleep.length>0;
  const status=repeated.length?"repeated_signals":freshConcern?"single_recent_signal":hasRecentRecoveryData?"no_repeated_signal":"no_recovery_data";
  const message={repeated_signals:"Hay señales desfavorables repetidas en los últimos 7 días. Revisa descanso, molestias y exigencia antes de decidir tu próxima sesión.",single_recent_signal:"Hay una señal reciente que merece atención, pero una sola medición no establece una tendencia. Valora cómo te sientes antes de entrenar.",no_repeated_signal:"No se identifican señales desfavorables repetidas en los registros recientes. Esto no garantiza por sí solo que estés recuperado.",no_recovery_data:"Aún no hay registros de recuperación o sueño suficientes para contextualizar la carga."}[status];
