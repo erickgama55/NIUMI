@@ -7,6 +7,10 @@ const recordUpsert={opId:"record:r1",entity:"record",action:"upsert",id:"r1",pro
 const preferenceUpsert={opId:"preference:profile:owner:settings",entity:"preference",action:"upsert",id:preference.key,profileId:"owner",payload:preference};
 assert.equal(validateBackupOutboxConsistency({records:[record],preferences:[preference],outbox:[recordUpsert,preferenceUpsert]}),true);
 assert.equal(validateBackupOutboxConsistency({records:[],preferences:[],outbox:[{opId:"record:gone",entity:"record",action:"delete",id:"gone"}]}),true);
+assert.throws(()=>validateBackupOutboxConsistency({records:[record,record],preferences:[],outbox:[]}),/identificadores inválidos o duplicados/);
+assert.throws(()=>validateBackupOutboxConsistency({records:[],preferences:[preference,preference],outbox:[]}),/claves inválidas o duplicadas/);
+assert.throws(()=>validateBackupOutboxConsistency({records:[],preferences:[],outbox:[{opId:"record:other",entity:"record",action:"delete",id:"gone"}]}),/identificador inconsistente/);
+assert.throws(()=>validateBackupOutboxConsistency({records:[],preferences:[],outbox:[{entity:"record",action:"delete",id:"gone"}]}),/identificador inconsistente/);
 assert.throws(()=>validateBackupOutboxConsistency({
   records:[record],preferences:[],outbox:[{opId:"record:r1",entity:"record",action:"delete",id:"r1"}]
 }),/eliminación pendiente contradice/);
