@@ -104,6 +104,9 @@ assert.ok(app.includes('db.transaction([STORE,OUTBOX],"readwrite")'), "Remote re
 assert.ok(app.includes('const pendingRequest=outbox.getAll(),localRequest=records.get(remote.id)'), "Remote upserts and tombstones must read the pending queue and local record in one IndexedDB transaction");
 assert.ok(app.includes('const pendingRequest=outbox.getAll(),localRequest=records.get(id)'), "Remote physical removals must read the pending queue and local record atomically");
 assert.ok(app.includes('if(pending)return;') && app.includes('if(!localRecord)return;'), "Remote reconciliation must preserve pending local edits and avoid deleting nonexistent local records");
+assert.ok(app.includes('import { shouldApplyRemoteRecord, shouldApplyRemoteRemoval } from "./sync-remote-reconciliation.mjs";'), "Remote reconciliation decisions must use the independently tested policy module");
+assert.ok(app.includes("shouldApplyRemoteRecord(remote,localRecord,pending)"), "Remote upsert and tombstone decisions must use the tested reconciliation policy");
+assert.ok(app.includes("shouldApplyRemoteRemoval(localRecord,pending)"), "Remote physical removal decisions must use the tested reconciliation policy");
 assert.ok(app.includes('sin volver a leer tus registros'), 'RANK UI must explain cached refresh behavior');
 
 assert.ok(app.includes('function renderRankCommunity(community)'), 'RANK must display aggregated community goals');
