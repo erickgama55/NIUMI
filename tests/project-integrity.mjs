@@ -66,3 +66,9 @@ const rankWorker = fs.readFileSync(path.join(root, 'rank-worker/worker.js'), 'ut
 assert.ok(rankWorker.includes('verifyFirebaseToken') && rankWorker.includes('verifyActiveMembership'), 'RANK worker must verify Firebase identity and active membership');
 assert.ok(rankWorker.includes('RANK_SCORES.put') && rankWorker.includes('rank-leaderboards'), 'RANK worker must store server-calculated scores and expose leaderboard reads');
 assert.ok(!rankWorker.includes('FIREBASE_SERVICE_ACCOUNT') && !rankWorker.includes('private_key'), 'RANK worker must not require administrative service-account credentials');
+
+assert.ok(app.includes('function normalizeRankWorkerUrl(value)'), 'RANK must validate its dedicated Worker endpoint');
+assert.ok(app.includes('niumi-rank[0-9]*\\\\.[a-z0-9-]+\\\\.workers\\\\.dev'), 'RANK endpoint must be restricted to the expected Cloudflare Worker host');
+assert.ok(app.includes('async function callRankWorker(action,profileId)'), 'RANK UI must call the score worker with Firebase authentication');
+assert.ok(app.includes('callRankWorker("rank-refresh",profileId)'), 'RANK must request server-side profile-scoped score refresh');
+assert.ok(app.includes('callRankWorker("rank-leaderboards")'), 'RANK must load public period leaderboards from the worker');
