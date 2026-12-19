@@ -33,6 +33,7 @@ import { buildWeeklyFoodSummary } from "./weekly-food-summary.mjs";
 import { buildDailyReview, buildDailyReviewDashboard, dailyReviewRecordId } from "./daily-review.mjs";
 import { compareUpdatedAt, shouldPreferLocal, makeDeleteTombstone } from "./sync-core.mjs";
 import { shouldApplyRemoteRecord, shouldApplyRemoteRemoval } from "./sync-remote-reconciliation.mjs";
+import { resolveOutboxSettlement } from "./sync-outbox-settlement.mjs";
 import { validateBackupOutboxConsistency } from "./backup-outbox-consistency.mjs";
 import { assertCurrentProfilePreferenceKey, assertCurrentProfileRecord, isCurrentProfilePreferenceKey, isCurrentProfileOutbox, isCurrentProfileRecord, normalizeProfilePreferenceKey } from "./profile-isolation.mjs";
 import { isAllowedFitoEndpoint } from "./fito-endpoint-security.mjs";
@@ -2183,16 +2184,6 @@ async function refreshSyncIndicator() {
       : (ops.length ? `◉ ${ops.length} pendiente(s)` : "◉ Solo este dispositivo");
   } catch (_) {}
 }
-function sameOutboxOperation(current, sent) {
-  return !!current && !!sent &&
-    current.opId === sent.opId &&
-    current.entity === sent.entity &&
-    current.action === sent.action &&
-    current.id === sent.id &&
-    current.updatedAt === sent.updatedAt &&
-    current.profileId === sent.profileId &&
-    JSON.stringify(current.payload ?? null) === JSON.stringify(sent.payload ?? null);
-}
 function settleOutboxResult(sent, result) {
   const stores = sent.entity === "record" ? [STORE, OUTBOX]
     : sent.entity === "preference" ? [PREF, OUTBOX] : [OUTBOX];
@@ -2201,15 +2192,16 @@ function settleOutboxResult(sent, result) {
     const outbox = tx.objectStore(OUTBOX);
     const request = outbox.get(sent.opId);
     request.onsuccess = () => {
-      if (!sameOutboxOperation(request.result, sent)) return;
+      const decision = resolveOutboxSettlement(request.result, sent, result);
+      if (!decision.apply) return;
       if (sent.entity === "record" && result.remote) {
         const records = tx.objectStore(STORE);
-        if (result.outcome === "remote-deleted" || result.outcome === "already-deleted") records.delete(sent.id);
-        else records.put(result.remote);
+        if (decision.recordAction === "delete") records.delete(sent.id);
+        else if (decision.recordAction === "replace") records.put(result.remote);
       } else if (sent.entity === "preference" && result.remote) {
         tx.objectStore(PREF).put({ key: sent.id, value: result.remote.value, updatedAt: result.remote.updatedAt });
       }
-      outbox.delete(sent.opId);
+      if (decision.removeOutbox) outbox.delete(sent.opId);
     };
     tx.oncomplete = resolve;
     tx.onerror = () => reject(tx.error);
