@@ -94,10 +94,17 @@ export class VaultStorageService {
     }
     for (const operation of outbox) {
       if (!operation || typeof operation.opId !== 'string' ||
+          typeof operation.id !== 'string' || !operation.id.trim() ||
           !['record', 'preference'].includes(operation.entity) ||
           !['upsert', 'delete'].includes(operation.action) ||
           operation.opId !== `${operation.entity}:${operation.id}`) {
         throw new Error('El respaldo contiene una operación pendiente inválida.');
+      }
+      if (operation.action === 'upsert') {
+        const payloadKey = operation.entity === 'record' ? operation.payload?.id : operation.payload?.key;
+        if (!operation.payload || payloadKey !== operation.id) {
+          throw new Error('La operación pendiente no coincide con el identificador de su contenido.');
+        }
       }
       operations.set(operation.opId, operation);
     }
