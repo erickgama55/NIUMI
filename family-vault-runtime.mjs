@@ -314,7 +314,8 @@ export class FamilyVaultRuntime {
         throw new Error("El contenido del staging no coincide con la huella verificada. No se reemplazó la bóveda activa.");
       }
       const admin=await authenticateFamilyAdmin(prepared.familyAccessState,masterPin);
-      await prepared.base.setPreference("_familyAccessState",admin.state);
+      // Restore staging is immutable during authorization attempts. Persisting
+      // lockout counters there would invalidate its verified source fingerprint.
       if(!admin.authenticated) throw new Error(admin.reason==="locked"?"Administrador bloqueado temporalmente.":"PIN maestro incorrecto; restauración rechazada.");
       prepared.familyAccessState=admin.state;
       await prepared.keyring.unlockAllForAdministrator();
@@ -334,6 +335,7 @@ export class FamilyVaultRuntime {
         : await authenticateFamilyProfile(prepared.familyAccessState,profileId,pin);
       await prepared.base.setPreference("_familyAccessState",access.state);
       if(!access.authenticated) throw new Error(access.reason==="locked"?"Acceso temporalmente bloqueado.":"PIN del perfil restaurado incorrecto; no se reemplazó la bóveda activa.");
+      // Do not write authentication state into the verified restore namespace.
       prepared.familyAccessState=access.state;
       await prepared.keyring.unlockProfile(profileId);
       const names=[...Object.values(STORE_MAP),"vaultMeta"];
