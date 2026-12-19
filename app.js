@@ -239,6 +239,7 @@ async function bindLocalFamilyAccess(){
           updateVaultUI();
           await refreshDashboard();
           refreshCurrentPage();
+          if(currentUser&&currentMembership?.status==="active")await mergeCloudData(currentUser);
           toast(`Perfil activo: ${target.name}. Los datos y la memoria de Fito permanecen separados.`);
         }catch(error){switchError.textContent=error.message;}
         finally{submit.disabled=false;switchPin.disabled=false;}
@@ -2357,6 +2358,7 @@ async function flushFamilyVaultOutbox(){
 }
 async function mergeFamilyVaultCloudData(user){
   if(!user||!currentMembership||currentMembership.status!=="active"||!(vaultRuntime instanceof FamilyVaultRuntime))return;
+  if(!navigator.onLine){syncAllowed=true;setCloudStatus("Sin conexión · los cambios cifrados permanecen en cola local.");return;}
   if(syncBusy){syncRequested=true;return;}
   syncBusy=true;syncAllowed=false;setCloudStatus("Verificando y comparando sobres cifrados del perfil…");
   try{
