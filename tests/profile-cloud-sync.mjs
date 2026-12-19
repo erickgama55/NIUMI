@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { flushProfileEncryptedOutbox, reconcileProfileEncryptedSnapshot, profileRecordDocumentId } from "../profile-cloud-sync.mjs";
+import { compareUpdatedAt, makeDeleteTombstone } from "../sync-core.mjs";
 
 const profileId="owner";
 const encryptedRecord=(id,updatedAt)=>({id:`owner::${encodeURIComponent(id)}`,logicalId:id,profileId,
@@ -20,10 +21,27 @@ const storage={
  async applyRemotePreference(row){return row.updatedAt==="2026-12-19T11:00:00.000Z";}
 };
 const transport={
- async getRecord(id){return remoteRecords.get(id)||null;},
- async putRecord(id,row){remoteRecords.set(id,row);},
- async getPreference(id){return remotePreferences.get(id)||null;},
- async putPreference(id,row){remotePreferences.set(id,row);}
+ async mergeRecord(id,op){
+   const remote=remoteRecords.get(id)||null;
+   if(op.action==="delete"){
+     if(!remote||remote._deleted||compareUpdatedAt(op,remote)>=0){
+       const tombstone={...makeDeleteTombstone(op.id,op.updatedAt),id:op.id,logicalId:op.id,profileId,documentId:id};
+       remoteRecords.set(id,tombstone);return {outcome:"deleted",remote:tombstone};
+     }
+     return {outcome:"remote-wins",remote};
+   }
+   if(!remote||compareUpdatedAt(op.payload,remote)>0){
+     const wire={...op.payload,documentId:id};remoteRecords.set(id,wire);return {outcome:"local-wins",remote:wire};
+   }
+   return {outcome:remote._deleted?"already-deleted":"remote-wins",remote};
+ },
+ async mergePreference(id,op){
+   const remote=remotePreferences.get(id)||null;
+   if(!remote||compareUpdatedAt(op.payload,remote)>0){
+     remotePreferences.set(id,op.payload);return {outcome:"local-wins",remote:op.payload};
+   }
+   return {outcome:"remote-wins",remote};
+ }
 };
 assert.equal(profileRecordDocumentId("owner","r1"),"profile:owner:record:r1");
 const summary=await flushProfileEncryptedOutbox({storage,profileId,transport});
