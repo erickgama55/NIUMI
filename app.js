@@ -2394,10 +2394,14 @@ async function flushOutbox() {
     }
     for(const profileId of rankProfilesToInvalidate){try{await callRankWorker("rank-invalidate",profileId)}catch(error){console.warn("NIÚMI RANK cache invalidation:",error)}}
     await registerDevice(currentUser);
-    clearSyncRetry(true);
-    setCloudStatus((await getAllOutbox()).filter(op=>isCurrentProfileOutbox(op,activeProfileId,legacyProfilesArchive.length>0)).length
-      ? "Quedan cambios pendientes; se reintentará automáticamente."
-      : "Sincronización completa · todos los cambios enviados");
+    const remainingOps=(await getAllOutbox()).filter(op=>isCurrentProfileOutbox(op,activeProfileId,legacyProfilesArchive.length>0));
+    if(remainingOps.length){
+      scheduleSyncRetry();
+      setCloudStatus("Quedan cambios pendientes · se reintentará automáticamente.");
+    }else{
+      clearSyncRetry(true);
+      setCloudStatus("Sincronización completa · todos los cambios enviados");
+    }
   } catch(error) {
     scheduleSyncRetry();
     throw error;
