@@ -2492,16 +2492,27 @@ async function mergeCloudData(user) {
 
     if (cloudUnsub) cloudUnsub();
     cloudUnsub = onSnapshot(collection(cloud, "users", user.uid, "records"), snapshot => {
-      for (const change of snapshot.docChanges()) {
-        const task = change.type === "removed"
-          ? applyRemoteRemoval(change.doc.id)
-          : applyRemoteRecord(change.doc.data());
-        task.then(() => {
-          refreshDashboard();
-          const key = $$('[data-page].active')[0]?.dataset.page;
-          if (key && key !== "inicio") loadHistory(key);
-        }).catch(error => console.warn("NIÚMI remote record:", error));
-      }
+      const changes = snapshot.docChanges();
+      if (!changes.length) return;
+      (async () => {
+        const rankProfilesToInvalidate = new Set();
+        await Promise.all(changes.map(async change => {
+          const remoteRecord = change.doc.data() || {};
+          const profileId = typeof remoteRecord.profileId === "string" && remoteRecord.profileId
+            ? remoteRecord.profileId
+            : activeProfileId;
+          rankProfilesToInvalidate.add(profileId);
+          if (change.type === "removed") await applyRemoteRemoval(change.doc.id);
+          else await applyRemoteRecord(remoteRecord);
+        }));
+        for (const profileId of rankProfilesToInvalidate) {
+          try { await callRankWorker("rank-invalidate", profileId); }
+          catch (error) { console.warn("NIÚMI RANK remote cache invalidation:", error); }
+        }
+        refreshDashboard();
+        const key = $('[data-page].active')[0]?.dataset.page;
+        if (key && key !== "inicio") loadHistory(key);
+      })().catch(error => console.warn("NIÚMI remote record batch:", error));
     });
     if (prefsUnsub) prefsUnsub();
     prefsUnsub = onSnapshot(collection(cloud, "users", user.uid, "preferences"), snapshot => {
