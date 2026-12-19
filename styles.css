@@ -808,3 +808,7 @@ body[data-experience-mode="advanced"] .module-card [data-advanced-only]{display:
 
 
 .dashboard-recovery-detail + .dashboard-recovery-detail{margin-top:6px}
+
+
+/* NIÚMI — tendencias comparables de recuperación */
+.dashboard-recovery-trends{margin-top:16px;padding-top:14px;border-top:1px solid #e9e4d9}.recovery-trend-heading{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:10px}.recovery-trend-heading b{font:700 12px Manrope;color:#41443b}.recovery-trend-heading small,.recovery-trend-note{font-size:9px;color:#89897f;line-height:1.5}.recovery-trend-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.recovery-trend-item{min-width:0;padding:10px;border:1px solid #e9e5dc;border-radius:10px;background:#fff}.recovery-trend-item span,.recovery-trend-item small{display:block;color:#85857b;font-size:9px;line-height:1.4}.recovery-trend-item b{display:block;margin:5px 0;font:700 17px Manrope;color:#3e4139}.recovery-trend-item small+small{margin-top:4px;font-size:8px}.recovery-trend-note{margin:10px 0 0}@media(max-width:520px){.recovery-trend-heading{align-items:flex-start;flex-direction:column;gap:3px}.recovery-trend-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.recovery-trend-item{padding:9px}.recovery-trend-item b{font-size:15px}}
