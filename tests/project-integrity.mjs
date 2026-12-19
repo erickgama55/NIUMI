@@ -43,3 +43,12 @@ assert.ok(app.includes('function bindRankIdentityControls()'), 'RANK must expose
 assert.ok(app.includes('setPref("rankSettings",{alias:alias.alias,updatedAt:new Date().toISOString()},profileId)'), 'RANK alias must be stored in the initiating profile scope');
 assert.ok(app.includes('sanitizeRankAlias(input.value)'), 'RANK aliases must be validated before saving');
 assert.ok(app.includes('La identidad competitiva se separa del nombre del perfil y del correo'), 'RANK public identity must not use real profile names or email');
+
+const firestoreRules = fs.readFileSync(path.join(root, 'firebase/firestore.rules'), 'utf8');
+assert.ok(firestoreRules.includes('match /rankAliases/{aliasKey}'), 'RANK public alias registry rules must exist');
+assert.ok(firestoreRules.includes('match /users/{uid}/rankProfiles/{profileId}'), 'RANK private per-profile identity rules must exist');
+assert.ok(firestoreRules.includes('getAfter(/databases/$(database)/documents/rankAliases/$(request.resource.data.aliasKey))'), 'RANK alias registration must be atomic');
+assert.ok(firestoreRules.includes('request.resource.data.alias.lower() == aliasKey'), 'RANK alias uniqueness must be case-insensitive');
+assert.ok(app.includes('async function publishRankAlias(alias,profileId)'), 'RANK must publish aliases through a Firestore transaction');
+assert.ok(app.includes('transaction.set(identityRef') && app.includes('transaction.set(publicRef'), 'RANK must atomically save private identity and public alias');
+assert.ok(!firestoreRules.includes('allow read, write: if signedIn() && request.auth.uid == uid && activeMember(\'niumioax-main\');\n    }\n\n    // Everything else'), 'RANK rules must not rely on broad recursive user access');
