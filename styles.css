@@ -616,3 +616,20 @@ body[data-experience-mode="advanced"] .module-card [data-advanced-only]{display:
 .weekly-menu-item.is-pending{border-color:#eee7d9}
 .weekly-menu-item .record-actions{flex-shrink:0}
 @media(max-width:500px){.weekly-menu-item{align-items:flex-start;flex-direction:column}.weekly-menu-item .record-actions{width:100%;flex-direction:row;align-items:center}.weekly-menu-item .record-actions button{flex:1}}
+
+/* NIÚMI — seguimiento semanal de alimentación en Inicio */
+.home-weekly-meals{margin-bottom:14px}
+.home-weekly-summary{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.home-weekly-summary>div{display:flex;flex-direction:column;gap:3px}
+.home-weekly-summary strong{font:700 23px Manrope;color:#34352f}
+.home-weekly-summary span,.home-weekly-stats,.home-weekly-days{font-size:9px;color:#85857b}
+.home-weekly-summary>b{font:700 19px Manrope;color:#8d713d}
+.home-weekly-track{height:7px;background:#ece8df;border-radius:99px;overflow:hidden;margin:10px 0}
+.home-weekly-track i{display:block;height:100%;background:#9b8150;border-radius:inherit;transition:width .2s ease}
+.home-weekly-stats{display:flex;gap:18px;margin-bottom:10px}
+.home-weekly-stats b{color:#55574f}
+.home-weekly-days{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.home-weekly-day{display:flex;justify-content:space-between;gap:8px;padding:8px 9px;border:1px solid #eeeae1;border-radius:8px}
+.home-weekly-day b{color:#62645c;font-weight:600}
+.home-weekly-note{display:block;margin-top:10px;color:#9a998f;font-size:9px;line-height:1.5}
+@media(max-width:500px){.home-weekly-days{grid-template-columns:1fr}}
