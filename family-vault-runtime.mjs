@@ -303,11 +303,12 @@ export class FamilyVaultRuntime {
       if(stable(counts)!==stable(staged.counts)||stable(prepared.profileIds)!==stable([...staged.profileIds].sort())) {
         throw new Error("El staging familiar cambió después de su verificación. No se reemplazó la bóveda activa.");
       }
+      const byKey = (rows, key) => [...rows].sort((a, b) => String(a[key]).localeCompare(String(b[key])));
       const stagedFingerprint = await fingerprint({
-        profileIds: staged.profileIds,
-        records: prepared.records,
-        preferences: prepared.preferences,
-        outbox: prepared.outbox
+        profileIds: [...staged.profileIds].sort(),
+        records: byKey(prepared.records, "id"),
+        preferences: byKey(prepared.preferences, "key"),
+        outbox: byKey(prepared.outbox, "opId")
       });
       if (stagedFingerprint !== staged.sourceFingerprint) {
         throw new Error("El contenido del staging no coincide con la huella verificada. No se reemplazó la bóveda activa.");
