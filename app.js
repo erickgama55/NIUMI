@@ -12,7 +12,7 @@ import { createPersonalFoodDraft } from "./mexican-food-catalog.mjs";
 import { createUsdaFoodRecord } from "./usda-foundation-foods.mjs";
 import { searchFoodIndex } from "./food-search-index.mjs";
 import { generateWeeklyMenu, analyzeWeeklyMenuNeeds, buildWeeklyShoppingList, buildEmergencyWeeklyMeals, buildSmartMealCandidates, buildPlannedNutritionSnapshot, filterDuplicateWeeklyPlans, updateWeeklyPlanDraft } from "./weekly-menu-engine.mjs";
-import { filterNewShoppingItems } from "./shopping-list-dedupe.mjs";
+import { filterNewShoppingItems, reconcileShoppingItems } from "./shopping-list-dedupe.mjs";
 import { buildAdaptiveNutritionTargets } from "./nutrition-engine.mjs";
 import { buildGamificationSnapshot } from "./gamification.mjs";
 import { buildIntegratedWellbeing, buildProgressTrend, buildFitoContext, applyRecipeSubstitution, buildAdaptiveRoutine, buildExperiencePresentation } from "./wellbeing-orchestrator.mjs";
@@ -362,9 +362,11 @@ async function initWeeklyMenu(){
  const addShopping=async gaps=>{
   const measured=gaps.filter(x=>x.status==="missing"&&x.missingGrams>0),now=new Date().toISOString(),weekOf=date?.value||localDateKey(new Date()),originKey="weekly-menu:"+weekOf;
   const candidates=measured.map(gap=>({item:gap.name,category:"Otro",quantity:Math.ceil(gap.missingGrams)+" g",cost:"",priority:"Media",status:"Pendiente",notes:"Generado desde menú semanal; cantidad basada en existencias medibles."}));
-  const additions=filterNewShoppingItems(await allRecords(),candidates,originKey);
-  for(const data of additions)await saveRecord({id:crypto.randomUUID?crypto.randomUUID():String(Date.now()+Math.random()),kind:"listaCompras",data,createdAt:now,updatedAt:now,source:"weekly-menu"});
-  toast(additions.length?"Lista de compras creada con "+additions.length+" artículos nuevos. "+(measured.length-additions.length)+" ya estaban registrados.":measured.length?"Los faltantes de esta semana ya estaban registrados; no se duplicaron.":"No hay faltantes medibles; revisa las equivalencias pendientes.");
+  const reconciled=reconcileShoppingItems(await allRecords(),candidates,originKey);
+  for(const update of reconciled.updates)await saveRecord({...update.record,data:update.data,updatedAt:now});
+  for(const data of reconciled.additions)await saveRecord({id:crypto.randomUUID?crypto.randomUUID():String(Date.now()+Math.random()),kind:"listaCompras",data,createdAt:now,updatedAt:now,source:"weekly-menu"});
+  const changed=reconciled.additions.length+reconciled.updates.length;
+  toast(changed?"Lista de compras sincronizada: "+reconciled.additions.length+" nuevos y "+reconciled.updates.length+" cantidades actualizadas. "+reconciled.preserved.length+" ya comprados/no disponibles se conservaron.":measured.length?"La lista ya estaba sincronizada; no se duplicaron artículos.":"No hay faltantes medibles; revisa las equivalencias pendientes.");
  };
  const audit=async()=>{
   const rows=await allRecords(),plans=rows.filter(r=>r.kind==="plansemanal"&&(!date?.value||r.data.weekOf===date.value)),equivalences=rows.filter(r=>r.kind==="equivalenciasAlimentos"&&r.data?.confirmed===true);
@@ -508,11 +510,12 @@ async function initWeeklyMenu(){
  $("#recipeToShopping")?.addEventListener("click",async()=>{
   const recipe=recipes.find(r=>r.id===$("#shoppingRecipe")?.value),servings=Math.max(1,Number($("#shoppingServings")?.value)||1);
   if(!recipe||!Array.isArray(recipe.data.ingredients)||!recipe.data.ingredients.length){toast("Selecciona una receta con ingredientes guardados.");return;}
-  const factor=servings/(Number(recipe.data.servings)||1),now=new Date().toISOString(),originKey="recipe:"+recipe.id+":"+servings,records=await allRecords(),equivalences=records.filter(row=>row.kind==="equivalenciasAlimentos"&&row.data?.confirmed===true);
+  const factor=servings/(Number(recipe.data.servings)||1),now=new Date().toISOString(),originKey="recipe:"+recipe.id,records=await allRecords(),equivalences=records.filter(row=>row.kind==="equivalenciasAlimentos"&&row.data?.confirmed===true);
   const candidates=recipe.data.ingredients.map(ing=>{const resolved=resolveRecipeIngredientGrams(ing,equivalences),grams=resolved.ok?resolved.grams*factor:null;return {item:ing.name,category:"Otro",quantity:grams!==null?Number(grams.toFixed(2))+" g":"Cantidad por definir",status:"Pendiente",priority:"Media",fromRecipe:recipe.data.name,...(resolved.ok&&resolved.method==="user-confirmed"?{equivalenceId:resolved.equivalenceId,quantityResolution:"equivalencia confirmada"}:{})};});
-  const additions=filterNewShoppingItems(records,candidates,originKey);
-  for(const data of additions)await saveRecord({id:crypto.randomUUID?crypto.randomUUID():String(Date.now()+Math.random()),kind:"listaCompras",data,createdAt:now,updatedAt:now,source:"recipe-to-shopping"});
-  $("#shoppingFeedback").textContent="Se agregaron "+additions.length+" ingredientes nuevos de "+recipe.data.name+"; "+(candidates.length-additions.length)+" repetidos se omitieron.";toast("Lista de compras actualizada sin duplicados.");
+  const reconciled=reconcileShoppingItems(records,candidates,originKey);
+  for(const update of reconciled.updates)await saveRecord({...update.record,data:update.data,updatedAt:now});
+  for(const data of reconciled.additions)await saveRecord({id:crypto.randomUUID?crypto.randomUUID():String(Date.now()+Math.random()),kind:"listaCompras",data,createdAt:now,updatedAt:now,source:"recipe-to-shopping"});
+  $("#shoppingFeedback").textContent="Lista de "+recipe.data.name+": "+reconciled.additions.length+" ingredientes nuevos, "+reconciled.updates.length+" cantidades actualizadas y "+reconciled.preserved.length+" artículos comprados/no disponibles protegidos.";toast("Lista de compras sincronizada.");
  });
  await renderBoard();
  await refreshFoodFlowSummary("weekly");
