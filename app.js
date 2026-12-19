@@ -2362,7 +2362,7 @@ async function flushFamilyVaultOutbox(){
 }
 async function mergeFamilyVaultCloudData(user){
   if(!user||!currentMembership||currentMembership.status!=="active"||!(vaultRuntime instanceof FamilyVaultRuntime))return;
-  if(!navigator.onLine){if(cloudUnsub)cloudUnsub();if(prefsUnsub)prefsUnsub();cloudUnsub=null;prefsUnsub=null;syncAllowed=true;setCloudStatus("Sin conexión · los cambios cifrados permanecen en cola local.");return;}
+  if(!navigator.onLine){familySyncGeneration++;if(cloudUnsub)cloudUnsub();if(prefsUnsub)prefsUnsub();cloudUnsub=null;prefsUnsub=null;syncAllowed=false;setCloudStatus("Sin conexión · los cambios cifrados permanecen en cola local.");return;}
   if(syncBusy){syncRequested=true;return;}
   syncBusy=true;syncAllowed=false;setCloudStatus("Verificando y comparando sobres cifrados del perfil…");
   const generation=++familySyncGeneration;
@@ -2769,6 +2769,14 @@ function bindConnectivity() {
         setCloudStatus("Conexión recuperada · quedan cambios pendientes");
       });
     } else if (!navigator.onLine) {
+      if (vaultRuntime instanceof FamilyVaultRuntime) {
+        familySyncGeneration++;
+        if (cloudUnsub) cloudUnsub();
+        if (prefsUnsub) prefsUnsub();
+        cloudUnsub = null;
+        prefsUnsub = null;
+        syncAllowed = false;
+      }
       setCloudStatus("Sin conexión · los cambios se guardan en este dispositivo");
     }
   };
