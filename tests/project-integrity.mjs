@@ -52,6 +52,7 @@ assert.ok(app.includes('(cloudUnsub ? flushOutbox() : mergeCloudData(currentUser
 assert.ok(app.includes('if (document.visibilityState === "visible" && navigator.onLine && currentUser) { clearSyncRetry(true);'), 'Returning to the app must reset exhausted retry attempts before recovery');
 assert.ok(app.includes('if(currentUser){clearSyncRetry(true);mergeCloudData(currentUser).catch(console.warn)}'), 'A manual sync must restart the bounded retry budget after earlier attempts were exhausted');
 assert.ok(app.includes('if(syncAllowed)scheduleSyncRetry();'), 'Transient initial reconciliation failures must schedule bounded retries');
+assert.ok(app.includes('queueMicrotask(() => mergeCloudData(user).catch(error => { console.warn("NIÚMI queued reconciliation:", error);'), 'Queued reconciliation failures must be caught and surfaced without creating unhandled promise rejections');
 assert.ok(app.includes('const retryScheduled=scheduleSyncRetry();'), 'Outbox status must reflect whether another automatic retry was actually scheduled');
 assert.ok(app.includes('reintentos automáticos agotados; vuelve a sincronizar manualmente o al recuperar la conexión.'), 'Exhausted retries must not be reported as if another timer were pending');
 assert.ok(sw.includes('/sync-retry-policy.mjs') || swc.includes('/sync-retry-policy.mjs'), 'Service worker must cache the sync retry policy');
