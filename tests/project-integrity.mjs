@@ -107,6 +107,9 @@ assert.ok(app.includes("if(!shouldApplyRemoteRecord(remote,localRecord,pending))
 assert.ok(app.includes('import { shouldApplyRemoteRecord, shouldApplyRemoteRemoval } from "./sync-remote-reconciliation.mjs";'), "Remote reconciliation decisions must use the independently tested policy module");
 assert.ok(app.includes("shouldApplyRemoteRecord(remote,localRecord,pending)"), "Remote upsert and tombstone decisions must use the tested reconciliation policy");
 assert.ok(app.includes("shouldApplyRemoteRemoval(localRecord,pending)"), "Remote physical removal decisions must use the tested reconciliation policy");
+assert.ok(app.includes("if(syncBusy)throw new Error("), "RANK score refresh must wait for an active record synchronization to finish");
+assert.ok(app.includes('op.entity==="record")'), "RANK score refresh must refuse to recalculate while profile record operations remain in the outbox");
+assert.ok(app.includes("Conéctate a internet y sincroniza tus registros antes de actualizar RANK."), "RANK must explain that unsynced offline records cannot be included in a server score refresh");
 assert.ok(app.includes('sin volver a leer tus registros'), 'RANK UI must explain cached refresh behavior');
 
 assert.ok(app.includes('function renderRankCommunity(community)'), 'RANK must display aggregated community goals');
