@@ -713,7 +713,7 @@ function gamificationPage(){return `<div class="page-head"><div><p class="eyebro
 function normalizeRankWorkerUrl(value){
  const raw=String(value||"").trim();if(!raw)return "";
  let url;try{url=new URL(raw)}catch{throw new Error("Escribe la URL HTTPS del Worker RANK.")}
- if(url.protocol!=="https:"||url.username||url.password||url.search||url.hash||url.pathname!=="/"||!/^niumi-rank[0-9]*\\.[a-z0-9-]+\\.workers\\.dev$/i.test(url.hostname))throw new Error("Solo se admite el Worker niumi-rank en un subdominio workers.dev de Cloudflare.");
+ if(url.protocol!=="https:"||url.username||url.password||url.search||url.hash||url.pathname!=="/"||!/^niumi-rank[0-9]*\.[a-z0-9-]+\.workers\.dev$/i.test(url.hostname))throw new Error("Solo se admite el Worker niumi-rank en un subdominio workers.dev de Cloudflare.");
  return url.origin;
 }
 async function callRankWorker(action,profileId){
