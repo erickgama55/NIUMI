@@ -43,3 +43,22 @@ export function toComparableMass({ quantity, unit, equivalenceValue = null, equi
   }
   return { quantity: null, unit: null, reason: comparable.reason || "mass_equivalence_required" };
 }
+
+
+/** Inventory status including expiry; unknown dates are never treated as usable stock. */
+export function inventoryAvailability(row, now = new Date()) {
+  const data = row?.data || {};
+  if (data.status !== "Disponible") return "unavailable";
+  const expiry = String(data.expiry || "").trim();
+  if (!expiry) return "available";
+  const match = expiry.match(/^(\\d{4})-(\\d{2})-(\\d{2})$/);
+  if (!match) return "unknown";
+  const [, yearText, monthText, dayText] = match;
+  const year = Number(yearText), month = Number(monthText), day = Number(dayText);
+  const expiryDate = new Date(year, month - 1, day);
+  if (expiryDate.getFullYear() !== year || expiryDate.getMonth() !== month - 1 || expiryDate.getDate() !== day) return "unknown";
+  const current = now instanceof Date ? now : new Date(now);
+  if (!Number.isFinite(current.getTime())) return "unknown";
+  const today = [current.getFullYear(), String(current.getMonth() + 1).padStart(2, "0"), String(current.getDate()).padStart(2, "0")].join("-");
+  return expiry < today ? "expired" : "available";
+}
