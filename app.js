@@ -456,6 +456,8 @@ async function initWeeklyMenu(){
      servings:$("#weeklyMenuBoard [data-menu-edit-servings]")?.value
     },recipe);
     if(!updated){toast("Revisa el día, tipo de comida y porciones (1–30).");return;}
+    const collision=filterDuplicateWeeklyPlans(current.filter(r=>r.id!==planId),[updated],activeProfileId);
+    if(!collision.accepted.length){toast("Ya existe esa misma receta en el día y comida seleccionados.");return;}
     await saveRecord({...updated,updatedAt:new Date().toISOString()});
     editingPlanId=null;toast("Comida planeada actualizada. Se conservaron sus datos originales.");await renderBoard();loadHistory("plansemanal");
    }catch(error){console.error("NIÚMI: no se pudo editar la comida planeada",error);toast("No se pudieron guardar los cambios.");}
