@@ -1,4 +1,4 @@
-import { toComparableMass } from "./inventory-units.mjs";
+import { toComparableMass, inventoryAvailability } from "./inventory-units.mjs";
 // Motor local de sustituciones y menú de emergencia. Solo usa el catálogo del perfil.
 const num=v=>v!==null&&v!==undefined&&v!==""&&Number.isFinite(Number(v))?Number(v):null;
 const nutrientKeys=["calories","protein","carbs","fat"];
@@ -18,10 +18,14 @@ export function suggestRecipeSubstitutions({original,foods=[],inventory=[],grams
  const amount=num(grams);if(!original||!(amount>0))return [];
  const base=scaleFood({...original,grams:amount},amount),keys=nutrientKeys;
  const norm=s=>normalizeName(s).replace(/[^a-z0-9 ]/g,""),stock=new Map();
- for(const row of inventory.filter(r=>r.data?.status==="Disponible")){
+ for(const row of inventory){
+  const availability=inventoryAvailability(row);
+  if(availability==="unavailable"||availability==="expired")continue;
   const key=norm(row.data?.product);if(!key)continue;
-  const mass=gramsFromStock(row),entry=stock.get(key)||{grams:0,unknown:false};
-  if(mass===null)entry.unknown=true;else entry.grams+=mass;stock.set(key,entry);
+  const entry=stock.get(key)||{grams:0,unknown:false};
+  if(availability==="unknown")entry.unknown=true;
+  else {const mass=gramsFromStock(row);if(mass===null)entry.unknown=true;else entry.grams+=mass;}
+  stock.set(key,entry);
  }
  return foods.filter(f=>f?.id&&f.id!==original.id&&norm(f.data?.food)!==norm(original.data?.food)).map(food=>{
   const available=stock.get(norm(food.data?.food));if(!available||available.unknown||available.grams<amount)return null;
@@ -90,9 +94,9 @@ export function auditWeeklyInventory({plans=[],recipes=[],inventory=[]}={}){
 }
 
 const inventoryMassForProduct=(inventory,productName)=>{
- const key=normalizeName(productName),rows=inventory.filter(row=>row.data?.status==="Disponible"&&normalizeName(row.data?.product)===key);
+ const key=normalizeName(productName),rows=inventory.filter(row=>normalizeName(row.data?.product)===key&& !["unavailable","expired"].includes(inventoryAvailability(row)));
  let grams=0,hasUnmeasurable=false;
- for(const row of rows){const value=gramsFromStock(row);if(value===null)hasUnmeasurable=true;else grams+=value;}
+ for(const row of rows){if(inventoryAvailability(row)==="unknown"){hasUnmeasurable=true;continue;}const value=gramsFromStock(row);if(value===null)hasUnmeasurable=true;else grams+=value;}
  return {grams,hasUnmeasurable,rows:rows.length};
 };
 
