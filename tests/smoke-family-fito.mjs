@@ -65,7 +65,10 @@ assert.ok(app.includes('if(!currentUser.emailVerified||!next||next.status!=="act
 assert.ok(app.includes('if(vaultDescriptor&&!vaultRuntime){'));
 assert.ok(app.includes('Pausada · bóveda local activa; Firestore sin E2EE'));
 assert.ok(app.includes('Habilitada · membresía validada; Firestore sin E2EE'));
-assert.ok(app.indexOf('const snap=await getDoc(ref);') < app.indexOf('const localOwner=await getPref("_accountUid");'));
+assert.ok(app.indexOf('const snap=await getDoc(ref);') < app.indexOf('const localOwner=vaultRuntime instanceof FamilyVaultRuntime'));
+assert.ok(app.includes('?await vaultRuntime.base.getPreference("_accountUid")'));
+assert.ok(app.includes('async function mergeFamilyVaultCloudData(user)'));
+assert.ok(app.includes('flushProfileEncryptedOutbox({storage,profileId,transport})'));
 
 assert.ok(app.includes('Acceso a la nube revocado o inactivo. Tus datos locales no se han eliminado.'));
 assert.ok(app.includes('currentMembership=null;syncAllowed=false;clearSyncRetry(true);syncRequested=false;\n      if(cloudUnsub)cloudUnsub();'));
