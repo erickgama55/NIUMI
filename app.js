@@ -3,7 +3,7 @@ import { assessmentPanelMarkup, bindAssessmentPanel } from "./assessment-ui.mjs"
 import { evaluateAssessment } from "./personalization-engine.mjs";
 import { rankMealOptions, remainingTargets, SMART_MEALS, matchMealInventory } from "./smart-meals.mjs";
 import { buildNextMealGuidance } from "./next-meal-guidance.mjs";
-import { summarizeDailyNutrition, findPlannedMealConsumption, isEstimatedNutritionRecord } from "./food-flow-engine.mjs";
+import { summarizeDailyNutrition, findPlannedMealConsumption } from "./food-flow-engine.mjs";
 import { buildDailySnapshot, chooseNextAction, buildConsistencySummary, buildRoutineDraft, isRecordFresh, buildDailyDecisionContext } from "./daily-guidance.mjs";
 import { buildWellbeingTrends } from "./wellbeing-trends.mjs";
 import { buildWellbeingRecommendations } from "./wellbeing-trend-guidance.mjs";
