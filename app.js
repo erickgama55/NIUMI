@@ -32,6 +32,7 @@ import { buildHomeExperience, HOME_FOCUS_OPTIONS, normalizeHomeFocuses } from ".
 import { buildWeeklyFoodSummary } from "./weekly-food-summary.mjs";
 import { buildDailyReview, buildDailyReviewDashboard, dailyReviewRecordId } from "./daily-review.mjs";
 import { compareUpdatedAt, shouldPreferLocal, makeDeleteTombstone } from "./sync-core.mjs";
+import { shouldApplyRemoteRecord, shouldApplyRemoteRemoval } from "./sync-remote-reconciliation.mjs";
 import { validateBackupOutboxConsistency } from "./backup-outbox-consistency.mjs";
 import { assertCurrentProfilePreferenceKey, assertCurrentProfileRecord, isCurrentProfilePreferenceKey, isCurrentProfileOutbox, isCurrentProfileRecord, normalizeProfilePreferenceKey } from "./profile-isolation.mjs";
 import { isAllowedFitoEndpoint } from "./fito-endpoint-security.mjs";
@@ -2229,9 +2230,9 @@ async function applyRemoteRecord(remote) {
       if(failed||pendingOps===null||localRecord===undefined)return;
       failed=true;
       const pending=pendingOps.some(op=>isCurrentProfileOutbox(op,profileId,allowLegacy)&&op.entity==="record"&&op.id===remote.id);
-      if(pending)return;
+      if(!shouldApplyRemoteRecord(remote,localRecord,pending))return;
       if(remote._deleted){records.delete(remote.id);return;}
-      if(!localRecord||compareUpdatedAt(remote,localRecord)>=0)records.put(remote);
+      records.put(remote);
     };
     const pendingRequest=outbox.getAll(),localRequest=records.get(remote.id);
     pendingRequest.onsuccess=()=>{pendingOps=pendingRequest.result||[];finish();};
@@ -2253,8 +2254,8 @@ async function applyRemoteRemoval(id) {
     const finish=()=>{
       if(checked||pendingOps===null||localRecord===undefined)return;
       checked=true;
-      if(pendingOps.some(op=>isCurrentProfileOutbox(op,profileId,allowLegacy)&&op.entity==="record"&&op.id===id))return;
-      if(!localRecord)return;
+      const pending=pendingOps.some(op=>isCurrentProfileOutbox(op,profileId,allowLegacy)&&op.entity==="record"&&op.id===id);
+      if(!shouldApplyRemoteRemoval(localRecord,pending))return;
       removedProfileId=typeof localRecord.profileId==="string"&&localRecord.profileId?localRecord.profileId:profileId;
       records.delete(id);
     };
