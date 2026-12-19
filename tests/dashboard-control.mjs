@@ -32,10 +32,24 @@ const incomplete=buildDashboardControlModel({
  recovery:{status:"no_recovery_data",repeatedSignals:[],message:"Sin registros."}
 });
 assert.equal(incomplete.calories.percent,null,"Incomplete food records must not produce a misleading percentage.");
+assert.equal(incomplete.calories.consumed,900);
+assert.equal(incomplete.calories.remaining,null);
+assert.equal(incomplete.calories.complete,false);
+assert.equal(incomplete.calories.target,1800);
 assert.equal(incomplete.protein.percent,null,"Unknown protein totals must remain unknown.");
+assert.equal(incomplete.protein.consumed,null);
+assert.equal(incomplete.protein.remaining,null);
+assert.equal(incomplete.protein.missingEntries,0);
 assert.equal(incomplete.water.percent,null,"No personal water target means no completion percentage.");
 assert.equal(incomplete.sleep.hours,null);
 assert.equal(incomplete.training.volume7d,null);
 assert.equal(incomplete.recovery.fatigue,null);
 assert.equal(incomplete.recovery.label,"Faltan registros");
 console.log("NIÚMI Home control center model: PASS");
+
+const zeroIntake=buildDashboardControlModel({snapshot:{calories:{consumed:0,target:1800,complete:true,remaining:1800},protein:{consumed:0,target:120,complete:true,remaining:120}}});
+assert.equal(zeroIntake.calories.percent,0,"A verified zero intake is a legitimate 0%.");
+assert.equal(zeroIntake.protein.percent,0,"A verified zero protein intake is a legitimate 0%.");
+const overTarget=buildDashboardControlModel({snapshot:{calories:{consumed:2400,target:1800,complete:true,remaining:0},protein:{consumed:150,target:120,complete:true,remaining:0}}});
+assert.equal(overTarget.calories.percent,100,"Visual progress is capped at 100%.");
+assert.equal(overTarget.protein.percent,100,"Visual progress is capped at 100%.");
