@@ -15,3 +15,45 @@ export function filterNewShoppingItems(existingRecords = [], candidates = [], or
     return true;
   }).map(candidate => ({ ...candidate, originKey: origin }));
 }
+
+/**
+ * Reconciles generated items for one origin. Pending generated rows receive updated
+ * quantities; purchased/unavailable rows are immutable. Manual rows are never touched.
+ */
+export function reconcileShoppingItems(existingRecords = [], candidates = [], originKey) {
+  const origin = String(originKey || "").trim();
+  if (!origin) throw new Error("SHOPPING_ORIGIN_REQUIRED");
+  const scoped = existingRecords.filter(record =>
+    record?.kind === "listaCompras" && record.data?.originKey === origin
+  );
+  const byKey = new Map();
+  for (const record of scoped) {
+    const key = normalizeShoppingItemKey(record.data?.item);
+    if (key && !byKey.has(key)) byKey.set(key, record);
+  }
+  const seenCandidates = new Set(), additions = [], updates = [], preserved = [];
+  for (const candidate of candidates) {
+    const key = normalizeShoppingItemKey(candidate?.item);
+    if (!key || seenCandidates.has(key)) continue;
+    seenCandidates.add(key);
+    const existing = byKey.get(key);
+    if (!existing) {
+      additions.push({ ...candidate, originKey: origin });
+      continue;
+    }
+    const status = String(existing.data?.status || "Pendiente").trim().toLocaleLowerCase("es-MX");
+    if (status === "comprado" || status === "no disponible") {
+      preserved.push(existing);
+      continue;
+    }
+    const nextData = { ...existing.data, quantity: candidate.quantity, originKey: origin };
+    for (const field of ["quantityResolution", "equivalenceId"]) {
+      if (candidate[field] !== undefined) nextData[field] = candidate[field];
+      else delete nextData[field];
+    }
+    const changed = Object.keys(nextData).some(field => nextData[field] !== existing.data?.[field]) ||
+      Object.keys(existing.data || {}).some(field => !(field in nextData));
+    if (changed) updates.push({ id: existing.id, record: existing, data: nextData });
+  }
+  return { additions, updates, preserved, unchanged: seenCandidates.size - additions.length - updates.length - preserved.length };
+}
