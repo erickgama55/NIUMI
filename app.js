@@ -233,6 +233,8 @@ async function bindLocalFamilyAccess(){
         submit.disabled=true;switchPin.disabled=true;switchError.textContent="Comprobando acceso…";
         try{
           await vaultRuntime.unlockProfile({familyVaultKey:vaultSessionKey,profileId,pin});
+          if(cloudUnsub)cloudUnsub();if(prefsUnsub)prefsUnsub();
+          cloudUnsub=null;prefsUnsub=null;
           activeProfileId=profileId;
           familyProfiles=safeProfiles.map(profile=>({id:profile.id,name:profile.name}));
           pendingProfileId=null;switchPin.value="";switchDialog.close();
@@ -2344,6 +2346,7 @@ async function flushFamilyVaultOutbox(){
     const storage=encryptedStorage(),profileId=vaultRuntime.activeProfileId;
     const transport=createProfileFirestoreTransport({cloud,uid:currentUser.uid,doc,runTransaction});
     const result=await flushProfileEncryptedOutbox({storage,profileId,transport});
+    if(result.failed) scheduleSyncRetry();
     if(result.settled>0){try{await callRankWorker("rank-invalidate",profileId)}catch(error){console.warn("NIÚMI RANK encrypted sync invalidation:",error)}}
     setCloudStatus(result.failed
       ?`Sincronización cifrada parcial · ${result.settled} operaciones confirmadas; ${result.failed} pendientes por error.`
@@ -2393,6 +2396,7 @@ async function mergeFamilyVaultCloudData(user){
     await reconcileProfileEncryptedSnapshot({storage,profileId,records,preferences});
     const transport=createProfileFirestoreTransport({cloud,uid:user.uid,doc,runTransaction});
     const sent=await flushProfileEncryptedOutbox({storage,profileId,transport});
+    if(sent.failed) scheduleSyncRetry();
     if(sent.settled>0){try{await callRankWorker("rank-invalidate",profileId)}catch(error){console.warn("NIÚMI RANK encrypted reconciliation:",error)}}
     if(cloudUnsub)cloudUnsub();if(prefsUnsub)prefsUnsub();
     cloudUnsub=onSnapshot(collection(cloud,"users",user.uid,"records"),snapshot=>{
