@@ -13,8 +13,8 @@ function assertTransport(transport) {
     if(typeof transport?.[method]!=="function") throw new TypeError(`Falta transporte.${method}().`);
   }
 }
-function assertEncryptedRecord(row,profileId,id) {
-  if(!row||row.profileId!==profileId||row.logicalId!==id||row.id!==`${profileId}::${encodeURIComponent(id)}`||
+function assertEncryptedRecord(row,profileId,id,{allowLogicalId=false}={}) {
+  if(!row||row.profileId!==profileId||row.logicalId!==id||\n     (row.id!==`${profileId}::${encodeURIComponent(id)}`&&!(allowLogicalId&&row.id===id))||
      row.familyEncrypted!==true||row.kind!=="family-encrypted-v1"||
      !row.data?.__niumiFamilyEncryptedV1?.envelope) {
     throw new Error("Se rechazó un registro remoto que no es un sobre cifrado del perfil activo.");
