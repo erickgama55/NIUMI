@@ -1608,19 +1608,27 @@ async function stageLocalVaultMigration(){
   if(localDataBlocked)throw new Error("No puedes migrar datos pertenecientes a otra cuenta.");
   if(!vaultSessionKey||!(vaultRuntime instanceof VaultRuntime))throw new Error("Desbloquea la bóveda propietaria antes de preparar la migración familiar.");
   const statusEl=$("#vaultMigrationStatus");
-  const familyState=await vaultRuntime.getStorage().getPreference("_familyAccessState");
-  if(!familyState||!Array.isArray(familyState.profiles)||!familyState.ownerDataKey){
-    throw new Error("Primero configura el PIN maestro en Grupo familiar y crea las claves independientes de los perfiles. No se asignarán datos a personas por suposición.");
+  let familyState=await vaultRuntime.getStorage().getPreference("_familyAccessState");
+  if(!familyState||!Array.isArray(familyState.profiles)){
+    throw new Error("Primero configura el acceso familiar en Grupo familiar. No se asignarán datos a personas por suposición.");
   }
-  const profiles=[{id:"owner",name:"Perfil principal"},...familyState.profiles.map(profile=>({id:profile.id,name:profile.name}))];
-  const descriptors=familyProfileDescriptorsFromState(familyState);
-  if(profiles.some(profile=>!descriptors[profile.id]))throw new Error("Falta una clave independiente para uno o más perfiles. La migración se detuvo sin modificar datos.");
   const masterPin=prompt("Confirma el PIN maestro para preparar y activar la migración cifrada por perfil.");
   if(masterPin===null)return;
   const admin=await authenticateFamilyAdmin(familyState,masterPin);
   await vaultRuntime.getStorage().setPreference("_familyAccessState",admin.state);
   if(!admin.authenticated)throw new Error(admin.reason==="locked"?"Administrador bloqueado temporalmente.":"PIN maestro incorrecto.");
-  const keyring=new FamilyProfileKeyring({familyVaultKey:vaultSessionKey,descriptors});
+  // Upgrade older family manifests by creating only missing random data-key
+  // descriptors after administrator authentication. No records are moved here.
+  const existingDescriptors=familyProfileDescriptorsFromState(admin.state);
+  const keyring=new FamilyProfileKeyring({
+    familyVaultKey:vaultSessionKey,
+    descriptors:Object.fromEntries(Object.entries(existingDescriptors).filter(([,descriptor])=>!!descriptor))
+  });
+  familyState=await ensureFamilyProfileDataKeys(admin.state,keyring);
+  await vaultRuntime.getStorage().setPreference("_familyAccessState",familyState);
+  const profiles=[{id:"owner",name:"Perfil principal"},...familyState.profiles.map(profile=>({id:profile.id,name:profile.name}))];
+  const descriptors=familyProfileDescriptorsFromState(familyState);
+  if(profiles.some(profile=>!descriptors[profile.id]))throw new Error("Falta una clave independiente para uno o más perfiles. La migración se detuvo sin modificar datos.");
   try{
     await keyring.unlockAllForAdministrator();
     const source=vaultRuntime.getStorage();
