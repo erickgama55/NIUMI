@@ -1,4 +1,4 @@
-import { toComparableMass } from "./inventory-units.mjs";
+import { toComparableMass, inventoryAvailability } from "./inventory-units.mjs";
 import { resolveFoodQuantityToGrams } from "./food-equivalences.mjs";
 
 const n = value => value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value)) ? Number(value) : null;
@@ -139,10 +139,18 @@ const recipeServings = recipe => Math.max(1, n(recipe?.data?.servings) || 1);
 
 export function summarizeMenuInventory(inventory = []) {
   const stock = new Map();
-  for (const row of inventory.filter(item => item?.data?.status === "Disponible")) {
+  for (const row of inventory) {
+    const availability = inventoryAvailability(row);
+    if (availability === "unavailable" || availability === "expired") continue;
     const key = normalizeMenuIngredient(row.data?.product);
     if (!key) continue;
     const current = stock.get(key) || { name: String(row.data.product), grams: 0, hasUnknownQuantity: false, rows: 0, costTotal: 0, costQuantity: 0 };
+    if (availability === "unknown") {
+      current.hasUnknownQuantity = true;
+      current.rows += 1;
+      stock.set(key, current);
+      continue;
+    }
     const grams = inventoryMass(row);
     if (grams === null) current.hasUnknownQuantity = true;
     else { current.grams += grams; const cost = n(row.data?.cost); if (cost !== null && grams > 0) { current.costTotal += cost; current.costQuantity += grams; } }
