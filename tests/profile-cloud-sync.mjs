@@ -59,6 +59,7 @@ const foreign={...encryptedRecord("r3","2026-12-19T10:00:00.000Z"),id:"r3",profi
 pending.push({opId:"record:r3",entity:"record",action:"upsert",id:"r3",profileId,payload:foreign,updatedAt:foreign.updatedAt});
 const rejected=await flushProfileEncryptedOutbox({storage,profileId,transport});
 assert.equal(rejected.failed,1,"A foreign profile envelope must fail closed.");
+pending.splice(pending.findIndex(op=>op.id==="r3"),1);
 pending.push({opId:"record:r5",entity:"record",action:"delete",id:"r5",profileId,updatedAt:"2026-12-19T12:00:00.000Z"});
 const deletion=await flushProfileEncryptedOutbox({storage,profileId,transport});
 assert.equal(deletion.settled,1,"A profile-scoped delete tombstone should settle atomically.");
