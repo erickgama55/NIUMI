@@ -2866,7 +2866,9 @@ async function refreshMembershipAndSync(){
       return;
     }
 
-    const localOwner=await getPref("_accountUid");
+    const localOwner=vaultRuntime instanceof FamilyVaultRuntime
+      ?await vaultRuntime.base.getPreference("_accountUid")
+      :await getPref("_accountUid");
     if(localOwner&&localOwner!==currentUser.uid){
       localDataBlocked=true;localDataForeign=true;localDataUnclaimed=false;
       await refreshDashboard();refreshCurrentPage();
