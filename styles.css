@@ -894,3 +894,14 @@ body[data-experience-mode="advanced"] .module-card [data-advanced-only]{display:
 .family-switch-actions button{min-height:42px}
 @media(max-width:520px){.family-switch-dialog{width:calc(100% - 24px);max-height:calc(100dvh - 24px);margin:auto;border-radius:18px}.family-switch-card{padding:23px 19px 19px}.family-switch-actions{display:grid;grid-template-columns:1fr 1fr}.family-switch-actions button{width:100%;padding-inline:8px}}
 @media(prefers-reduced-motion:no-preference){.family-switch-dialog[open]{animation:family-switch-enter .18s ease-out}@keyframes family-switch-enter{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:translateY(0) scale(1)}}}
+
+
+/* NIÚMI — feedback accesible para administración de perfiles */
+.family-admin-feedback{min-height:18px;margin:8px 0 2px;padding:0;color:var(--muted);font-size:11px;line-height:1.5;overflow-wrap:anywhere}
+.family-admin-feedback:empty{display:none}
+.family-admin-feedback[data-state="error"]{color:#b44439}
+.family-admin-feedback[data-state="success"]{color:#27805a}
+.family-admin-feedback[data-state="pending"]{color:var(--muted)}
+#createLocalFamilyProfile[aria-busy="true"],#resetLocalFamilyPin[aria-busy="true"]{opacity:.82}
+#createLocalFamilyProfile button:disabled,#resetLocalFamilyPin button:disabled{cursor:wait;opacity:.65}
+@media(max-width:520px){#createLocalFamilyProfile,#resetLocalFamilyPin{padding:16px;border-radius:16px}#createLocalFamilyProfile input,#resetLocalFamilyPin input,#resetLocalFamilyPin select{min-height:48px;font-size:16px}#createLocalFamilyProfile>button,#resetLocalFamilyPin button{width:100%;min-height:46px}.family-admin-feedback{font-size:12px}}
