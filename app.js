@@ -2630,10 +2630,10 @@ function bindConnectivity() {
   window.addEventListener("online", onlineHandler);
   window.addEventListener("offline", onlineHandler);
   if (visibilityHandler) document.removeEventListener("visibilitychange", visibilityHandler);
-  visibilityHandler = () => { if (document.visibilityState === "visible" && navigator.onLine && currentUser) (cloudUnsub ? flushOutbox() : mergeCloudData(currentUser)).catch(console.warn); };
+  visibilityHandler = () => { if (document.visibilityState === "visible" && navigator.onLine && currentUser) { clearSyncRetry(true); (cloudUnsub ? flushOutbox() : mergeCloudData(currentUser)).catch(console.warn); } };
   document.addEventListener("visibilitychange", visibilityHandler);
   const syncButton = $("#syncNow");
-  if (syncButton) syncButton.onclick = () => { if(!authBound){localDataBlocked=true;authBooting=true;connectFirebase().catch(console.warn);return} currentUser ? mergeCloudData(currentUser) : toast("Inicia sesión para sincronizar tus dispositivos.") };
+  if (syncButton) syncButton.onclick = () => { if(!authBound){localDataBlocked=true;authBooting=true;connectFirebase().catch(console.warn);return} if(currentUser){clearSyncRetry(true);mergeCloudData(currentUser).catch(console.warn)}else toast("Inicia sesión para sincronizar tus dispositivos.") };
   if (!navigator.onLine) setCloudStatus("Sin conexión · los cambios se guardan en este dispositivo");
 }
 function deviceId(){let id=localStorage.getItem("niumi_device_id");if(!id){id=crypto.randomUUID?crypto.randomUUID():"dev-"+Date.now();localStorage.setItem("niumi_device_id",id)}return id}
