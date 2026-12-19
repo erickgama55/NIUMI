@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { buildNextMealGuidance } from "../next-meal-guidance.mjs";
+import { summarizeDailyNutrition } from "../food-flow-engine.mjs";
 const now=new Date(2026,11,18,13,0,0),targets={source:"confirmed-assessment",calories:2000,protein:150};
 const breakfast={id:"meal-1",kind:"nutricion",createdAt:new Date(2026,11,18,8,0,0).toISOString(),data:{meal:"Desayuno",calories:"500",protein:"40"}};
 test("no recomienda si las metas no están confirmadas",()=>assert.equal(buildNextMealGuidance({records:[breakfast],targets:{calories:2000,protein:150},now}).status,"targets_unconfirmed"));
@@ -15,3 +16,26 @@ test("incluye recetas personales con macros completos y calcula valores por porc
 test("omite recetas personales con calorías o proteína incompletas",()=>{const incomplete={...personalRecipe,id:"incomplete",data:{...personalRecipe.data,protein:null}};const result=buildNextMealGuidance({records:[breakfast,incomplete],targets,now});assert.ok(!result.options.some(item=>item.id==="incomplete"));});
 test("no mezcla recetas de otro perfil en la recomendación",()=>{const foreign={...personalRecipe,id:"paty-recipe",profileId:"paty"};const result=buildNextMealGuidance({records:[breakfast,foreign],profileId:"owner",targets,now});assert.ok(!result.options.some(item=>item.id==="paty-recipe"));});
 test("respeta alergias confirmadas al evaluar recetas personales",()=>{const eggRecipe={...personalRecipe,id:"egg-recipe",data:{...personalRecipe.data,name:"Tortilla de huevo",ingredients:[{name:"Huevo"},{name:"Arroz"}]}};const assessment={confirmed:true,evaluation:{hardConstraints:{allergies:["huevo"]}}};const result=buildNextMealGuidance({records:[breakfast,eggRecipe],targets,assessment,now});assert.ok(!result.options.some(item=>item.id==="egg-recipe"));});
+
+test("next meal guidance uses exactly the same deduplicated daily intake as the dashboard",()=>{
+ const plan={id:"plan-1",kind:"plansemanal",profileId:"owner",createdAt:new Date(2026,11,18,7).toISOString(),data:{calories:"900",protein:"90"}};
+ const actual={id:"planned-meal:plan-1",kind:"nutricion",profileId:"owner",createdAt:new Date(2026,11,18,8).toISOString(),data:{plannedMealId:"plan-1",meal:"Desayuno",calories:"500",protein:"40"}};
+ const duplicate={id:"duplicate",kind:"nutricion",profileId:"owner",createdAt:new Date(2026,11,18,8,1).toISOString(),data:{plannedMealId:"plan-1",meal:"Desayuno",calories:"500",protein:"40"}};
+ const rows=[plan,actual,duplicate];
+ const dashboard=summarizeDailyNutrition(rows,{profileId:"owner",now});
+ const guidance=buildNextMealGuidance({records:rows,profileId:"owner",targets,now});
+ assert.equal(dashboard.totals.calories.value,500);
+ assert.equal(dashboard.totals.protein.value,40);
+ assert.equal(guidance.status,"ready");
+ assert.equal(guidance.consumed.calories,dashboard.totals.calories.value);
+ assert.equal(guidance.consumed.protein,dashboard.totals.protein.value);
+});
+test("next meal guidance excludes future records and records from other profiles",()=>{
+ const other={...breakfast,id:"other",profileId:"paty"};
+ const future={...breakfast,id:"future",createdAt:new Date(2026,11,18,14).toISOString()};
+ const actual={...breakfast,id:"valid",profileId:"owner"};
+ const result=buildNextMealGuidance({records:[other,future,actual],profileId:"owner",targets,now});
+ assert.equal(result.status,"ready");
+ assert.equal(result.consumed.calories,500);
+ assert.equal(result.consumed.protein,40);
+});
