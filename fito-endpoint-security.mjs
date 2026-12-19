@@ -9,7 +9,7 @@ export function isAllowedFitoEndpoint(value) {
       && !url.hash
       && (url.pathname === "/" || url.pathname === "")
       // Accept niumi-fito and numbered deployments such as niumi-fito2/niumi-fito3.
-      && /^niumi-fito[0-9]*\.[a-z0-9-]+\.workers\.dev$/i.test(url.hostname);
+      && /^niumi-fito[0-9]*\.erickgm55\.workers\.dev$/i.test(url.hostname);
   } catch {
     return false;
   }
