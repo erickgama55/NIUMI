@@ -157,7 +157,11 @@ export function analyzeWeeklyMenuNeeds({ plans = [], recipes = [], inventory = [
   const recipeMap = new Map(recipes.map(recipe => [recipe.id, recipe]));
   const needs = new Map();
   for (const plan of plans) {
-    const recipe = recipeMap.get(plan.data?.recipeId) || (plan.data?.recipeSnapshot ? { id: plan.data.recipeId, data: plan.data.recipeSnapshot } : null);
+    // A saved plan is an immutable snapshot: recipe edits must affect future plans only.
+    // Legacy plans without a snapshot may still resolve against the current recipe library.
+    const recipe = plan.data?.recipeSnapshot
+      ? { id: plan.data.recipeId, data: plan.data.recipeSnapshot }
+      : (recipeMap.get(plan.data?.recipeId) || null);
     if (!recipe) continue;
     const servings = Math.max(1, n(plan.data?.servings) || 1);
     const factor = servings / recipeServings(recipe);
@@ -216,6 +220,17 @@ const candidateMetrics = (recipe, stock, servings = 1, equivalences = []) => {
   const names = measurable.map(item => normalizeMenuIngredient(item.name));
   return { coverage, ingredientNames: names, unknownQuantityCount };
 };
+
+
+/** Snapshot of the planned servings; missing nutrition remains null, never zero. */
+export function buildPlannedNutritionSnapshot(recipe, plannedServings = 1) {
+  const data = recipe?.data || {}, base = Math.max(1, n(data.servings) || 1);
+  const count = Math.max(1, n(plannedServings) || 1), factor = count / base;
+  return Object.fromEntries(["calories", "protein", "carbs", "fat", "cost"].map(key => {
+    const value = n(data[key]);
+    return [key, value === null ? null : Number((value * factor).toFixed(2))];
+  }));
+}
 
 /** Creates a draft only. It never saves plans or changes inventory. */
 export function generateWeeklyMenu({
@@ -298,4 +313,62 @@ export function buildEmergencyWeeklyMeals({ recipes = [], inventory = [], servin
       ingredients: checks, message: "Todas las cantidades están verificadas en el inventario disponible."
     } : null;
   }).filter(Boolean).slice(0, Math.max(1, limit));
+}
+
+
+/** Prevents duplicate recipe slots within the same profile and week. */
+export function filterDuplicateWeeklyPlans(existingRecords = [], candidates = [], profileId = "owner") {
+  const scope = String(profileId || "owner");
+  const keyOf = record => {
+    const data = record?.data || {};
+    const week = String(data.weekOf || "").trim();
+    const day = normalizeMenuIngredient(data.day);
+    const meal = normalizeMenuIngredient(data.meal);
+    const recipeId = String(data.recipeId || "").trim();
+    if (!week || !day || !meal || !recipeId) return null;
+    return [String(record?.profileId || "owner"), week, day, meal, recipeId].join("|");
+  };
+  const seen = new Set();
+  for (const record of existingRecords) {
+    if (record?.kind !== "plansemanal" || String(record?.profileId || "owner") !== scope) continue;
+    const key = keyOf(record);
+    if (key) seen.add(key);
+  }
+  const accepted = [], duplicates = [];
+  for (const candidate of candidates) {
+    const record = { ...candidate, profileId: candidate?.profileId || scope };
+    const key = keyOf(record);
+    if (key && seen.has(key)) { duplicates.push(candidate); continue; }
+    if (key) seen.add(key);
+    accepted.push(candidate);
+  }
+  return { accepted, duplicates };
+}
+
+
+/** Updates a pending weekly plan without rewriting its historical recipe snapshot. */
+export function updateWeeklyPlanDraft(plan, updates = {}, recipeFallback = null) {
+  if (!plan || plan.kind !== "plansemanal" || plan.data?.completedAt || plan.data?.nutritionRecordId) return null;
+  const data = plan.data || {};
+  const day = String(updates.day ?? data.day ?? "").trim();
+  const meal = String(updates.meal ?? data.meal ?? "").trim();
+  const servingsValue = Number(updates.servings ?? data.servings ?? 1);
+  const allowedDays = ["Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"];
+  const allowedMeals = ["Desayuno", "Colación", "Comida", "Cena"];
+  if (!allowedDays.includes(day) || !allowedMeals.includes(meal) || !Number.isInteger(servingsValue) || servingsValue < 1 || servingsValue > 30) return null;
+  const recipeData = data.recipeSnapshot || recipeFallback?.data || null;
+  const recipeSnapshot = data.recipeSnapshot || (recipeData ? { ...recipeData } : null);
+  const previousServings = Math.max(1, n(data.servings) || 1);
+  const nutritionSnapshot = recipeData
+    ? buildPlannedNutritionSnapshot({ data: recipeData }, servingsValue)
+    : data.nutritionSnapshot && typeof data.nutritionSnapshot === "object"
+      ? Object.fromEntries(["calories", "protein", "carbs", "fat", "cost"].map(key => {
+          const value = n(data.nutritionSnapshot[key]);
+          return [key, value === null ? null : Number((value * servingsValue / previousServings).toFixed(2))];
+        }))
+      : (data.nutritionSnapshot || null);
+  return { ...plan, data: { ...data, day, meal, servings: servingsValue,
+    ...(recipeSnapshot ? { recipeSnapshot } : {}),
+    ...(nutritionSnapshot ? { nutritionSnapshot } : {})
+  }};
 }

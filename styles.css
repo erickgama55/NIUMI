@@ -791,3 +791,32 @@ body[data-experience-mode="advanced"] .module-card [data-advanced-only]{display:
 .next-meal-disclaimer{display:block;margin-top:10px;font-size:9px;line-height:1.5;color:#929188}
 .next-meal-guidance .link-btn{margin-top:9px}
 @media(max-width:520px){.next-meal-guidance{padding:14px}.next-meal-options{grid-template-columns:1fr}}
+
+
+/* NIÚMI · estados de progreso sin datos: no simular un 0 % */
+.daily-progress-item .progress[data-unconfigured="true"]{background:repeating-linear-gradient(135deg,#f0ede6 0,#f0ede6 5px,#faf9f5 5px,#faf9f5 10px);}
+.daily-progress-item .progress[data-unconfigured="true"] i{width:0!important;}
+
+
+/* NIÚMI · estados sem confusión en el resumen semanal */
+.home-weekly-stats{flex-wrap:wrap;row-gap:6px}.home-weekly-track[aria-valuenow="0"]{background:repeating-linear-gradient(135deg,#eeeae1 0,#eeeae1 5px,#faf9f5 5px,#faf9f5 10px)}.home-weekly-track[aria-valuenow="0"] i{width:0!important}
+
+
+/* NIÚMI · hidratación y sueño: datos incompletos o sin referencia */
+.daily-progress-item .progress[data-unconfigured="true"]{background:repeating-linear-gradient(135deg,#f0ede6 0,#f0ede6 5px,#faf9f5 5px,#faf9f5 10px)}
+.daily-progress-item .progress[data-unconfigured="true"] i{width:0!important}
+
+
+.dashboard-recovery-detail + .dashboard-recovery-detail{margin-top:6px}
+
+
+/* NIÚMI — tendencias comparables de recuperación */
+.dashboard-recovery-trends{margin-top:16px;padding-top:14px;border-top:1px solid #e9e4d9}.recovery-trend-heading{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:10px}.recovery-trend-heading b{font:700 12px Manrope;color:#41443b}.recovery-trend-heading small,.recovery-trend-note{font-size:9px;color:#89897f;line-height:1.5}.recovery-trend-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.recovery-trend-item{min-width:0;padding:10px;border:1px solid #e9e5dc;border-radius:10px;background:#fff}.recovery-trend-item span,.recovery-trend-item small{display:block;color:#85857b;font-size:9px;line-height:1.4}.recovery-trend-item b{display:block;margin:5px 0;font:700 17px Manrope;color:#3e4139}.recovery-trend-item small+small{margin-top:4px;font-size:8px}.recovery-trend-note{margin:10px 0 0}@media(max-width:520px){.recovery-trend-heading{align-items:flex-start;flex-direction:column;gap:3px}.recovery-trend-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.recovery-trend-item{padding:9px}.recovery-trend-item b{font-size:15px}}
+
+
+/* NIÚMI — evolución longitudinal de recuperación */
+.recovery-history{margin-top:14px;padding-top:13px;border-top:1px solid #e8e3d9}.recovery-history-metrics{display:grid;gap:9px}.recovery-history-metric{padding:10px;border:1px solid #e9e5dc;border-radius:10px;background:#fff}.recovery-history-metric>b{display:block;margin-bottom:8px;font-size:10px;color:#45473f}.recovery-history-periods{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}.recovery-history-periods>div{min-width:0;padding:8px 6px;border-radius:8px;background:#f8f7f2;text-align:center}.recovery-history-periods span,.recovery-history-periods small{display:block;font-size:8px;line-height:1.4;color:#89897f}.recovery-history-periods strong{display:block;margin:4px 0;font:700 13px Manrope;color:#41443b}.recovery-history-periods small{font-size:7px}@media(max-width:520px){.recovery-history-periods{grid-template-columns:repeat(2,minmax(0,1fr))}.recovery-history-periods>div{padding:9px 6px}}
+
+
+/* NIÚMI — gráficas de recuperación con ventanas 7/28/90 días */
+.recovery-history-filters{display:flex;gap:7px;flex-wrap:wrap;margin:10px 0 13px}.recovery-history-filters button{min-height:34px;padding:7px 14px;border:1px solid #e2ddd2;border-radius:20px;background:#fff;color:#68695f;font:650 10px Manrope;cursor:pointer}.recovery-history-filters button.active,.recovery-history-filters button[aria-pressed="true"]{background:#292923;border-color:#292923;color:#fff}.recovery-history-bars{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);align-items:end;gap:5px;min-height:112px;padding:8px 5px 0;border-bottom:1px solid #e9e5dc;overflow-x:auto}.recovery-history-bar-slot{display:flex;min-width:0;height:100px;flex-direction:column;justify-content:flex-end;align-items:center;gap:5px}.recovery-history-bar{display:block;width:min(100%,22px);min-height:3px;border-radius:5px 5px 0 0;background:linear-gradient(180deg,#b6a078,#8e805f)}.recovery-history-bar[data-empty="true"]{height:0!important;min-height:0;border-top:2px dashed #d7d2c8;background:transparent}.recovery-history-bar-slot small{max-width:100%;font-size:7px;line-height:1.2;text-align:center;color:#89897f;white-space:nowrap}.recovery-history-values{display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:5px;margin-top:9px}.recovery-history-values span{font-size:8px;line-height:1.4;color:#89897f}.recovery-history-values b{color:#4b4d45}@media(max-width:520px){.recovery-history-bars{grid-auto-columns:minmax(28px,1fr);gap:4px}.recovery-history-bar-slot small{font-size:6px}.recovery-history-values{grid-template-columns:repeat(2,minmax(0,1fr))}}
