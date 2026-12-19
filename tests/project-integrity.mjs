@@ -54,3 +54,7 @@ assert.ok(app.includes('transaction.set(identityRef') && app.includes('transacti
 assert.ok(app.includes('profileId,createdAt:serverTimestamp()'), 'RANK public aliases must use a profile-scoped opaque ownership token without a Firebase UID');
 assert.ok(firestoreRules.includes('request.resource.data.profileId.matches'), 'RANK public alias profile references must be strictly validated');
 assert.ok(!firestoreRules.includes('allow read, write: if signedIn() && request.auth.uid == uid && activeMember(\'niumioax-main\');\n    }\n\n    // Everything else'), 'RANK rules must not rely on broad recursive user access');
+
+assert.ok(app.includes('async function loadRankDirectory(profileId=activeProfileId)'), 'RANK must load the public alias directory');
+assert.ok(app.includes('getDocs(collection(cloud,"rankAliases"))'), 'RANK directory must read only the public alias collection');
+assert.ok(app.includes('Todos los perfiles participantes aparecen con su alias'), 'RANK directory must explain its alias-only visibility');
