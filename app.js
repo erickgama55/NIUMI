@@ -649,15 +649,17 @@ async function publishRankAlias(alias,profileId){
   const previous=identitySnapshot.exists()?identitySnapshot.data():null;
   if(publicSnapshot.exists()&&(!previous||publicSnapshot.data().ownerToken!==previous.ownerToken))throw new Error("Ese alias ya está ocupado. Elige otro.");
   const ownerToken=previous?.ownerToken||crypto.randomUUID();
+  const registeredAlias=publicSnapshot.exists()?publicSnapshot.data().alias:alias;
   const oldAliasKey=previous?.aliasKey||"";
   let oldPublicSnapshot=null,oldPublicRef=null;
   if(oldAliasKey&&oldAliasKey!==aliasKey){
    oldPublicRef=doc(cloud,"rankAliases",oldAliasKey);
    oldPublicSnapshot=await transaction.get(oldPublicRef);
   }
-  transaction.set(identityRef,{alias,aliasKey,ownerToken,profileId,updatedAt:serverTimestamp()});
-  if(!publicSnapshot.exists())transaction.set(publicRef,{alias,aliasKey,ownerToken,createdAt:serverTimestamp()});
+  transaction.set(identityRef,{alias:registeredAlias,aliasKey,ownerToken,profileId,updatedAt:serverTimestamp()});
+  if(!publicSnapshot.exists())transaction.set(publicRef,{alias:registeredAlias,aliasKey,ownerToken,profileId,createdAt:serverTimestamp()});
   if(oldPublicSnapshot?.exists()&&oldPublicSnapshot.data().ownerToken===ownerToken)transaction.delete(oldPublicRef);
+  return registeredAlias;
  });
 }
 function bindRankIdentityControls(){
@@ -672,8 +674,9 @@ function bindRankIdentityControls(){
    await setPref("rankSettings",{alias:alias.alias,updatedAt:new Date().toISOString()},profileId);
    if(profileId!==activeProfileId)return;
    try{
-    await publishRankAlias(alias.alias,profileId);
+    const publishedAlias=await publishRankAlias(alias.alias,profileId);
     if(profileId!==activeProfileId)return;
+    if(publishedAlias!==alias.alias){input.value=publishedAlias;await setPref("rankSettings",{alias:publishedAlias,updatedAt:new Date().toISOString()},profileId);}
     status.textContent="Alias publicado. Los demás miembros de NIÚMI podrán identificarte únicamente con este alias.";
     toast("Alias de RANK publicado.");
    }catch(publicationError){
