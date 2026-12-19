@@ -42,7 +42,7 @@ export function reconcileShoppingItems(existingRecords = [], candidates = [], or
       continue;
     }
     const status = String(existing.data?.status || "Pendiente").trim().toLocaleLowerCase("es-MX");
-    if (status === "comprado" || status === "no disponible") {
+    if (["comprado", "no disponible", "ya no se necesita"].includes(status)) {
       preserved.push(existing);
       continue;
     }
