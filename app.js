@@ -208,9 +208,9 @@ async function bindLocalFamilyAccess(){
       switchDialog.showModal();
       requestAnimationFrame(()=>switchPin.focus());
     };
-    switchDialog?.querySelector("[data-close-family-switch]")?.addEventListener("click",()=>{
+    switchDialog?.querySelectorAll("[data-close-family-switch]").forEach(button=>button.addEventListener("click",()=>{
       pendingProfileId=null;switchPin.value="";switchDialog.close();
-    });
+    }));
     switchDialog?.addEventListener("click",event=>{
       if(event.target===switchDialog){pendingProfileId=null;switchPin.value="";switchDialog.close();}
     });
