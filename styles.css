@@ -796,3 +796,7 @@ body[data-experience-mode="advanced"] .module-card [data-advanced-only]{display:
 /* NIÚMI · estados de progreso sin datos: no simular un 0 % */
 .daily-progress-item .progress[data-unconfigured="true"]{background:repeating-linear-gradient(135deg,#f0ede6 0,#f0ede6 5px,#faf9f5 5px,#faf9f5 10px);}
 .daily-progress-item .progress[data-unconfigured="true"] i{width:0!important;}
+
+
+/* NIÚMI · estados sem confusión en el resumen semanal */
+.home-weekly-stats{flex-wrap:wrap;row-gap:6px}.home-weekly-track[aria-valuenow="0"]{background:repeating-linear-gradient(135deg,#eeeae1 0,#eeeae1 5px,#faf9f5 5px,#faf9f5 10px)}.home-weekly-track[aria-valuenow="0"] i{width:0!important}
