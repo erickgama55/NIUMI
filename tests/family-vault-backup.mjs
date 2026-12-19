@@ -51,7 +51,7 @@ const outbox = [];
 for (const profileId of ["owner", patyId]) {
   outbox.push(await outboxRow(profileId, {
     opId: "record:r1", entity: "record", action: "upsert", id: "r1",
-    profileId, payload: { id: "r1", profileId, data: { food: "private-outbox-secret" } },
+    profileId, payload: { id: "r1", profileId, kind: "nutrition", data: { food: "private-outbox-secret" } },
     createdAt: "2026-12-16T08:00:00.000Z"
   }, keys.get(profileId)));
 }
