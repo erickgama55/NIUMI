@@ -104,7 +104,7 @@ export class VaultStorageService {
     const puts = [
       ...records.map(item => ({ kind: 'records', item })),
       ...preferences.map(item => ({ kind: 'preferences', item })),
-      ...operations.values().map(item => ({ kind: 'outbox', item }))
+      ...Array.from(operations.values(), item => ({ kind: 'outbox', item }))
     ];
     return this.repository.applyBatch({ puts });
   }
