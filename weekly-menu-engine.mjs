@@ -356,7 +356,9 @@ export function filterDuplicateWeeklyPlans(existingRecords = [], candidates = []
 
 /** Updates a pending weekly plan without rewriting its historical recipe snapshot. */
 export function updateWeeklyPlanDraft(plan, updates = {}, recipeFallback = null) {
-  if (!plan || plan.kind !== "plansemanal" || plan.data?.completedAt || plan.data?.nutritionRecordId) return null;
+  // Whether a plan has actual consumption is checked by the caller against nutrition records.
+  // Legacy flags alone must not lock an otherwise unconsumed plan.
+  if (!plan || plan.kind !== "plansemanal") return null;
   const data = plan.data || {};
   const day = String(updates.day ?? data.day ?? "").trim();
   const meal = String(updates.meal ?? data.meal ?? "").trim();
