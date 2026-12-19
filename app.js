@@ -329,8 +329,9 @@ async function bindLocalFamilyAccess(){
       setFeedback("Revisa el perfil antes de confirmar el cambio.","pending");
     };
     cancelButton?.addEventListener("click",()=>{
-      pendingReset=null;confirmPanel?.setAttribute("hidden","");setFeedback("Cambio cancelado.");
-      reset.querySelector('[name="newPin"]')?.focus();
+      pendingReset=null;confirmPanel?.setAttribute("hidden","");
+      reset.querySelector('[name="masterPin"]').value="";reset.querySelector('[name="newPin"]').value="";
+      setFeedback("Cambio cancelado.");reset.querySelector('[name="masterPin"]')?.focus();
     });
     confirmButton?.addEventListener("click",async()=>{
       if(!pendingReset||reset.dataset.busy==="1")return;
