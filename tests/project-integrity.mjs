@@ -49,6 +49,8 @@ assert.ok(app.includes('if(remainingOps.length){') && app.includes('scheduleSync
 assert.ok(app.includes('syncAllowed = !!currentUser && currentMembership?.status==="active" && !vaultDescriptor && !localDataBlocked && !familyProfiles.some(profile => profile.id !== "owner");'), 'Transient merge failures must preserve retry eligibility only for verified, active, unblocked accounts');
 assert.ok(app.includes('const retry=cloudUnsub?flushOutbox():mergeCloudData(currentUser);'), 'Automatic retries must rerun initial reconciliation until the remote snapshot listener is installed');
 assert.ok(app.includes('(cloudUnsub ? flushOutbox() : mergeCloudData(currentUser)).catch(console.warn);'), 'Returning to a visible tab must reconcile the initial cloud snapshot when no listener is installed');
+assert.ok(app.includes('if (document.visibilityState === "visible" && navigator.onLine && currentUser) { clearSyncRetry(true);'), 'Returning to the app must reset exhausted retry attempts before recovery');
+assert.ok(app.includes('if(currentUser){clearSyncRetry(true);mergeCloudData(currentUser).catch(console.warn)}'), 'A manual sync must restart the bounded retry budget after earlier attempts were exhausted');
 assert.ok(app.includes('if(syncAllowed)scheduleSyncRetry();'), 'Transient initial reconciliation failures must schedule bounded retries');
 assert.ok(app.includes('const retryScheduled=scheduleSyncRetry();'), 'Outbox status must reflect whether another automatic retry was actually scheduled');
 assert.ok(app.includes('reintentos automáticos agotados; vuelve a sincronizar manualmente o al recuperar la conexión.'), 'Exhausted retries must not be reported as if another timer were pending');
