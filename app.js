@@ -22,6 +22,7 @@ import { buildTrainingRecoveryInsights } from "./training-recovery-insights.mjs"
 import { buildDashboardControlModel } from "./dashboard-control.mjs";
 import { buildDailyReview, buildDailyReviewDashboard, dailyReviewRecordId } from "./daily-review.mjs";
 import { compareUpdatedAt, shouldPreferLocal, makeDeleteTombstone } from "./sync-core.mjs";
+import { validateBackupOutboxConsistency } from "./backup-outbox-consistency.mjs";
 import { assertCurrentProfilePreferenceKey, assertCurrentProfileRecord, isCurrentProfilePreferenceKey, isCurrentProfileOutbox, isCurrentProfileRecord, normalizeProfilePreferenceKey } from "./profile-isolation.mjs";
 import { isAllowedFitoEndpoint } from "./fito-endpoint-security.mjs";
 import { encryptBackupEnvelope, decryptBackupEnvelope } from "./backup-crypto.mjs";
@@ -1458,6 +1459,7 @@ async function importJSON(file){
     const invalidPreferences=rawPreferences.filter(p=>!consentKeys.includes(p)&&(!isCurrentProfilePreferenceKey(p.key,activeProfileId)||p.key.startsWith("_")||p.key==="pendingDeletes"));
     if(invalidPreferences.length)throw new Error("Este respaldo contiene preferencias de otros perfiles o datos internos. Usa la exportación individual de cada perfil.");
     const preferences=rawPreferences.filter(p=>isCurrentProfilePreferenceKey(p.key,activeProfileId)).map(p=>({...p,key:p.key.startsWith(`profile:${activeProfileId}:`)?p.key:`profile:${activeProfileId}:${p.key}`}));
+    validateBackupOutboxConsistency({records:importedRecords,preferences,outbox:importedOutbox});
     if(!confirm(`Se importarán ${importedRecords.length} registros y ${preferences.length} preferencias. El consentimiento de Fito IA no se transfiere y tendrás que autorizarlo de nuevo. Los registros y preferencias con el mismo identificador se actualizarán; los demás se conservarán. ¿Continuar?`))return;
     if(vaultDescriptor){const storage=encryptedStorage();await storage.importBatch({records:importedRecords,preferences,outbox:importedOutbox.map(op=>({...op,profileId:activeProfileId}))});toast("Respaldo importado de forma atómica al almacenamiento cifrado local, incluidas las operaciones pendientes. La sincronización en nube permanece pausada.");await refreshDashboard();refreshSyncIndicator();return;}
     await new Promise((resolve,reject)=>{
