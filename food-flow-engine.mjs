@@ -21,13 +21,18 @@ export function selectDailyNutritionRecords(records = [], { profileId = null, no
     return true;
   });
 }
+export function isEstimatedNutritionRecord(record) {
+  if (record?.kind !== "nutricion") return false;
+  return record.source === "smart-meals" || /estimaci[oó]n|estimad[oa]|aproximad[oa]/i.test(String(record.data?.notes || ""));
+}
 export function summarizeDailyNutrition(records = [], options = {}) {
   const meals = selectDailyNutritionRecords(records, options);
   const totals = {};
   for (const key of ["calories", "protein", "carbs", "fat"]) {
     const values = meals.map(record => numberOrNull(record.data?.[key]));
     const known = values.filter(value => value !== null);
-    totals[key] = known.length ? { value: known.reduce((sum, value) => sum + value, 0), known: known.length, missing: values.length - known.length, complete: known.length === values.length } : null;
+    const estimated = meals.filter((record, index) => values[index] !== null && isEstimatedNutritionRecord(record)).length;
+    totals[key] = known.length ? { value: known.reduce((sum, value) => sum + value, 0), known: known.length, confirmed: known.length - estimated, estimated, missing: values.length - known.length, complete: known.length === values.length && estimated === 0, includesEstimates: estimated > 0 } : null;
   }
   return { meals, count: meals.length, totals };
 }

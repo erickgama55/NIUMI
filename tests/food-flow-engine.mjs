@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { selectDailyNutritionRecords, summarizeDailyNutrition, findPlannedMealConsumption } from "../food-flow-engine.mjs";
+import { selectDailyNutritionRecords, summarizeDailyNutrition, findPlannedMealConsumption, isEstimatedNutritionRecord } from "../food-flow-engine.mjs";
 
 const now = new Date(2026, 11, 18, 13, 0, 0);
 const record = (id, kind, createdAt, data, profileId = "owner") => ({ id, kind, createdAt, data, profileId });
@@ -31,12 +31,23 @@ test("unknown nutrients remain incomplete instead of being treated as zero", () 
     record("b", "nutricion", new Date(2026, 11, 18, 9).toISOString(), { calories: "300", protein: "20" })
   ];
   const summary = summarizeDailyNutrition(rows, { profileId: "owner", now });
-  assert.deepEqual(summary.totals.calories, { value: 800, known: 2, missing: 0, complete: true });
-  assert.deepEqual(summary.totals.protein, { value: 20, known: 1, missing: 1, complete: false });
+  assert.deepEqual(summary.totals.calories, { value: 800, known: 2, confirmed: 2, estimated: 0, missing: 0, complete: true, includesEstimates: false });
+  assert.deepEqual(summary.totals.protein, { value: 20, known: 1, confirmed: 1, estimated: 0, missing: 1, complete: false, includesEstimates: false });
 });
 
 test("an existing plan-linked consumption can be recovered without another nutrition record", () => {
   const existing = record("planned-meal:p2", "nutricion", new Date(2026, 11, 18, 10).toISOString(), { plannedMealId: "p2", calories: "400" });
   assert.equal(findPlannedMealConsumption([existing], "p2"), existing);
   assert.equal(findPlannedMealConsumption([existing], "missing"), null);
+});
+
+test("estimated smart-meal nutrients remain visible but are not marked confirmed", () => {
+  const estimate = { ...record("estimate", "nutricion", new Date(2026, 11, 18, 8).toISOString(), { calories: "420", protein: "22", notes: "Estimación de receta NIÚMI; revisar cantidades reales." }), source: "smart-meals" };
+  const confirmed = record("confirmed", "nutricion", new Date(2026, 11, 18, 9).toISOString(), { calories: "300", protein: "20" });
+  const summary = summarizeDailyNutrition([estimate, confirmed], { profileId: "owner", now });
+  assert.equal(isEstimatedNutritionRecord(estimate), true);
+  assert.equal(summary.totals.calories.value, 720);
+  assert.equal(summary.totals.calories.estimated, 1);
+  assert.equal(summary.totals.calories.confirmed, 1);
+  assert.equal(summary.totals.calories.complete, false);
 });
