@@ -6,6 +6,7 @@ import { buildNextMealGuidance } from "./next-meal-guidance.mjs";
 import { summarizeDailyNutrition, findPlannedMealConsumption } from "./food-flow-engine.mjs";
 import { buildDailySnapshot, chooseNextAction, buildConsistencySummary, buildRoutineDraft, isRecordFresh, buildDailyDecisionContext } from "./daily-guidance.mjs";
 import { buildWellbeingTrends } from "./wellbeing-trends.mjs";
+import { buildWellbeingRecommendations } from "./wellbeing-trend-guidance.mjs";
 import { scaleFood, compareSubstitution, buildEmergencyMeals, auditWeeklyInventory, analyzeRecipeAvailability, suggestRecipeSubstitutions } from "./recipe-engine.mjs";
 import { validateFoodEquivalence, resolveFoodQuantityToGrams, resolveRecipeIngredientGrams } from "./food-equivalences.mjs";
 import { auditFoodCatalog } from "./food-catalog-quality.mjs";
@@ -1301,6 +1302,7 @@ let homeTrendWindow=28;
 function renderHomeWellbeingTrends(records,profileId){
  const host=$("#homeWellbeingTrends");if(!host)return;
  const model=buildWellbeingTrends({records,profileId,now:new Date(),windowDays:homeTrendWindow});
+ const guidance=buildWellbeingRecommendations({trends:model,profileId,now:new Date()});
  const windowButtons=[7,28,90].map(days=>'<button type="button" class="home-trend-filter '+(days===homeTrendWindow?'active':'')+'" data-home-trend-window="'+days+'" aria-pressed="'+String(days===homeTrendWindow)+'">'+days+' días</button>').join("");
  const metricCards=model.metrics.map(item=>{
   let detail=item.currentCount+" "+item.unit+" en el periodo · "+item.previousCount+" en el anterior";
@@ -1309,7 +1311,7 @@ function renderHomeWellbeingTrends(records,profileId){
   return '<article class="home-trend-metric"><b>'+esc(item.label)+'</b><strong>'+item.currentCount+'</strong><span>'+esc(detail)+'</span><small>'+esc(deltaLabel)+'</small></article>';
  }).join("");
  const weight=model.weight.currentCount>=2?'<div class="home-trend-weight"><b>Evolución de peso registrada</b><span>'+model.weight.first.value+' → '+model.weight.last.value+' kg</span><small>Cambio entre la primera y última medición del periodo: '+(model.weight.change>0?"+":"")+(model.weight.change===null?"—":model.weight.change)+" kg</small></div>":'<div class="home-trend-weight"><b>Evolución de peso</b><span>Datos insuficientes</span><small>Se necesitan al menos dos mediciones válidas en el periodo.</small></div>';
- host.innerHTML='<div class="home-trend-toolbar"><div class="home-trend-filters" role="group" aria-label="Periodo de comparación">'+windowButtons+'</div><small>Periodo actual frente al periodo anterior de igual duración</small></div><div class="home-trend-grid">'+metricCards+'</div>'+weight+'<p class="home-trend-note">'+esc(model.note)+'</p>';
+ host.innerHTML='<div class="home-trend-toolbar"><div class="home-trend-filters" role="group" aria-label="Periodo de comparación">'+windowButtons+'</div><small>Periodo actual frente al periodo anterior de igual duración</small></div><div class="home-trend-grid">'+metricCards+'</div>'+weight+'<section class="home-trend-guidance" aria-labelledby="homeTrendGuidanceTitle"><h4 id="homeTrendGuidanceTitle">Qué puedes hacer con estos datos</h4><div class="home-trend-guidance-list">'+guidance.items.map(item=>'<article class="home-trend-guidance-item"><b>'+esc(item.title)+'</b><p>'+esc(item.message)+'</p><small>'+esc(item.limitation)+'</small></article>').join('')+'</div><p class="home-trend-note">'+esc(guidance.note)+'</p></section>'+'<p class="home-trend-note">'+esc(model.note)+'</p>';
  host.querySelectorAll("[data-home-trend-window]").forEach(button=>button.addEventListener("click",()=>{homeTrendWindow=Number(button.dataset.homeTrendWindow);renderHomeWellbeingTrends(records,profileId);}));
 }
 function renderHomeExperience({records,snapshot,profileId,focuses}){
