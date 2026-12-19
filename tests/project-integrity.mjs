@@ -128,6 +128,10 @@ assert.ok(app.includes('callRankWorker("rank-invalidate", profileId)'), "Remote 
 assert.ok(app.includes('return removedProfileId;') && app.includes('const removedProfileId = await applyRemoteRemoval(change.doc.id)'), "Remote physical removals must retain the deleted record profile scope for RANK invalidation");
 assert.ok(app.includes('db.transaction([STORE,OUTBOX],"readwrite")'), "Remote record reconciliation must atomically inspect local records and pending outbox operations");
 assert.ok(app.includes('const pendingRequest=outbox.getAll(),localRequest=records.get(remote.id)'), "Remote upserts and tombstones must read the pending queue and local record in one IndexedDB transaction");
+assert.ok(app.includes('async function applyRemotePreference(remote)'), 'Remote preference reconciliation must have an explicit guarded path');
+assert.ok(app.includes('const tx=db.transaction([PREF,OUTBOX],"readwrite");'), 'Remote preferences must inspect and update local preference and outbox stores atomically');
+assert.ok(app.includes('const localRequest=preferences.get(canonicalKey),outboxRequest=outbox.getAll();'), 'Remote preference reconciliation must read the current value and pending local edits in the same transaction');
+assert.ok(app.includes('if(pending)return;') && app.includes('compareUpdatedAt(normalizedRemote,{updatedAt:localItem.updatedAt||""})>=0'), 'Remote preference updates must preserve pending local edits and apply only non-older remote versions');
 assert.ok(app.includes('const pendingRequest=outbox.getAll(),localRequest=records.get(id)'), "Remote physical removals must read the pending queue and local record atomically");
 assert.ok(app.includes("if(!shouldApplyRemoteRecord(remote,localRecord,pending,profileId))return;") && app.includes("if(!shouldApplyRemoteRemoval(localRecord,pending))return;"), "Remote reconciliation must preserve pending local edits and avoid deleting nonexistent local records");
 assert.ok(app.includes('import { shouldApplyRemoteRecord, shouldApplyRemoteRemoval } from "./sync-remote-reconciliation.mjs";'), "Remote reconciliation decisions must use the independently tested policy module");
