@@ -59,6 +59,11 @@ assert.match(app, /<h2 id="quickActionTitle" tabindex="-1">/, 'The quick-entry d
 assert.match(app, /const showHome=async\(returnFocus=false\)=>\{[\s\S]*?if\(returnFocus\)\$\("#quickActionTitle"\)\.focus\(\{preventScroll:true\}\)/, 'Returning to quick-entry categories must move focus out of the hidden form');
 assert.match(app, /\$\("#quickActionBack"\)\.addEventListener\("click",\(\)=>showHome\(true\)\)/, 'The back control must restore focus to the visible category heading');
 
+// Recipe builder is refreshed after saving records; its controls must not accumulate listeners.
+assert.match(app, /const bindOnce=\(element,event,handler\)=>\{if\(!element\)return;const key=\`recipe\$\{event\}Bound\`;if\(element\.dataset\[key\]==="1"\)return;element\.dataset\[key\]="1";element\.addEventListener\(event,handler\)\}/, 'Recipe builder must guard repeated event bindings on persistent controls');
+assert.equal((app.match(/bindOnce\(\$\("#recipeSave"\),"click",/g)||[]).length, 1, 'Recipe save must use the guarded binding helper');
+assert.equal((app.match(/bindOnce\(\$\("#recipeAddIngredient"\),"click",/g)||[]).length, 1, 'Recipe ingredient action must use the guarded binding helper');
+
 // Dynamic page controls must bind once per rendered page, not again after saving records.
 assert.equal((app.match(/\$\("#progressMetric"\)\?\.addEventListener\("change",loadProgressTrend\)/g)||[]).length, 1, 'Progress trend selector must have one change listener registration');
 assert.equal((app.match(/\$\("#showExerciseTrend"\)\?\.addEventListener\("click",loadExerciseTrend\)/g)||[]).length, 0, 'Exercise trend button must not register a second direct listener');
