@@ -58,3 +58,11 @@ assert.ok(!firestoreRules.includes('allow read, write: if signedIn() && request.
 assert.ok(app.includes('async function loadRankDirectory(profileId=activeProfileId)'), 'RANK must load the public alias directory');
 assert.ok(app.includes('getDocs(collection(cloud,"rankAliases"))'), 'RANK directory must read only the public alias collection');
 assert.ok(app.includes('Todos los perfiles participantes aparecen con su alias'), 'RANK directory must explain its alias-only visibility');
+
+assert.ok(fs.existsSync(path.join(root, 'rank-worker/worker.js')), 'RANK score worker must exist');
+assert.ok(fs.existsSync(path.join(root, 'rank-worker/README.md')), 'RANK score worker setup documentation must exist');
+assert.ok(fs.existsSync(path.join(root, 'tests/rank-worker-runtime.mjs')), 'RANK worker runtime tests must exist');
+const rankWorker = fs.readFileSync(path.join(root, 'rank-worker/worker.js'), 'utf8');
+assert.ok(rankWorker.includes('verifyFirebaseToken') && rankWorker.includes('verifyActiveMembership'), 'RANK worker must verify Firebase identity and active membership');
+assert.ok(rankWorker.includes('RANK_SCORES.put') && rankWorker.includes('rank-leaderboards'), 'RANK worker must store server-calculated scores and expose leaderboard reads');
+assert.ok(!rankWorker.includes('FIREBASE_SERVICE_ACCOUNT') && !rankWorker.includes('private_key'), 'RANK worker must not require administrative service-account credentials');
