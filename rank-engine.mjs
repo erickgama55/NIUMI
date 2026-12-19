@@ -1,3 +1,5 @@
+import { buildGamificationSnapshot } from "./gamification.mjs";
+
 const DAY_MS = 86400000;
 const SEASON_LENGTH_DAYS = 28;
 const SEASON_EPOCH = Date.UTC(2026, 0, 5);
@@ -125,4 +127,3 @@ export function buildRankLeaderboard(entries, { limit = 100, visibility = "all" 
 }
 
 // The personal progression engine is the single XP source; RANK never reads clinical fields.
-import { buildGamificationSnapshot } from "./gamification.mjs";
