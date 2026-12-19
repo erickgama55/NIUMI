@@ -30,7 +30,7 @@ console.log('PASS: privacy center controls, honest security states, responsive s
 assert.ok(app.includes('DB="niumi_integral_10",VER=8'), 'IndexedDB schema must advance for isolated family cutover stores');
 for (const store of ['familyRestoreVaultRecords','familyRestoreVaultPreferences','familyRestoreVaultOutbox']) assert.ok(app.includes(`"${store}"`), `Missing isolated family restore staging store: ${store}`);
 for (const store of ['profileVaultRecords','profileVaultPreferences','profileVaultOutbox']) assert.ok(app.includes(`"${store}"`), 'Missing isolated family cutover store: '+store);
-assert.ok(app.includes('assertCurrentProfileRecord(record,activeProfileId)'), 'Record writes must reject foreign profile IDs');
+assert.ok(app.includes('assertCurrentProfileRecord(record,profileId)'), 'Record writes must reject foreign profile IDs in the explicitly selected profile scope');
 assert.ok(app.includes('assertCurrentProfilePreferenceKey(key,profileId)'), 'Profile-scoped preference reads and writes must reject foreign profile keys');
 assert.ok(app.includes('function getPref(key,profileId=activeProfileId)'), 'Preference reads must support an explicit profile scope');
 assert.ok(app.includes('function setPref(key,value,profileId=activeProfileId)'), 'Preference writes must support an explicit profile scope');
