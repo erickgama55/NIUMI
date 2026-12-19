@@ -858,3 +858,22 @@ body[data-experience-mode="advanced"] .module-card [data-advanced-only]{display:
 .daily-action-evidence ul{margin:6px 0 0;padding-left:16px}
 .daily-action-evidence li{margin:3px 0;color:var(--muted);font-size:9px;line-height:1.45}
 .daily-action-coverage{display:block;margin:7px 0 10px;color:var(--muted);font-size:8px;line-height:1.5}
+
+.home-wellbeing-trends{margin-bottom:14px}
+.home-trend-toolbar{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:12px 0}
+.home-trend-toolbar>small,.home-trend-note{font-size:9px;color:var(--muted);line-height:1.5}
+.home-trend-filters{display:flex;gap:6px;flex-wrap:wrap}
+.home-trend-filter{border:1px solid var(--line);border-radius:20px;padding:7px 12px;background:var(--surface);color:var(--muted);font-size:9px}
+.home-trend-filter.active,.home-trend-filter[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:var(--paper)}
+.home-trend-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.home-trend-metric{display:flex;flex-direction:column;gap:5px;min-width:0;padding:11px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.home-trend-metric>b{font-size:10px;color:var(--ink)}
+.home-trend-metric>strong{font:750 20px Manrope;color:var(--ink)}
+.home-trend-metric>span,.home-trend-metric>small{font-size:8px;line-height:1.45;color:var(--muted);overflow-wrap:anywhere}
+.home-trend-metric>small{padding-top:4px;border-top:1px solid var(--line)}
+.home-trend-weight{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 12px;margin-top:9px;padding:12px;border:1px solid var(--line);border-radius:10px}
+.home-trend-weight>b{font-size:10px;color:var(--ink)}
+.home-trend-weight>span{font:700 12px Manrope;color:var(--ink);text-align:right}
+.home-trend-weight>small{grid-column:1/-1;font-size:8px;color:var(--muted)}
+.home-trend-note{margin:10px 0 0}
+@media(max-width:520px){.home-trend-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.home-trend-toolbar{align-items:flex-start;flex-direction:column}.home-trend-metric{padding:9px}}
