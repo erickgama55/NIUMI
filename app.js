@@ -2628,7 +2628,7 @@ function bindConnectivity() {
   window.addEventListener("online", onlineHandler);
   window.addEventListener("offline", onlineHandler);
   if (visibilityHandler) document.removeEventListener("visibilitychange", visibilityHandler);
-  visibilityHandler = () => { if (document.visibilityState === "visible" && navigator.onLine && currentUser) flushOutbox().catch(console.warn); };
+  visibilityHandler = () => { if (document.visibilityState === "visible" && navigator.onLine && currentUser) (cloudUnsub ? flushOutbox() : mergeCloudData(currentUser)).catch(console.warn); };
   document.addEventListener("visibilitychange", visibilityHandler);
   const syncButton = $("#syncNow");
   if (syncButton) syncButton.onclick = () => { if(!authBound){localDataBlocked=true;authBooting=true;connectFirebase().catch(console.warn);return} currentUser ? mergeCloudData(currentUser) : toast("Inicia sesión para sincronizar tus dispositivos.") };
