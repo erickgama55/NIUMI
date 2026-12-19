@@ -38,3 +38,8 @@ assert.ok(html.includes('>RANK</button>'), 'Primary navigation must expose RANK'
 assert.ok(sw.includes('/rank-engine.mjs'), 'Service worker must cache the RANK engine');
 assert.ok(fs.existsSync(path.join(root, 'firebase/RULES-TEST-MATRIX.md')));
 console.log('PASS: all local ES module imports, service-worker cache assets, HTML references, Firebase Rules path and deployment artifacts exist.');
+
+assert.ok(app.includes('function bindRankIdentityControls()'), 'RANK must expose alias identity controls');
+assert.ok(app.includes('setPref("rankSettings",{alias:alias.alias,updatedAt:new Date().toISOString()},profileId)'), 'RANK alias must be stored in the initiating profile scope');
+assert.ok(app.includes('sanitizeRankAlias(input.value)'), 'RANK aliases must be validated before saving');
+assert.ok(app.includes('La identidad competitiva se separa del nombre del perfil y del correo'), 'RANK public identity must not use real profile names or email');
