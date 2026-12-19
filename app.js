@@ -2401,6 +2401,7 @@ async function mergeFamilyVaultCloudData(user){
     await reconcileProfileEncryptedSnapshot({storage,profileId,records,preferences});
     const transport=createProfileFirestoreTransport({cloud,uid:user.uid,doc,runTransaction});
     const sent=await flushProfileEncryptedOutbox({storage,profileId,transport});
+    if(!isCurrent())return;
     if(sent.failed) scheduleSyncRetry();
     if(sent.settled>0){try{await callRankWorker("rank-invalidate",profileId)}catch(error){console.warn("NIÚMI RANK encrypted reconciliation:",error)}}
     if(cloudUnsub)cloudUnsub();if(prefsUnsub)prefsUnsub();
@@ -2422,7 +2423,7 @@ async function mergeFamilyVaultCloudData(user){
           }
         }
         refreshDashboard();const key=$('[data-page].active')[0]?.dataset.page;if(key&&key!=="inicio")loadHistory(key);
-      })().catch(error=>{console.warn("NIÚMI encrypted record listener:",error);setCloudStatus("Error al reconciliar un sobre remoto; los datos locales se conservaron.")});
+      })().catch(error=>{if(isCurrent()){console.warn("NIÚMI encrypted record listener:",error);scheduleSyncRetry();setCloudStatus("Error al reconciliar un sobre remoto; los datos locales se conservaron.")}});
     },error=>{if(isCurrent()){console.warn("NIÚMI encrypted record listener:",error);scheduleSyncRetry();setCloudStatus("Error de conexión con registros cifrados; se reintentará.");}});
     prefsUnsub=onSnapshot(collection(cloud,"users",user.uid,"preferences"),snapshot=>{
       if(!isCurrent())return;
@@ -2439,8 +2440,10 @@ async function mergeFamilyVaultCloudData(user){
       :`Bóveda familiar sincronizada · perfil ${profileId}; ${sent.settled} operaciones enviadas.`);
     toast("Perfil familiar comparado con Firestore usando sobres cifrados.");
   }catch(error){
-    syncAllowed=!!currentUser&&currentMembership?.status==="active"&&!localDataBlocked;
-    scheduleSyncRetry();setCloudStatus(error?.message||"No se pudo sincronizar el perfil familiar.");
+    if(isCurrent()){
+      syncAllowed=!!currentUser&&currentMembership?.status==="active"&&!localDataBlocked;
+      scheduleSyncRetry();setCloudStatus(error?.message||"No se pudo sincronizar el perfil familiar.");
+    }
     throw error;
   }finally{
     syncBusy=false;refreshSyncIndicator();
