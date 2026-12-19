@@ -41,3 +41,15 @@ export function resolveFoodQuantityToGrams({ foodName, quantity, unit, equivalen
   const gramsPerUnit = Number(match.data.gramsPerUnit);
   return { ok: true, grams: amount * gramsPerUnit, method: "user-confirmed", equivalenceId: match.id, gramsPerUnit };
 }
+
+/** Resolves a saved recipe ingredient for shopping without guessing unknown unit weights. */
+export function resolveRecipeIngredientGrams(ingredient, equivalences = []) {
+  const savedGrams = number(ingredient?.grams);
+  if (savedGrams !== null && savedGrams > 0) return { ok: true, grams: savedGrams, method: "saved-mass" };
+  return resolveFoodQuantityToGrams({
+    foodName: ingredient?.name,
+    quantity: ingredient?.quantityValue,
+    unit: ingredient?.quantityUnit,
+    equivalences
+  });
+}
