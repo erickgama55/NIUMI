@@ -452,7 +452,7 @@ async function initWeeklyMenu(){
    try{
     const current=await allRecords(),plan=current.find(r=>r.id===planId&&r.kind==="plansemanal");
     if(!plan){toast("La comida planeada ya no está disponible.");editingPlanId=null;await renderBoard();return;}
-    if(plan.data?.completedAt||plan.data?.nutritionRecordId){toast("Esta comida ya fue registrada y no puede editarse.");editingPlanId=null;await renderBoard();return;}
+    if(findPlannedMealConsumption(current,planId)){toast("Esta comida ya tiene un registro real de consumo y no puede editarse.");editingPlanId=null;await renderBoard();return;}
     const recipe=current.find(r=>r.id===plan.data?.recipeId&&r.kind==="recetas");
     const updated=updateWeeklyPlanDraft(plan,{
      day:$("#weeklyMenuBoard [data-menu-edit-day]")?.value,
@@ -481,7 +481,7 @@ async function initWeeklyMenu(){
      if(!planned.nutritionRecordId||!planned.completedAt)await saveRecord({...plan,data:{...planned,completedAt:existingConsumption.createdAt||new Date().toISOString(),nutritionRecordId:existingConsumption.id,status:"completed"},updatedAt:new Date().toISOString()});
      toast("El consumo ya existía; se recuperó el vínculo sin duplicarlo.");await renderBoard();loadHistory("nutricion");loadHistory("plansemanal");refreshDashboard();return;
     }
-    if(planned.completedAt||planned.nutritionRecordId){toast("Esta comida ya fue registrada.");await renderBoard();return;}
+    // Legacy completion flags are not proof of consumption. If no linked nutrition record exists, allow the user to register it now.
     const servings=Math.max(1,Number(planned.servings)||1),recipe=current.find(r=>r.id===planned.recipeId&&r.kind==="recetas"),snapshot=planned.nutritionSnapshot||null,recipeData=planned.recipeSnapshot||recipe?.data||null;
     const nutrition={food:planned.dish||"Comida planeada",meal:planned.meal||"Comida",portion:servings+" porción(es)",preparation:"Comida registrada desde el menú semanal",time:new Date().toTimeString().slice(0,5),notes:"Registro creado desde una comida planeada. Se utilizaron únicamente los datos nutricionales guardados; los valores ausentes no se estimaron."};
     const keys=["calories","protein","carbs","fat","cost"];
