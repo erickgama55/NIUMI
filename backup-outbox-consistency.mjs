@@ -27,13 +27,28 @@ export function validateBackupOutboxConsistency({records=[],preferences=[],outbo
   if(!Array.isArray(records)||!Array.isArray(preferences)||!Array.isArray(outbox)) {
     throw new Error("El respaldo contiene conjuntos incompatibles para reconciliar la cola pendiente.");
   }
-  const recordMap=new Map(records.map(record=>[record.id,record]));
-  const preferenceMap=new Map(preferences.map(pref=>[pref.key,pref]));
+  const recordMap=new Map(), preferenceMap=new Map();
+  for(const record of records) {
+    if(!record||typeof record.id!=="string"||!record.id.trim()||recordMap.has(record.id)) {
+      throw new Error("El respaldo contiene registros con identificadores inválidos o duplicados.");
+    }
+    recordMap.set(record.id,record);
+  }
+  for(const preference of preferences) {
+    if(!preference||typeof preference.key!=="string"||!preference.key.trim()||preferenceMap.has(preference.key)) {
+      throw new Error("El respaldo contiene preferencias con claves inválidas o duplicadas.");
+    }
+    preferenceMap.set(preference.key,preference);
+  }
   const seen=new Set();
   for(const operation of outbox) {
     if(!operation||typeof operation.id!=="string"||!["record","preference"].includes(operation.entity)||
        !["upsert","delete"].includes(operation.action)) {
       throw new Error("El respaldo contiene una operación pendiente que no se puede reconciliar.");
+    }
+    const expectedOpId=operation.entity==="record"?`record:${operation.id}`:`preference:${operation.id}`;
+    if(typeof operation.opId!=="string"||operation.opId!==expectedOpId) {
+      throw new Error("El respaldo contiene una operación pendiente con identificador inconsistente.");
     }
     const key=operation.opId;
     if(seen.has(key)) throw new Error("El respaldo contiene operaciones pendientes duplicadas.");
