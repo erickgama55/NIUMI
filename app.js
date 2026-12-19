@@ -642,6 +642,7 @@ async function publishRankAlias(alias,profileId){
  if(!cloud||!currentUser?.uid)throw new Error("La conexión segura con Firebase no está disponible.");
  if(!/^[a-zA-Z0-9_-]{1,64}$/.test(String(profileId)))throw new Error("El perfil activo no puede registrarse en RANK.");
  const aliasKey=alias.toLowerCase();
+ let finalAlias=alias;
  const publicRef=doc(cloud,"rankAliases",aliasKey);
  const identityRef=doc(cloud,"users",currentUser.uid,"rankProfiles",profileId);
  await runTransaction(cloud,async transaction=>{
@@ -650,6 +651,7 @@ async function publishRankAlias(alias,profileId){
   if(publicSnapshot.exists()&&(!previous||publicSnapshot.data().ownerToken!==previous.ownerToken))throw new Error("Ese alias ya está ocupado. Elige otro.");
   const ownerToken=previous?.ownerToken||crypto.randomUUID();
   const registeredAlias=publicSnapshot.exists()?publicSnapshot.data().alias:alias;
+  finalAlias=registeredAlias;
   const oldAliasKey=previous?.aliasKey||"";
   let oldPublicSnapshot=null,oldPublicRef=null;
   if(oldAliasKey&&oldAliasKey!==aliasKey){
@@ -659,8 +661,8 @@ async function publishRankAlias(alias,profileId){
   transaction.set(identityRef,{alias:registeredAlias,aliasKey,ownerToken,profileId,updatedAt:serverTimestamp()});
   if(!publicSnapshot.exists())transaction.set(publicRef,{alias:registeredAlias,aliasKey,ownerToken,profileId,createdAt:serverTimestamp()});
   if(oldPublicSnapshot?.exists()&&oldPublicSnapshot.data().ownerToken===ownerToken)transaction.delete(oldPublicRef);
-  return registeredAlias;
  });
+ return finalAlias;
 }
 function bindRankIdentityControls(){
  const input=$("#rankAliasInput"),button=$("#saveRankAlias"),status=$("#rankAliasStatus");
