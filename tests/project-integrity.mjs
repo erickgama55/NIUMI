@@ -91,6 +91,8 @@ assert.ok(app.includes('niumi-rank[0-9]*') && app.includes('workers\\.dev'), 'RA
 assert.ok(app.includes('async function callRankWorker(action,profileId)'), 'RANK UI must call the score worker with Firebase authentication');
 assert.ok(app.includes('callRankWorker("rank-refresh",profileId)'), 'RANK must request server-side profile-scoped score refresh');
 assert.ok(app.includes('callRankWorker("rank-leaderboards")'), 'RANK must load public period leaderboards from the worker');
+assert.ok(app.includes('refreshResult?.cached'), 'RANK UI must distinguish a reused recent score from a full recalculation');
+assert.ok(app.includes('sin volver a leer tus registros'), 'RANK UI must explain cached refresh behavior');
 
 assert.ok(app.includes('function renderRankCommunity(community)'), 'RANK must display aggregated community goals');
 assert.ok(app.includes('rankCommunityGoals'), 'RANK community goals container must be present');
