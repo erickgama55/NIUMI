@@ -107,3 +107,15 @@ assert.doesNotMatch(polish, /getElementById\(["']sidebar["']\)|drawer-backdrop|d
 assert.doesNotMatch(polishCss, /drawer-backdrop|drawer-open/, 'UI polish CSS must not define a second drawer backdrop or scroll-lock state');
 assert.match(app, /function setSidebarOpen\(open\)/, 'app.js must remain the single owner of drawer open/close state');
 assert.ok(app.includes('function navigate(key){') && app.includes('setSidebarOpen(false)'), 'Navigating to a section must close the drawer through the single owner');
+
+
+// Consolidated mobile hardening: prevent viewport overflow, iOS input zoom,
+// and inaccessible/tiny controls in dynamically rendered modules.
+assert.match(polishCss,/html,body\{max-width:100%;overflow-x:clip\}/,'Mobile pages must not create horizontal viewport scrolling');
+assert.match(polishCss,/#dynamicPage \.field input,[\s\S]*?min-height:48px[\s\S]*?font-size:16px/,'Dynamic form controls must avoid iOS zoom and provide touch-friendly sizing');
+assert.match(polishCss,/#dynamicPage \.btn-row[\s\S]*?grid-template-columns:minmax\(0,1fr\)/,'Dynamic form actions must stack into full-width controls on mobile');
+assert.match(polishCss,/\.mobile-bar button\{min-width:0;min-height:48px;flex:1 1 0\}/,'Mobile navigation items must share available width without clipping');
+assert.match(polishCss,/\.account-card\{width:min\(100%,430px\);max-height:calc\(100dvh/,'Account dialogs must remain scrollable within the mobile visual viewport');
+assert.match(polishCss,/\.table-wrap\{max-width:100%;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch\}/,'Wide data tables must scroll within their own container on touch devices');
+assert.match(polishCss,/:where\(button,a,input,select,textarea,\[tabindex\]\):focus-visible/,'Interactive controls must retain a consistent visible keyboard focus');
+console.log('PASS: consolidated mobile layout hardening, iOS form sizing, dialogs, tables and focus styles.');

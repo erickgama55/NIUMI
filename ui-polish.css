@@ -65,3 +65,57 @@ body{background:var(--ui-bg);color:var(--ui-text);transition:background-color .2
 .badge-art{width:48px;height:48px;display:grid;place-items:center;border-radius:16px;background:var(--ui-card);color:var(--ui-muted)}.badge-art svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .game-badge.unlocked .badge-art{background:#d9f4bd;color:#28533b}.game-badge b{font-size:11px;color:var(--ui-text)}.game-badge small{font-size:9px;line-height:1.4;color:var(--ui-muted)}.game-badge em{font-size:9px;font-style:normal;color:var(--ui-muted)}.game-badge.unlocked em{color:#5d9c55;font-weight:700}
 @media(max-width:700px){.gamification-home-stats{gap:7px}.gamification-home-stats strong{font-size:16px}.gamification-home-foot{align-items:flex-start}.game-stats-grid{gap:7px}.game-stats-grid .tile{padding:12px 9px}.game-stats-grid .tile b{font-size:17px}.game-badges{grid-template-columns:repeat(2,minmax(0,1fr))}.game-mission{grid-template-columns:27px 1fr auto;gap:8px;padding:10px}.game-mission strong{font-size:10px}.mobile-bar button{font-size:8px}}
+
+
+/* NIÚMI mobile hardening · dynamic forms, dense modules and safe-area layout */
+:where(.main,.content,#dynamicPage,.page,.page-grid,.module-card,.settings-card,.panel-card,.release-panel){min-width:0}
+:where(.page,.module-card,.settings-card,.panel-card,.list-item,.recent-row,.notice,.privacy-section,.daily-control){overflow-wrap:anywhere}
+.table-wrap{max-width:100%;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+.data-table{min-width:520px}
+:where(button,a,input,select,textarea,[tabindex]):focus-visible{outline:3px solid var(--ui-accent,#a9e96d);outline-offset:3px}
+@media(max-width:700px){
+  html,body{max-width:100%;overflow-x:clip}
+  .app,.main,.content{width:100%;min-width:0}
+  .content{padding-left:max(14px,env(safe-area-inset-left));padding-right:max(14px,env(safe-area-inset-right))}
+  #dynamicPage .form-grid{grid-template-columns:minmax(0,1fr);gap:13px}
+  #dynamicPage .field{min-width:0}
+  #dynamicPage .field.full{grid-column:1}
+  #dynamicPage .field label{font-size:12px;line-height:1.4}
+  #dynamicPage .field input,
+  #dynamicPage .field select,
+  #dynamicPage .field textarea,
+  #dynamicPage .chat-input,
+  #dynamicPage .history-tools input,
+  #dynamicPage .account-card input{
+    width:100%;max-width:100%;min-width:0;min-height:48px;padding:12px 13px;font-size:16px;line-height:1.4
+  }
+  #dynamicPage .field textarea{min-height:112px}
+  #dynamicPage .btn-row{display:grid;grid-template-columns:minmax(0,1fr);gap:9px}
+  #dynamicPage .btn-row>.btn,
+  #dynamicPage .btn-row>button{width:100%;min-height:46px}
+  #dynamicPage .page-grid{grid-template-columns:minmax(0,1fr)}
+  #dynamicPage .module-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #dynamicPage .list-item{align-items:flex-start;min-width:0}
+  #dynamicPage .record-actions{flex-wrap:wrap}
+  .mobile-bar{padding-left:max(3px,env(safe-area-inset-left));padding-right:max(3px,env(safe-area-inset-right));padding-bottom:calc(7px + env(safe-area-inset-bottom))}
+  .mobile-bar button{min-width:0;min-height:48px;flex:1 1 0}
+  .quick-action-fab{bottom:calc(88px + env(safe-area-inset-bottom))}
+  .quick-action-backdrop{padding-left:max(0px,env(safe-area-inset-left));padding-right:max(0px,env(safe-area-inset-right))}
+  .quick-action-sheet{max-height:calc(100dvh - env(safe-area-inset-top));padding-bottom:calc(20px + env(safe-area-inset-bottom))}
+  .account-overlay{padding: max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));overflow-y:auto;place-items:center}
+  .account-card{width:min(100%,430px);max-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px);overflow-y:auto;overscroll-behavior:contain}
+  .privacy-section,.assessment-section{min-width:0}
+  .privacy-facts>div{min-width:0}
+}
+@media(max-width:390px){
+  #dynamicPage .module-tiles{grid-template-columns:minmax(0,1fr)}
+  #dynamicPage .module-card,#dynamicPage .settings-card{padding:14px}
+  .topbar{gap:7px}
+  .crumb{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .top-actions{flex:0 0 auto}
+  .gamification-home-stats{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .gamification-home-stats strong{font-size:15px}
+}
+@media(prefers-reduced-motion:reduce){
+  .quick-action-fab:active{transform:none}
+}
