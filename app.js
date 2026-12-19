@@ -845,7 +845,10 @@ function setSidebarOpen(open){
   document.body.classList.toggle("sidebar-open",open);
   ["#menuToggle","#mobileMenu"].forEach(sel=>{
     const button=$(sel);
-    if(button)button.setAttribute("aria-expanded",String(open));
+    if(!button)return;
+    button.setAttribute("aria-expanded",String(open));
+    if(sel==="#menuToggle")button.setAttribute("aria-label",open?"Cerrar menú":"Abrir menú");
+    else button.setAttribute("aria-label",open?"Cerrar más opciones":"Abrir más opciones");
   });
   if(open){
     const first=sidebar.querySelector(".nav-item:not([disabled])");

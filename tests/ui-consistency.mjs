@@ -74,7 +74,9 @@ assert.ok(app.includes('sidebarOpener=active?.matches?.("#menuToggle,#mobileMenu
 assert.ok(app.includes('(first||sidebar).focus({preventScroll:true})'), 'Opening the drawer must move focus into its navigation controls');
 assert.ok(app.includes('if(event.key!=="Tab")return;')&&app.includes('event.shiftKey&&active===first')&&app.includes('!event.shiftKey&&active===last'), 'Tab and Shift+Tab must remain contained inside the open drawer');
 assert.ok(app.includes('document.addEventListener("keydown",handleSidebarKeydown)'), 'The drawer keyboard controller must be registered');
-assert.ok(html.includes('id="sidebar" aria-label="Navegación principal" tabindex="-1"'), 'The navigation landmark must have an accessible name and fallback focus target');
+assert.ok(html.includes('id="sidebar" role="navigation" aria-label="Navegación principal" tabindex="-1"'), 'The navigation landmark must have an accessible role, name and fallback focus target');
+assert.ok(html.includes('id="sidebar" role="navigation" aria-label="Navegación principal"'), 'The sidebar must expose a named navigation landmark');
+assert.ok(app.includes('button.setAttribute("aria-label",open?"Cerrar menú":"Abrir menú")')&&app.includes('button.setAttribute("aria-label",open?"Cerrar más opciones":"Abrir más opciones")'), 'Both drawer triggers must announce their current action to screen readers');
 assert.match(css,/\.sidebar :is\(a,button,summary\):focus-visible/, 'Keyboard focus must remain visibly indicated in the drawer');
 assert.match(app, /const quickActionRequiredFields=\{nutricion:\["food"\],hidratacion:\["amount"\],ejercicio:\["activity"\],sueno:\["hours"\],habitos:\["habit"\],progreso:\["measure","value"\],suplementos:\["product"\],medicamentos:\["medicine"\]\}/, 'Each quick-entry category must define its essential required fields');
 assert.match(app, /control\.required=true;control\.setAttribute\("aria-required","true"\)/, 'Essential quick-entry fields must be enforced and announced accessibly');
