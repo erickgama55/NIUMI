@@ -219,7 +219,6 @@ const directMassDraft = generateWeeklyMenu({
 });
 assert.equal(directMassDraft.draft[0].recipeDetails.ingredients[0].grams, 1000);
 
-console.log("NIÚMI weekly menu engine: PASS");
 
 
 const personalSavedRecipe = { id: "saved-personal", source: "personal-recipe", data: { name: "Pollo familiar", servings: 4, ingredients: [{ name: "Pollo", grams: 400 }], calories: 1600, protein: 160, carbs: null, fat: 40, cost: 120 } };
@@ -234,3 +233,4 @@ assert.deepEqual(buildPlannedNutritionSnapshot({ data: { servings: 2, calories: 
   calories: 750, protein: null, carbs: null, fat: null, cost: null
 }, "Unknown nutrients must remain null in the snapshot.");
 
+console.log("NIÚMI weekly menu engine: PASS");
