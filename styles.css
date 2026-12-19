@@ -558,3 +558,6 @@ body[data-experience-mode="advanced"] .module-card [data-advanced-only]{display:
   .hero-seal img{width:31px;height:31px;flex:0 0 31px;border-radius:9px;object-fit:cover}
   .hero-seal small{display:block;font-size:4px;line-height:1.25;letter-spacing:.10em;text-align:center;white-space:normal}
 }
+
+/* Visible keyboard focus inside the mobile navigation drawer. */
+.sidebar :is(a,button,summary):focus-visible{outline:2px solid var(--gold2);outline-offset:2px}
