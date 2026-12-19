@@ -48,9 +48,9 @@ export function validateBackupOutboxConsistency({records=[],preferences=[],outbo
       throw new Error("La actualización pendiente de un registro no coincide con la copia incluida en el respaldo.");
     }
     if(operation.entity==="preference"&&
-       (operation.payload?.key!==snapshot.key||!sameValue(operation.payload?.value,snapshot.value)||
-        (operation.payload?.updatedAt||null)!==(snapshot.updatedAt||null)||
-        operation.payload?.value?.__niumiFamilyEncryptedV1===true&&operation.payload?.key!==snapshot.key)) {
+       (operation.payload?.key!==snapshot.key||
+        operation.payload?.value?.__niumiFamilyEncryptedV1!==true&&!sameValue(operation.payload?.value,snapshot.value)||
+        (operation.payload?.updatedAt||null)!==(snapshot.updatedAt||null))) {
       throw new Error("La actualización pendiente de una preferencia no coincide con la copia incluida en el respaldo.");
     }
   }
