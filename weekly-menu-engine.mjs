@@ -157,7 +157,11 @@ export function analyzeWeeklyMenuNeeds({ plans = [], recipes = [], inventory = [
   const recipeMap = new Map(recipes.map(recipe => [recipe.id, recipe]));
   const needs = new Map();
   for (const plan of plans) {
-    const recipe = recipeMap.get(plan.data?.recipeId) || (plan.data?.recipeSnapshot ? { id: plan.data.recipeId, data: plan.data.recipeSnapshot } : null);
+    // A saved plan is an immutable snapshot: recipe edits must affect future plans only.
+    // Legacy plans without a snapshot may still resolve against the current recipe library.
+    const recipe = plan.data?.recipeSnapshot
+      ? { id: plan.data.recipeId, data: plan.data.recipeSnapshot }
+      : (recipeMap.get(plan.data?.recipeId) || null);
     if (!recipe) continue;
     const servings = Math.max(1, n(plan.data?.servings) || 1);
     const factor = servings / recipeServings(recipe);
