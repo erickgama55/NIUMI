@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import {
   analyzeWeeklyMenuNeeds, buildWeeklyShoppingList, buildEmergencyWeeklyMeals,
-  generateWeeklyMenu, summarizeMenuInventory, buildSmartMealCandidates
+  generateWeeklyMenu, summarizeMenuInventory, buildSmartMealCandidates, buildPlannedNutritionSnapshot
 } from "../weekly-menu-engine.mjs";
 
 const recipe = (id, name, ingredients, servings = 2, macros = {}) => ({
@@ -220,3 +220,17 @@ const directMassDraft = generateWeeklyMenu({
 assert.equal(directMassDraft.draft[0].recipeDetails.ingredients[0].grams, 1000);
 
 console.log("NIÚMI weekly menu engine: PASS");
+
+
+const personalSavedRecipe = { id: "saved-personal", source: "personal-recipe", data: { name: "Pollo familiar", servings: 4, ingredients: [{ name: "Pollo", grams: 400 }], calories: 1600, protein: 160, carbs: null, fat: 40, cost: 120 } };
+const personalMenu = generateWeeklyMenu({ recipes: [personalSavedRecipe], days: ["Lunes"], mealTypes: ["Comida"], servings: 2 });
+assert.equal(personalMenu.draft.length, 1, "Saved personal recipes should be eligible for the weekly planner.");
+assert.equal(personalMenu.draft[0].recipeId, "saved-personal");
+assert.equal(personalMenu.draft[0].source, "personal-recipe");
+assert.deepEqual(buildPlannedNutritionSnapshot({ data: personalSavedRecipe.data }, 2), {
+  calories: 800, protein: 80, carbs: null, fat: 20, cost: 60
+}, "The saved snapshot must reflect selected servings and preserve missing macros as null.");
+assert.deepEqual(buildPlannedNutritionSnapshot({ data: { servings: 2, calories: 500 } }, 3), {
+  calories: 750, protein: null, carbs: null, fat: null, cost: null
+}, "Unknown nutrients must remain null in the snapshot.");
+
