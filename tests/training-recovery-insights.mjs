@@ -35,3 +35,7 @@ const incomplete=buildTrainingRecoveryInsights({records:[
 assert.equal(incomplete.status,"no_repeated_signal","Blank values are not interpreted as zero or adverse signals.");
 assert.equal(buildTrainingRecoveryGuidance(incomplete).status,"no_repeated_signals");
 console.log("NIÚMI training and recovery context: PASS");
+
+const staleOnly=buildTrainingRecoveryInsights({records:[{id:"old-sleep",profileId:"a",kind:"sueno",createdAt:"2026-12-01T08:00:00.000Z",data:{hours:8}}],profileId:"a",now});
+assert.equal(staleOnly.status,"no_recovery_data","Older records must not be described as recent recovery context.");
+assert.equal(buildTrainingRecoveryGuidance(staleOnly).status,"recovery_unrecorded");
