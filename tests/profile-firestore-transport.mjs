@@ -24,6 +24,14 @@ assert.equal(rows.get(recordRef).updatedAt,newer.updatedAt,"Older local data mus
 const deleted=await transport.mergeRecord(documentId,{entity:"record",action:"delete",id:recordId,profileId:"owner",updatedAt:"2026-12-19T14:00:00.000Z"});
 assert.equal(deleted.outcome,"deleted");
 assert.equal(rows.get(recordRef)._deleted,true);
+const tombstone=rows.get(recordRef);
+const staleResurrection={...local,updatedAt:"2026-12-19T15:00:00.000Z"};
+const resurrection=await transport.mergeRecord(documentId,{entity:"record",action:"upsert",id:recordId,profileId:"owner",payload:staleResurrection,updatedAt:staleResurrection.updatedAt});
+assert.equal(resurrection.outcome,"already-deleted","An ordinary upsert must never resurrect a tombstoned record.");
+assert.equal(rows.get(recordRef)._deleted,true,"A tombstone must remain authoritative against stale devices.");
+const olderDelete=await transport.mergeRecord(documentId,{entity:"record",action:"delete",id:recordId,profileId:"owner",updatedAt:"2026-12-19T13:30:00.000Z"});
+assert.equal(olderDelete.outcome,"already-deleted","Repeated older deletes must preserve the existing tombstone.");
+assert.equal(rows.get(recordRef).updatedAt,tombstone.updatedAt,"An older delete must not regress the tombstone timestamp.");
 const prefKey="profile:owner:settings";
 const prefRef=`users/uid-1/preferences/${prefKey}`;
 const pref={key:prefKey,value:{__niumiFamilyEncryptedV1:true,packet:{envelope:{ciphertext:"opaque"}}},updatedAt:"2026-12-19T12:00:00.000Z"};
