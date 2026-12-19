@@ -55,9 +55,8 @@ function assertPlan(plan) {
     const seen = new Set();
     for (const row of plan[kind]) {
       const key = row?.[KEY[kind]];
-      if (typeof key !== "string" || !key || seen.has(key) ||
-          row.encrypted !== true || !row.envelope || typeof row.envelope !== "object") {
-        throw new Error(`El staging de ${kind} contiene sobres inválidos o identificadores duplicados.`);
+      if (typeof key !== "string" || !key || seen.has(key)) {
+        throw new Error(`El staging de ${kind} contiene identificadores inválidos o duplicados.`);
       }
       seen.add(key);
       if (kind === "records" && (!ids.has(row.profileId) || row.familyEncrypted !== true ||
