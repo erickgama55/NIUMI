@@ -663,22 +663,28 @@ async function publishRankAlias(alias,profileId){
  let finalAlias=alias;
  const publicRef=doc(cloud,"rankAliases",aliasKey);
  const identityRef=doc(cloud,"users",currentUser.uid,"rankProfiles",profileId);
+ const claimRef=doc(cloud,"users",currentUser.uid,"rankAliasClaims",aliasKey);
  await runTransaction(cloud,async transaction=>{
-  const [publicSnapshot,identitySnapshot]=await Promise.all([transaction.get(publicRef),transaction.get(identityRef)]);
+  const [publicSnapshot,identitySnapshot,claimSnapshot]=await Promise.all([transaction.get(publicRef),transaction.get(identityRef),transaction.get(claimRef)]);
   const previous=identitySnapshot.exists()?identitySnapshot.data():null;
   if(publicSnapshot.exists()&&(!previous||publicSnapshot.data().ownerToken!==previous.ownerToken))throw new Error("Ese alias ya está ocupado. Elige otro.");
+  if(claimSnapshot.exists()&&(!previous||claimSnapshot.data().ownerToken!==previous.ownerToken))throw new Error("Ese alias ya está reservado por otro perfil.");
   const ownerToken=previous?.ownerToken||crypto.randomUUID();
   const registeredAlias=publicSnapshot.exists()?publicSnapshot.data().alias:alias;
   finalAlias=registeredAlias;
   const oldAliasKey=previous?.aliasKey||"";
-  let oldPublicSnapshot=null,oldPublicRef=null;
+  let oldPublicSnapshot=null,oldPublicRef=null,oldClaimRef=null;
   if(oldAliasKey&&oldAliasKey!==aliasKey){
    oldPublicRef=doc(cloud,"rankAliases",oldAliasKey);
+   oldClaimRef=doc(cloud,"users",currentUser.uid,"rankAliasClaims",oldAliasKey);
    oldPublicSnapshot=await transaction.get(oldPublicRef);
+   await transaction.get(oldClaimRef);
   }
   transaction.set(identityRef,{alias:registeredAlias,aliasKey,ownerToken,profileId,updatedAt:serverTimestamp()});
-  if(!publicSnapshot.exists())transaction.set(publicRef,{alias:registeredAlias,aliasKey,ownerToken,profileId,createdAt:serverTimestamp()});
+  transaction.set(claimRef,{aliasKey,ownerToken,profileId,createdAt:claimSnapshot.exists()?claimSnapshot.data().createdAt:serverTimestamp()});
+  if(!publicSnapshot.exists())transaction.set(publicRef,{alias:registeredAlias,aliasKey,ownerToken,createdAt:serverTimestamp()});
   if(oldPublicSnapshot?.exists()&&oldPublicSnapshot.data().ownerToken===ownerToken)transaction.delete(oldPublicRef);
+  if(oldClaimRef)transaction.delete(oldClaimRef);
  });
  return finalAlias;
 }
