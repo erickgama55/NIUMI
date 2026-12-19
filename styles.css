@@ -805,3 +805,6 @@ body[data-experience-mode="advanced"] .module-card [data-advanced-only]{display:
 /* NIÚMI · hidratación y sueño: datos incompletos o sin referencia */
 .daily-progress-item .progress[data-unconfigured="true"]{background:repeating-linear-gradient(135deg,#f0ede6 0,#f0ede6 5px,#faf9f5 5px,#faf9f5 10px)}
 .daily-progress-item .progress[data-unconfigured="true"] i{width:0!important}
+
+
+.dashboard-recovery-detail + .dashboard-recovery-detail{margin-top:6px}
