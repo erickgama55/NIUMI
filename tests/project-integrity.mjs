@@ -100,6 +100,10 @@ assert.ok(app.includes('NIÚMI RANK remote cache invalidation:'), "Remote Firest
 assert.ok(app.includes('await Promise.all(changes.map(async change =>'), "Remote record snapshot changes must be applied as a batch before RANK cache invalidation");
 assert.ok(app.includes('callRankWorker("rank-invalidate", profileId)'), "Remote record changes must invalidate only their affected profile score");
 assert.ok(app.includes('return profileId;') && app.includes('const removedProfileId = await applyRemoteRemoval(change.doc.id)'), "Remote physical removals must retain the deleted record profile scope for RANK invalidation");
+assert.ok(app.includes('db.transaction([STORE,OUTBOX],"readwrite")'), "Remote record reconciliation must atomically inspect local records and pending outbox operations");
+assert.ok(app.includes('const pendingRequest=outbox.getAll(),localRequest=records.get(remote.id)'), "Remote upserts and tombstones must read the pending queue and local record in one IndexedDB transaction");
+assert.ok(app.includes('const pendingRequest=outbox.getAll(),localRequest=records.get(id)'), "Remote physical removals must read the pending queue and local record atomically");
+assert.ok(app.includes('if(pending)return;') && app.includes('if(!localRecord)return;'), "Remote reconciliation must preserve pending local edits and avoid deleting nonexistent local records");
 assert.ok(app.includes('sin volver a leer tus registros'), 'RANK UI must explain cached refresh behavior');
 
 assert.ok(app.includes('function renderRankCommunity(community)'), 'RANK must display aggregated community goals');
