@@ -17,6 +17,10 @@ assert.equal(shouldApplyRemoteRecord({ ...older, _deleted: true }, local, false)
 assert.equal(shouldApplyRemoteRecord({ ...tie, _deleted: true }, local, false), true, "An equal-time remote tombstone follows the established remote-wins tie rule");
 assert.equal(shouldApplyRemoteRecord({ ...newer, _deleted: true }, local, true), false, "A remote tombstone must not erase a pending local edit");
 assert.equal(shouldApplyRemoteRecord(newer, null, false), true, "A valid remote record must populate an empty local store");
+assert.equal(shouldApplyRemoteRecord({ ...newer, profileId: "owner" }, { ...local, profileId: "owner" }, false, "owner"), true, "Records belonging to the active profile may reconcile");
+assert.equal(shouldApplyRemoteRecord({ ...newer, profileId: "other" }, { ...local, profileId: "owner" }, false, "owner"), false, "A remote record from another profile must be rejected");
+assert.equal(shouldApplyRemoteRecord({ ...newer, profileId: "owner" }, { ...local, profileId: "other" }, false, "owner"), false, "A remote record must never overwrite a local record owned by another profile");
+assert.equal(shouldApplyRemoteRecord(newer, { ...local, profileId: "other" }, false, "owner"), false, "Legacy owner records cannot overwrite records explicitly assigned to another profile");
 
 assert.equal(shouldApplyRemoteRemoval(local, false), true, "A remote physical removal must remove an existing local record");
 assert.equal(shouldApplyRemoteRemoval(local, true), false, "A remote removal must not erase a record with a pending local operation");
