@@ -48,6 +48,7 @@ assert.ok(app.includes('if(!snap.exists()||snap.data().status!=="active"||!["adm
 assert.ok(app.includes('if(remainingOps.length){') && app.includes('scheduleSyncRetry();') && app.includes('clearSyncRetry(true);'), 'Remaining operations must retain bounded retries; retry state resets only after the queue drains');
 assert.ok(app.includes('syncAllowed = !!currentUser && currentMembership?.status==="active" && !vaultDescriptor && !localDataBlocked && !familyProfiles.some(profile => profile.id !== "owner");'), 'Transient merge failures must preserve retry eligibility only for verified, active, unblocked accounts');
 assert.ok(app.includes('const retry=cloudUnsub?flushOutbox():mergeCloudData(currentUser);'), 'Automatic retries must rerun initial reconciliation until the remote snapshot listener is installed');
+assert.ok(app.includes('(cloudUnsub ? flushOutbox() : mergeCloudData(currentUser)).catch(console.warn);'), 'Returning to a visible tab must reconcile the initial cloud snapshot when no listener is installed');
 assert.ok(app.includes('if(syncAllowed)scheduleSyncRetry();'), 'Transient initial reconciliation failures must schedule bounded retries');
 assert.ok(sw.includes('/sync-retry-policy.mjs') || swc.includes('/sync-retry-policy.mjs'), 'Service worker must cache the sync retry policy');
 assert.ok(syncRetryPolicy.includes('RETRY_DELAYS_MS') && syncRetryPolicy.includes('shouldScheduleSyncRetry'), 'Sync retry policy must enforce bounded attempts and eligibility');
