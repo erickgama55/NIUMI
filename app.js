@@ -4,6 +4,7 @@ import { rankMealOptions, remainingTargets, SMART_MEALS, matchMealInventory } fr
 import { buildNextMealGuidance } from "./next-meal-guidance.mjs";
 import { summarizeDailyNutrition, findPlannedMealConsumption } from "./food-flow-engine.mjs";
 import { buildDailySnapshot, chooseNextAction, buildConsistencySummary, buildRoutineDraft, isRecordFresh, buildDailyDecisionContext } from "./daily-guidance.mjs";
+import { buildWellbeingTrends } from "./wellbeing-trends.mjs";
 import { scaleFood, compareSubstitution, buildEmergencyMeals, auditWeeklyInventory, analyzeRecipeAvailability, suggestRecipeSubstitutions } from "./recipe-engine.mjs";
 import { validateFoodEquivalence, resolveFoodQuantityToGrams, resolveRecipeIngredientGrams } from "./food-equivalences.mjs";
 import { auditFoodCatalog } from "./food-catalog-quality.mjs";
@@ -1295,6 +1296,21 @@ function validateForm(form){
 }
 async function loadProfile(){let p=await getPref("profile")||{};Object.entries(p).forEach(([k,v])=>{let el=document.querySelector(`[name="${k}"]`);if(el)el.value=v})}
 async function loadHistory(key){let el=$("#history-"+key);if(!el)return;let search=$("#search-"+key)?.value.trim().toLowerCase()||"",date=$("#date-"+key)?.value||"";let recs=(await allRecords()).filter(r=>r.kind===key).filter(r=>!date||localDateKey(r.createdAt)===date).filter(r=>!search||JSON.stringify(r.data).toLowerCase().includes(search)).sort((a,b)=>b.createdAt.localeCompare(a.createdAt)).slice(0,100);if(!recs.length){el.innerHTML='<div class="empty-inline">Aún no hay registros.</div>';return}el.innerHTML=recs.map(r=>{let vals=Object.values(r.data).filter(Boolean);let title=vals[0]||labels[key];let sub=vals.slice(1,3).join(" · ");const canStart=key==="agenda"&&/entrenamiento/i.test(String(r.data?.type||""))&&r.data?.routineSnapshot?.exercises?.length&&!r.data?.sourceExerciseRecordId;return `<div class="list-item"><div class="record-copy"><b>${esc(title)}</b><small>${esc(sub||new Date(r.createdAt).toLocaleString("es-MX"))}</small><small>Creado: ${new Date(r.createdAt).toLocaleString("es-MX")}${r.updatedAt?` · Modificado: ${new Date(r.updatedAt).toLocaleString("es-MX")}`:""}</small>${r.data?.routineName?`<small>Rutina: ${esc(r.data.routineName)} · ${r.data.routineSnapshot?.exercises?.length||0} ejercicios</small>`:""}${key==="listaCompras"?`<small>Cantidad: ${esc(r.data?.quantity||"Sin cantidad")}</small><small>Estado de compra: ${esc(r.data?.status||"Pendiente")}</small>${r.data?.originKey?`<small>Origen: ${esc(r.data.originKey.startsWith("weekly-menu:")?"Menú semanal":r.data.originKey.startsWith("recipe:")?"Receta":"Generado automáticamente")}</small>`:"<small>Artículo agregado manualmente</small>"}`:r.data?.status?`<small>Estado: ${esc(r.data.status)}</small>`:""}</div><div class="record-actions">${canStart?`<button class="mini-btn" data-start-training="${esc(r.id)}">Iniciar sesión</button>`:""}<button class="mini-btn" data-edit="${esc(r.id)}" aria-label="Editar registro">Editar</button><button class="mini-btn danger" data-delete="${esc(r.id)}" aria-label="Eliminar registro">Eliminar</button></div></div>`}).join("");el.querySelectorAll("[data-edit]").forEach(b=>b.onclick=()=>editRecord(b.dataset.edit,key));el.querySelectorAll("[data-delete]").forEach(b=>b.onclick=()=>deleteRecord(b.dataset.delete,key));el.querySelectorAll("[data-start-training]").forEach(b=>b.onclick=()=>openTrainingExecution(b.dataset.startTraining));}
+let homeTrendWindow=28;
+function renderHomeWellbeingTrends(records,profileId){
+ const host=$("#homeWellbeingTrends");if(!host)return;
+ const model=buildWellbeingTrends({records,profileId,now:new Date(),windowDays:homeTrendWindow});
+ const windowButtons=[7,28,90].map(days=>'<button type="button" class="home-trend-filter '+(days===homeTrendWindow?'active':'')+'" data-home-trend-window="'+days+'" aria-pressed="'+String(days===homeTrendWindow)+'">'+days+' días</button>').join("");
+ const metricCards=model.metrics.map(item=>{
+  let detail=item.currentCount+" "+item.unit+" en el periodo · "+item.previousCount+" en el anterior";
+  if(item.id==="sleep")detail=item.currentAverageHours===null?"Promedio actual no disponible":item.currentAverageHours+" h promedio actual"+(item.sleepComparisonAvailable?" · "+(item.averageDeltaHours>0?"+":"")+item.averageDeltaHours+" h frente al periodo anterior":" · sin comparación suficiente");
+  const deltaLabel={no_data:"Sin registros en ambos periodos",none_current:"Sin registros en el periodo actual",new_records:"Hay registros actuales; no había en el periodo anterior",same:"Mismo número de registros",more_records:"Más registros que en el periodo anterior",fewer_records:"Menos registros que en el periodo anterior"}[item.direction];
+  return '<article class="home-trend-metric"><b>'+esc(item.label)+'</b><strong>'+item.currentCount+'</strong><span>'+esc(detail)+'</span><small>'+esc(deltaLabel)+'</small></article>';
+ }).join("");
+ const weight=model.weight.currentCount>=2?'<div class="home-trend-weight"><b>Evolución de peso registrada</b><span>'+model.weight.first.value+' → '+model.weight.last.value+' kg</span><small>Cambio entre la primera y última medición del periodo: '+(model.weight.change>0?"+":"")+(model.weight.change===null?"—":model.weight.change)+" kg</small></div>":'<div class="home-trend-weight"><b>Evolución de peso</b><span>Datos insuficientes</span><small>Se necesitan al menos dos mediciones válidas en el periodo.</small></div>';
+ host.innerHTML='<div class="home-trend-toolbar"><div class="home-trend-filters" role="group" aria-label="Periodo de comparación">'+windowButtons+'</div><small>Periodo actual frente al periodo anterior de igual duración</small></div><div class="home-trend-grid">'+metricCards+'</div>'+weight+'<p class="home-trend-note">'+esc(model.note)+'</p>';
+ host.querySelectorAll("[data-home-trend-window]").forEach(button=>button.addEventListener("click",()=>{homeTrendWindow=Number(button.dataset.homeTrendWindow);renderHomeWellbeingTrends(records,profileId);}));
+}
 function renderHomeExperience({records,snapshot,profileId,focuses}){
  const model=buildHomeExperience({records,snapshot,profileId,focuses});
  const metrics=$("#homeFocusMetrics");
@@ -1303,6 +1319,7 @@ function renderHomeExperience({records,snapshot,profileId,focuses}){
  if(categories)categories.innerHTML=model.categories.map(item=>'<button class="home-health-category" type="button" data-open="'+esc(item.page)+'"><b>'+esc(item.label)+'</b><span>'+esc(item.description)+'</span><small>'+item.count+' registro(s) en este perfil · Abrir →</small></button>').join("");
  const history=$("#homeAllHealthList");
  if(history)history.innerHTML=model.chronological.length?model.chronological.map(item=>'<div class="home-all-health-row"><div><b>'+esc(item.label)+'</b><small>'+esc(item.detail)+'</small></div><time>'+esc(item.date)+'</time></div>').join(""):'<div class="empty-inline">Aún no hay registros en este perfil.</div>';
+ renderHomeWellbeingTrends(records,profileId);
  const edit=$("#editHomeFocus"),picker=$("#homeFocusPicker"),choices=$("#homeFocusChoices"),save=$("#saveHomeFocus");
  if(choices)choices.innerHTML=HOME_FOCUS_OPTIONS.map(item=>'<label class="home-focus-choice"><input type="checkbox" value="'+esc(item.id)+'" '+(model.focuses.includes(item.id)?"checked":"")+'> '+esc(item.label)+'</label>').join("");
  if(edit&&!edit.dataset.bound){edit.dataset.bound="1";edit.onclick=()=>{const opening=picker?.hidden!==false;if(picker)picker.hidden=!opening;edit.setAttribute("aria-expanded",String(opening));edit.textContent=opening?"Cerrar":"Editar";};}
