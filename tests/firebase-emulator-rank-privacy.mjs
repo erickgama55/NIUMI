@@ -103,21 +103,21 @@ try {
       alias: "legacy_rank", aliasKey: legacyKey, ownerToken: legacyToken,
       profileId: "owner", createdAt: new Date()
     });
-    await setDoc(doc(db, "users/rank-owner/rankProfiles/owner"), {
+    await setDoc(doc(db, "users/rank-owner/rankProfiles/legacy-owner"), {
       alias: "legacy_rank", aliasKey: legacyKey, ownerToken: legacyToken,
-      profileId: "owner", updatedAt: new Date()
+      profileId: "legacy-owner", updatedAt: new Date()
     });
   });
   // Establish the private owner record while the legacy public reservation
   // still contains its original token. Then strip legacy fields in a second
   // idempotent step; a retry can safely resume between these two operations.
   const legacyOwner = writeBatch(owner);
-  legacyOwner.update(doc(owner, "users/rank-owner/rankProfiles/owner"), {
+  legacyOwner.update(doc(owner, "users/rank-owner/rankProfiles/legacy-owner"), {
     alias: "legacy_rank", aliasKey: legacyKey, ownerToken: legacyToken,
-    profileId: "owner", updatedAt: serverTimestamp()
+    profileId: "legacy-owner", updatedAt: serverTimestamp()
   });
   legacyOwner.set(doc(owner, "rankAliases/" + legacyKey + "/privateOwners/rank-owner"), {
-    uid: "rank-owner", profileId: "owner", aliasKey: legacyKey,
+    uid: "rank-owner", profileId: "legacy-owner", aliasKey: legacyKey,
     ownerToken: legacyToken, updatedAt: serverTimestamp()
   });
   try { await assertSucceeds(legacyOwner.commit()); console.log("RANK_DIAGNOSTIC legacy migration owner batch: PASS"); } catch (error) { console.error("RANK_DIAGNOSTIC legacy migration owner batch failed:", error?.message || error); throw error; }
