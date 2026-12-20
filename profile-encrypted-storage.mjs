@@ -15,6 +15,16 @@ import {
 const ENCRYPTED_KIND = "family-encrypted-v1";
 const PREF_MARKER = "__niumiFamilyEncryptedV1";
 const physicalId = (profileId, logicalId) => `${profileId}::${encodeURIComponent(logicalId)}`;
+function newMutationId() {
+  if (globalThis.crypto?.randomUUID) return `mutation:${crypto.randomUUID()}`;
+  if (!globalThis.crypto?.getRandomValues) throw new Error("No hay un generador criptográfico seguro para identificar la mutación.");
+  const bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, value => value.toString(16).padStart(2, "0")).join("");
+  return `mutation:${hex.slice(0,8)}-${hex.slice(8,12)}-${hex.slice(12,16)}-${hex.slice(16,20)}-${hex.slice(20)}`;
+}
 async function outboxPhysicalId(profileId,operationId) {
   const bytes=new TextEncoder().encode(`niumi-profile-outbox/v1/${profileId}/${operationId}`);
   const digest=new Uint8Array(await crypto.subtle.digest("SHA-256",bytes));
@@ -45,7 +55,7 @@ function assertBase(base) {
   }
 }
 export class ProfileEncryptedStorage {
-  constructor({ base, activeProfileId = () => "owner", keyResolver, canReadInternalPreference = () => false }) {
+  constructor({ base, activeProfileId = () => "owner", keyResolver, canReadInternalPreference = () => false, deviceId, clockResolver }) {
     assertBase(base);
     if (typeof activeProfileId !== "function" || typeof keyResolver !== "function" || typeof canReadInternalPreference !== "function") {
       throw new TypeError("Se requiere perfil activo, resolvedor de claves y política de preferencias internas.");
@@ -53,7 +63,15 @@ export class ProfileEncryptedStorage {
     this.base = base;
     this.activeProfileId = activeProfileId;
     this.keyResolver = keyResolver;
+    if(typeof deviceId!=="string"||!/^[A-Za-z0-9_-]{8,128}$/.test(deviceId)||typeof clockResolver!=="function") throw new TypeError("Se requiere un identificador estable de dispositivo y un reservador persistente de relojes.");
     this.canReadInternalPreference = canReadInternalPreference;
+    this.deviceId=deviceId;
+    this.clockResolver=clockResolver;
+  }
+  async #nextClock(profileId,entity,id,observedClock=null) {
+    const clock=await this.clockResolver(profileId,`${entity}:${id}`,this.deviceId,observedClock);
+    if(!clock||typeof clock!=="object"||Array.isArray(clock)) throw new Error("No se pudo reservar el reloj vectorial de la mutación.");
+    return {deviceId:this.deviceId,clock};
   }
   async #key(profileId) {
     assertProfileId(profileId);
@@ -72,8 +90,9 @@ export class ProfileEncryptedStorage {
     const stored={id:storedId,logicalId:record.id,kind:ENCRYPTED_KIND,profileId,familyEncrypted:true,
       data:{[PREF_MARKER]:packet},createdAt:record.createdAt||new Date().toISOString(),
       updatedAt:record.updatedAt||new Date().toISOString(),source:"profile-encrypted"};
-    const outbox=await this.#encodeOutbox({opId:`record:${record.id}`,entity:"record",action:"upsert",id:record.id,
-      profileId,payload:stored,updatedAt:stored.updatedAt,createdAt:new Date().toISOString()},profileId);
+    const causal=await this.#nextClock(profileId,"record",record.id);
+    const outbox=await this.#encodeOutbox({opId:newMutationId(),entity:"record",action:"upsert",id:record.id,
+      profileId,payload:stored,updatedAt:stored.updatedAt,createdAt:new Date().toISOString(),...causal},profileId);
     await this.base.applyProfileMutation({puts:[{kind:"records",item:stored},{kind:"outbox",item:outbox}]});
     return stored;
   }
@@ -111,9 +130,10 @@ export class ProfileEncryptedStorage {
       const stored={id:storedId,logicalId:value.id,kind:ENCRYPTED_KIND,profileId:active,familyEncrypted:true,
         data:{[PREF_MARKER]:packet},createdAt:value.createdAt||now,updatedAt,source:"profile-encrypted"};
       puts.push({kind:"records",item:stored});
+      const causal=await this.#nextClock(active,"record",value.id);
       puts.push({kind:"outbox",item:await this.#encodeOutbox({
-        opId:`record:${value.id}`,entity:"record",action:"upsert",id:value.id,profileId:active,
-        payload:stored,updatedAt,createdAt:now
+        opId:newMutationId(),entity:"record",action:"upsert",id:value.id,profileId:active,
+        payload:stored,updatedAt,createdAt:now,...causal
       },active)});
     }
     for(const pref of preferences) {
@@ -128,9 +148,10 @@ export class ProfileEncryptedStorage {
       const packet=await encryptFamilyProfileValue(active,"preferences",pref.key,pref.value,key);
       const row={key:pref.key,value:{[PREF_MARKER]:true,packet},updatedAt};
       puts.push({kind:"preferences",item:row});
+      const causal=await this.#nextClock(active,"preference",pref.key);
       puts.push({kind:"outbox",item:await this.#encodeOutbox({
-        opId:`preference:${pref.key}`,entity:"preference",action:"upsert",id:pref.key,
-        profileId:active,payload:row,updatedAt,createdAt:now
+        opId:newMutationId(),entity:"preference",action:"upsert",id:pref.key,
+        profileId:active,payload:row,updatedAt,createdAt:now,...causal
       },active)});
     }
     for(const operation of outbox) {
@@ -140,11 +161,14 @@ export class ProfileEncryptedStorage {
          !["upsert","delete"].includes(operation.action)) {
         throw new Error("El respaldo contiene una operación pendiente inválida o de otro perfil.");
       }
-      const expectedId=operation.entity==="record"?`record:${operation.id}`:`preference:${operation.id}`;
-      if(operation.opId!==expectedId||outboxIds.has(operation.opId)) {
+      const legacyId=operation.entity==="record"?`record:${operation.id}`:`preference:${operation.id}`;
+      const validMutationId=typeof operation.opId==="string"&&/^mutation:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(operation.opId);
+      if((operation.opId!==legacyId&&!validMutationId)||outboxIds.has(operation.opId)) {
         throw new Error("El respaldo contiene operaciones pendientes duplicadas o con identidad incorrecta.");
       }
-      if(operation.entity==="preference"&&(!isCurrentProfilePreferenceKey(operation.id,active)||
+      // Legacy backup IDs are upgraded to fresh immutable mutation IDs on import.
+      const importedOperation={...operation,opId:operation.opId===legacyId?newMutationId():operation.opId};
+      if(operation.entity==="preference"&&(parseProfilePreferenceKey(operation.id)!==active||
          operation.id.startsWith("_")||operation.id==="pendingDeletes"||
          operation.id==="fitoCloudConsent"||operation.id.endsWith(":fitoCloudConsent"))) {
         throw new Error("El respaldo contiene una operación de preferencia interna o de otro perfil.");
@@ -155,7 +179,8 @@ export class ProfileEncryptedStorage {
         throw new Error("El respaldo contiene una operación pendiente sin payload válido.");
       }
       outboxIds.add(operation.opId);
-      puts.push({kind:"outbox",item:await this.#encodeOutbox({...operation,profileId:active},active)});
+      const causal=await this.#nextClock(active,operation.entity,operation.id,operation.clock||null);
+      puts.push({kind:"outbox",item:await this.#encodeOutbox({...importedOperation,profileId:active,...causal},active)});
     }
     if(!puts.length) return {records:0,preferences:0,outbox:0};
     await this.base.applyProfileMutation({puts});
@@ -186,8 +211,9 @@ export class ProfileEncryptedStorage {
     const visible=await this.getRecord(id);
     if(!visible) throw new Error("No puedes eliminar un registro que no pertenece al perfil activo.");
     const active=this.activeProfileId(),updatedAt=new Date().toISOString();
-    const outbox=await this.#encodeOutbox({opId:`record:${id}`,entity:"record",action:"delete",id,
-      profileId:active,updatedAt,createdAt:updatedAt},active);
+    const causal=await this.#nextClock(active,"record",id);
+    const outbox=await this.#encodeOutbox({opId:newMutationId(),entity:"record",action:"delete",id,
+      profileId:active,updatedAt,createdAt:updatedAt,...causal},active);
     await this.base.applyProfileMutation({deletes:[{kind:"records",id:physicalId(active,id)}],
       puts:[{kind:"outbox",item:outbox}]});
   }
@@ -223,8 +249,9 @@ export class ProfileEncryptedStorage {
     const cryptoKey=await this.#key(profileId);
     const packet=await encryptFamilyProfileValue(profileId,"preferences",key,value,cryptoKey);
     const row={key,value:{[PREF_MARKER]:true,packet},updatedAt};
-    const outbox=await this.#encodeOutbox({opId:`preference:${key}`,entity:"preference",action:"upsert",id:key,
-      profileId,payload:row,updatedAt,createdAt:updatedAt},profileId);
+    const causal=await this.#nextClock(profileId,"preference",key);
+    const outbox=await this.#encodeOutbox({opId:newMutationId(),entity:"preference",action:"upsert",id:key,
+      profileId,payload:row,updatedAt,createdAt:updatedAt,...causal},profileId);
     await this.base.applyProfileMutation({puts:[{kind:"preferences",item:row},{kind:"outbox",item:outbox}]});
     return row;
   }
@@ -290,6 +317,8 @@ export const PROFILE_ENCRYPTED_STORAGE_INFO = Object.freeze({
   recordCipher: "AES-256-GCM",
   preferenceCipher: "AES-256-GCM",
   outboxCipher: "AES-256-GCM",
+  causalMetadata: "per-entity-vector-clock",
+  requiresPersistentDeviceIdentity: true,
   requiresIndependentProfileKey: true,
   refusesPlaintextProfileRows: true,
   integratedIntoApplication: false

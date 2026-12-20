@@ -15,7 +15,7 @@ class FakeRequest {}
 class FakeDB {
   constructor() {
     this.stores=new Map();
-    for(const name of ["profileVaultRecords","profileVaultPreferences","profileVaultOutbox","familyRestoreVaultRecords","familyRestoreVaultPreferences","familyRestoreVaultOutbox","vaultMeta"]) this.stores.set(name,new Map());
+    for(const name of ["profileVaultRecords","profileVaultPreferences","profileVaultOutbox","profileVaultInbox","profileVaultClocks","familyRestoreVaultRecords","familyRestoreVaultPreferences","familyRestoreVaultOutbox","vaultMeta"]) this.stores.set(name,new Map());
     this.objectStoreNames={contains:name=>this.stores.has(name)};
   }
   transaction(names,mode) {
@@ -87,7 +87,7 @@ const repositoryAdapter={
 const repository=new EncryptedVaultRepository({adapter:repositoryAdapter,key:family.key});
 const staged=await persistFamilyVaultCutoverPlan({plan,repository,metaAdapter,batchSize:1});
 assert.equal(staged.status,"verified-not-activated");
-const runtime=new FamilyVaultRuntime({db});
+const runtime=new FamilyVaultRuntime({db,deviceId:"device-owner-0001"});
 await assert.rejects(()=>runtime.unlockProfile({familyVaultKey:family.key,profileId:"owner",pin:"135790"}),/activación íntegra/);
 await assert.rejects(()=>runtime.activate({familyVaultKey:family.key,masterPin:"000000",profileId:"owner",pin:"135790"}),/PIN maestro incorrecto/);
 assert.equal((await metaAdapter.readMeta("familyVaultCutover")).status,"verified-not-activated");
@@ -119,8 +119,82 @@ const newMember=await runtime.unlockProfile({familyVaultKey:family.key,profileId
 assert.equal(newMember.profileId,added.id);
 assert.deepEqual(await runtime.getStorage().allRecords(),[]);
 await runtime.unlockProfile({familyVaultKey:family.key,profileId:"owner",pin:"135790"});
+const inboxAdapter=runtime.getInboxAdapter();
+await inboxAdapter.acceptInboxAndCursor("owner",[],"owner-cursor");
+assert.equal(await inboxAdapter.getInboxCursor("owner"),"owner-cursor");
+await assert.rejects(()=>inboxAdapter.listInbox("paty"),/otro perfil/);
+await runtime.getStorage().saveRecord({id:"inbox-auth-runtime-record",profileId:"owner",kind:"nutrition",data:{value:42}});
+await runtime.getStorage().saveRecord({id:"inbox-auth-runtime-record",profileId:"owner",kind:"nutrition",data:{value:43}});
+const encryptedOutboxRows=await runtime.base.allOutbox();
+const authenticated=await runtime.authenticateInboxRows(encryptedOutboxRows);
+const runtimeMutations=authenticated.filter(item=>item.operation.id==="inbox-auth-runtime-record");
+assert.equal(runtimeMutations.length,2,"Both immutable mutations must remain authenticatable.");
+assert.ok(runtimeMutations.every(item=>item.operation.deviceId==="device-owner-0001"));
+assert.deepEqual(runtimeMutations.map(item=>item.operation.clock["device-owner-0001"]),[1,2],
+  "Repeated edits must reserve strictly increasing persistent causal clocks.");
+assert.equal(db.stores.get("profileVaultClocks").size,1,"Clock state is isolated by profile and entity.");
+
+// The domain row and terminal inbox status must commit in the same IndexedDB transaction.
+const inboundMutationId="mutation:11111111-1111-4111-8111-111111111111";
+const inboundOpId="outbox:"+Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",
+  new TextEncoder().encode("niumi-profile-outbox/v1/owner/"+inboundMutationId))),
+  value=>value.toString(16).padStart(2,"0")).join("");
+const ownerKey=runtime.keyring.getKey("owner");
+const inboundRecord={id:"inbox-atomic-record",profileId:"owner",kind:"nutrition",data:{value:99}};
+const inboundPacket=await encryptFamilyProfileValue("owner","records",inboundRecord.id,inboundRecord,ownerKey);
+const inboundStored={id:"owner::inbox-atomic-record",logicalId:inboundRecord.id,kind:"family-encrypted-v1",
+  profileId:"owner",familyEncrypted:true,data:{__niumiFamilyEncryptedV1:inboundPacket},
+  createdAt:"2026-12-20T12:00:00.000Z",updatedAt:"2026-12-20T12:00:00.000Z",source:"profile-encrypted"};
+const inboundOperation={opId:inboundMutationId,entity:"record",action:"upsert",id:inboundRecord.id,
+  profileId:"owner",payload:inboundStored,deviceId:"device-peer-0001",clock:{"device-peer-0001":1}};
+const inboxPacket=await encryptFamilyProfileValue("owner","outbox",inboundOpId,inboundOperation,ownerKey);
+await inboxAdapter.acceptInboxAndCursor("owner",[{opId:inboundOpId,profileId:"owner",kind:"family-outbox-v1",
+  familyEncrypted:true,packet:inboxPacket}],"owner-cursor-2");
+const authenticatedInbound=await runtime.authenticateInboxRows(await inboxAdapter.listInbox("owner"));
+assert.equal(authenticatedInbound[0].inboxOpId,inboundOpId);
+await assert.rejects(()=>inboxAdapter.commitInboxMutation("owner",{
+  puts:[{kind:"records",item:{...inboundStored,logicalId:"forged-record"}}],opId:inboundOpId,status:"applied"
+}),/no coincide exactamente/,"Authenticated inbox capabilities must reject caller-substituted payloads.");
+const commitResult=await inboxAdapter.commitInboxMutation("owner",{
+  puts:[{kind:"records",item:inboundStored}],opId:inboundOpId,status:"applied"
+});
+assert.equal(commitResult.status,"applied");
+assert.deepEqual((await runtime.getStorage().getRecord("inbox-atomic-record")).data,{value:99});
+const inboxAfterCommit=await inboxAdapter.listInbox("owner");
+assert.equal(inboxAfterCommit.find(row=>row.opId===inboundOpId).status,"applied");
+const repeatedCommit=await inboxAdapter.commitInboxMutation("owner",{
+  puts:[{kind:"records",item:inboundStored}],opId:inboundOpId,status:"applied"
+});
+assert.equal(repeatedCommit.idempotent,true,"A replay of the same terminal status must be harmless.");
+const missingMutationId="mutation:22222222-2222-4222-8222-222222222222";
+const missingOpId="outbox:"+Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",
+  new TextEncoder().encode("niumi-profile-outbox/v1/owner/"+missingMutationId))),
+  value=>value.toString(16).padStart(2,"0")).join("");
+const missingOperation={...inboundOperation,opId:missingMutationId,clock:{"device-peer-0001":2}};
+const missingPacket=await encryptFamilyProfileValue("owner","outbox",missingOpId,missingOperation,ownerKey);
+await inboxAdapter.acceptInboxAndCursor("owner",[{opId:missingOpId,profileId:"owner",kind:"family-outbox-v1",
+  familyEncrypted:true,packet:missingPacket}],"owner-cursor-3");
+await runtime.authenticateInboxRows(await inboxAdapter.listInbox("owner"));
+db.stores.get("profileVaultInbox").delete("owner::"+missingOpId);
+const beforeRejectedCommit=await runtime.getStorage().getRecord("inbox-atomic-record");
+await assert.rejects(()=>inboxAdapter.commitInboxMutation("owner",{
+  puts:[{kind:"records",item:inboundStored}],
+  opId:missingOpId,status:"applied"
+}),/no existe o cambió/);
+assert.deepEqual(await runtime.getStorage().getRecord("inbox-atomic-record"),beforeRejectedCommit,
+  "A missing inbox identity must prevent domain writes.");
+// Remove test-only rows and their pending upsert operations together. A normal
+// profile deletion intentionally creates a tombstone, which would be invalid
+// here because this fixture is being removed rather than synchronized.
+for (const item of runtimeMutations) await runtime.base.removeOutbox(item.inboxOpId);
+await runtime.base.deleteRecord("owner::"+encodeURIComponent("inbox-atomic-record"),undefined,"owner",{enqueue:false});
+await runtime.base.deleteRecord("owner::"+encodeURIComponent("inbox-auth-runtime-record"),undefined,"owner",{enqueue:false});
+
+await assert.rejects(()=>runtime.authenticateInboxRows([{...encryptedOutboxRows[0],profileId:"paty"}]),/otro perfil|sin cifrado/);
+
+
 assert.equal(activated.counts.records,2);
-assert.deepEqual((await runtime.getStorage().allRecords()).map(x=>x.data.privateFor),["owner"]);
+assert.deepEqual((await runtime.getStorage().allRecords()).filter(x=>x.logicalId!=="inbox-atomic-record" && x.data?.privateFor !== undefined).map(x=>x.data.privateFor),["owner"]);
 assert.ok(await runtime.getStorage().getPreference("_familyAccessState"),"Owner admin must read family access metadata.");
 assert.equal((await metaAdapter.readMeta("familyVaultCutover")).status,"active");
 const marker=await metaAdapter.readMeta("familyVaultActive");
