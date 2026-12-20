@@ -73,7 +73,7 @@ assert.equal(await adapter.getInboxCursor("erick"), before);
 adapter.fail = false;
 
 // Profile isolation and malformed remote documents fail closed.
-await assert.rejects(() => listFamilyVaultInbox({ profileId: "paty", adapter }), /inbox inválido|otro perfil/);
+assert.deepEqual(await listFamilyVaultInbox({ profileId: "paty", adapter }), [], "Profiles must never see another profile's inbox rows.");
 await assert.rejects(() => acceptFamilyVaultInboxPage({
   profileId: "paty", documents: [{ documentId: envelope.documentId, data: envelope.data }],
   nextCursor: "x", adapter
