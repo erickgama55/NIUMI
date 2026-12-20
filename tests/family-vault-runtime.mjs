@@ -15,7 +15,7 @@ class FakeRequest {}
 class FakeDB {
   constructor() {
     this.stores=new Map();
-    for(const name of ["profileVaultRecords","profileVaultPreferences","profileVaultOutbox","profileVaultInbox","familyRestoreVaultRecords","familyRestoreVaultPreferences","familyRestoreVaultOutbox","vaultMeta"]) this.stores.set(name,new Map());
+    for(const name of ["profileVaultRecords","profileVaultPreferences","profileVaultOutbox","profileVaultInbox","profileVaultClocks","familyRestoreVaultRecords","familyRestoreVaultPreferences","familyRestoreVaultOutbox","vaultMeta"]) this.stores.set(name,new Map());
     this.objectStoreNames={contains:name=>this.stores.has(name)};
   }
   transaction(names,mode) {
@@ -87,7 +87,7 @@ const repositoryAdapter={
 const repository=new EncryptedVaultRepository({adapter:repositoryAdapter,key:family.key});
 const staged=await persistFamilyVaultCutoverPlan({plan,repository,metaAdapter,batchSize:1});
 assert.equal(staged.status,"verified-not-activated");
-const runtime=new FamilyVaultRuntime({db});
+const runtime=new FamilyVaultRuntime({db,deviceId:"device-owner-0001"});
 await assert.rejects(()=>runtime.unlockProfile({familyVaultKey:family.key,profileId:"owner",pin:"135790"}),/activación íntegra/);
 await assert.rejects(()=>runtime.activate({familyVaultKey:family.key,masterPin:"000000",profileId:"owner",pin:"135790"}),/PIN maestro incorrecto/);
 assert.equal((await metaAdapter.readMeta("familyVaultCutover")).status,"verified-not-activated");
@@ -124,10 +124,15 @@ await inboxAdapter.acceptInboxAndCursor("owner",[],"owner-cursor");
 assert.equal(await inboxAdapter.getInboxCursor("owner"),"owner-cursor");
 await assert.rejects(()=>inboxAdapter.listInbox("paty"),/otro perfil/);
 await runtime.getStorage().saveRecord({id:"inbox-auth-runtime-record",profileId:"owner",kind:"nutrition",data:{value:42}});
+await runtime.getStorage().saveRecord({id:"inbox-auth-runtime-record",profileId:"owner",kind:"nutrition",data:{value:43}});
 const encryptedOutboxRows=await runtime.base.allOutbox();
 const authenticated=await runtime.authenticateInboxRows(encryptedOutboxRows);
-assert.ok(authenticated.some(item=>item.operation.id==="inbox-auth-runtime-record"),
-  "The runtime must authenticate inbox packets using only the active profile key.");
+const runtimeMutations=authenticated.filter(item=>item.operation.id==="inbox-auth-runtime-record");
+assert.equal(runtimeMutations.length,2,"Both immutable mutations must remain authenticatable.");
+assert.ok(runtimeMutations.every(item=>item.operation.deviceId==="device-owner-0001"));
+assert.deepEqual(runtimeMutations.map(item=>item.operation.clock["device-owner-0001"]),[1,2],
+  "Repeated edits must reserve strictly increasing persistent causal clocks.");
+assert.equal(db.stores.get("profileVaultClocks").size,1,"Clock state is isolated by profile and entity.");
 await assert.rejects(()=>runtime.authenticateInboxRows([{...encryptedOutboxRows[0],profileId:"paty"}]),/otro perfil|sin cifrado/);
 
 

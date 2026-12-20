@@ -1,0 +1,59 @@
+/**
+ * Persistent, per-entity vector-clock reservations for Family Vault.
+ * Entity identifiers are SHA-256 hashed before being used as IndexedDB keys.
+ * Counters are metadata only; domain values and profile keys are never stored here.
+ */
+const DEVICE_ID=/^[A-Za-z0-9_-]{8,128}$/;
+const PROFILE_ID=/^[A-Za-z0-9_-]{1,128}$/;
+const MAX_DEVICES=64;
+function assertClock(clock) {
+  if(!clock||typeof clock!=="object"||Array.isArray(clock)) throw new Error("Reloj vectorial inválido.");
+  const entries=Object.entries(clock);
+  if(entries.length>MAX_DEVICES) throw new Error("El reloj vectorial excede el límite de dispositivos.");
+  for(const [id,count] of entries) if(!DEVICE_ID.test(id)||!Number.isSafeInteger(count)||count<1) throw new Error("Contador vectorial inválido.");
+}
+const requestValue=request=>new Promise((resolve,reject)=>{
+  request.onsuccess=()=>resolve(request.result);
+  request.onerror=()=>reject(request.error||new Error("Error al reservar el reloj vectorial."));
+});
+const transactionDone=tx=>new Promise((resolve,reject)=>{
+  tx.oncomplete=resolve;
+  tx.onabort=()=>reject(tx.error||new Error("Reserva vectorial abortada."));
+  tx.onerror=()=>reject(tx.error||new Error("Error en reserva vectorial."));
+});
+async function clockKey(profileId,entityId) {
+  const bytes=new TextEncoder().encode("niumi-family-clock/v1/"+profileId+"/"+entityId);
+  const digest=new Uint8Array(await crypto.subtle.digest("SHA-256",bytes));
+  return "clock:"+Array.from(digest,x=>x.toString(16).padStart(2,"0")).join("");
+}
+/**
+ * Atomically merges observed causal history and reserves the next local tick.
+ * A crash after reservation can leave a harmless counter gap, never a duplicate.
+ */
+export async function reserveFamilyVaultVectorClock(db,{profileId,entityId,deviceId,observedClock=null}) {
+  if(!PROFILE_ID.test(profileId||"")||typeof entityId!=="string"||!entityId||entityId.length>512||!DEVICE_ID.test(deviceId||"")) {
+    throw new Error("Identidad de perfil, entidad o dispositivo inválida.");
+  }
+  if(observedClock!==null) assertClock(observedClock);
+  if(!db?.objectStoreNames?.contains?.("profileVaultClocks")) throw new Error("Falta el almacén persistente de relojes vectoriales.");
+  const id=await clockKey(profileId,entityId);
+  const tx=db.transaction("profileVaultClocks","readwrite"),done=transactionDone(tx);
+  const store=tx.objectStore("profileVaultClocks");
+  try {
+    const current=await requestValue(store.get(id));
+    const clock={...(current?.clock||{})};
+    assertClock(clock);
+    for(const [remoteId,count] of Object.entries(observedClock||{})) clock[remoteId]=Math.max(clock[remoteId]||0,count);
+    if(clock[deviceId]===undefined&&Object.keys(clock).length>=MAX_DEVICES) throw new Error("Se alcanzó el máximo de dispositivos causales.");
+    clock[deviceId]=(clock[deviceId]||0)+1;
+    const result=Object.freeze(Object.fromEntries(Object.entries(clock).sort(([a],[b])=>a.localeCompare(b))));
+    store.put({id,clock:result,version:1});
+    await done;
+    return result;
+  } catch(error) {
+    try{tx.abort();}catch{}
+    try{await done;}catch{}
+    throw error;
+  }
+}
+export const FAMILY_VAULT_VECTOR_CLOCK_STORE=Object.freeze({version:1,atomicReservation:true,entityIdsHashed:true,storesPlaintext:false});

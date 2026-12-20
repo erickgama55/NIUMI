@@ -15,6 +15,7 @@ const operation={
   opId:mutationId,entity:"record",action:"upsert",id:"record-1",profileId:"owner",
   payload:{id:"owner::record-1",logicalId:"record-1",kind:"family-encrypted-v1",profileId:"owner",
     familyEncrypted:true,data:{__niumiFamilyEncryptedV1:{opaque:true}}},
+  deviceId:"device-owner-0001",clock:{"device-owner-0001":1},
   createdAt:"2026-12-20T12:00:00.000Z"
 };
 const packet=await encryptFamilyProfileValue("owner","outbox",opId,operation,profileKey);
@@ -34,4 +35,7 @@ await assert.rejects(()=>authenticateFamilyVaultInboxRows({profileId:"owner",row
 const badOperation={...operation,profileId:"paty"};
 const badPacket=await encryptFamilyProfileValue("owner","outbox",opId,badOperation,profileKey);
 await assert.rejects(()=>authenticateFamilyVaultInboxRows({profileId:"owner",rows:[{...row,packet:badPacket}],profileKey}),/esquema familiar/);
+const legacyOperation={...operation};delete legacyOperation.clock;delete legacyOperation.deviceId;
+const legacyPacket=await encryptFamilyProfileValue("owner","outbox",opId,legacyOperation,profileKey);
+await assert.rejects(()=>authenticateFamilyVaultInboxRows({profileId:"owner",rows:[{...row,packet:legacyPacket}],profileKey}),/esquema familiar/);
 console.log("NIÚMI family inbox authenticated processing boundary: PASS");
