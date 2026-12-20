@@ -47,12 +47,15 @@ assert.ok(app.includes('La identidad competitiva se separa del nombre del perfil
 const firestoreRules = fs.readFileSync(path.join(root, 'firebase/firestore.rules'), 'utf8');
 assert.ok(firestoreRules.includes('match /rankAliases/{aliasKey}'), 'RANK public alias registry rules must exist');
 assert.ok(firestoreRules.includes('match /users/{uid}/rankProfiles/{profileId}'), 'RANK private per-profile identity rules must exist');
-assert.ok(firestoreRules.includes('getAfter(/databases/$(database)/documents/rankAliases/$(request.resource.data.aliasKey))'), 'RANK alias registration must be atomic');
+assert.ok(firestoreRules.includes('existsAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/owner)'), 'RANK alias registration must create a canonical private ownership record');
 assert.ok(firestoreRules.includes('request.resource.data.alias.lower() == aliasKey'), 'RANK alias uniqueness must be case-insensitive');
-assert.ok(app.includes('async function publishRankAlias(alias,profileId)'), 'RANK must publish aliases through a Firestore transaction');
-assert.ok(app.includes('transaction.set(identityRef') && app.includes('transaction.set(publicRef'), 'RANK must atomically save private identity and public alias');
-assert.ok(app.includes('profileId,createdAt:serverTimestamp()'), 'RANK public aliases must use a profile-scoped opaque ownership token without a Firebase UID');
-assert.ok(firestoreRules.includes('request.resource.data.profileId.matches'), 'RANK public alias profile references must be strictly validated');
+assert.ok(firestoreRules.includes("&& !exists(/databases/$(database)/documents/rankAliases/$(aliasKey))"), 'RANK private claim creation must reject already-public legacy aliases');
+assert.ok(firestoreRules.includes("resource.data.keys().hasAll(['ownerToken', 'profileId'])"), 'RANK legacy cleanup must be restricted to exposed credential documents');
+assert.ok(app.includes('La recuperación del alias requiere una migración asistida.'), 'RANK legacy aliases must fail closed pending verified migration');
+assert.ok(app.includes('async function publishRankAlias(alias,profileId)'), 'RANK must publish aliases through the staged Firestore flow');
+assert.ok(app.includes('setDoc(identityRef') && app.includes('setDoc(ownerRef') && app.includes('setDoc(publicRef'), 'RANK must save private identity, private ownership and public alias in stages');
+assert.ok(firestoreRules.includes("request.resource.data.keys().hasOnly(['alias', 'aliasKey', 'createdAt'])"), 'RANK public aliases must expose display fields only');
+
 assert.ok(!firestoreRules.includes('allow read, write: if signedIn() && request.auth.uid == uid && activeMember(\'niumioax-main\');\n    }\n\n    // Everything else'), 'RANK rules must not rely on broad recursive user access');
 
 assert.ok(app.includes('async function loadRankDirectory(profileId=activeProfileId)'), 'RANK must load the public alias directory');

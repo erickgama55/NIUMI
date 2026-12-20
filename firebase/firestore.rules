@@ -145,12 +145,27 @@ service cloud.firestore {
       allow read, write: if signedIn() && request.auth.uid == uid && activeMember('niumioax-main');
     }
 
-    // RANK public aliases expose no Firebase UID, email, profile name or health data.
-    // A private per-profile identity and its public alias reservation must change atomically.
+    // RANK public aliases contain display data only. Ownership credentials live
+    // in a private subdocument readable only by the owning Firebase UID.
     match /users/{uid}/rankProfiles/{profileId} {
       allow get: if signedIn() && request.auth.uid == uid;
       allow list: if false;
-      allow create, update: if signedIn()
+      // Profile identity is private and self-owned. The staged flow is validated by the public-alias and private-owner rules,
+      // without circular getAfter() dependencies.
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && activeMember('niumioax-main')
+        && profileId.matches('^[a-zA-Z0-9_-]{1,64}$')
+        && request.resource.data.profileId == profileId
+        && request.resource.data.alias is string
+        && request.resource.data.alias.matches('^[A-Za-z0-9_-]{3,20}$')
+        && request.resource.data.aliasKey == request.resource.data.alias.lower()
+        && request.resource.data.aliasKey.matches('^[a-z0-9_-]{3,20}$')
+        && request.resource.data.ownerToken is string
+        && request.resource.data.ownerToken.size() == 36
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly(['alias', 'aliasKey', 'ownerToken', 'profileId', 'updatedAt']);
+      allow update: if signedIn()
         && request.auth.uid == uid
         && activeMember('niumioax-main')
         && profileId.matches('^[a-zA-Z0-9_-]{1,64}$')
@@ -163,14 +178,8 @@ service cloud.firestore {
         && request.resource.data.ownerToken.size() == 36
         && request.resource.data.updatedAt is timestamp
         && request.resource.data.keys().hasOnly(['alias', 'aliasKey', 'ownerToken', 'profileId', 'updatedAt'])
-        && existsAfter(/databases/$(database)/documents/rankAliases/$(request.resource.data.aliasKey))
-        && getAfter(/databases/$(database)/documents/rankAliases/$(request.resource.data.aliasKey)).data.alias == request.resource.data.alias
-        && getAfter(/databases/$(database)/documents/rankAliases/$(request.resource.data.aliasKey)).data.ownerToken == request.resource.data.ownerToken
-        && (!exists(/databases/$(database)/documents/users/$(uid)/rankProfiles/$(profileId))
-          || get(/databases/$(database)/documents/users/$(uid)/rankProfiles/$(profileId)).data.ownerToken == request.resource.data.ownerToken)
-        && (!exists(/databases/$(database)/documents/users/$(uid)/rankProfiles/$(profileId))
-          || get(/databases/$(database)/documents/users/$(uid)/rankProfiles/$(profileId)).data.aliasKey == request.resource.data.aliasKey
-          || !existsAfter(/databases/$(database)/documents/rankAliases/$(resource.data.aliasKey)));
+        && resource.data.ownerToken is string
+        && resource.data.ownerToken == request.resource.data.ownerToken;
       allow delete: if false;
     }
 
@@ -182,42 +191,73 @@ service cloud.firestore {
         && request.resource.data.alias.matches('^[A-Za-z0-9_-]{3,20}$')
         && request.resource.data.alias.lower() == aliasKey
         && request.resource.data.aliasKey == aliasKey
-        && request.resource.data.profileId is string
-        && request.resource.data.profileId.matches('^[a-zA-Z0-9_-]{1,64}$')
-        && request.resource.data.ownerToken is string
-        && request.resource.data.ownerToken.size() == 36
         && request.resource.data.createdAt is timestamp
-        && request.resource.data.keys().hasOnly(['alias', 'aliasKey', 'ownerToken', 'profileId', 'createdAt'])
-        && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(request.resource.data.profileId))
-        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(request.resource.data.profileId)).data.aliasKey == aliasKey
-        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(request.resource.data.profileId)).data.ownerToken == request.resource.data.ownerToken;
-      allow update: if false;
+        && request.resource.data.keys().hasOnly(['alias', 'aliasKey', 'createdAt'])
+        && existsAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/owner)
+        && getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/owner).data.uid == request.auth.uid
+        && getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/owner).data.aliasKey == aliasKey
+        && getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/owner).data.profileId is string
+        && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/owner).data.profileId))
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/owner).data.profileId)).data.aliasKey == aliasKey
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/owner).data.profileId)).data.ownerToken == getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/owner).data.ownerToken;
+      // Legacy cleanup only: anyone active may remove leaked credentials, but
+      // cannot change or claim the public alias while doing so.
+      allow update: if activeMember('niumioax-main')
+        && resource.data.keys().hasAll(['ownerToken', 'profileId'])
+        && request.resource.data.keys().hasOnly(['alias', 'aliasKey', 'createdAt'])
+        && request.resource.data.alias == resource.data.alias
+        && request.resource.data.aliasKey == aliasKey
+        && request.resource.data.createdAt == resource.data.createdAt;
       allow delete: if activeMember('niumioax-main')
-        && resource.data.ownerToken is string
-        && exists(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(resource.data.profileId))
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(resource.data.profileId)).data.ownerToken == resource.data.ownerToken
-        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(resource.data.profileId)).data.aliasKey != aliasKey;
+        && exists(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/owner)
+        && get(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/owner).data.uid == request.auth.uid
+        && get(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/owner).data.aliasKey == aliasKey
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(get(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/owner).data.profileId))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(get(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/owner).data.profileId)).data.ownerToken == get(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/owner).data.ownerToken
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(get(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/owner).data.profileId)).data.aliasKey != aliasKey;
     }
 
-    // Everything else remains denied unless an explicit rule is added.
-    match /{document=**} {
-      allow read, write: if false;
-    }
-  }
-}
-)
+    match /rankAliases/{aliasKey}/privateOwners/{ownerDocId} {
+      allow get: if signedIn() && resource.data.uid == request.auth.uid;
+      allow list: if false;
+      allow create: if signedIn()
+        && ownerDocId == 'owner'
+        && request.auth.uid == request.resource.data.uid
+        && activeMember('niumioax-main')
+        && request.resource.data.uid is string
+        && request.resource.data.profileId is string
+        && request.resource.data.profileId.matches('^[a-zA-Z0-9_-]{1,64}$')
+        && request.resource.data.aliasKey == aliasKey
         && request.resource.data.ownerToken is string
         && request.resource.data.ownerToken.size() == 36
-        && request.resource.data.createdAt is timestamp
-        && request.resource.data.keys().hasOnly(['alias', 'aliasKey', 'ownerToken', 'createdAt'])
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly(['uid', 'profileId', 'aliasKey', 'ownerToken', 'updatedAt'])
+        && !exists(/databases/$(database)/documents/rankAliases/$(aliasKey))
         && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(request.resource.data.profileId))
         && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(request.resource.data.profileId)).data.aliasKey == aliasKey
         && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(request.resource.data.profileId)).data.ownerToken == request.resource.data.ownerToken;
-      allow update: if false;
-      allow delete: if activeMember('niumioax-main')
+      allow update: if signedIn()
+        && ownerDocId == 'owner'
+        && request.auth.uid == resource.data.uid
+        && request.resource.data.uid == resource.data.uid
+        && activeMember('niumioax-main')
+        && request.resource.data.profileId is string
+        && request.resource.data.aliasKey == aliasKey
+        && request.resource.data.ownerToken is string
+        && request.resource.data.ownerToken.size() == 36
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly(['uid', 'profileId', 'aliasKey', 'ownerToken', 'updatedAt'])
         && resource.data.ownerToken is string
+        && resource.data.ownerToken == request.resource.data.ownerToken
+        && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(request.resource.data.profileId))
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(request.resource.data.profileId)).data.aliasKey == aliasKey
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(request.resource.data.profileId)).data.ownerToken == request.resource.data.ownerToken;
+      allow delete: if signedIn()
+        && ownerDocId == 'owner'
+        && request.auth.uid == resource.data.uid
+        && activeMember('niumioax-main')
+        && resource.data.uid == request.auth.uid
         && exists(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(resource.data.profileId))
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(resource.data.profileId)).data.ownerToken == resource.data.ownerToken
         && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(resource.data.profileId)).data.aliasKey != aliasKey;
     }
 

@@ -58,7 +58,7 @@ import { FamilyProfileKeyring, createFamilyAccessWithOwner, addFamilyProfileWith
 // desconectado, la interfaz local debe seguir funcionando.
 let initializeApp, getAuth, onAuthStateChanged, createUserWithEmailAndPassword,
     signInWithEmailAndPassword, sendPasswordResetEmail, sendEmailVerification, reload, signOut,
-    getFirestore, collection, doc, getDoc, getDocs, setDoc, deleteDoc, onSnapshot, runTransaction, serverTimestamp;
+    getFirestore, collection, doc, getDoc, getDocs, setDoc, deleteDoc, onSnapshot, runTransaction, writeBatch, serverTimestamp;
 let firebaseReady = false, authBound = false, firebaseInitPromise = null;
 async function loadFirebaseSDK(){
   if(firebaseReady) return true;
@@ -69,7 +69,7 @@ async function loadFirebaseSDK(){
   ]);
   ({initializeApp}=appSDK);
   ({getAuth,onAuthStateChanged,createUserWithEmailAndPassword,signInWithEmailAndPassword,sendPasswordResetEmail,sendEmailVerification,reload,signOut}=authSDK);
-  ({getFirestore,collection,doc,getDoc,getDocs,setDoc,deleteDoc,onSnapshot,runTransaction,serverTimestamp}=dbSDK);
+  ({getFirestore,collection,doc,getDoc,getDocs,setDoc,deleteDoc,onSnapshot,runTransaction,writeBatch,serverTimestamp}=dbSDK);
   firebaseReady=true;
   return true;
 }
@@ -659,27 +659,58 @@ async function publishRankAlias(alias,profileId){
  await initializeFirebase();
  if(!cloud||!currentUser?.uid)throw new Error("La conexión segura con Firebase no está disponible.");
  if(!/^[a-zA-Z0-9_-]{1,64}$/.test(String(profileId)))throw new Error("El perfil activo no puede registrarse en RANK.");
- const aliasKey=alias.toLowerCase();
- let finalAlias=alias;
+ const aliasKey=alias.toLowerCase(),uid=currentUser.uid;
+ let finalAlias=alias,previousAliasKeyForCleanup="";
  const publicRef=doc(cloud,"rankAliases",aliasKey);
- const identityRef=doc(cloud,"users",currentUser.uid,"rankProfiles",profileId);
- await runTransaction(cloud,async transaction=>{
-  const [publicSnapshot,identitySnapshot]=await Promise.all([transaction.get(publicRef),transaction.get(identityRef)]);
-  const previous=identitySnapshot.exists()?identitySnapshot.data():null;
-  if(publicSnapshot.exists()&&(!previous||publicSnapshot.data().ownerToken!==previous.ownerToken))throw new Error("Ese alias ya está ocupado. Elige otro.");
-  const ownerToken=previous?.ownerToken||crypto.randomUUID();
-  const registeredAlias=publicSnapshot.exists()?publicSnapshot.data().alias:alias;
-  finalAlias=registeredAlias;
-  const oldAliasKey=previous?.aliasKey||"";
-  let oldPublicSnapshot=null,oldPublicRef=null;
-  if(oldAliasKey&&oldAliasKey!==aliasKey){
-   oldPublicRef=doc(cloud,"rankAliases",oldAliasKey);
-   oldPublicSnapshot=await transaction.get(oldPublicRef);
+ const identityRef=doc(cloud,"users",uid,"rankProfiles",profileId);
+ const ownerRef=doc(cloud,"rankAliases",aliasKey,"privateOwners","owner");
+ const [publicSnapshot,identitySnapshot,ownerSnapshot]=await Promise.all([
+  getDoc(publicRef),getDoc(identityRef),getDoc(ownerRef).catch(error=>{
+   if(error?.code==="permission-denied")return null;
+   throw error;
+  })
+ ]);
+ const previous=identitySnapshot.exists()?identitySnapshot.data():null;
+ if(publicSnapshot.exists()&&(!ownerSnapshot||!ownerSnapshot.exists())){
+  const legacy=publicSnapshot.data();
+  if(typeof legacy.ownerToken==="string"&&typeof legacy.profileId==="string"){
+   await setDoc(publicRef,{alias:legacy.alias,aliasKey,createdAt:legacy.createdAt});
+   throw new Error("Este alias antiguo sigue reservado. Por seguridad retiramos sus credenciales públicas; elige otro alias. La recuperación del alias requiere una migración asistida.");
   }
-  transaction.set(identityRef,{alias:registeredAlias,aliasKey,ownerToken,profileId,updatedAt:serverTimestamp()});
-  if(!publicSnapshot.exists())transaction.set(publicRef,{alias:registeredAlias,aliasKey,ownerToken,profileId,createdAt:serverTimestamp()});
-  if(oldPublicSnapshot?.exists()&&oldPublicSnapshot.data().ownerToken===ownerToken)transaction.delete(oldPublicRef);
- });
+  throw new Error("Ese alias ya está ocupado. Elige otro.");
+ }
+ if(publicSnapshot.exists()&&(!previous||ownerSnapshot.data().uid!==uid||
+    ownerSnapshot.data().profileId!==profileId||ownerSnapshot.data().ownerToken!==previous.ownerToken||
+    ownerSnapshot.data().aliasKey!==aliasKey)) {
+  throw new Error("Ese alias ya está ocupado. Elige otro.");
+ }
+ const ownerToken=previous?.ownerToken||crypto.randomUUID();
+ const registeredAlias=publicSnapshot.exists()?publicSnapshot.data().alias:alias;
+ finalAlias=registeredAlias;
+ previousAliasKeyForCleanup=previous?.aliasKey||"";
+ // Stage 1: update only the private profile identity. This keeps the rule
+ // evaluation independent from the public reservation writes.
+ await setDoc(identityRef,{alias:registeredAlias,aliasKey,ownerToken,profileId,updatedAt:serverTimestamp()});
+ // Stage 2: establish private ownership, then publish display-only fields.
+ // The owner document is written first because the public rule verifies it.
+ await setDoc(ownerRef,{uid,profileId,aliasKey,ownerToken,updatedAt:serverTimestamp()});
+ if(!publicSnapshot.exists()){
+  await setDoc(publicRef,{alias:registeredAlias,aliasKey,createdAt:publicSnapshot.exists()?publicSnapshot.data().createdAt:serverTimestamp()});
+ }
+ // Stage 3: retire the previous reservation after the new alias is active.
+ // A failed cleanup leaves the old alias reserved rather than claimable.
+ if(previousAliasKeyForCleanup&&previousAliasKeyForCleanup!==aliasKey){
+  const oldPublicRef=doc(cloud,"rankAliases",previousAliasKeyForCleanup);
+  const oldOwnerRef=doc(cloud,"rankAliases",previousAliasKeyForCleanup,"privateOwners","owner");
+  try{
+   const cleanup=writeBatch(cloud);
+   cleanup.delete(oldPublicRef);
+   cleanup.delete(oldOwnerRef);
+   await cleanup.commit();
+  }catch(cleanupError){
+   console.warn("RANK previous alias cleanup pending:",cleanupError);
+  }
+ }
  return finalAlias;
 }
 function bindRankIdentityControls(){
@@ -794,7 +825,7 @@ async function renderGamificationPage(){
   <p class="medical-note">Los registros son autodeclarados: el servidor evita inyectar XP directamente, pero no puede comprobar que una actividad autodeclarada ocurrió físicamente. La tabla se actualiza cuando cada participante solicita recalcular su puntuación.</p>
  </section>
  <section class="module-card rank-section rank-identity-section"><div class="panel-head"><div><p class="eyebrow">YOUR COMPETITIVE IDENTITY</p><h3>Tu alias de RANK</h3></div><span class="pill">IDENTIDAD PÚBLICA</span></div>
-  <div class="rank-identity-form"><label class="field" for="rankAliasInput"><span>Alias (3–20 caracteres)</span><input id="rankAliasInput" type="text" minlength="3" maxlength="20" autocomplete="nickname" autocapitalize="off" spellcheck="false" placeholder="Ej. ERICK_07" value="${savedAlias.valid?esc(savedAlias.alias):""}"><small>Usa letras sin acentos, números, guion o guion bajo. No uses tu nombre real, correo ni datos personales.</small></label><button class="btn btn-gold" id="saveRankAlias" type="button">Guardar alias</button></div>
+  <div class="rank-identity-form"><label class="field" for="rankAliasInput"><span>Alias (3–20 caracteres)</span><input id="rankAliasInput" type="text" minlength="3" maxlength="20" autocomplete="nickname" autocapitalize="off" spellcheck="false" placeholder="Ej. ERICK_07" value="${savedAlias.valid?esc(savedAlias.alias):""}"><small>Usa letras sin acentos, números, guion o guion bajo. No uses tu nombre real, correo ni datos personales. Si tu alias es anterior a la actualización de privacidad, seguirá reservado; al guardarlo se retirarán sus credenciales públicas y tendrás que elegir un alias nuevo.</small></label><button class="btn btn-gold" id="saveRankAlias" type="button">Guardar alias</button></div>
   <div class="field-hint" id="rankAliasStatus" role="status" aria-live="polite">${savedAlias.valid?"Alias guardado en este perfil.":"Todavía no has elegido un alias."}</div>
   <p class="medical-note">La identidad competitiva se separa del nombre del perfil y del correo. Tu alias público identifica tu perfil sin revelar datos personales.</p>
  </section>

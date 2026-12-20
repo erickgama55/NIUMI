@@ -26,10 +26,15 @@ jobs:
           find . -type f \( -name '*.mjs' -o -path './fito-worker/*.js' -o -path './rank-worker/*.js' \) -print0 | while IFS= read -r -d '' file; do
             node --check "$file"
           done
+      - name: Install isolated dependencies for emulator-backed tests
+        run: npm install --no-save --package-lock=false firebase@^12 @firebase/rules-unit-testing@^5 firebase-tools@^14
       - name: Run automated tests
         run: |
           set -e
           for test in tests/*.mjs; do
+            case "$test" in
+              tests/firebase-emulator-*.mjs) continue ;;
+            esac
             echo "Running $test"
             node "$test"
           done
