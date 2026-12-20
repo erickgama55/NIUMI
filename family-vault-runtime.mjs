@@ -11,6 +11,7 @@ import { EncryptedVaultRepository } from "./vault-repository.mjs";
 import { VaultStorageService } from "./vault-storage.mjs";
 import { ProfileEncryptedStorage } from "./profile-encrypted-storage.mjs";
 import { createIndexedDbFamilyVaultInboxAdapter } from "./indexeddb-family-vault-inbox-adapter.mjs";
+import { authenticateFamilyVaultInboxRows } from "./family-vault-inbox-authentication.mjs";
 import { FamilyProfileKeyring, familyProfileDescriptorsFromState, addFamilyProfileWithDataKey } from "./family-profile-keyring.mjs";
 import { authenticateFamilyAdmin, authenticateFamilyProfile } from "./family-profiles.mjs";
 
@@ -410,6 +411,18 @@ export class FamilyVaultRuntime {
       acceptInboxAndCursor:async(requestedProfileId,rows,cursor)=>{assertActive();if(requestedProfileId!==profileId)throw new Error("Acceso al inbox de otro perfil bloqueado.");return adapter.acceptInboxAndCursor(profileId,rows,cursor);},
       listInbox:async(requestedProfileId,limit)=>{assertActive();if(requestedProfileId!==profileId)throw new Error("Acceso al inbox de otro perfil bloqueado.");return adapter.listInbox(profileId,limit);}
     });
+  }
+  /**
+   * Authenticates opaque inbox rows with the active profile's independent key.
+   * Returns plaintext only in memory; it does not apply or acknowledge rows.
+   */
+  async authenticateInboxRows(rows) {
+    if(this.state!=="ready"||!this.activeProfileId||!this.keyring) throw new Error("Desbloquea primero la bóveda familiar.");
+    const profileId=this.activeProfileId;
+    const profileKey=this.keyring.getKey(profileId);
+    const result=await authenticateFamilyVaultInboxRows({profileId,rows,profileKey});
+    if(this.state!=="ready"||this.activeProfileId!==profileId) throw new Error("El perfil activo cambió durante la autenticación.");
+    return result;
   }
   getStorage() {
     if(this.state!=="ready"||!this.storage) throw new Error("La bóveda familiar está bloqueada.");
