@@ -58,7 +58,7 @@ import { FamilyProfileKeyring, createFamilyAccessWithOwner, addFamilyProfileWith
 // desconectado, la interfaz local debe seguir funcionando.
 let initializeApp, getAuth, onAuthStateChanged, createUserWithEmailAndPassword,
     signInWithEmailAndPassword, sendPasswordResetEmail, sendEmailVerification, reload, signOut,
-    getFirestore, collection, doc, getDoc, getDocs, setDoc, deleteDoc, onSnapshot, runTransaction, serverTimestamp;
+    getFirestore, collection, doc, getDoc, getDocs, setDoc, deleteDoc, onSnapshot, runTransaction, writeBatch, serverTimestamp;
 let firebaseReady = false, authBound = false, firebaseInitPromise = null;
 async function loadFirebaseSDK(){
   if(firebaseReady) return true;
@@ -69,7 +69,7 @@ async function loadFirebaseSDK(){
   ]);
   ({initializeApp}=appSDK);
   ({getAuth,onAuthStateChanged,createUserWithEmailAndPassword,signInWithEmailAndPassword,sendPasswordResetEmail,sendEmailVerification,reload,signOut}=authSDK);
-  ({getFirestore,collection,doc,getDoc,getDocs,setDoc,deleteDoc,onSnapshot,runTransaction,serverTimestamp}=dbSDK);
+  ({getFirestore,collection,doc,getDoc,getDocs,setDoc,deleteDoc,onSnapshot,runTransaction,writeBatch,serverTimestamp}=dbSDK);
   firebaseReady=true;
   return true;
 }
