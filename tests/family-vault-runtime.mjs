@@ -190,7 +190,7 @@ await assert.rejects(()=>runtime.authenticateInboxRows([{...encryptedOutboxRows[
 
 
 assert.equal(activated.counts.records,2);
-assert.deepEqual((await runtime.getStorage().allRecords()).filter(x=>x.id!=="inbox-atomic-record").map(x=>x.data.privateFor),["owner"]);
+assert.deepEqual((await runtime.getStorage().allRecords()).filter(x=>x.logicalId!=="inbox-atomic-record").map(x=>x.data.privateFor),["owner"]);
 assert.ok(await runtime.getStorage().getPreference("_familyAccessState"),"Owner admin must read family access metadata.");
 assert.equal((await metaAdapter.readMeta("familyVaultCutover")).status,"active");
 const marker=await metaAdapter.readMeta("familyVaultActive");
