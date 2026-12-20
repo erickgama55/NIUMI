@@ -187,8 +187,8 @@ assert.deepEqual(await runtime.getStorage().getRecord("inbox-atomic-record"),bef
 // profile deletion intentionally creates a tombstone, which would be invalid
 // here because this fixture is being removed rather than synchronized.
 for (const item of runtimeMutations) await runtime.base.removeOutbox(item.inboxOpId);
-await runtime.base.deleteRecord("owner::"+encodeURIComponent("inbox-atomic-record"));
-await runtime.base.deleteRecord("owner::"+encodeURIComponent("inbox-auth-runtime-record"));
+await runtime.base.deleteRecord("owner::"+encodeURIComponent("inbox-atomic-record"),undefined,"owner",{enqueue:false});
+await runtime.base.deleteRecord("owner::"+encodeURIComponent("inbox-auth-runtime-record"),undefined,"owner",{enqueue:false});
 
 await assert.rejects(()=>runtime.authenticateInboxRows([{...encryptedOutboxRows[0],profileId:"paty"}]),/otro perfil|sin cifrado/);
 
