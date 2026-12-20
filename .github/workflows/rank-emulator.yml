@@ -30,6 +30,6 @@ jobs:
           distribution: temurin
           java-version: "21"
       - name: Install isolated test dependencies
-        run: npm install --no-save --package-lock=false firebase@^12 @firebase/rules-unit-testing@^4 firebase-tools@^14
+        run: npm install --no-save --package-lock=false firebase@^12 @firebase/rules-unit-testing@^5 firebase-tools@^14
       - name: Run RANK privacy rules against Firestore Emulator
         run: npx firebase-tools emulators:exec --only firestore --project demo-niumi-rank-privacy "node tests/firebase-emulator-rank-privacy.mjs"
