@@ -164,10 +164,20 @@ const repeatedCommit=await inboxAdapter.commitInboxMutation("owner",{
   puts:[{kind:"records",item:inboundStored}],opId:inboundOpId,status:"applied"
 });
 assert.equal(repeatedCommit.idempotent,true,"A replay of the same terminal status must be harmless.");
+const missingMutationId="mutation:22222222-2222-4222-8222-222222222222";
+const missingOpId="outbox:"+Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",
+  new TextEncoder().encode("niumi-profile-outbox/v1/owner/"+missingMutationId))),
+  value=>value.toString(16).padStart(2,"0")).join("");
+const missingOperation={...inboundOperation,opId:missingMutationId,clock:{"device-peer-0001":2}};
+const missingPacket=await encryptFamilyProfileValue("owner","outbox",missingOpId,missingOperation,ownerKey);
+await inboxAdapter.acceptInboxAndCursor("owner",[{opId:missingOpId,profileId:"owner",kind:"family-outbox-v1",
+  familyEncrypted:true,packet:missingPacket}],"owner-cursor-3");
+await runtime.authenticateInboxRows(await inboxAdapter.listInbox("owner"));
+db.stores.get("profileVaultInbox").delete("owner::"+missingOpId);
 const beforeRejectedCommit=await runtime.getStorage().getRecord("inbox-atomic-record");
 await assert.rejects(()=>inboxAdapter.commitInboxMutation("owner",{
   puts:[{kind:"records",item:{...inboundStored,logicalId:"must-not-commit"}}],
-  opId:"mutation:22222222-2222-4222-8222-222222222222",status:"applied"
+  opId:missingOpId,status:"applied"
 }),/no existe o cambió/);
 assert.deepEqual(await runtime.getStorage().getRecord("inbox-atomic-record"),beforeRejectedCommit,
   "A missing inbox identity must prevent domain writes.");
