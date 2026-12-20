@@ -179,7 +179,8 @@ export class ProfileEncryptedStorage {
         throw new Error("El respaldo contiene una operación pendiente sin payload válido.");
       }
       outboxIds.add(operation.opId);
-      puts.push({kind:"outbox",item:await this.#encodeOutbox({...importedOperation,profileId:active},active)});
+      const causal=await this.#nextClock(active,operation.entity,operation.id,operation.clock||null);
+      puts.push({kind:"outbox",item:await this.#encodeOutbox({...importedOperation,profileId:active,...causal},active)});
     }
     if(!puts.length) return {records:0,preferences:0,outbox:0};
     await this.base.applyProfileMutation({puts});
