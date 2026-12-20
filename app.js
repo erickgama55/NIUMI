@@ -664,31 +664,33 @@ async function publishRankAlias(alias,profileId){
  const publicRef=doc(cloud,"rankAliases",aliasKey);
  const identityRef=doc(cloud,"users",uid,"rankProfiles",profileId);
  const ownerRef=doc(cloud,"rankAliases",aliasKey,"privateOwners",uid);
- await runTransaction(cloud,async transaction=>{
-  const [publicSnapshot,identitySnapshot,ownerSnapshot]=await Promise.all([
-   transaction.get(publicRef),transaction.get(identityRef),transaction.get(ownerRef)
-  ]);
-  const previous=identitySnapshot.exists()?identitySnapshot.data():null;
-  const legacyOwner=publicSnapshot.exists()&&!ownerSnapshot.exists()&&!!previous&&
-   publicSnapshot.data().ownerToken===previous.ownerToken&&
-   publicSnapshot.data().profileId===profileId&&publicSnapshot.data().aliasKey===aliasKey;
-  if(publicSnapshot.exists()&&!legacyOwner&&(!previous||!ownerSnapshot.exists()||
-     ownerSnapshot.data().uid!==uid||ownerSnapshot.data().profileId!==profileId||
-     ownerSnapshot.data().ownerToken!==previous.ownerToken||ownerSnapshot.data().aliasKey!==aliasKey)) {
-   throw new Error("Ese alias ya está ocupado. Elige otro.");
-  }
-  const ownerToken=previous?.ownerToken||crypto.randomUUID();
-  const registeredAlias=publicSnapshot.exists()?publicSnapshot.data().alias:alias;
-  finalAlias=registeredAlias;
-  previousAliasKeyForCleanup=previous?.aliasKey||"";
-  transaction.set(identityRef,{alias:registeredAlias,aliasKey,ownerToken,profileId,updatedAt:serverTimestamp()});
-  transaction.set(ownerRef,{uid,profileId,aliasKey,ownerToken,updatedAt:serverTimestamp()});
-  if(!publicSnapshot.exists()||legacyOwner)transaction.set(publicRef,{alias:registeredAlias,aliasKey,createdAt:publicSnapshot.exists()?publicSnapshot.data().createdAt:serverTimestamp()});
- });
- // Register the new identity first. Retire the previous reservation in a
- // separate batch so each Firestore rules evaluation stays within its access
- // budget. If cleanup fails, the old reservation remains safely owned and
- // unavailable to other members; the new alias is already active.
+ const [publicSnapshot,identitySnapshot,ownerSnapshot]=await Promise.all([
+  getDoc(publicRef),getDoc(identityRef),getDoc(ownerRef)
+ ]);
+ const previous=identitySnapshot.exists()?identitySnapshot.data():null;
+ const legacyOwner=publicSnapshot.exists()&&!ownerSnapshot.exists()&&!!previous&&
+  publicSnapshot.data().ownerToken===previous.ownerToken&&
+  publicSnapshot.data().profileId===profileId&&publicSnapshot.data().aliasKey===aliasKey;
+ if(publicSnapshot.exists()&&!legacyOwner&&(!previous||!ownerSnapshot.exists()||
+    ownerSnapshot.data().uid!==uid||ownerSnapshot.data().profileId!==profileId||
+    ownerSnapshot.data().ownerToken!==previous.ownerToken||ownerSnapshot.data().aliasKey!==aliasKey)) {
+  throw new Error("Ese alias ya está ocupado. Elige otro.");
+ }
+ const ownerToken=previous?.ownerToken||crypto.randomUUID();
+ const registeredAlias=publicSnapshot.exists()?publicSnapshot.data().alias:alias;
+ finalAlias=registeredAlias;
+ previousAliasKeyForCleanup=previous?.aliasKey||"";
+ // Stage 1: update only the private profile identity. This keeps the rule
+ // evaluation independent from the public reservation writes.
+ await setDoc(identityRef,{alias:registeredAlias,aliasKey,ownerToken,profileId,updatedAt:serverTimestamp()});
+ // Stage 2: establish private ownership, then publish display-only fields.
+ // The owner document is written first because the public rule verifies it.
+ await setDoc(ownerRef,{uid,profileId,aliasKey,ownerToken,updatedAt:serverTimestamp()});
+ if(!publicSnapshot.exists()||legacyOwner){
+  await setDoc(publicRef,{alias:registeredAlias,aliasKey,createdAt:publicSnapshot.exists()?publicSnapshot.data().createdAt:serverTimestamp()});
+ }
+ // Stage 3: retire the previous reservation after the new alias is active.
+ // A failed cleanup leaves the old alias reserved rather than claimable.
  if(previousAliasKeyForCleanup&&previousAliasKeyForCleanup!==aliasKey){
   const oldPublicRef=doc(cloud,"rankAliases",previousAliasKeyForCleanup);
   const oldOwnerRef=doc(cloud,"rankAliases",previousAliasKeyForCleanup,"privateOwners",uid);
