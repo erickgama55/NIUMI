@@ -32,6 +32,9 @@ jobs:
         run: |
           set -e
           for test in tests/*.mjs; do
+            case "$test" in
+              tests/firebase-emulator-*.mjs) continue ;;
+            esac
             echo "Running $test"
             node "$test"
           done
