@@ -88,6 +88,42 @@ function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
       for(const entry of mappedDeletes) tx.objectStore(entry.store).delete(entry.id);
       await done;
     },
+    async applyBatchWithInbox({puts=[],deletes=[],inboxUpdate}={}) {
+      if(!Array.isArray(puts)||!Array.isArray(deletes)||!inboxUpdate||
+         typeof inboxUpdate.id!=="string"||typeof inboxUpdate.expectedOpId!=="string"||
+         !["applied","ignored","conflict"].includes(inboxUpdate.status)) {
+        throw new Error("Confirmación atómica del inbox inválida.");
+      }
+      const mappedPuts=puts.map(entry=>{
+        const store=physical(entry.store);
+        if(entry.row?.encrypted!==true||!entry.row.envelope||typeof entry.row.id!=="string") throw new Error("El lote solo admite sobres cifrados.");
+        return {store,row:entry.row};
+      });
+      const mappedDeletes=deletes.map(entry=>{
+        const store=physical(entry.store);
+        if(typeof entry.id!=="string"||!entry.id) throw new Error("ID de eliminación inválido.");
+        return {store,id:entry.id};
+      });
+      const tx=db.transaction([...new Set([...mappedPuts.map(x=>x.store),...mappedDeletes.map(x=>x.store),"profileVaultInbox"])],"readwrite");
+      const done=transactionDone(tx),inbox=tx.objectStore("profileVaultInbox");
+      try {
+        const row=await requestValue(inbox.get(inboxUpdate.id));
+        if(!row||row.opId!==inboxUpdate.expectedOpId||row.id!==inboxUpdate.id) throw new Error("La fila de inbox no existe o cambió de identidad.");
+        if(row.status&&row.status!=="pending") {
+          if(row.status===inboxUpdate.status) { await done; return {status:row.status,idempotent:true}; }
+          throw new Error("La fila del inbox ya tiene un estado terminal distinto.");
+        }
+        for(const entry of mappedPuts) tx.objectStore(entry.store).put(entry.row);
+        for(const entry of mappedDeletes) tx.objectStore(entry.store).delete(entry.id);
+        inbox.put({...row,status:inboxUpdate.status,processedAt:new Date().toISOString()});
+        await done;
+        return {status:inboxUpdate.status,idempotent:false};
+      } catch(error) {
+        try{tx.abort();}catch{}
+        try{await done;}catch{}
+        throw error;
+      }
+    },
     async applyBatchWithMeta({puts=[],deletes=[],metaPuts=[]}={}) {
       if(!Array.isArray(metaPuts)||metaPuts.some(entry=>!["familyVaultCutover","familyVaultActive"].includes(entry?.id)||!entry.value)) {
         throw new Error("Metadatos familiares no permitidos.");
