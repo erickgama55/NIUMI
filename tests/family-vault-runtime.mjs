@@ -186,6 +186,7 @@ assert.deepEqual(await runtime.getStorage().getRecord("inbox-atomic-record"),bef
 // Remove the atomic-inbox fixture through the profile facade so the encrypted
 // repository namespace and its outbox remain consistent for backup assertions.
 await runtime.getStorage().deleteRecord("inbox-atomic-record");
+await runtime.getStorage().deleteRecord("inbox-auth-runtime-record");
 
 await assert.rejects(()=>runtime.authenticateInboxRows([{...encryptedOutboxRows[0],profileId:"paty"}]),/otro perfil|sin cifrado/);
 
