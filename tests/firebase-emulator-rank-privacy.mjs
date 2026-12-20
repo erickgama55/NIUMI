@@ -1,0 +1,95 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { initializeTestEnvironment, assertSucceeds, assertFails } from "@firebase/rules-unit-testing";
+import { doc, getDoc, writeBatch, serverTimestamp } from "firebase/firestore";
+
+const projectId = "demo-niumi-rank-privacy";
+const rules = await readFile(new URL("../firebase/firestore.rules", import.meta.url), "utf8");
+const env = await initializeTestEnvironment({ projectId, firestore: { rules } });
+
+try {
+  await env.clearFirestore();
+  await env.withSecurityRulesDisabled(async context => {
+    const db = context.firestore();
+    for (const uid of ["rank-owner", "rank-stranger"]) {
+      await (await import("firebase/firestore")).setDoc(
+        doc(db, "groups/niumioax-main/members/" + uid),
+        { uid, role: "member", status: "active" }
+      );
+    }
+  });
+
+  const owner = env.authenticatedContext("rank-owner", {
+    email: "rank-owner@example.test", email_verified: true
+  }).firestore();
+  const stranger = env.authenticatedContext("rank-stranger", {
+    email: "rank-stranger@example.test", email_verified: true
+  }).firestore();
+  const anonymous = env.unauthenticatedContext().firestore();
+
+  const aliasKey = "erick_test";
+  const token = "11111111-2222-4333-8444-555555555555";
+  const publicRef = doc(owner, "rankAliases/" + aliasKey);
+  const identityRef = doc(owner, "users/rank-owner/rankProfiles/owner");
+  const privateRef = doc(owner, "rankAliases/" + aliasKey + "/privateOwners/rank-owner");
+
+  const create = writeBatch(owner);
+  create.set(identityRef, {
+    alias: "erick_test", aliasKey, ownerToken: token, profileId: "owner",
+    updatedAt: serverTimestamp()
+  });
+  create.set(privateRef, {
+    uid: "rank-owner", profileId: "owner", aliasKey, ownerToken: token,
+    updatedAt: serverTimestamp()
+  });
+  create.set(publicRef, { alias: "erick_test", aliasKey, createdAt: serverTimestamp() });
+  await assertSucceeds(create.commit());
+
+  const publicSnapshot = await assertSucceeds(getDoc(doc(stranger, "rankAliases/" + aliasKey)));
+  assert.equal(publicSnapshot.data().alias, "erick_test");
+  assert.equal("ownerToken" in publicSnapshot.data(), false);
+  assert.equal("profileId" in publicSnapshot.data(), false);
+
+  await assertSucceeds(getDoc(doc(owner, "rankAliases/" + aliasKey + "/privateOwners/rank-owner")));
+  await assertFails(getDoc(doc(stranger, "rankAliases/" + aliasKey + "/privateOwners/rank-owner")));
+  await assertFails(getDoc(doc(anonymous, "rankAliases/" + aliasKey)));
+
+  // Knowing the public alias and its former ownership token must not let
+  // another active member manufacture a private ownership record.
+  const takeover = writeBatch(stranger);
+  takeover.set(doc(stranger, "users/rank-stranger/rankProfiles/owner"), {
+    alias: "erick_test", aliasKey, ownerToken: token, profileId: "owner",
+    updatedAt: serverTimestamp()
+  });
+  takeover.set(doc(stranger, "rankAliases/" + aliasKey + "/privateOwners/rank-stranger"), {
+    uid: "rank-stranger", profileId: "owner", aliasKey, ownerToken: token,
+    updatedAt: serverTimestamp()
+  });
+  await assertFails(takeover.commit());
+
+  // The real owner can atomically move the alias while removing the old
+  // public reservation and private ownership record.
+  const nextKey = "erick_next";
+  const nextToken = token;
+  const rename = writeBatch(owner);
+  rename.update(identityRef, {
+    alias: "erick_next", aliasKey: nextKey, ownerToken: nextToken,
+    profileId: "owner", updatedAt: serverTimestamp()
+  });
+  rename.set(doc(owner, "rankAliases/" + nextKey + "/privateOwners/rank-owner"), {
+    uid: "rank-owner", profileId: "owner", aliasKey: nextKey, ownerToken: nextToken,
+    updatedAt: serverTimestamp()
+  });
+  rename.set(doc(owner, "rankAliases/" + nextKey), {
+    alias: "erick_next", aliasKey: nextKey, createdAt: serverTimestamp()
+  });
+  rename.delete(publicRef);
+  rename.delete(privateRef);
+  await assertSucceeds(rename.commit());
+  await assertFails(getDoc(doc(stranger, "rankAliases/" + aliasKey)));
+  await assertSucceeds(getDoc(doc(stranger, "rankAliases/" + nextKey)));
+
+  console.log("NIÚMI RANK private alias ownership rules: PASS");
+} finally {
+  await env.cleanup();
+}
