@@ -153,8 +153,9 @@ export async function migrateLegacyDataToFamilyVault({
       }
       seenDeleteIds.add(id);
       const opId = `record:${id}`;
-      if (snapshot.outbox.some(op=>op?.opId===opId)) {
-        throw new Error(`pendingDeletes duplica una operación outbox existente: ${id}`);
+      if (snapshot.outbox.some(op=>op?.opId===opId ||
+          (op?.entity==="record" && op?.action==="delete" && op?.id===id))) {
+        throw new Error(`pendingDeletes duplica una operación de borrado existente: ${id}`);
       }
       snapshot.outbox.push({
         opId, entity:"record", action:"delete", id,
