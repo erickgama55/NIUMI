@@ -10,6 +10,7 @@
 import { EncryptedVaultRepository } from "./vault-repository.mjs";
 import { VaultStorageService } from "./vault-storage.mjs";
 import { ProfileEncryptedStorage } from "./profile-encrypted-storage.mjs";
+import { createIndexedDbFamilyVaultInboxAdapter } from "./indexeddb-family-vault-inbox-adapter.mjs";
 import { FamilyProfileKeyring, familyProfileDescriptorsFromState, addFamilyProfileWithDataKey } from "./family-profile-keyring.mjs";
 import { authenticateFamilyAdmin, authenticateFamilyProfile } from "./family-profiles.mjs";
 
@@ -392,6 +393,23 @@ export class FamilyVaultRuntime {
   listProfiles() {
     if(this.state!=="ready") throw new Error("La bóveda familiar está bloqueada.");
     return this.profiles.map(profile=>({...profile}));
+  }
+  /**
+   * Returns an inbox adapter bound to the currently unlocked profile.
+   * Callers cannot use this runtime instance to read or write another profile.
+   */
+  getInboxAdapter() {
+    if(this.state!=="ready"||!this.activeProfileId) throw new Error("Desbloquea primero la bóveda familiar.");
+    const profileId=this.activeProfileId;
+    const adapter=createIndexedDbFamilyVaultInboxAdapter(this.db);
+    const assertActive=()=> {
+      if(this.state!=="ready"||this.activeProfileId!==profileId) throw new Error("El perfil activo cambió; vuelve a desbloquear la bóveda.");
+    };
+    return Object.freeze({
+      getInboxCursor:async requestedProfileId=>{assertActive();if(requestedProfileId!==profileId)throw new Error("Acceso al inbox de otro perfil bloqueado.");return adapter.getInboxCursor(profileId);},
+      acceptInboxAndCursor:async(requestedProfileId,rows,cursor)=>{assertActive();if(requestedProfileId!==profileId)throw new Error("Acceso al inbox de otro perfil bloqueado.");return adapter.acceptInboxAndCursor(profileId,rows,cursor);},
+      listInbox:async(requestedProfileId,limit)=>{assertActive();if(requestedProfileId!==profileId)throw new Error("Acceso al inbox de otro perfil bloqueado.");return adapter.listInbox(profileId,limit);}
+    });
   }
   getStorage() {
     if(this.state!=="ready"||!this.storage) throw new Error("La bóveda familiar está bloqueada.");
