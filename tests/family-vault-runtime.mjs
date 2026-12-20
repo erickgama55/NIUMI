@@ -15,7 +15,7 @@ class FakeRequest {}
 class FakeDB {
   constructor() {
     this.stores=new Map();
-    for(const name of ["profileVaultRecords","profileVaultPreferences","profileVaultOutbox","profileVaultInbox","familyRestoreVaultRecords","familyRestoreVaultPreferences","familyRestoreVaultOutbox","vaultMeta"]) this.stores.set(name,new Map());
+    for(const name of ["profileVaultRecords","profileVaultPreferences","profileVaultOutbox","profileVaultInbox","profileVaultClocks","familyRestoreVaultRecords","familyRestoreVaultPreferences","familyRestoreVaultOutbox","vaultMeta"]) this.stores.set(name,new Map());
     this.objectStoreNames={contains:name=>this.stores.has(name)};
   }
   transaction(names,mode) {
@@ -87,7 +87,7 @@ const repositoryAdapter={
 const repository=new EncryptedVaultRepository({adapter:repositoryAdapter,key:family.key});
 const staged=await persistFamilyVaultCutoverPlan({plan,repository,metaAdapter,batchSize:1});
 assert.equal(staged.status,"verified-not-activated");
-const runtime=new FamilyVaultRuntime({db});
+const runtime=new FamilyVaultRuntime({db,deviceId:"device-owner-0001"});
 await assert.rejects(()=>runtime.unlockProfile({familyVaultKey:family.key,profileId:"owner",pin:"135790"}),/activación íntegra/);
 await assert.rejects(()=>runtime.activate({familyVaultKey:family.key,masterPin:"000000",profileId:"owner",pin:"135790"}),/PIN maestro incorrecto/);
 assert.equal((await metaAdapter.readMeta("familyVaultCutover")).status,"verified-not-activated");
