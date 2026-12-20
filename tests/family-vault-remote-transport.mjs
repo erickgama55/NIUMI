@@ -84,7 +84,7 @@ await assert.rejects(
 );
 await assert.rejects(
   () => createFamilyVaultRemoteEnvelope({ ...row, familyEncrypted: false }),
-  /solo se pueden transportar/
+  /solo se pueden transportar/i
 );
 await assert.rejects(
   () => createFamilyVaultRemoteEnvelope({ ...row, packet: { ...packet, recordId: "wrong" } }),
