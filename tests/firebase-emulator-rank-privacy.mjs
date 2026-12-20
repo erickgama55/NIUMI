@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { initializeTestEnvironment, assertSucceeds, assertFails } from "@firebase/rules-unit-testing";
-import { doc, getDoc, writeBatch, serverTimestamp } from "firebase/firestore";
+import { doc, getDoc, writeBatch, serverTimestamp, deleteField } from "firebase/firestore";
 
 const projectId = "demo-niumi-rank-privacy";
 const rules = await readFile(new URL("../firebase/firestore.rules", import.meta.url), "utf8");
@@ -100,7 +100,8 @@ try {
 
   const legacyPublic = writeBatch(owner);
   legacyPublic.update(doc(owner, "rankAliases/" + legacyKey), {
-    alias: "legacy_rank", aliasKey: legacyKey, createdAt: new Date()
+    alias: "legacy_rank", aliasKey: legacyKey, createdAt: new Date(),
+    ownerToken: deleteField(), profileId: deleteField()
   });
   await assertSucceeds(legacyPublic.commit());
   const migratedLegacy = await assertSucceeds(getDoc(doc(stranger, "rankAliases/" + legacyKey)));
