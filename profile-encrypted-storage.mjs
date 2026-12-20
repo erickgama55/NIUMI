@@ -157,7 +157,7 @@ export class ProfileEncryptedStorage {
       }
       // Legacy backup IDs are upgraded to fresh immutable mutation IDs on import.
       const importedOperation={...operation,opId:operation.opId===legacyId?newMutationId():operation.opId};
-      if(operation.entity==="preference"&&(!isCurrentProfilePreferenceKey(operation.id,active)||
+      if(operation.entity==="preference"&&(parseProfilePreferenceKey(operation.id)!==active||
          operation.id.startsWith("_")||operation.id==="pendingDeletes"||
          operation.id==="fitoCloudConsent"||operation.id.endsWith(":fitoCloudConsent"))) {
         throw new Error("El respaldo contiene una operación de preferencia interna o de otro perfil.");
