@@ -1,4 +1,5 @@
 name: NIÚMI RANK alias privacy tests
+# Trigger validation against the current rules and test revision.
 
 on:
   pull_request:
