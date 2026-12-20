@@ -101,7 +101,10 @@ async function validateEncryptedRows({ profileIds, records, preferences, outbox,
         !["record", "preference"].includes(operation.entity) ||
         !["upsert", "delete"].includes(operation.action) ||
         typeof operation.id !== "string" || !operation.id.trim() ||
-        operation.opId !== `${operation.entity}:${operation.id}` ||
+        !(
+          operation.opId === `${operation.entity}:${operation.id}` ||
+          /^mutation:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(operation.opId)
+        ) ||
         await physicalOutboxId(profileId, operation.opId) !== row.opId) {
       throw new Error("Una operación outbox no coincide con su identidad, entidad o acción.");
     }
