@@ -156,7 +156,31 @@ service cloud.firestore {
       allow create: if signedIn()
         && request.auth.uid == uid
         && activeMember('niumioax-main')
-        && profileId.matches('^[a-zA-Z0-9_-]{1,64}
+        && profileId.matches('^[a-zA-Z0-9_-]{1,64}$')
+        && request.resource.data.profileId == profileId
+        && request.resource.data.alias is string
+        && request.resource.data.alias.matches('^[A-Za-z0-9_-]{3,20}$')
+        && request.resource.data.aliasKey == request.resource.data.alias.lower()
+        && request.resource.data.aliasKey.matches('^[a-z0-9_-]{3,20}$')
+        && request.resource.data.ownerToken is string
+        && request.resource.data.ownerToken.size() == 36
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly(['alias', 'aliasKey', 'ownerToken', 'profileId', 'updatedAt']);
+      allow update: if signedIn()
+        && request.auth.uid == uid
+        && activeMember('niumioax-main')
+        && profileId.matches('^[a-zA-Z0-9_-]{1,64}$')
+        && request.resource.data.profileId == profileId
+        && request.resource.data.alias is string
+        && request.resource.data.alias.matches('^[A-Za-z0-9_-]{3,20}$')
+        && request.resource.data.aliasKey == request.resource.data.alias.lower()
+        && request.resource.data.aliasKey.matches('^[a-z0-9_-]{3,20}$')
+        && request.resource.data.ownerToken is string
+        && request.resource.data.ownerToken.size() == 36
+        && request.resource.data.updatedAt is timestamp
+        && request.resource.data.keys().hasOnly(['alias', 'aliasKey', 'ownerToken', 'profileId', 'updatedAt'])
+        && resource.data.ownerToken is string
+        && resource.data.ownerToken == request.resource.data.ownerToken;
       allow delete: if false;
     }
 
@@ -207,15 +231,12 @@ service cloud.firestore {
         && request.resource.data.ownerToken.size() == 36
         && request.resource.data.updatedAt is timestamp
         && request.resource.data.keys().hasOnly(['uid', 'profileId', 'aliasKey', 'ownerToken', 'updatedAt'])
-        // A legacy public reservation can only be migrated by the account
-        // whose existing token and profile match that reservation.
         && (!exists(/databases/$(database)/documents/rankAliases/$(aliasKey))
           || (get(/databases/$(database)/documents/rankAliases/$(aliasKey)).data.ownerToken == request.resource.data.ownerToken
             && get(/databases/$(database)/documents/rankAliases/$(aliasKey)).data.profileId == request.resource.data.profileId))
         && existsAfter(/databases/$(database)/documents/users/$(uid)/rankProfiles/$(request.resource.data.profileId))
         && getAfter(/databases/$(database)/documents/users/$(uid)/rankProfiles/$(request.resource.data.profileId)).data.aliasKey == aliasKey
         && getAfter(/databases/$(database)/documents/users/$(uid)/rankProfiles/$(request.resource.data.profileId)).data.ownerToken == request.resource.data.ownerToken;
-        && !exists(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(uid));
       allow update: if signedIn()
         && request.auth.uid == uid
         && activeMember('niumioax-main')
@@ -226,485 +247,8 @@ service cloud.firestore {
         && request.resource.data.ownerToken.size() == 36
         && request.resource.data.updatedAt is timestamp
         && request.resource.data.keys().hasOnly(['uid', 'profileId', 'aliasKey', 'ownerToken', 'updatedAt'])
-        // A legacy public reservation can only be migrated by the account
-        // whose existing token and profile match that reservation.
-        && (!exists(/databases/$(database)/documents/rankAliases/$(aliasKey))
-          || (get(/databases/$(database)/documents/rankAliases/$(aliasKey)).data.ownerToken == request.resource.data.ownerToken
-            && get(/databases/$(database)/documents/rankAliases/$(aliasKey)).data.profileId == request.resource.data.profileId))
-        && existsAfter(/databases/$(database)/documents/users/$(uid)/rankProfiles/$(request.resource.data.profileId))
-        && getAfter(/databases/$(database)/documents/users/$(uid)/rankProfiles/$(request.resource.data.profileId)).data.aliasKey == aliasKey
-        && getAfter(/databases/$(database)/documents/users/$(uid)/rankProfiles/$(request.resource.data.profileId)).data.ownerToken == request.resource.data.ownerToken;
-        && exists(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(uid))
         && resource.data.ownerToken is string
-        && resource.data.ownerToken == request.resource.data.ownerToken;
-      allow delete: if signedIn()
-        && request.auth.uid == uid
-        && activeMember('niumioax-main')
-        && resource.data.uid == uid
-        && exists(/databases/$(database)/documents/users/$(uid)/rankProfiles/$(resource.data.profileId))
-        && getAfter(/databases/$(database)/documents/users/$(uid)/rankProfiles/$(resource.data.profileId)).data.aliasKey != aliasKey;
-    }
-
-    // Everything else remains denied unless an explicit rule is added.
-    match /{document=**} {
-      allow read, write: if false;
-    }
-  }
-}
-)
-        && request.resource.data.profileId == profileId
-        && request.resource.data.alias is string
-        && request.resource.data.alias.matches('^[A-Za-z0-9_-]{3,20}
-      allow delete: if false;
-    }
-
-    match /rankAliases/{aliasKey} {
-      allow get, list: if activeMember('niumioax-main');
-      allow create: if activeMember('niumioax-main')
-        && aliasKey.matches('^[a-z0-9_-]{3,20}$')
-        && request.resource.data.alias is string
-        && request.resource.data.alias.matches('^[A-Za-z0-9_-]{3,20}$')
-        && request.resource.data.alias.lower() == aliasKey
-        && request.resource.data.aliasKey == aliasKey
-        && request.resource.data.createdAt is timestamp
-        && request.resource.data.keys().hasOnly(['alias', 'aliasKey', 'createdAt'])
-        && existsAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid))
-        && getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.uid == request.auth.uid
-        && getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.aliasKey == aliasKey
-        && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.profileId))
-        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.profileId)).data.aliasKey == aliasKey;
-      allow update: if activeMember('niumioax-main')
-        && resource.data.ownerToken is string
-        && request.resource.data.keys().hasOnly(['alias', 'aliasKey', 'createdAt'])
-        && request.resource.data.alias == resource.data.alias
-        && request.resource.data.aliasKey == aliasKey
-        && request.resource.data.createdAt == resource.data.createdAt
-        && exists(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(resource.data.profileId))
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(resource.data.profileId)).data.ownerToken == resource.data.ownerToken
-        && existsAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid))
-        && getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.ownerToken == resource.data.ownerToken
-        && getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.profileId == resource.data.profileId;
-      allow delete: if activeMember('niumioax-main')
-        && exists(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid))
-        && get(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.uid == request.auth.uid
-        && exists(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(get(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.profileId))
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(get(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.profileId)).data.ownerToken == get(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.ownerToken
-        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(get(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.profileId)).data.aliasKey != aliasKey;
-    }
-
-    match /rankAliases/{aliasKey}/privateOwners/{uid} {
-      allow get: if signedIn() && request.auth.uid == uid;
-      allow list: if false;
-      allow create, update: if signedIn()
-        && request.auth.uid == uid
-        && activeMember('niumioax-main')
-        && request.resource.data.uid == uid
-        && request.resource.data.profileId is string
-        && request.resource.data.aliasKey == aliasKey
-        && request.resource.data.ownerToken is string
-        && request.resource.data.ownerToken.size() == 36
-        && request.resource.data.updatedAt is timestamp
-        && request.resource.data.keys().hasOnly(['uid', 'profileId', 'aliasKey', 'ownerToken', 'updatedAt'])
-        && (!exists(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(uid))
-          || resource.data.ownerToken == request.resource.data.ownerToken)
-        // A legacy public reservation can only be migrated by the account
-        // whose existing token and profile match that reservation.
-        && (!exists(/databases/$(database)/documents/rankAliases/$(aliasKey))
-          || (get(/databases/$(database)/documents/rankAliases/$(aliasKey)).data.ownerToken == request.resource.data.ownerToken
-            && get(/databases/$(database)/documents/rankAliases/$(aliasKey)).data.profileId == request.resource.data.profileId))
-        && existsAfter(/databases/$(database)/documents/users/$(uid)/rankProfiles/$(request.resource.data.profileId))
-        && getAfter(/databases/$(database)/documents/users/$(uid)/rankProfiles/$(request.resource.data.profileId)).data.aliasKey == aliasKey
-        && getAfter(/databases/$(database)/documents/users/$(uid)/rankProfiles/$(request.resource.data.profileId)).data.ownerToken == request.resource.data.ownerToken;
-      allow delete: if signedIn()
-        && request.auth.uid == uid
-        && activeMember('niumioax-main')
-        && resource.data.uid == uid
-        && exists(/databases/$(database)/documents/users/$(uid)/rankProfiles/$(resource.data.profileId))
-        && getAfter(/databases/$(database)/documents/users/$(uid)/rankProfiles/$(resource.data.profileId)).data.aliasKey != aliasKey;
-    }
-
-    // Everything else remains denied unless an explicit rule is added.
-    match /{document=**} {
-      allow read, write: if false;
-    }
-  }
-}
-)
-        && request.resource.data.aliasKey == request.resource.data.alias.lower()
-        && request.resource.data.aliasKey.matches('^[a-z0-9_-]{3,20}
-      allow delete: if false;
-    }
-
-    match /rankAliases/{aliasKey} {
-      allow get, list: if activeMember('niumioax-main');
-      allow create: if activeMember('niumioax-main')
-        && aliasKey.matches('^[a-z0-9_-]{3,20}$')
-        && request.resource.data.alias is string
-        && request.resource.data.alias.matches('^[A-Za-z0-9_-]{3,20}$')
-        && request.resource.data.alias.lower() == aliasKey
-        && request.resource.data.aliasKey == aliasKey
-        && request.resource.data.createdAt is timestamp
-        && request.resource.data.keys().hasOnly(['alias', 'aliasKey', 'createdAt'])
-        && existsAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid))
-        && getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.uid == request.auth.uid
-        && getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.aliasKey == aliasKey
-        && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.profileId))
-        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.profileId)).data.aliasKey == aliasKey;
-      allow update: if activeMember('niumioax-main')
-        && resource.data.ownerToken is string
-        && request.resource.data.keys().hasOnly(['alias', 'aliasKey', 'createdAt'])
-        && request.resource.data.alias == resource.data.alias
-        && request.resource.data.aliasKey == aliasKey
-        && request.resource.data.createdAt == resource.data.createdAt
-        && exists(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(resource.data.profileId))
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(resource.data.profileId)).data.ownerToken == resource.data.ownerToken
-        && existsAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid))
-        && getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.ownerToken == resource.data.ownerToken
-        && getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.profileId == resource.data.profileId;
-      allow delete: if activeMember('niumioax-main')
-        && exists(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid))
-        && get(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.uid == request.auth.uid
-        && exists(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(get(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.profileId))
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(get(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.profileId)).data.ownerToken == get(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.ownerToken
-        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(get(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.profileId)).data.aliasKey != aliasKey;
-    }
-
-    match /rankAliases/{aliasKey}/privateOwners/{uid} {
-      allow get: if signedIn() && request.auth.uid == uid;
-      allow list: if false;
-      allow create, update: if signedIn()
-        && request.auth.uid == uid
-        && activeMember('niumioax-main')
-        && request.resource.data.uid == uid
-        && request.resource.data.profileId is string
-        && request.resource.data.aliasKey == aliasKey
-        && request.resource.data.ownerToken is string
-        && request.resource.data.ownerToken.size() == 36
-        && request.resource.data.updatedAt is timestamp
-        && request.resource.data.keys().hasOnly(['uid', 'profileId', 'aliasKey', 'ownerToken', 'updatedAt'])
-        && (!exists(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(uid))
-          || resource.data.ownerToken == request.resource.data.ownerToken)
-        // A legacy public reservation can only be migrated by the account
-        // whose existing token and profile match that reservation.
-        && (!exists(/databases/$(database)/documents/rankAliases/$(aliasKey))
-          || (get(/databases/$(database)/documents/rankAliases/$(aliasKey)).data.ownerToken == request.resource.data.ownerToken
-            && get(/databases/$(database)/documents/rankAliases/$(aliasKey)).data.profileId == request.resource.data.profileId))
-        && existsAfter(/databases/$(database)/documents/users/$(uid)/rankProfiles/$(request.resource.data.profileId))
-        && getAfter(/databases/$(database)/documents/users/$(uid)/rankProfiles/$(request.resource.data.profileId)).data.aliasKey == aliasKey
-        && getAfter(/databases/$(database)/documents/users/$(uid)/rankProfiles/$(request.resource.data.profileId)).data.ownerToken == request.resource.data.ownerToken;
-      allow delete: if signedIn()
-        && request.auth.uid == uid
-        && activeMember('niumioax-main')
-        && resource.data.uid == uid
-        && exists(/databases/$(database)/documents/users/$(uid)/rankProfiles/$(resource.data.profileId))
-        && getAfter(/databases/$(database)/documents/users/$(uid)/rankProfiles/$(resource.data.profileId)).data.aliasKey != aliasKey;
-    }
-
-    // Everything else remains denied unless an explicit rule is added.
-    match /{document=**} {
-      allow read, write: if false;
-    }
-  }
-}
-)
-        && request.resource.data.ownerToken is string
-        && request.resource.data.ownerToken.size() == 36
-        && request.resource.data.updatedAt is timestamp
-        && request.resource.data.keys().hasOnly(['alias', 'aliasKey', 'ownerToken', 'profileId', 'updatedAt']);
-      allow update: if signedIn()
-        && request.auth.uid == uid
-        && activeMember('niumioax-main')
-        && profileId.matches('^[a-zA-Z0-9_-]{1,64}
-      allow delete: if false;
-    }
-
-    match /rankAliases/{aliasKey} {
-      allow get, list: if activeMember('niumioax-main');
-      allow create: if activeMember('niumioax-main')
-        && aliasKey.matches('^[a-z0-9_-]{3,20}$')
-        && request.resource.data.alias is string
-        && request.resource.data.alias.matches('^[A-Za-z0-9_-]{3,20}$')
-        && request.resource.data.alias.lower() == aliasKey
-        && request.resource.data.aliasKey == aliasKey
-        && request.resource.data.createdAt is timestamp
-        && request.resource.data.keys().hasOnly(['alias', 'aliasKey', 'createdAt'])
-        && existsAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid))
-        && getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.uid == request.auth.uid
-        && getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.aliasKey == aliasKey
-        && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.profileId))
-        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.profileId)).data.aliasKey == aliasKey;
-      allow update: if activeMember('niumioax-main')
-        && resource.data.ownerToken is string
-        && request.resource.data.keys().hasOnly(['alias', 'aliasKey', 'createdAt'])
-        && request.resource.data.alias == resource.data.alias
-        && request.resource.data.aliasKey == aliasKey
-        && request.resource.data.createdAt == resource.data.createdAt
-        && exists(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(resource.data.profileId))
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(resource.data.profileId)).data.ownerToken == resource.data.ownerToken
-        && existsAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid))
-        && getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.ownerToken == resource.data.ownerToken
-        && getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.profileId == resource.data.profileId;
-      allow delete: if activeMember('niumioax-main')
-        && exists(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid))
-        && get(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.uid == request.auth.uid
-        && exists(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(get(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.profileId))
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(get(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.profileId)).data.ownerToken == get(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.ownerToken
-        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(get(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.profileId)).data.aliasKey != aliasKey;
-    }
-
-    match /rankAliases/{aliasKey}/privateOwners/{uid} {
-      allow get: if signedIn() && request.auth.uid == uid;
-      allow list: if false;
-      allow create, update: if signedIn()
-        && request.auth.uid == uid
-        && activeMember('niumioax-main')
-        && request.resource.data.uid == uid
-        && request.resource.data.profileId is string
-        && request.resource.data.aliasKey == aliasKey
-        && request.resource.data.ownerToken is string
-        && request.resource.data.ownerToken.size() == 36
-        && request.resource.data.updatedAt is timestamp
-        && request.resource.data.keys().hasOnly(['uid', 'profileId', 'aliasKey', 'ownerToken', 'updatedAt'])
-        && (!exists(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(uid))
-          || resource.data.ownerToken == request.resource.data.ownerToken)
-        // A legacy public reservation can only be migrated by the account
-        // whose existing token and profile match that reservation.
-        && (!exists(/databases/$(database)/documents/rankAliases/$(aliasKey))
-          || (get(/databases/$(database)/documents/rankAliases/$(aliasKey)).data.ownerToken == request.resource.data.ownerToken
-            && get(/databases/$(database)/documents/rankAliases/$(aliasKey)).data.profileId == request.resource.data.profileId))
-        && existsAfter(/databases/$(database)/documents/users/$(uid)/rankProfiles/$(request.resource.data.profileId))
-        && getAfter(/databases/$(database)/documents/users/$(uid)/rankProfiles/$(request.resource.data.profileId)).data.aliasKey == aliasKey
-        && getAfter(/databases/$(database)/documents/users/$(uid)/rankProfiles/$(request.resource.data.profileId)).data.ownerToken == request.resource.data.ownerToken;
-      allow delete: if signedIn()
-        && request.auth.uid == uid
-        && activeMember('niumioax-main')
-        && resource.data.uid == uid
-        && exists(/databases/$(database)/documents/users/$(uid)/rankProfiles/$(resource.data.profileId))
-        && getAfter(/databases/$(database)/documents/users/$(uid)/rankProfiles/$(resource.data.profileId)).data.aliasKey != aliasKey;
-    }
-
-    // Everything else remains denied unless an explicit rule is added.
-    match /{document=**} {
-      allow read, write: if false;
-    }
-  }
-}
-)
-        && request.resource.data.profileId == profileId
-        && request.resource.data.alias is string
-        && request.resource.data.alias.matches('^[A-Za-z0-9_-]{3,20}
-      allow delete: if false;
-    }
-
-    match /rankAliases/{aliasKey} {
-      allow get, list: if activeMember('niumioax-main');
-      allow create: if activeMember('niumioax-main')
-        && aliasKey.matches('^[a-z0-9_-]{3,20}$')
-        && request.resource.data.alias is string
-        && request.resource.data.alias.matches('^[A-Za-z0-9_-]{3,20}$')
-        && request.resource.data.alias.lower() == aliasKey
-        && request.resource.data.aliasKey == aliasKey
-        && request.resource.data.createdAt is timestamp
-        && request.resource.data.keys().hasOnly(['alias', 'aliasKey', 'createdAt'])
-        && existsAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid))
-        && getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.uid == request.auth.uid
-        && getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.aliasKey == aliasKey
-        && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.profileId))
-        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.profileId)).data.aliasKey == aliasKey;
-      allow update: if activeMember('niumioax-main')
-        && resource.data.ownerToken is string
-        && request.resource.data.keys().hasOnly(['alias', 'aliasKey', 'createdAt'])
-        && request.resource.data.alias == resource.data.alias
-        && request.resource.data.aliasKey == aliasKey
-        && request.resource.data.createdAt == resource.data.createdAt
-        && exists(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(resource.data.profileId))
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(resource.data.profileId)).data.ownerToken == resource.data.ownerToken
-        && existsAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid))
-        && getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.ownerToken == resource.data.ownerToken
-        && getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.profileId == resource.data.profileId;
-      allow delete: if activeMember('niumioax-main')
-        && exists(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid))
-        && get(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.uid == request.auth.uid
-        && exists(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(get(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.profileId))
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(get(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.profileId)).data.ownerToken == get(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.ownerToken
-        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(get(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.profileId)).data.aliasKey != aliasKey;
-    }
-
-    match /rankAliases/{aliasKey}/privateOwners/{uid} {
-      allow get: if signedIn() && request.auth.uid == uid;
-      allow list: if false;
-      allow create, update: if signedIn()
-        && request.auth.uid == uid
-        && activeMember('niumioax-main')
-        && request.resource.data.uid == uid
-        && request.resource.data.profileId is string
-        && request.resource.data.aliasKey == aliasKey
-        && request.resource.data.ownerToken is string
-        && request.resource.data.ownerToken.size() == 36
-        && request.resource.data.updatedAt is timestamp
-        && request.resource.data.keys().hasOnly(['uid', 'profileId', 'aliasKey', 'ownerToken', 'updatedAt'])
-        && (!exists(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(uid))
-          || resource.data.ownerToken == request.resource.data.ownerToken)
-        // A legacy public reservation can only be migrated by the account
-        // whose existing token and profile match that reservation.
-        && (!exists(/databases/$(database)/documents/rankAliases/$(aliasKey))
-          || (get(/databases/$(database)/documents/rankAliases/$(aliasKey)).data.ownerToken == request.resource.data.ownerToken
-            && get(/databases/$(database)/documents/rankAliases/$(aliasKey)).data.profileId == request.resource.data.profileId))
-        && existsAfter(/databases/$(database)/documents/users/$(uid)/rankProfiles/$(request.resource.data.profileId))
-        && getAfter(/databases/$(database)/documents/users/$(uid)/rankProfiles/$(request.resource.data.profileId)).data.aliasKey == aliasKey
-        && getAfter(/databases/$(database)/documents/users/$(uid)/rankProfiles/$(request.resource.data.profileId)).data.ownerToken == request.resource.data.ownerToken;
-      allow delete: if signedIn()
-        && request.auth.uid == uid
-        && activeMember('niumioax-main')
-        && resource.data.uid == uid
-        && exists(/databases/$(database)/documents/users/$(uid)/rankProfiles/$(resource.data.profileId))
-        && getAfter(/databases/$(database)/documents/users/$(uid)/rankProfiles/$(resource.data.profileId)).data.aliasKey != aliasKey;
-    }
-
-    // Everything else remains denied unless an explicit rule is added.
-    match /{document=**} {
-      allow read, write: if false;
-    }
-  }
-}
-)
-        && request.resource.data.aliasKey == request.resource.data.alias.lower()
-        && request.resource.data.aliasKey.matches('^[a-z0-9_-]{3,20}
-      allow delete: if false;
-    }
-
-    match /rankAliases/{aliasKey} {
-      allow get, list: if activeMember('niumioax-main');
-      allow create: if activeMember('niumioax-main')
-        && aliasKey.matches('^[a-z0-9_-]{3,20}$')
-        && request.resource.data.alias is string
-        && request.resource.data.alias.matches('^[A-Za-z0-9_-]{3,20}$')
-        && request.resource.data.alias.lower() == aliasKey
-        && request.resource.data.aliasKey == aliasKey
-        && request.resource.data.createdAt is timestamp
-        && request.resource.data.keys().hasOnly(['alias', 'aliasKey', 'createdAt'])
-        && existsAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid))
-        && getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.uid == request.auth.uid
-        && getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.aliasKey == aliasKey
-        && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.profileId))
-        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.profileId)).data.aliasKey == aliasKey;
-      allow update: if activeMember('niumioax-main')
-        && resource.data.ownerToken is string
-        && request.resource.data.keys().hasOnly(['alias', 'aliasKey', 'createdAt'])
-        && request.resource.data.alias == resource.data.alias
-        && request.resource.data.aliasKey == aliasKey
-        && request.resource.data.createdAt == resource.data.createdAt
-        && exists(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(resource.data.profileId))
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(resource.data.profileId)).data.ownerToken == resource.data.ownerToken
-        && existsAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid))
-        && getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.ownerToken == resource.data.ownerToken
-        && getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.profileId == resource.data.profileId;
-      allow delete: if activeMember('niumioax-main')
-        && exists(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid))
-        && get(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.uid == request.auth.uid
-        && exists(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(get(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.profileId))
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(get(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.profileId)).data.ownerToken == get(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.ownerToken
-        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(get(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.profileId)).data.aliasKey != aliasKey;
-    }
-
-    match /rankAliases/{aliasKey}/privateOwners/{uid} {
-      allow get: if signedIn() && request.auth.uid == uid;
-      allow list: if false;
-      allow create, update: if signedIn()
-        && request.auth.uid == uid
-        && activeMember('niumioax-main')
-        && request.resource.data.uid == uid
-        && request.resource.data.profileId is string
-        && request.resource.data.aliasKey == aliasKey
-        && request.resource.data.ownerToken is string
-        && request.resource.data.ownerToken.size() == 36
-        && request.resource.data.updatedAt is timestamp
-        && request.resource.data.keys().hasOnly(['uid', 'profileId', 'aliasKey', 'ownerToken', 'updatedAt'])
-        && (!exists(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(uid))
-          || resource.data.ownerToken == request.resource.data.ownerToken)
-        // A legacy public reservation can only be migrated by the account
-        // whose existing token and profile match that reservation.
-        && (!exists(/databases/$(database)/documents/rankAliases/$(aliasKey))
-          || (get(/databases/$(database)/documents/rankAliases/$(aliasKey)).data.ownerToken == request.resource.data.ownerToken
-            && get(/databases/$(database)/documents/rankAliases/$(aliasKey)).data.profileId == request.resource.data.profileId))
-        && existsAfter(/databases/$(database)/documents/users/$(uid)/rankProfiles/$(request.resource.data.profileId))
-        && getAfter(/databases/$(database)/documents/users/$(uid)/rankProfiles/$(request.resource.data.profileId)).data.aliasKey == aliasKey
-        && getAfter(/databases/$(database)/documents/users/$(uid)/rankProfiles/$(request.resource.data.profileId)).data.ownerToken == request.resource.data.ownerToken;
-      allow delete: if signedIn()
-        && request.auth.uid == uid
-        && activeMember('niumioax-main')
-        && resource.data.uid == uid
-        && exists(/databases/$(database)/documents/users/$(uid)/rankProfiles/$(resource.data.profileId))
-        && getAfter(/databases/$(database)/documents/users/$(uid)/rankProfiles/$(resource.data.profileId)).data.aliasKey != aliasKey;
-    }
-
-    // Everything else remains denied unless an explicit rule is added.
-    match /{document=**} {
-      allow read, write: if false;
-    }
-  }
-}
-)
-        && request.resource.data.ownerToken is string
-        && request.resource.data.ownerToken.size() == 36
-        && request.resource.data.updatedAt is timestamp
-        && request.resource.data.keys().hasOnly(['alias', 'aliasKey', 'ownerToken', 'profileId', 'updatedAt'])
-        && resource.data.ownerToken is string
-        && resource.data.ownerToken == request.resource.data.ownerToken;
-      allow delete: if false;
-    }
-
-    match /rankAliases/{aliasKey} {
-      allow get, list: if activeMember('niumioax-main');
-      allow create: if activeMember('niumioax-main')
-        && aliasKey.matches('^[a-z0-9_-]{3,20}$')
-        && request.resource.data.alias is string
-        && request.resource.data.alias.matches('^[A-Za-z0-9_-]{3,20}$')
-        && request.resource.data.alias.lower() == aliasKey
-        && request.resource.data.aliasKey == aliasKey
-        && request.resource.data.createdAt is timestamp
-        && request.resource.data.keys().hasOnly(['alias', 'aliasKey', 'createdAt'])
-        && existsAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid))
-        && getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.uid == request.auth.uid
-        && getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.aliasKey == aliasKey
-        && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.profileId))
-        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.profileId)).data.aliasKey == aliasKey;
-      allow update: if activeMember('niumioax-main')
-        && resource.data.ownerToken is string
-        && request.resource.data.keys().hasOnly(['alias', 'aliasKey', 'createdAt'])
-        && request.resource.data.alias == resource.data.alias
-        && request.resource.data.aliasKey == aliasKey
-        && request.resource.data.createdAt == resource.data.createdAt
-        && exists(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(resource.data.profileId))
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(resource.data.profileId)).data.ownerToken == resource.data.ownerToken
-        && existsAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid))
-        && getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.ownerToken == resource.data.ownerToken
-        && getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.profileId == resource.data.profileId;
-      allow delete: if activeMember('niumioax-main')
-        && exists(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid))
-        && get(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.uid == request.auth.uid
-        && exists(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(get(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.profileId))
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(get(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.profileId)).data.ownerToken == get(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.ownerToken
-        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(get(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.profileId)).data.aliasKey != aliasKey;
-    }
-
-    match /rankAliases/{aliasKey}/privateOwners/{uid} {
-      allow get: if signedIn() && request.auth.uid == uid;
-      allow list: if false;
-      allow create, update: if signedIn()
-        && request.auth.uid == uid
-        && activeMember('niumioax-main')
-        && request.resource.data.uid == uid
-        && request.resource.data.profileId is string
-        && request.resource.data.aliasKey == aliasKey
-        && request.resource.data.ownerToken is string
-        && request.resource.data.ownerToken.size() == 36
-        && request.resource.data.updatedAt is timestamp
-        && request.resource.data.keys().hasOnly(['uid', 'profileId', 'aliasKey', 'ownerToken', 'updatedAt'])
-        && (!exists(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(uid))
-          || resource.data.ownerToken == request.resource.data.ownerToken)
-        // A legacy public reservation can only be migrated by the account
-        // whose existing token and profile match that reservation.
+        && resource.data.ownerToken == request.resource.data.ownerToken
         && (!exists(/databases/$(database)/documents/rankAliases/$(aliasKey))
           || (get(/databases/$(database)/documents/rankAliases/$(aliasKey)).data.ownerToken == request.resource.data.ownerToken
             && get(/databases/$(database)/documents/rankAliases/$(aliasKey)).data.profileId == request.resource.data.profileId))
