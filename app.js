@@ -1977,6 +1977,7 @@ async function stageLocalVaultMigration(){
     const migrated=await migrateLegacyDataToFamilyVault({
       adapter,profiles,keyResolver:id=>keyring.getKey(id),familyVaultKey:vaultSessionKey,
       allowLegacyOwner:profiles.length===1,
+      pendingDeletesProfileId:legacyProfilesArchive.length===0?"owner":null,
       onProgress:({completed,total,store,profileId})=>{if(statusEl)statusEl.textContent=`Cifrando ${store} · perfil ${profileId}: ${completed} de ${total} elementos…`;}
     });
     if(migrated.status!=="verified-not-activated")throw new Error("La migración familiar no alcanzó una verificación completa.");

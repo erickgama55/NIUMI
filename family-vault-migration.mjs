@@ -123,7 +123,7 @@ async function decryptStaged(store, row, keyResolver, familyVaultKey) {
  */
 export async function migrateLegacyDataToFamilyVault({
   adapter, profiles, keyResolver, familyVaultKey, allowLegacyOwner = false,
-  batchSize = 20, onProgress = () => {}
+  pendingDeletesProfileId = null, batchSize = 20, onProgress = () => {}
 }) {
   assertAdapter(adapter);
   const ids = profileSet(profiles);
@@ -135,8 +135,37 @@ export async function migrateLegacyDataToFamilyVault({
     if (!Array.isArray(rows)) throw new Error(`No se pudo leer ${entry.source}.`);
     snapshot[entry.source] = rows;
   }
-  validateSnapshot(snapshot,ids,allowLegacyOwner);
+  // pendingDeletes is a legacy, unnamespaced list. Never infer ownership:
+  // require explicit confirmation and convert each ID into an encrypted,
+  // profile-scoped outbox delete operation.
   const sourceFingerprint = await fingerprint(snapshot);
+  const legacyDeletes = snapshot.prefs.filter(row=>row?.key==="pendingDeletes");
+  if (legacyDeletes.length > 1) throw new Error("Hay varias listas pendingDeletes heredadas; se requiere conciliación manual.");
+  if (legacyDeletes.length) {
+    if (!Array.isArray(legacyDeletes[0].value) ||
+        !pendingDeletesProfileId || !ids.has(pendingDeletesProfileId)) {
+      throw new Error("pendingDeletes requiere un perfil propietario explícito y una lista válida.");
+    }
+    const seenDeleteIds = new Set();
+    for (const id of legacyDeletes[0].value) {
+      if (!validId(id) || seenDeleteIds.has(id)) {
+        throw new Error("pendingDeletes contiene identificadores inválidos o duplicados; se requiere conciliación manual.");
+      }
+      seenDeleteIds.add(id);
+      const opId = `record:${id}`;
+      if (snapshot.outbox.some(op=>op?.opId===opId ||
+          (op?.entity==="record" && op?.action==="delete" && op?.id===id))) {
+        throw new Error(`pendingDeletes duplica una operación de borrado existente: ${id}`);
+      }
+      snapshot.outbox.push({
+        opId, entity:"record", action:"delete", id,
+        profileId:pendingDeletesProfileId,
+        createdAt:legacyDeletes[0].updatedAt || new Date().toISOString()
+      });
+    }
+    snapshot.prefs = snapshot.prefs.filter(row=>row?.key!=="pendingDeletes");
+  }
+  validateSnapshot(snapshot,ids,allowLegacyOwner);
   // Canonicalize legacy ownership only after every row has passed explicit
   // resolution. The encrypted payload always carries its resolved profile ID.
   snapshot.records = snapshot.records.map(row=>({...row,profileId:resolveRecordProfile(row,ids,allowLegacyOwner)}));
