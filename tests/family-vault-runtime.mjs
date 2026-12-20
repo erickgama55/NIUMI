@@ -133,6 +133,37 @@ assert.ok(runtimeMutations.every(item=>item.operation.deviceId==="device-owner-0
 assert.deepEqual(runtimeMutations.map(item=>item.operation.clock["device-owner-0001"]),[1,2],
   "Repeated edits must reserve strictly increasing persistent causal clocks.");
 assert.equal(db.stores.get("profileVaultClocks").size,1,"Clock state is isolated by profile and entity.");
+assert.equal(db.stores.get("profileVaultClocks").size,1,"Clock state is isolated by profile and entity.");
+
+// The domain row and terminal inbox status must commit in the same IndexedDB transaction.
+const inboundOpId="mutation:11111111-1111-4111-8111-111111111111";
+await inboxAdapter.acceptInboxAndCursor("owner",[{opId:inboundOpId,profileId:"owner",kind:"family-outbox-v1",
+  familyEncrypted:true,packet:{opaque:true}}],"owner-cursor-2");
+const ownerKey=runtime.keyring.getKey("owner");
+const inboundRecord={id:"inbox-atomic-record",profileId:"owner",kind:"nutrition",data:{value:99}};
+const inboundPacket=await encryptFamilyProfileValue("owner","records",inboundRecord.id,inboundRecord,ownerKey);
+const inboundStored={id:"owner::inbox-atomic-record",logicalId:inboundRecord.id,kind:"family-encrypted-v1",
+  profileId:"owner",familyEncrypted:true,data:{__niumiFamilyEncryptedV1:inboundPacket},
+  createdAt:"2026-12-20T12:00:00.000Z",updatedAt:"2026-12-20T12:00:00.000Z",source:"profile-encrypted"};
+const commitResult=await inboxAdapter.commitInboxMutation("owner",{
+  puts:[{kind:"records",item:inboundStored}],opId:inboundOpId,status:"applied"
+});
+assert.equal(commitResult.status,"applied");
+assert.deepEqual((await runtime.getStorage().getRecord("inbox-atomic-record")).data,{value:99});
+const inboxAfterCommit=await inboxAdapter.listInbox("owner");
+assert.equal(inboxAfterCommit.find(row=>row.opId===inboundOpId).status,"applied");
+const repeatedCommit=await inboxAdapter.commitInboxMutation("owner",{
+  puts:[{kind:"records",item:inboundStored}],opId:inboundOpId,status:"applied"
+});
+assert.equal(repeatedCommit.idempotent,true,"A replay of the same terminal status must be harmless.");
+const beforeRejectedCommit=await runtime.getStorage().getRecord("inbox-atomic-record");
+await assert.rejects(()=>inboxAdapter.commitInboxMutation("owner",{
+  puts:[{kind:"records",item:{...inboundStored,logicalId:"must-not-commit"}}],
+  opId:"mutation:22222222-2222-4222-8222-222222222222",status:"applied"
+}),/no existe o cambió/);
+assert.deepEqual(await runtime.getStorage().getRecord("inbox-atomic-record"),beforeRejectedCommit,
+  "A missing inbox identity must prevent domain writes.");
+
 await assert.rejects(()=>runtime.authenticateInboxRows([{...encryptedOutboxRows[0],profileId:"paty"}]),/otro perfil|sin cifrado/);
 
 
