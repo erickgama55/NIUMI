@@ -143,11 +143,19 @@ async function validateEncryptedRows({ profileIds, records, preferences, outbox,
           (payload.key !== operation.id || !Object.prototype.hasOwnProperty.call(payload, "value"))) {
         throw new Error("La operación outbox de preferencia no coincide con su payload.");
       }
-      const comparablePayload = operation.entity === "record" && payload.familyEncrypted === true
-        ? { ...payload, id: snapshot.id }
-        : payload;
-      if (stable(comparablePayload) !== stable(snapshot)) {
-        throw new Error("La actualización pendiente no coincide con el elemento cifrado incluido en el respaldo familiar.");
+      if (operation.entity === "record" && payload.familyEncrypted === true) {
+        // Outbox entries are immutable mutation history: an earlier upsert may
+        // legitimately differ from the latest snapshot after a later edit.
+        // Authenticate the historical encrypted payload independently instead
+        // of requiring byte-for-byte equality with the current record row.
+        const payloadValue = await decryptFamilyProfileValue(
+          profileId, "records", operation.id, payload.data[MARKER], keyResolver(profileId)
+        );
+        if (!payloadValue || payloadValue.id !== operation.id || payloadValue.profileId !== profileId) {
+          throw new Error("El payload histórico outbox no coincide con la identidad cifrada del registro.");
+        }
+      } else if (stable(payload) !== stable(snapshot)) {
+        throw new Error("La actualización pendiente no coincide con el elemento incluido en el respaldo familiar.");
       }
     } else if (Object.prototype.hasOwnProperty.call(operation, "payload")) {
       throw new Error("Una operación delete no debe incluir un payload de actualización.");
