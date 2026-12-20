@@ -158,7 +158,8 @@ try {
     await assertSucceeds((await import("firebase/firestore")).deleteDoc(privateRef));
     console.log("RANK_DIAGNOSTIC old private owner deletion: PASS");
   } catch (error) { console.error("RANK_DIAGNOSTIC old private owner deletion failed:", error?.message || error); throw error; }
-  await assertFails(getDoc(doc(stranger, "rankAliases/" + aliasKey)));
+  const retiredAlias = await assertSucceeds(getDoc(doc(stranger, "rankAliases/" + aliasKey)));
+  assert.equal(retiredAlias.exists(), false);
   await assertSucceeds(getDoc(doc(stranger, "rankAliases/" + nextKey)));
 
   console.log("NIÚMI RANK private alias ownership rules: PASS");
