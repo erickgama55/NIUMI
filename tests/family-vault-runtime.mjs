@@ -152,6 +152,9 @@ await inboxAdapter.acceptInboxAndCursor("owner",[{opId:inboundOpId,profileId:"ow
   familyEncrypted:true,packet:inboxPacket}],"owner-cursor-2");
 const authenticatedInbound=await runtime.authenticateInboxRows(await inboxAdapter.listInbox("owner"));
 assert.equal(authenticatedInbound[0].inboxOpId,inboundOpId);
+await assert.rejects(()=>inboxAdapter.commitInboxMutation("owner",{
+  puts:[{kind:"records",item:{...inboundStored,logicalId:"forged-record"}}],opId:inboundOpId,status:"applied"
+}),/no coincide exactamente/,"Authenticated inbox capabilities must reject caller-substituted payloads.");
 const commitResult=await inboxAdapter.commitInboxMutation("owner",{
   puts:[{kind:"records",item:inboundStored}],opId:inboundOpId,status:"applied"
 });
@@ -175,7 +178,7 @@ await runtime.authenticateInboxRows(await inboxAdapter.listInbox("owner"));
 db.stores.get("profileVaultInbox").delete("owner::"+missingOpId);
 const beforeRejectedCommit=await runtime.getStorage().getRecord("inbox-atomic-record");
 await assert.rejects(()=>inboxAdapter.commitInboxMutation("owner",{
-  puts:[{kind:"records",item:{...inboundStored,logicalId:"must-not-commit"}}],
+  puts:[{kind:"records",item:inboundStored}],
   opId:missingOpId,status:"applied"
 }),/no existe o cambió/);
 assert.deepEqual(await runtime.getStorage().getRecord("inbox-atomic-record"),beforeRejectedCommit,
