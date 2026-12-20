@@ -101,7 +101,7 @@ try {
     const { setDoc } = await import("firebase/firestore");
     await setDoc(doc(db, "rankAliases/" + legacyKey), {
       alias: "legacy_rank", aliasKey: legacyKey, ownerToken: legacyToken,
-      profileId: "owner", createdAt: new Date()
+      profileId: "legacy-owner", createdAt: new Date()
     });
     await setDoc(doc(db, "users/rank-owner/rankProfiles/legacy-owner"), {
       alias: "legacy_rank", aliasKey: legacyKey, ownerToken: legacyToken,
