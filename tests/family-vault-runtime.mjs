@@ -183,10 +183,12 @@ await assert.rejects(()=>inboxAdapter.commitInboxMutation("owner",{
 }),/no existe o cambió/);
 assert.deepEqual(await runtime.getStorage().getRecord("inbox-atomic-record"),beforeRejectedCommit,
   "A missing inbox identity must prevent domain writes.");
-// Remove the atomic-inbox fixture through the profile facade so the encrypted
-// repository namespace and its outbox remain consistent for backup assertions.
-await runtime.getStorage().deleteRecord("inbox-atomic-record");
-await runtime.getStorage().deleteRecord("inbox-auth-runtime-record");
+// Remove test-only rows and their pending upsert operations together. A normal
+// profile deletion intentionally creates a tombstone, which would be invalid
+// here because this fixture is being removed rather than synchronized.
+for (const item of runtimeMutations) await runtime.base.removeOutbox(item.inboxOpId);
+await runtime.base.deleteRecord("owner::"+encodeURIComponent("inbox-atomic-record"));
+await runtime.base.deleteRecord("owner::"+encodeURIComponent("inbox-auth-runtime-record"));
 
 await assert.rejects(()=>runtime.authenticateInboxRows([{...encryptedOutboxRows[0],profileId:"paty"}]),/otro perfil|sin cifrado/);
 
