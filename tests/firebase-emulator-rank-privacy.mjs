@@ -139,6 +139,11 @@ try {
   await assertFails(legacyOwner.commit());
   console.log("RANK_DIAGNOSTIC legacy migration fails closed: PASS");
 
+  const legacyTamper = writeBatch(stranger);
+  legacyTamper.update(doc(stranger, "rankAliases/" + legacyKey), { alias: "hijacked" });
+  await assertFails(legacyTamper.commit());
+  console.log("RANK_DIAGNOSTIC legacy cleanup cannot alter public alias: PASS");
+
   const legacyPublic = writeBatch(owner);
   legacyPublic.update(doc(owner, "rankAliases/" + legacyKey), {
     ownerToken: deleteField(), profileId: deleteField()
