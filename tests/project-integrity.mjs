@@ -49,6 +49,9 @@ assert.ok(firestoreRules.includes('match /rankAliases/{aliasKey}'), 'RANK public
 assert.ok(firestoreRules.includes('match /users/{uid}/rankProfiles/{profileId}'), 'RANK private per-profile identity rules must exist');
 assert.ok(firestoreRules.includes('existsAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/owner)'), 'RANK alias registration must create a canonical private ownership record');
 assert.ok(firestoreRules.includes('request.resource.data.alias.lower() == aliasKey'), 'RANK alias uniqueness must be case-insensitive');
+assert.ok(firestoreRules.includes("&& !exists(/databases/$(database)/documents/rankAliases/$(aliasKey))"), 'RANK private claim creation must reject already-public legacy aliases');
+assert.ok(firestoreRules.includes("resource.data.keys().hasAll(['ownerToken', 'profileId'])"), 'RANK legacy cleanup must be restricted to exposed credential documents');
+assert.ok(app.includes('La recuperación del alias requiere una migración asistida.'), 'RANK legacy aliases must fail closed pending verified migration');
 assert.ok(app.includes('async function publishRankAlias(alias,profileId)'), 'RANK must publish aliases through the staged Firestore flow');
 assert.ok(app.includes('setDoc(identityRef') && app.includes('setDoc(ownerRef') && app.includes('setDoc(publicRef'), 'RANK must save private identity, private ownership and public alias in stages');
 assert.ok(firestoreRules.includes("request.resource.data.keys().hasOnly(['alias', 'aliasKey', 'createdAt'])"), 'RANK public aliases must expose display fields only');
