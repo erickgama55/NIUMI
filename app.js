@@ -659,26 +659,41 @@ async function publishRankAlias(alias,profileId){
  await initializeFirebase();
  if(!cloud||!currentUser?.uid)throw new Error("La conexión segura con Firebase no está disponible.");
  if(!/^[a-zA-Z0-9_-]{1,64}$/.test(String(profileId)))throw new Error("El perfil activo no puede registrarse en RANK.");
- const aliasKey=alias.toLowerCase();
+ const aliasKey=alias.toLowerCase(),uid=currentUser.uid;
  let finalAlias=alias;
  const publicRef=doc(cloud,"rankAliases",aliasKey);
- const identityRef=doc(cloud,"users",currentUser.uid,"rankProfiles",profileId);
+ const identityRef=doc(cloud,"users",uid,"rankProfiles",profileId);
+ const ownerRef=doc(cloud,"rankAliases",aliasKey,"privateOwners",uid);
  await runTransaction(cloud,async transaction=>{
-  const [publicSnapshot,identitySnapshot]=await Promise.all([transaction.get(publicRef),transaction.get(identityRef)]);
+  const [publicSnapshot,identitySnapshot,ownerSnapshot]=await Promise.all([
+   transaction.get(publicRef),transaction.get(identityRef),transaction.get(ownerRef)
+  ]);
   const previous=identitySnapshot.exists()?identitySnapshot.data():null;
-  if(publicSnapshot.exists()&&(!previous||publicSnapshot.data().ownerToken!==previous.ownerToken))throw new Error("Ese alias ya está ocupado. Elige otro.");
+  if(publicSnapshot.exists()&&(!previous||!ownerSnapshot.exists()||
+     ownerSnapshot.data().uid!==uid||ownerSnapshot.data().profileId!==profileId||
+     ownerSnapshot.data().ownerToken!==previous.ownerToken||ownerSnapshot.data().aliasKey!==aliasKey)) {
+   throw new Error("Ese alias ya está ocupado. Elige otro.");
+  }
   const ownerToken=previous?.ownerToken||crypto.randomUUID();
   const registeredAlias=publicSnapshot.exists()?publicSnapshot.data().alias:alias;
   finalAlias=registeredAlias;
   const oldAliasKey=previous?.aliasKey||"";
-  let oldPublicSnapshot=null,oldPublicRef=null;
+  let oldPublicSnapshot=null,oldOwnerSnapshot=null,oldPublicRef=null,oldOwnerRef=null;
   if(oldAliasKey&&oldAliasKey!==aliasKey){
    oldPublicRef=doc(cloud,"rankAliases",oldAliasKey);
-   oldPublicSnapshot=await transaction.get(oldPublicRef);
+   oldOwnerRef=doc(cloud,"rankAliases",oldAliasKey,"privateOwners",uid);
+   [oldPublicSnapshot,oldOwnerSnapshot]=await Promise.all([
+    transaction.get(oldPublicRef),transaction.get(oldOwnerRef)
+   ]);
   }
   transaction.set(identityRef,{alias:registeredAlias,aliasKey,ownerToken,profileId,updatedAt:serverTimestamp()});
-  if(!publicSnapshot.exists())transaction.set(publicRef,{alias:registeredAlias,aliasKey,ownerToken,profileId,createdAt:serverTimestamp()});
-  if(oldPublicSnapshot?.exists()&&oldPublicSnapshot.data().ownerToken===ownerToken)transaction.delete(oldPublicRef);
+  transaction.set(ownerRef,{uid,profileId,aliasKey,ownerToken,updatedAt:serverTimestamp()});
+  if(!publicSnapshot.exists())transaction.set(publicRef,{alias:registeredAlias,aliasKey,createdAt:serverTimestamp()});
+  if(oldPublicSnapshot?.exists()&&oldOwnerSnapshot?.exists()&&
+     oldOwnerSnapshot.data().uid===uid&&oldOwnerSnapshot.data().ownerToken===ownerToken) {
+   transaction.delete(oldPublicRef);
+   transaction.delete(oldOwnerRef);
+  }
  });
  return finalAlias;
 }
