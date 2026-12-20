@@ -135,8 +135,8 @@ try {
   assert.equal("ownerToken" in migratedLegacy.data(), false);
   await assertFails(getDoc(doc(stranger, "rankAliases/" + legacyKey + "/privateOwners/rank-owner")));
 
-  // The real owner can atomically move the alias while removing the old
-  // public reservation and private ownership record.
+  // Register the replacement first, then retire the old reservation in a
+  // second batch. The old alias remains safely reserved if cleanup is retried.
   const nextKey = "erick_next";
   const nextToken = token;
   const rename = writeBatch(owner);
@@ -151,9 +151,11 @@ try {
   rename.set(doc(owner, "rankAliases/" + nextKey), {
     alias: "erick_next", aliasKey: nextKey, createdAt: serverTimestamp()
   });
-  rename.delete(publicRef);
-  rename.delete(privateRef);
-  try { await assertSucceeds(rename.commit()); console.log("RANK_DIAGNOSTIC rename batch: PASS"); } catch (error) { console.error("RANK_DIAGNOSTIC rename batch failed:", error?.message || error); throw error; }
+  try { await assertSucceeds(rename.commit()); console.log("RANK_DIAGNOSTIC rename registration: PASS"); } catch (error) { console.error("RANK_DIAGNOSTIC rename registration failed:", error?.message || error); throw error; }
+  const cleanupRename = writeBatch(owner);
+  cleanupRename.delete(publicRef);
+  cleanupRename.delete(privateRef);
+  try { await assertSucceeds(cleanupRename.commit()); console.log("RANK_DIAGNOSTIC old alias cleanup: PASS"); } catch (error) { console.error("RANK_DIAGNOSTIC old alias cleanup failed:", error?.message || error); throw error; }
   await assertFails(getDoc(doc(stranger, "rankAliases/" + aliasKey)));
   await assertSucceeds(getDoc(doc(stranger, "rankAliases/" + nextKey)));
 
