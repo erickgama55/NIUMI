@@ -100,7 +100,6 @@ try {
 
   const legacyPublic = writeBatch(owner);
   legacyPublic.update(doc(owner, "rankAliases/" + legacyKey), {
-    alias: "legacy_rank", aliasKey: legacyKey, createdAt: new Date(),
     ownerToken: deleteField(), profileId: deleteField()
   });
   await assertSucceeds(legacyPublic.commit());
