@@ -183,8 +183,9 @@ await assert.rejects(()=>inboxAdapter.commitInboxMutation("owner",{
 }),/no existe o cambió/);
 assert.deepEqual(await runtime.getStorage().getRecord("inbox-atomic-record"),beforeRejectedCommit,
   "A missing inbox identity must prevent domain writes.");
-// Keep this atomic-inbox fixture isolated from the cutover assertions below.
-db.stores.get("profileVaultRecords").delete("owner::inbox-atomic-record");
+// Remove the atomic-inbox fixture through the profile facade so the encrypted
+// repository namespace and its outbox remain consistent for backup assertions.
+await runtime.getStorage().deleteRecord("inbox-atomic-record");
 
 await assert.rejects(()=>runtime.authenticateInboxRows([{...encryptedOutboxRows[0],profileId:"paty"}]),/otro perfil|sin cifrado/);
 
