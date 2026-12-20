@@ -122,7 +122,6 @@ assert.equal((await duplicatePendingDelete.readAll("familyVaultOutbox")).length,
 
 // An outbox delete with no profile is ambiguous and must not be assigned to owner.
 const ambiguousDelete=new MemoryMigrationAdapter({...source,outbox:[{opId:"record:delete",entity:"record",action:"delete",id:"x"}]});
-const ambiguousDelete=new MemoryMigrationAdapter({...source,outbox:[{opId:"record:delete",entity:"record",action:"delete",id:"x"}]});
 await assert.rejects(()=>migrateLegacyDataToFamilyVault({adapter:ambiguousDelete,profiles,keyResolver,familyVaultKey}),/sin perfil explícito/);
 assert.equal((await ambiguousDelete.readAll("familyVaultOutbox")).length,0);
 
