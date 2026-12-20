@@ -124,10 +124,15 @@ await inboxAdapter.acceptInboxAndCursor("owner",[],"owner-cursor");
 assert.equal(await inboxAdapter.getInboxCursor("owner"),"owner-cursor");
 await assert.rejects(()=>inboxAdapter.listInbox("paty"),/otro perfil/);
 await runtime.getStorage().saveRecord({id:"inbox-auth-runtime-record",profileId:"owner",kind:"nutrition",data:{value:42}});
+await runtime.getStorage().saveRecord({id:"inbox-auth-runtime-record",profileId:"owner",kind:"nutrition",data:{value:43}});
 const encryptedOutboxRows=await runtime.base.allOutbox();
 const authenticated=await runtime.authenticateInboxRows(encryptedOutboxRows);
-assert.ok(authenticated.some(item=>item.operation.id==="inbox-auth-runtime-record"),
-  "The runtime must authenticate inbox packets using only the active profile key.");
+const runtimeMutations=authenticated.filter(item=>item.operation.id==="inbox-auth-runtime-record");
+assert.equal(runtimeMutations.length,2,"Both immutable mutations must remain authenticatable.");
+assert.ok(runtimeMutations.every(item=>item.operation.deviceId==="device-owner-0001"));
+assert.deepEqual(runtimeMutations.map(item=>item.operation.clock["device-owner-0001"]),[1,2],
+  "Repeated edits must reserve strictly increasing persistent causal clocks.");
+assert.equal(db.stores.get("profileVaultClocks").size,1,"Clock state is isolated by profile and entity.");
 await assert.rejects(()=>runtime.authenticateInboxRows([{...encryptedOutboxRows[0],profileId:"paty"}]),/otro perfil|sin cifrado/);
 
 
