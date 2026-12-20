@@ -84,19 +84,25 @@ try {
       profileId: "owner", updatedAt: new Date()
     });
   });
-  const legacyMigration = writeBatch(owner);
-  legacyMigration.update(doc(owner, "users/rank-owner/rankProfiles/owner"), {
+  // Establish the private owner record while the legacy public reservation
+  // still contains its original token. Then strip legacy fields in a second
+  // idempotent step; a retry can safely resume between these two operations.
+  const legacyOwner = writeBatch(owner);
+  legacyOwner.update(doc(owner, "users/rank-owner/rankProfiles/owner"), {
     alias: "legacy_rank", aliasKey: legacyKey, ownerToken: legacyToken,
     profileId: "owner", updatedAt: serverTimestamp()
   });
-  legacyMigration.set(doc(owner, "rankAliases/" + legacyKey + "/privateOwners/rank-owner"), {
+  legacyOwner.set(doc(owner, "rankAliases/" + legacyKey + "/privateOwners/rank-owner"), {
     uid: "rank-owner", profileId: "owner", aliasKey: legacyKey,
     ownerToken: legacyToken, updatedAt: serverTimestamp()
   });
-  legacyMigration.set(doc(owner, "rankAliases/" + legacyKey), {
+  await assertSucceeds(legacyOwner.commit());
+
+  const legacyPublic = writeBatch(owner);
+  legacyPublic.update(doc(owner, "rankAliases/" + legacyKey), {
     alias: "legacy_rank", aliasKey: legacyKey, createdAt: new Date()
   });
-  await assertSucceeds(legacyMigration.commit());
+  await assertSucceeds(legacyPublic.commit());
   const migratedLegacy = await assertSucceeds(getDoc(doc(stranger, "rankAliases/" + legacyKey)));
   assert.equal("ownerToken" in migratedLegacy.data(), false);
   await assertFails(getDoc(doc(stranger, "rankAliases/" + legacyKey + "/privateOwners/rank-owner")));
