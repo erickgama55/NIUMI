@@ -51,9 +51,13 @@ try {
       __niumiFamilyEncryptedV1: {
         application: "NIUMI-FAMILY-DATA",
         version: 1,
-        algorithm: "AES-GCM",
-        iv: "AAECAwQFBgcICQoL",
-        ciphertext: "AQIDBAUGBwgJCgsMDQ4PEA=="
+        profileId: "owner",
+        store: "records",
+        recordId: "record-001",
+        envelope: {
+          iv: "AAECAwQFBgcICQoL",
+          data: "AQIDBAUGBwgJCgsMDQ4PEA=="
+        }
       }
     },
     createdAt: "2026-12-19T00:00:00.000Z",
@@ -71,7 +75,40 @@ try {
   const preferenceRef = doc(owner, "users/owner-uid/preferences/profile-owner-settings");
   await assertSucceeds(setDoc(preferenceRef, {
     key: "profile:owner:settings",
-    value: { __niumiFamilyEncryptedV1: true, packet: { iv: "AAECAwQFBgcICQoL", ciphertext: "AQIDBA==" } },
+    value: { __niumiFamilyEncryptedV1: {
+      application: "NIUMI-FAMILY-DATA",
+      version: 1,
+      profileId: "owner",
+      store: "preferences",
+      recordId: "profile:owner:settings",
+      envelope: { iv: "AAECAwQFBgcICQoL", data: "AQIDBA==" }
+    } },
+    updatedAt: "2026-12-19T00:00:00.000Z"
+  }));
+
+  // Plaintext and malformed envelopes must never pass, even for the owner.
+  await assertFails(setDoc(doc(owner, "users/owner-uid/records/plaintext"), {
+    id: "plaintext",
+    profileId: "owner",
+    kind: "weight",
+    data: { weight: 99, note: "plaintext-secret-sentinel" }
+  }));
+  await assertFails(setDoc(doc(owner, "users/owner-uid/records/malformed-envelope"), {
+    ...encryptedRecord,
+    id: "malformed-envelope",
+    logicalId: "malformed-envelope",
+    data: { __niumiFamilyEncryptedV1: {
+      application: "NIUMI-FAMILY-DATA",
+      version: 1,
+      profileId: "owner",
+      store: "records",
+      recordId: "different-id",
+      envelope: { iv: "AAECAwQFBgcICQoL", data: "AQIDBA==" }
+    } }
+  }));
+  await assertFails(setDoc(doc(owner, "users/owner-uid/preferences/plaintext"), {
+    key: "profile:owner:settings",
+    value: { dailyGoal: 2000 },
     updatedAt: "2026-12-19T00:00:00.000Z"
   }));
 
