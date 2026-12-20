@@ -134,9 +134,8 @@ try {
   // Register the replacement first, then retire the old reservation in a
   // second batch. The old alias remains safely reserved if cleanup is retried.
   const nextKey = "erick_next";
-  // The legacy migration above deliberately changes this profile to legacyToken.
-  // A legitimate rename must preserve the currently stored private ownership token.
-  const nextToken = legacyToken;
+  // Legacy migration uses a separate profile; the original profile keeps its token.
+  const nextToken = token;
   await assertSucceeds((await import("firebase/firestore")).setDoc(identityRef, {
     alias: "erick_next", aliasKey: nextKey, ownerToken: nextToken,
     profileId: "owner", updatedAt: serverTimestamp()
