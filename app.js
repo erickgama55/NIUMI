@@ -669,7 +669,10 @@ async function publishRankAlias(alias,profileId){
    transaction.get(publicRef),transaction.get(identityRef),transaction.get(ownerRef)
   ]);
   const previous=identitySnapshot.exists()?identitySnapshot.data():null;
-  if(publicSnapshot.exists()&&(!previous||!ownerSnapshot.exists()||
+  const legacyOwner=publicSnapshot.exists()&&!ownerSnapshot.exists()&&!!previous&&
+   publicSnapshot.data().ownerToken===previous.ownerToken&&
+   publicSnapshot.data().profileId===profileId&&publicSnapshot.data().aliasKey===aliasKey;
+  if(publicSnapshot.exists()&&!legacyOwner&&(!previous||!ownerSnapshot.exists()||
      ownerSnapshot.data().uid!==uid||ownerSnapshot.data().profileId!==profileId||
      ownerSnapshot.data().ownerToken!==previous.ownerToken||ownerSnapshot.data().aliasKey!==aliasKey)) {
    throw new Error("Ese alias ya está ocupado. Elige otro.");
@@ -688,7 +691,7 @@ async function publishRankAlias(alias,profileId){
   }
   transaction.set(identityRef,{alias:registeredAlias,aliasKey,ownerToken,profileId,updatedAt:serverTimestamp()});
   transaction.set(ownerRef,{uid,profileId,aliasKey,ownerToken,updatedAt:serverTimestamp()});
-  if(!publicSnapshot.exists())transaction.set(publicRef,{alias:registeredAlias,aliasKey,createdAt:serverTimestamp()});
+  if(!publicSnapshot.exists()||legacyOwner)transaction.set(publicRef,{alias:registeredAlias,aliasKey,createdAt:publicSnapshot.exists()?publicSnapshot.data().createdAt:serverTimestamp()});
   if(oldPublicSnapshot?.exists()&&oldOwnerSnapshot?.exists()&&
      oldOwnerSnapshot.data().uid===uid&&oldOwnerSnapshot.data().ownerToken===ownerToken) {
    transaction.delete(oldPublicRef);
