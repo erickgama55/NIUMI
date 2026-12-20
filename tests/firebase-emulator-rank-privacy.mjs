@@ -151,10 +151,14 @@ try {
     alias: "erick_next", aliasKey: nextKey, createdAt: serverTimestamp()
   });
   try { await assertSucceeds(rename.commit()); console.log("RANK_DIAGNOSTIC rename registration: PASS"); } catch (error) { console.error("RANK_DIAGNOSTIC rename registration failed:", error?.message || error); throw error; }
-  const cleanupRename = writeBatch(owner);
-  cleanupRename.delete(publicRef);
-  cleanupRename.delete(privateRef);
-  try { await assertSucceeds(cleanupRename.commit()); console.log("RANK_DIAGNOSTIC old alias cleanup: PASS"); } catch (error) { console.error("RANK_DIAGNOSTIC old alias cleanup failed:", error?.message || error); throw error; }
+  try {
+    await assertSucceeds((await import("firebase/firestore")).deleteDoc(publicRef));
+    console.log("RANK_DIAGNOSTIC old public alias deletion: PASS");
+  } catch (error) { console.error("RANK_DIAGNOSTIC old public alias deletion failed:", error?.message || error); throw error; }
+  try {
+    await assertSucceeds((await import("firebase/firestore")).deleteDoc(privateRef));
+    console.log("RANK_DIAGNOSTIC old private owner deletion: PASS");
+  } catch (error) { console.error("RANK_DIAGNOSTIC old private owner deletion failed:", error?.message || error); throw error; }
   await assertFails(getDoc(doc(stranger, "rankAliases/" + aliasKey)));
   await assertSucceeds(getDoc(doc(stranger, "rankAliases/" + nextKey)));
 
