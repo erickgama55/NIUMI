@@ -12,4 +12,5 @@ for (const fragment of [
   "validFamilyEncryptedPreference(preferenceId)",
   "activeMember('niumioax-main')"
 ]) assert.ok(rules.includes(fragment), "Missing Firestore rule contract: " + fragment);
+assert.ok(!rules.includes(".startsWith("), "Firestore Rules must use supported string predicates.");
 console.log("NIÚMI Firestore encrypted-envelope rule contract: PASS (static contract only; emulator not run)");
