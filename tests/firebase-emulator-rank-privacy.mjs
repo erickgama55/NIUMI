@@ -139,11 +139,12 @@ try {
   // second batch. The old alias remains safely reserved if cleanup is retried.
   const nextKey = "erick_next";
   const nextToken = token;
-  const rename = writeBatch(owner);
-  rename.update(identityRef, {
+  await assertSucceeds((await import("firebase/firestore")).setDoc(identityRef, {
     alias: "erick_next", aliasKey: nextKey, ownerToken: nextToken,
     profileId: "owner", updatedAt: serverTimestamp()
-  });
+  }));
+  console.log("RANK_DIAGNOSTIC rename profile identity: PASS");
+  const rename = writeBatch(owner);
   rename.set(doc(owner, "rankAliases/" + nextKey + "/privateOwners/rank-owner"), {
     uid: "rank-owner", profileId: "owner", aliasKey: nextKey, ownerToken: nextToken,
     updatedAt: serverTimestamp()
