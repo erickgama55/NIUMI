@@ -256,9 +256,10 @@ service cloud.firestore {
     }
     function validFamilyEncryptedPreference(preferenceId) {
       let row = request.resource.data;
-      let packet = row.get('value', {}).get('__niumiFamilyEncryptedV1', {});
+      let packet = row.get('value', {}).get('packet', {});
       return row.get('value', {}).get('__niumiFamilyEncryptedV1', false) != true
-        || (row.get('key', '') == preferenceId
+        || (row.get('value', {}).get('__niumiFamilyEncryptedV1', false) == true
+          && row.get('key', '') == preferenceId
           && preferenceId.matches('^profile:[A-Za-z0-9_-]{1,128}:.+
       return /databases/$(database)/documents/groups/$(groupId)/invitations/$(inviteId);
     }
