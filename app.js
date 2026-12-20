@@ -660,7 +660,7 @@ async function publishRankAlias(alias,profileId){
  if(!cloud||!currentUser?.uid)throw new Error("La conexión segura con Firebase no está disponible.");
  if(!/^[a-zA-Z0-9_-]{1,64}$/.test(String(profileId)))throw new Error("El perfil activo no puede registrarse en RANK.");
  const aliasKey=alias.toLowerCase(),uid=currentUser.uid;
- let finalAlias=alias;
+ let finalAlias=alias,previousAliasKeyForCleanup="";
  const publicRef=doc(cloud,"rankAliases",aliasKey);
  const identityRef=doc(cloud,"users",uid,"rankProfiles",profileId);
  const ownerRef=doc(cloud,"rankAliases",aliasKey,"privateOwners",uid);
@@ -680,7 +680,7 @@ async function publishRankAlias(alias,profileId){
   const ownerToken=previous?.ownerToken||crypto.randomUUID();
   const registeredAlias=publicSnapshot.exists()?publicSnapshot.data().alias:alias;
   finalAlias=registeredAlias;
-  const oldAliasKey=previous?.aliasKey||"";
+  previousAliasKeyForCleanup=previous?.aliasKey||"";
   transaction.set(identityRef,{alias:registeredAlias,aliasKey,ownerToken,profileId,updatedAt:serverTimestamp()});
   transaction.set(ownerRef,{uid,profileId,aliasKey,ownerToken,updatedAt:serverTimestamp()});
   if(!publicSnapshot.exists()||legacyOwner)transaction.set(publicRef,{alias:registeredAlias,aliasKey,createdAt:publicSnapshot.exists()?publicSnapshot.data().createdAt:serverTimestamp()});
@@ -689,11 +689,9 @@ async function publishRankAlias(alias,profileId){
  // separate batch so each Firestore rules evaluation stays within its access
  // budget. If cleanup fails, the old reservation remains safely owned and
  // unavailable to other members; the new alias is already active.
- const previousIdentity=await getDoc(identityRef);
- const previousAliasKey=previousIdentity.exists()?previousIdentity.data().aliasKey:"";
- if(previousAliasKey&&previousAliasKey!==aliasKey){
-  const oldPublicRef=doc(cloud,"rankAliases",previousAliasKey);
-  const oldOwnerRef=doc(cloud,"rankAliases",previousAliasKey,"privateOwners",uid);
+ if(previousAliasKeyForCleanup&&previousAliasKeyForCleanup!==aliasKey){
+  const oldPublicRef=doc(cloud,"rankAliases",previousAliasKeyForCleanup);
+  const oldOwnerRef=doc(cloud,"rankAliases",previousAliasKeyForCleanup,"privateOwners",uid);
   try{
    const cleanup=writeBatch(cloud);
    cleanup.delete(oldPublicRef);
