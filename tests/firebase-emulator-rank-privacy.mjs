@@ -27,6 +27,29 @@ try {
   }).firestore();
   const anonymous = env.unauthenticatedContext().firestore();
 
+  // Diagnostic probes isolate each authorization layer before the atomic flow.
+  const probeKey = "probe_rank";
+  const probeToken = "99999999-8888-4777-8666-555555555555";
+  const probeIdentity = doc(owner, "users/rank-owner/rankProfiles/probe");
+  await assertSucceeds((await import("firebase/firestore")).setDoc(probeIdentity, {
+    alias: probeKey, aliasKey: probeKey, ownerToken: probeToken,
+    profileId: "probe", updatedAt: serverTimestamp()
+  }));
+  console.log("RANK_DIAGNOSTIC profile-only create: PASS");
+  await assertSucceeds((await import("firebase/firestore")).setDoc(
+    doc(owner, "rankAliases/" + probeKey + "/privateOwners/rank-owner"), {
+      uid: "rank-owner", profileId: "probe", aliasKey: probeKey,
+      ownerToken: probeToken, updatedAt: serverTimestamp()
+    }
+  ));
+  console.log("RANK_DIAGNOSTIC private-owner-only create: PASS");
+  await assertSucceeds((await import("firebase/firestore")).setDoc(
+    doc(owner, "rankAliases/" + probeKey), {
+      alias: probeKey, aliasKey: probeKey, createdAt: serverTimestamp()
+    }
+  ));
+  console.log("RANK_DIAGNOSTIC public-alias-only create: PASS");
+
   const aliasKey = "erick_test";
   const token = "11111111-2222-4333-8444-555555555555";
   const publicRef = doc(owner, "rankAliases/" + aliasKey);
