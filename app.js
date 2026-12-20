@@ -2246,9 +2246,10 @@ function removeOutbox(opId) {
 }
 async function applyRemoteRecord(remote) {
   assertLegacyCloudSyncAllowed("la aplicación de datos remotos");
-  if (!remote || !remote.id || !isCurrentProfileRecord(remote,activeProfileId)) return;
+  if (!remote || !remote.id || !isCurrentProfileRecord(remote,activeProfileId)) return null;
   const pending = (await getAllOutbox()).some(op => isCurrentProfileOutbox(op,activeProfileId,legacyProfilesArchive.length>0) && op.entity === "record" && op.id === remote.id);
-  if (pending) return;
+  if (pending) return null;
+  const profileId = remote.profileId || activeProfileId;
   if (remote._deleted) {
     await new Promise((resolve, reject) => {
       const tx = db.transaction(STORE, "readwrite");
@@ -2256,7 +2257,7 @@ async function applyRemoteRecord(remote) {
       tx.oncomplete = resolve;
       tx.onerror = () => reject(tx.error);
     });
-    return;
+    return profileId;
   }
   const local = await getRecord(remote.id);
   if (!local || compareUpdatedAt(remote, local) >= 0) {
@@ -2266,19 +2267,32 @@ async function applyRemoteRecord(remote) {
       tx.oncomplete = resolve;
       tx.onerror = () => reject(tx.error);
     });
+    return profileId;
   }
+  return null;
 }
 async function applyRemoteRemoval(id) {
   assertLegacyCloudSyncAllowed("la aplicación de eliminaciones remotas");
   const pending = (await getAllOutbox()).some(op => isCurrentProfileOutbox(op,activeProfileId,legacyProfilesArchive.length>0) && op.entity === "record" && op.id === id);
-  if (pending) return;
-  const local=await getRecord(id);if(!local)return;
+  if (pending) return null;
+  const local=await getRecord(id);if(!local)return null;
   await new Promise((resolve, reject) => {
     const tx = db.transaction(STORE, "readwrite");
     tx.objectStore(STORE).delete(id);
     tx.oncomplete = resolve;
     tx.onerror = () => reject(tx.error);
   });
+  return local.profileId || activeProfileId;
+}
+async function invalidateRankCache(profileId) {
+  if (!profileId || !currentUser || currentMembership?.status !== "active" || vaultDescriptor) return false;
+  try {
+    await callRankWorker("rank-invalidate", profileId);
+    return true;
+  } catch (error) {
+    console.warn("NIÚMI RANK cache invalidation:", error);
+    return false;
+  }
 }
 async function applyRemotePreference(remote) {
   assertLegacyCloudSyncAllowed("la aplicación de preferencias remotas");
@@ -2328,6 +2342,7 @@ async function flushOutbox() {
       });
     }
     const ops = (await getAllOutbox()).filter(op=>isCurrentProfileOutbox(op,activeProfileId,legacyProfilesArchive.length>0)).sort((a, b) => Date.parse(a.createdAt || 0) - Date.parse(b.createdAt || 0));
+    const rankProfilesToInvalidate = new Set();
     for (const op of ops) {
       if (!currentUser) break;
       const collectionName = op.entity === "record" ? "records" : "preferences";
@@ -2359,7 +2374,12 @@ async function flushOutbox() {
         return { outcome: "ignored" };
       });
       await settleOutboxResult(op, result);
+      if (op.entity === "record") {
+        const profileId = op.profileId || op.payload?.profileId || activeProfileId;
+        if (profileId) rankProfilesToInvalidate.add(profileId);
+      }
     }
+    await Promise.allSettled([...rankProfilesToInvalidate].map(invalidateRankCache));
     const legacyDeletes = legacyProfilesArchive.length ? [] : await getPref("pendingDeletes");
     if (Array.isArray(legacyDeletes) && legacyDeletes.length) {
       for (const id of legacyDeletes) {
@@ -2515,16 +2535,25 @@ async function mergeCloudData(user) {
 
     if (cloudUnsub) cloudUnsub();
     cloudUnsub = onSnapshot(collection(cloud, "users", user.uid, "records"), snapshot => {
-      for (const change of snapshot.docChanges()) {
-        const task = change.type === "removed"
-          ? applyRemoteRemoval(change.doc.id)
-          : applyRemoteRecord(change.doc.data());
-        task.then(() => {
+      (async () => {
+        const rankProfilesToInvalidate = new Set();
+        let changed = false;
+        for (const change of snapshot.docChanges()) {
+          const profileId = change.type === "removed"
+            ? await applyRemoteRemoval(change.doc.id)
+            : await applyRemoteRecord(change.doc.data());
+          if (profileId) {
+            changed = true;
+            rankProfilesToInvalidate.add(profileId);
+          }
+        }
+        await Promise.allSettled([...rankProfilesToInvalidate].map(invalidateRankCache));
+        if (changed) {
           refreshDashboard();
-          const key = $$('[data-page].active')[0]?.dataset.page;
+          const key = $('[data-page].active')[0]?.dataset.page;
           if (key && key !== "inicio") loadHistory(key);
-        }).catch(error => console.warn("NIÚMI remote record:", error));
-      }
+        }
+      })().catch(error => console.warn("NIÚMI remote record:", error));
     });
     if (prefsUnsub) prefsUnsub();
     prefsUnsub = onSnapshot(collection(cloud, "users", user.uid, "preferences"), snapshot => {
