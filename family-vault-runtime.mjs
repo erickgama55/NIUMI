@@ -222,7 +222,7 @@ export class FamilyVaultRuntime {
       await prepared.keyring.unlockAllForAdministrator();
       // Authenticate every profile envelope before the marker can be committed.
       for(const id of prepared.profileIds) {
-        const facade=new ProfileEncryptedStorage({base:prepared.base,activeProfileId:()=>id,keyResolver:key=>prepared.keyring.getKey(key),canReadInternalPreference:()=>id==="owner"});
+        const facade=new ProfileEncryptedStorage({base:prepared.base,activeProfileId:()=>id,keyResolver:key=>prepared.keyring.getKey(key),canReadInternalPreference:()=>id==="owner",deviceId:this.deviceId,clockResolver:async()=>{throw new Error("La fachada de validación no admite mutaciones.");}});
         await facade.allRecords(); await facade.allPreferences(); await facade.allOutbox();
       }
       if(!prepared.profileIds.includes(profileId)) throw new Error("El perfil solicitado no existe en la bóveda familiar.");
@@ -311,7 +311,8 @@ export class FamilyVaultRuntime {
       await prepared.keyring.unlockAllForAdministrator();
       for(const id of prepared.profileIds) {
         const facade=new ProfileEncryptedStorage({base:prepared.base,activeProfileId:()=>id,
-          keyResolver:key=>prepared.keyring.getKey(key),canReadInternalPreference:()=>id==="owner"});
+          keyResolver:key=>prepared.keyring.getKey(key),canReadInternalPreference:()=>id==="owner",deviceId:this.deviceId,
+          clockResolver:async()=>{throw new Error("La fachada de validación no admite mutaciones.");}});
         await facade.allRecords(); await facade.allPreferences(); await facade.allOutbox();
       }
       if(!prepared.profileIds.includes(profileId)) {
