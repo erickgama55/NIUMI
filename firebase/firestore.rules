@@ -197,8 +197,7 @@ service cloud.firestore {
         && existsAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid))
         && getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.uid == request.auth.uid
         && getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.aliasKey == aliasKey
-        && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.profileId))
-        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.profileId)).data.aliasKey == aliasKey;
+        && getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.profileId is string;
       allow update: if activeMember('niumioax-main')
         && resource.data.ownerToken is string
         && request.resource.data.keys().hasOnly(['alias', 'aliasKey', 'createdAt'])
