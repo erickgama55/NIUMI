@@ -67,6 +67,40 @@ try {
   });
   await assertFails(takeover.commit());
 
+  // Existing RANK users have legacy public documents containing the
+  // ownership token. The owner must be able to migrate that document without
+  // losing the alias or allowing another account to claim it.
+  const legacyKey = "legacy_rank";
+  const legacyToken = "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee";
+  await env.withSecurityRulesDisabled(async context => {
+    const db = context.firestore();
+    const { setDoc } = await import("firebase/firestore");
+    await setDoc(doc(db, "rankAliases/" + legacyKey), {
+      alias: "legacy_rank", aliasKey: legacyKey, ownerToken: legacyToken,
+      profileId: "owner", createdAt: new Date()
+    });
+    await setDoc(doc(db, "users/rank-owner/rankProfiles/owner"), {
+      alias: "legacy_rank", aliasKey: legacyKey, ownerToken: legacyToken,
+      profileId: "owner", updatedAt: new Date()
+    });
+  });
+  const legacyMigration = writeBatch(owner);
+  legacyMigration.update(doc(owner, "users/rank-owner/rankProfiles/owner"), {
+    alias: "legacy_rank", aliasKey: legacyKey, ownerToken: legacyToken,
+    profileId: "owner", updatedAt: serverTimestamp()
+  });
+  legacyMigration.set(doc(owner, "rankAliases/" + legacyKey + "/privateOwners/rank-owner"), {
+    uid: "rank-owner", profileId: "owner", aliasKey: legacyKey,
+    ownerToken: legacyToken, updatedAt: serverTimestamp()
+  });
+  legacyMigration.set(doc(owner, "rankAliases/" + legacyKey), {
+    alias: "legacy_rank", aliasKey: legacyKey, createdAt: new Date()
+  });
+  await assertSucceeds(legacyMigration.commit());
+  const migratedLegacy = await assertSucceeds(getDoc(doc(stranger, "rankAliases/" + legacyKey)));
+  assert.equal("ownerToken" in migratedLegacy.data(), false);
+  await assertFails(getDoc(doc(stranger, "rankAliases/" + legacyKey + "/privateOwners/rank-owner")));
+
   // The real owner can atomically move the alias while removing the old
   // public reservation and private ownership record.
   const nextKey = "erick_next";
