@@ -1865,7 +1865,7 @@ async function createUnlockedVaultRuntime(key){
   const familyStatus=await getFamilyVaultCutoverStatus();
   if(familyStatus){
     if(!["verified-not-activated","active"].includes(familyStatus.status))throw new Error("La migración familiar está en preparación. No se abrirá la bóveda anterior como alternativa.");
-    const runtime=new FamilyVaultRuntime({db});
+    const runtime=new FamilyVaultRuntime({db,deviceId:deviceId()});
     if(familyStatus.status==="verified-not-activated"){
       const masterPin=prompt("La migración familiar está verificada. Introduce el PIN maestro para activar el almacenamiento cifrado por perfil.");
       if(masterPin===null){runtime.lock();return null;}
