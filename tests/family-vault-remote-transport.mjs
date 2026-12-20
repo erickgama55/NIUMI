@@ -80,7 +80,7 @@ await assert.rejects(
 );
 await assert.rejects(
   () => validateFamilyVaultRemoteEnvelope(remote.documentId, { ...remote.data, operationId: `outbox:${"b".repeat(64)}` }, "erick"),
-  /no coincide/
+  /paquete cifrado/
 );
 await assert.rejects(
   () => createFamilyVaultRemoteEnvelope({ ...row, familyEncrypted: false }),
