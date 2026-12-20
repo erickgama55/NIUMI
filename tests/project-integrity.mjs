@@ -49,8 +49,8 @@ assert.ok(firestoreRules.includes('match /rankAliases/{aliasKey}'), 'RANK public
 assert.ok(firestoreRules.includes('match /users/{uid}/rankProfiles/{profileId}'), 'RANK private per-profile identity rules must exist');
 assert.ok(firestoreRules.includes('existsAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid))'), 'RANK alias registration must create a private ownership record atomically');
 assert.ok(firestoreRules.includes('request.resource.data.alias.lower() == aliasKey'), 'RANK alias uniqueness must be case-insensitive');
-assert.ok(app.includes('async function publishRankAlias(alias,profileId)'), 'RANK must publish aliases through a Firestore transaction');
-assert.ok(app.includes('transaction.set(identityRef') && app.includes('transaction.set(publicRef'), 'RANK must atomically save private identity and public alias');
+assert.ok(app.includes('async function publishRankAlias(alias,profileId)'), 'RANK must publish aliases through the staged Firestore flow');
+assert.ok(app.includes('setDoc(identityRef') && app.includes('setDoc(ownerRef') && app.includes('setDoc(publicRef'), 'RANK must save private identity, private ownership and public alias in stages');
 assert.ok(firestoreRules.includes("request.resource.data.keys().hasOnly(['alias', 'aliasKey', 'createdAt'])"), 'RANK public aliases must expose display fields only');
 
 assert.ok(!firestoreRules.includes('allow read, write: if signedIn() && request.auth.uid == uid && activeMember(\'niumioax-main\');\n    }\n\n    // Everything else'), 'RANK rules must not rely on broad recursive user access');
