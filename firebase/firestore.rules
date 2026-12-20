@@ -232,7 +232,8 @@ service cloud.firestore {
         && request.resource.data.updatedAt is timestamp
         && request.resource.data.keys().hasOnly(['uid', 'profileId', 'aliasKey', 'ownerToken', 'updatedAt'])
         && (!exists(/databases/$(database)/documents/rankAliases/$(aliasKey))
-          || (get(/databases/$(database)/documents/rankAliases/$(aliasKey)).data.ownerToken == request.resource.data.ownerToken
+          || (get(/databases/$(database)/documents/rankAliases/$(aliasKey)).data.keys().hasAll(['ownerToken', 'profileId'])
+            && get(/databases/$(database)/documents/rankAliases/$(aliasKey)).data.ownerToken == request.resource.data.ownerToken
             && get(/databases/$(database)/documents/rankAliases/$(aliasKey)).data.profileId == request.resource.data.profileId))
         && existsAfter(/databases/$(database)/documents/users/$(uid)/rankProfiles/$(request.resource.data.profileId))
         && getAfter(/databases/$(database)/documents/users/$(uid)/rankProfiles/$(request.resource.data.profileId)).data.aliasKey == aliasKey
@@ -250,7 +251,8 @@ service cloud.firestore {
         && resource.data.ownerToken is string
         && resource.data.ownerToken == request.resource.data.ownerToken
         && (!exists(/databases/$(database)/documents/rankAliases/$(aliasKey))
-          || (get(/databases/$(database)/documents/rankAliases/$(aliasKey)).data.ownerToken == request.resource.data.ownerToken
+          || (get(/databases/$(database)/documents/rankAliases/$(aliasKey)).data.keys().hasAll(['ownerToken', 'profileId'])
+            && get(/databases/$(database)/documents/rankAliases/$(aliasKey)).data.ownerToken == request.resource.data.ownerToken
             && get(/databases/$(database)/documents/rankAliases/$(aliasKey)).data.profileId == request.resource.data.profileId))
         && existsAfter(/databases/$(database)/documents/users/$(uid)/rankProfiles/$(request.resource.data.profileId))
         && getAfter(/databases/$(database)/documents/users/$(uid)/rankProfiles/$(request.resource.data.profileId)).data.aliasKey == aliasKey
