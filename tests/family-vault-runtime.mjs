@@ -136,15 +136,23 @@ assert.equal(db.stores.get("profileVaultClocks").size,1,"Clock state is isolated
 assert.equal(db.stores.get("profileVaultClocks").size,1,"Clock state is isolated by profile and entity.");
 
 // The domain row and terminal inbox status must commit in the same IndexedDB transaction.
-const inboundOpId="mutation:11111111-1111-4111-8111-111111111111";
-await inboxAdapter.acceptInboxAndCursor("owner",[{opId:inboundOpId,profileId:"owner",kind:"family-outbox-v1",
-  familyEncrypted:true,packet:{opaque:true}}],"owner-cursor-2");
+const inboundMutationId="mutation:11111111-1111-4111-8111-111111111111";
+const inboundOpId="outbox:"+Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",
+  new TextEncoder().encode("niumi-profile-outbox/v1/owner/"+inboundMutationId))),
+  value=>value.toString(16).padStart(2,"0")).join("");
 const ownerKey=runtime.keyring.getKey("owner");
 const inboundRecord={id:"inbox-atomic-record",profileId:"owner",kind:"nutrition",data:{value:99}};
 const inboundPacket=await encryptFamilyProfileValue("owner","records",inboundRecord.id,inboundRecord,ownerKey);
 const inboundStored={id:"owner::inbox-atomic-record",logicalId:inboundRecord.id,kind:"family-encrypted-v1",
   profileId:"owner",familyEncrypted:true,data:{__niumiFamilyEncryptedV1:inboundPacket},
   createdAt:"2026-12-20T12:00:00.000Z",updatedAt:"2026-12-20T12:00:00.000Z",source:"profile-encrypted"};
+const inboundOperation={opId:inboundMutationId,entity:"record",action:"upsert",id:inboundRecord.id,
+  profileId:"owner",payload:inboundStored,deviceId:"device-peer-0001",clock:{"device-peer-0001":1}};
+const inboxPacket=await encryptFamilyProfileValue("owner","outbox",inboundOpId,inboundOperation,ownerKey);
+await inboxAdapter.acceptInboxAndCursor("owner",[{opId:inboundOpId,profileId:"owner",kind:"family-outbox-v1",
+  familyEncrypted:true,packet:inboxPacket}],"owner-cursor-2");
+const authenticatedInbound=await runtime.authenticateInboxRows(await inboxAdapter.listInbox("owner"));
+assert.equal(authenticatedInbound[0].inboxOpId,inboundOpId);
 const commitResult=await inboxAdapter.commitInboxMutation("owner",{
   puts:[{kind:"records",item:inboundStored}],opId:inboundOpId,status:"applied"
 });
