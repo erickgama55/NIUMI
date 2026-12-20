@@ -43,7 +43,12 @@ try {
     updatedAt: serverTimestamp()
   });
   create.set(publicRef, { alias: "erick_test", aliasKey, createdAt: serverTimestamp() });
-  await assertSucceeds(create.commit());
+  try {
+    await assertSucceeds(create.commit());
+  } catch (error) {
+    console.error("RANK_DIAGNOSTIC initial atomic create failed:", error?.message || error);
+    throw error;
+  }
 
   const publicSnapshot = await assertSucceeds(getDoc(doc(stranger, "rankAliases/" + aliasKey)));
   assert.equal(publicSnapshot.data().alias, "erick_test");
