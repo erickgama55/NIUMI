@@ -26,7 +26,7 @@ const base = {
 };
 const current = {...base,operationId:"operation_A_0001"};
 const later = {...base,operationId:"operation_A_0002",clock:{phone_A:2}};
-const remote = {...base,deviceId:"tablet_B",operationId:"operation_B_0001",clock:{phone_A:1,tablet_B:1}};
+const remote = {...base,deviceId:"tablet_B",operationId:"operation_B_0001",clock:{tablet_B:1}};
 const concurrentDelete = {...remote,operationId:"operation_B_0002",action:"delete",clock:{tablet_B:1}};
 
 assert.equal(classifyFamilyVaultMutation(null,current).status,"apply");
