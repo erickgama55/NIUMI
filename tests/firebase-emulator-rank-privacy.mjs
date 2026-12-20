@@ -124,13 +124,13 @@ try {
     uid: "rank-owner", profileId: "owner", aliasKey: legacyKey,
     ownerToken: legacyToken, updatedAt: serverTimestamp()
   });
-  await assertSucceeds(legacyOwner.commit());
+  try { await assertSucceeds(legacyOwner.commit()); console.log("RANK_DIAGNOSTIC legacy migration owner batch: PASS"); } catch (error) { console.error("RANK_DIAGNOSTIC legacy migration owner batch failed:", error?.message || error); throw error; }
 
   const legacyPublic = writeBatch(owner);
   legacyPublic.update(doc(owner, "rankAliases/" + legacyKey), {
     ownerToken: deleteField(), profileId: deleteField()
   });
-  await assertSucceeds(legacyPublic.commit());
+  try { await assertSucceeds(legacyPublic.commit()); console.log("RANK_DIAGNOSTIC legacy public cleanup: PASS"); } catch (error) { console.error("RANK_DIAGNOSTIC legacy public cleanup failed:", error?.message || error); throw error; }
   const migratedLegacy = await assertSucceeds(getDoc(doc(stranger, "rankAliases/" + legacyKey)));
   assert.equal("ownerToken" in migratedLegacy.data(), false);
   await assertFails(getDoc(doc(stranger, "rankAliases/" + legacyKey + "/privateOwners/rank-owner")));
@@ -153,7 +153,7 @@ try {
   });
   rename.delete(publicRef);
   rename.delete(privateRef);
-  await assertSucceeds(rename.commit());
+  try { await assertSucceeds(rename.commit()); console.log("RANK_DIAGNOSTIC rename batch: PASS"); } catch (error) { console.error("RANK_DIAGNOSTIC rename batch failed:", error?.message || error); throw error; }
   await assertFails(getDoc(doc(stranger, "rankAliases/" + aliasKey)));
   await assertSucceeds(getDoc(doc(stranger, "rankAliases/" + nextKey)));
 
