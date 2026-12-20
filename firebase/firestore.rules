@@ -213,6 +213,7 @@ service cloud.firestore {
       allow delete: if activeMember('niumioax-main')
         && exists(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid))
         && get(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.uid == request.auth.uid
+        && get(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.aliasKey == aliasKey
         && exists(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(get(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.profileId))
         && get(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(get(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.profileId)).data.ownerToken == get(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.ownerToken
         && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(get(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.profileId)).data.aliasKey != aliasKey;
