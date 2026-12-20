@@ -681,23 +681,28 @@ async function publishRankAlias(alias,profileId){
   const registeredAlias=publicSnapshot.exists()?publicSnapshot.data().alias:alias;
   finalAlias=registeredAlias;
   const oldAliasKey=previous?.aliasKey||"";
-  let oldPublicSnapshot=null,oldOwnerSnapshot=null,oldPublicRef=null,oldOwnerRef=null;
-  if(oldAliasKey&&oldAliasKey!==aliasKey){
-   oldPublicRef=doc(cloud,"rankAliases",oldAliasKey);
-   oldOwnerRef=doc(cloud,"rankAliases",oldAliasKey,"privateOwners",uid);
-   [oldPublicSnapshot,oldOwnerSnapshot]=await Promise.all([
-    transaction.get(oldPublicRef),transaction.get(oldOwnerRef)
-   ]);
-  }
   transaction.set(identityRef,{alias:registeredAlias,aliasKey,ownerToken,profileId,updatedAt:serverTimestamp()});
   transaction.set(ownerRef,{uid,profileId,aliasKey,ownerToken,updatedAt:serverTimestamp()});
   if(!publicSnapshot.exists()||legacyOwner)transaction.set(publicRef,{alias:registeredAlias,aliasKey,createdAt:publicSnapshot.exists()?publicSnapshot.data().createdAt:serverTimestamp()});
-  if(oldPublicSnapshot?.exists()&&oldOwnerSnapshot?.exists()&&
-     oldOwnerSnapshot.data().uid===uid&&oldOwnerSnapshot.data().ownerToken===ownerToken) {
-   transaction.delete(oldPublicRef);
-   transaction.delete(oldOwnerRef);
-  }
  });
+ // Register the new identity first. Retire the previous reservation in a
+ // separate batch so each Firestore rules evaluation stays within its access
+ // budget. If cleanup fails, the old reservation remains safely owned and
+ // unavailable to other members; the new alias is already active.
+ const previousIdentity=await getDoc(identityRef);
+ const previousAliasKey=previousIdentity.exists()?previousIdentity.data().aliasKey:"";
+ if(previousAliasKey&&previousAliasKey!==aliasKey){
+  const oldPublicRef=doc(cloud,"rankAliases",previousAliasKey);
+  const oldOwnerRef=doc(cloud,"rankAliases",previousAliasKey,"privateOwners",uid);
+  try{
+   const cleanup=writeBatch(cloud);
+   cleanup.delete(oldPublicRef);
+   cleanup.delete(oldOwnerRef);
+   await cleanup.commit();
+  }catch(cleanupError){
+   console.warn("RANK previous alias cleanup pending:",cleanupError);
+  }
+ }
  return finalAlias;
 }
 function bindRankIdentityControls(){
