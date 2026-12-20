@@ -27,14 +27,14 @@ service cloud.firestore {
           && row.get('logicalId', '') is string
           && row.get('id', '') == row.get('logicalId', '')
           && row.get('documentId', '') == recordId
-          && recordId.startsWith('profile:' + profileId + ':record:')
+          && recordId.matches('^profile:' + profileId + ':record:')
         : row.get('familyEncrypted', false) != true
           || (row.get('kind', '') == 'family-encrypted-v1'
             && profileId is string
             && profileId.matches('^[A-Za-z0-9_-]{1,128}')
             && row.get('logicalId', '') is string
             && row.get('id', '') is string
-            && row.get('id', '').startsWith(profileId + '::')
+            && row.get('id', '').matches('^' + profileId + '::')
             && row.get('documentId', '') == recordId
             && recordId.startsWith('profile:' + profileId + ':record:')
             && packet is map
@@ -49,12 +49,12 @@ service cloud.firestore {
       let row = request.resource.data;
       let value = row.get('value', {});
       let packet = value is map ? value.get('packet', {}) : {};
-      let profileId = preferenceId.split(':')[1];
+      let profileId = packet is map ? packet.get('profileId', '') : '';
       return !(value is map && value.get('__niumiFamilyEncryptedV1', false) == true)
         || (value is map
           && value.get('__niumiFamilyEncryptedV1', false) == true
           && row.get('key', '') == preferenceId
-          && preferenceId.startsWith('profile:')
+          && preferenceId.matches('^profile:')
           && profileId is string
           && profileId.matches('^[A-Za-z0-9_-]{1,128}')
           && packet is map
