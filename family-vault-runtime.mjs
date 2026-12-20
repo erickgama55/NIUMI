@@ -453,7 +453,27 @@ export class FamilyVaultRuntime {
       getInboxCursor:async requestedProfileId=>{assertActive();if(requestedProfileId!==profileId)throw new Error("Acceso al inbox de otro perfil bloqueado.");return adapter.getInboxCursor(profileId);},
       acceptInboxAndCursor:async(requestedProfileId,rows,cursor)=>{assertActive();if(requestedProfileId!==profileId)throw new Error("Acceso al inbox de otro perfil bloqueado.");return adapter.acceptInboxAndCursor(profileId,rows,cursor);},
       listInbox:async(requestedProfileId,limit)=>{assertActive();if(requestedProfileId!==profileId)throw new Error("Acceso al inbox de otro perfil bloqueado.");return adapter.listInbox(profileId,limit);},
-      commitInboxMutation:async(requestedProfileId,{puts=[],deletes=[],opId,status}={})=>{assertActive();if(requestedProfileId!==profileId)throw new Error("Acceso al inbox de otro perfil bloqueado.");const capability=this.authenticatedInboxOps.get(profileId+"::"+opId);if(typeof opId!=="string"||!["applied","ignored","conflict"].includes(status)||!capability)throw new Error("La operación no fue autenticada por esta sesión de perfil.");const result=await this.base.applyProfileMutationWithInbox({puts,deletes,inboxUpdate:{id:profileId+"::"+opId,expectedOpId:opId,expectedProfileId:profileId,expectedPacketFingerprint:capability,status}});return result;}
+      commitInboxMutation:async(requestedProfileId,{puts=[],deletes=[],opId,status}={})=>{
+        assertActive();
+        if(requestedProfileId!==profileId)throw new Error("Acceso al inbox de otro perfil bloqueado.");
+        const capability=this.authenticatedInboxOps.get(profileId+"::"+opId);
+        if(typeof opId!=="string"||!["applied","ignored","conflict"].includes(status)||!capability)throw new Error("La operación no fue autenticada por esta sesión de perfil.");
+        if(!Array.isArray(puts)||!Array.isArray(deletes))throw new TypeError("Mutación de inbox inválida.");
+        const operation=capability.operation;
+        const expectedKind=operation.entity==="record"?"records":"preferences";
+        const expectedId=operation.entity==="record"?profileId+"::"+encodeURIComponent(operation.id):operation.id;
+        if(status!=="applied"&&(puts.length||deletes.length))throw new Error("Una operación ignorada o en conflicto no puede modificar datos de perfil.");
+        if(status==="applied"){
+          if(operation.action==="upsert"){
+            if(puts.length!==1||deletes.length!==0||puts[0]?.kind!==expectedKind||stable(puts[0]?.item)!==stable(operation.payload))throw new Error("La escritura no coincide exactamente con la operación autenticada.");
+            if(operation.entity==="record"&&operation.payload.id!==expectedId)throw new Error("El registro autenticado tiene un ID físico inválido.");
+          }else if(puts.length!==0||deletes.length!==1||deletes[0]?.kind!==expectedKind||deletes[0]?.id!==expectedId){
+            throw new Error("La eliminación no coincide exactamente con la operación autenticada.");
+          }
+        }
+        const result=await this.base.applyProfileMutationWithInbox({puts,deletes,inboxUpdate:{id:profileId+"::"+opId,expectedOpId:opId,expectedProfileId:profileId,expectedPacketFingerprint:capability.fingerprint,status}});
+        return result;
+      }
     });
   }
   async reserveMutationClock(requestedProfileId,entityId,deviceId,observedClock=null) {
@@ -475,7 +495,7 @@ export class FamilyVaultRuntime {
     const result=await authenticateFamilyVaultInboxRows({profileId,rows,profileKey});
     if(this.state!=="ready"||this.activeProfileId!==profileId) throw new Error("El perfil activo cambió durante la autenticación.");
     const byId=new Map(rows.map(row=>[row.opId,row]));
-    for(const item of result)this.authenticatedInboxOps.set(profileId+"::"+item.inboxOpId,stable(byId.get(item.inboxOpId)?.packet));
+    for(const item of result)this.authenticatedInboxOps.set(profileId+"::"+item.inboxOpId,{fingerprint:stable(byId.get(item.inboxOpId)?.packet),operation:item.operation});
     return result;
   }
   getStorage() {
