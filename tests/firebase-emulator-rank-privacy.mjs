@@ -37,7 +37,7 @@ try {
   }));
   console.log("RANK_DIAGNOSTIC profile-only create: PASS");
   await assertSucceeds((await import("firebase/firestore")).setDoc(
-    doc(owner, "rankAliases/" + probeKey + "/privateOwners/rank-owner"), {
+    doc(owner, "rankAliases/" + probeKey + "/privateOwners/owner"), {
       uid: "rank-owner", profileId: "probe", aliasKey: probeKey,
       ownerToken: probeToken, updatedAt: serverTimestamp()
     }
@@ -54,7 +54,7 @@ try {
   const token = "11111111-2222-4333-8444-555555555555";
   const publicRef = doc(owner, "rankAliases/" + aliasKey);
   const identityRef = doc(owner, "users/rank-owner/rankProfiles/owner");
-  const privateRef = doc(owner, "rankAliases/" + aliasKey + "/privateOwners/rank-owner");
+  const privateRef = doc(owner, "rankAliases/" + aliasKey + "/privateOwners/owner");
 
   await assertSucceeds((await import("firebase/firestore")).setDoc(identityRef, {
     alias: "erick_test", aliasKey, ownerToken: token, profileId: "owner",
@@ -74,8 +74,8 @@ try {
   assert.equal("ownerToken" in publicSnapshot.data(), false);
   assert.equal("profileId" in publicSnapshot.data(), false);
 
-  await assertSucceeds(getDoc(doc(owner, "rankAliases/" + aliasKey + "/privateOwners/rank-owner")));
-  await assertFails(getDoc(doc(stranger, "rankAliases/" + aliasKey + "/privateOwners/rank-owner")));
+  await assertSucceeds(getDoc(doc(owner, "rankAliases/" + aliasKey + "/privateOwners/owner")));
+  await assertFails(getDoc(doc(stranger, "rankAliases/" + aliasKey + "/privateOwners/owner")));
   await assertFails(getDoc(doc(anonymous, "rankAliases/" + aliasKey)));
 
   // Knowing the public alias and its former ownership token must not let
@@ -85,7 +85,7 @@ try {
     alias: "erick_test", aliasKey, ownerToken: token, profileId: "owner",
     updatedAt: serverTimestamp()
   });
-  takeover.set(doc(stranger, "rankAliases/" + aliasKey + "/privateOwners/rank-stranger"), {
+  takeover.set(doc(stranger, "rankAliases/" + aliasKey + "/privateOwners/owner"), {
     uid: "rank-stranger", profileId: "owner", aliasKey, ownerToken: token,
     updatedAt: serverTimestamp()
   });
@@ -116,7 +116,7 @@ try {
     alias: "legacy_rank", aliasKey: legacyKey, ownerToken: legacyToken,
     profileId: "legacy-owner", updatedAt: serverTimestamp()
   });
-  legacyOwner.set(doc(owner, "rankAliases/" + legacyKey + "/privateOwners/rank-owner"), {
+  legacyOwner.set(doc(owner, "rankAliases/" + legacyKey + "/privateOwners/owner"), {
     uid: "rank-owner", profileId: "legacy-owner", aliasKey: legacyKey,
     ownerToken: legacyToken, updatedAt: serverTimestamp()
   });
@@ -129,7 +129,7 @@ try {
   try { await assertSucceeds(legacyPublic.commit()); console.log("RANK_DIAGNOSTIC legacy public cleanup: PASS"); } catch (error) { console.error("RANK_DIAGNOSTIC legacy public cleanup failed:", error?.message || error); throw error; }
   const migratedLegacy = await assertSucceeds(getDoc(doc(stranger, "rankAliases/" + legacyKey)));
   assert.equal("ownerToken" in migratedLegacy.data(), false);
-  await assertFails(getDoc(doc(stranger, "rankAliases/" + legacyKey + "/privateOwners/rank-owner")));
+  await assertFails(getDoc(doc(stranger, "rankAliases/" + legacyKey + "/privateOwners/owner")));
 
   // Register the replacement first, then retire the old reservation in a
   // second batch. The old alias remains safely reserved if cleanup is retried.
@@ -142,7 +142,7 @@ try {
   }));
   console.log("RANK_DIAGNOSTIC rename profile identity: PASS");
   const rename = writeBatch(owner);
-  rename.set(doc(owner, "rankAliases/" + nextKey + "/privateOwners/rank-owner"), {
+  rename.set(doc(owner, "rankAliases/" + nextKey + "/privateOwners/owner"), {
     uid: "rank-owner", profileId: "owner", aliasKey: nextKey, ownerToken: nextToken,
     updatedAt: serverTimestamp()
   });
