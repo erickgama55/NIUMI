@@ -68,6 +68,11 @@ try {
     alias: "erick_test", aliasKey, createdAt: serverTimestamp()
   }));
   console.log("RANK_DIAGNOSTIC staged initial registration: PASS");
+  await assertSucceeds((await import("firebase/firestore")).setDoc(privateRef, {
+    uid: "rank-owner", profileId: "owner", aliasKey, ownerToken: token,
+    updatedAt: serverTimestamp()
+  }));
+  console.log("RANK_DIAGNOSTIC owner can refresh existing private claim: PASS");
 
   const publicSnapshot = await assertSucceeds(getDoc(doc(stranger, "rankAliases/" + aliasKey)));
   assert.equal(publicSnapshot.data().alias, "erick_test");
