@@ -69,6 +69,7 @@ export function createIndexedDbFamilyVaultInboxAdapter(db) {
         meta.put({id:cursorId(profileId),value:cursor ?? null});
       } catch (error) {
         try { tx.abort(); } catch {}
+        try { await done; } catch {}
         throw error;
       }
       await done;
