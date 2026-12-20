@@ -671,12 +671,17 @@ async function publishRankAlias(alias,profileId){
   })
  ]);
  const previous=identitySnapshot.exists()?identitySnapshot.data():null;
- const legacyOwner=publicSnapshot.exists()&&(!ownerSnapshot||!ownerSnapshot.exists())&&!!previous&&
-  publicSnapshot.data().ownerToken===previous.ownerToken&&
-  publicSnapshot.data().profileId===profileId&&publicSnapshot.data().aliasKey===aliasKey;
- if(publicSnapshot.exists()&&!legacyOwner&&(!previous||!ownerSnapshot||!ownerSnapshot.exists()||
-    ownerSnapshot.data().uid!==uid||ownerSnapshot.data().profileId!==profileId||
-    ownerSnapshot.data().ownerToken!==previous.ownerToken||ownerSnapshot.data().aliasKey!==aliasKey)) {
+ if(publicSnapshot.exists()&&(!ownerSnapshot||!ownerSnapshot.exists())){
+  const legacy=publicSnapshot.data();
+  if(typeof legacy.ownerToken==="string"&&typeof legacy.profileId==="string"){
+   await setDoc(publicRef,{alias:legacy.alias,aliasKey,createdAt:legacy.createdAt});
+   throw new Error("Este alias antiguo sigue reservado. Por seguridad retiramos sus credenciales públicas; elige otro alias. La recuperación del alias requiere una migración asistida.");
+  }
+  throw new Error("Ese alias ya está ocupado. Elige otro.");
+ }
+ if(publicSnapshot.exists()&&(!previous||ownerSnapshot.data().uid!==uid||
+    ownerSnapshot.data().profileId!==profileId||ownerSnapshot.data().ownerToken!==previous.ownerToken||
+    ownerSnapshot.data().aliasKey!==aliasKey)) {
   throw new Error("Ese alias ya está ocupado. Elige otro.");
  }
  const ownerToken=previous?.ownerToken||crypto.randomUUID();
@@ -689,7 +694,7 @@ async function publishRankAlias(alias,profileId){
  // Stage 2: establish private ownership, then publish display-only fields.
  // The owner document is written first because the public rule verifies it.
  await setDoc(ownerRef,{uid,profileId,aliasKey,ownerToken,updatedAt:serverTimestamp()});
- if(!publicSnapshot.exists()||legacyOwner){
+ if(!publicSnapshot.exists()){
   await setDoc(publicRef,{alias:registeredAlias,aliasKey,createdAt:publicSnapshot.exists()?publicSnapshot.data().createdAt:serverTimestamp()});
  }
  // Stage 3: retire the previous reservation after the new alias is active.
