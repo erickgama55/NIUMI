@@ -450,7 +450,8 @@ export class FamilyVaultRuntime {
     return Object.freeze({
       getInboxCursor:async requestedProfileId=>{assertActive();if(requestedProfileId!==profileId)throw new Error("Acceso al inbox de otro perfil bloqueado.");return adapter.getInboxCursor(profileId);},
       acceptInboxAndCursor:async(requestedProfileId,rows,cursor)=>{assertActive();if(requestedProfileId!==profileId)throw new Error("Acceso al inbox de otro perfil bloqueado.");return adapter.acceptInboxAndCursor(profileId,rows,cursor);},
-      listInbox:async(requestedProfileId,limit)=>{assertActive();if(requestedProfileId!==profileId)throw new Error("Acceso al inbox de otro perfil bloqueado.");return adapter.listInbox(profileId,limit);}
+      listInbox:async(requestedProfileId,limit)=>{assertActive();if(requestedProfileId!==profileId)throw new Error("Acceso al inbox de otro perfil bloqueado.");return adapter.listInbox(profileId,limit);},
+      commitInboxMutation:async(requestedProfileId,{puts=[],deletes=[],opId,status}={})=>{assertActive();if(requestedProfileId!==profileId)throw new Error("Acceso al inbox de otro perfil bloqueado.");if(typeof opId!=="string"||!["applied","ignored","conflict"].includes(status))throw new Error("Confirmación de inbox inválida.");return this.base.applyProfileMutationWithInbox({puts,deletes,inboxUpdate:{id:profileId+"::"+opId,expectedOpId:opId,status}});}
     });
   }
   async reserveMutationClock(requestedProfileId,entityId,deviceId,observedClock=null) {
