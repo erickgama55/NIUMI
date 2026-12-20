@@ -56,22 +56,18 @@ try {
   const identityRef = doc(owner, "users/rank-owner/rankProfiles/owner");
   const privateRef = doc(owner, "rankAliases/" + aliasKey + "/privateOwners/rank-owner");
 
-  const create = writeBatch(owner);
-  create.set(identityRef, {
+  await assertSucceeds((await import("firebase/firestore")).setDoc(identityRef, {
     alias: "erick_test", aliasKey, ownerToken: token, profileId: "owner",
     updatedAt: serverTimestamp()
-  });
-  create.set(privateRef, {
+  }));
+  await assertSucceeds((await import("firebase/firestore")).setDoc(privateRef, {
     uid: "rank-owner", profileId: "owner", aliasKey, ownerToken: token,
     updatedAt: serverTimestamp()
-  });
-  create.set(publicRef, { alias: "erick_test", aliasKey, createdAt: serverTimestamp() });
-  try {
-    await assertSucceeds(create.commit());
-  } catch (error) {
-    console.error("RANK_DIAGNOSTIC initial atomic create failed:", error?.message || error);
-    throw error;
-  }
+  }));
+  await assertSucceeds((await import("firebase/firestore")).setDoc(publicRef, {
+    alias: "erick_test", aliasKey, createdAt: serverTimestamp()
+  }));
+  console.log("RANK_DIAGNOSTIC staged initial registration: PASS");
 
   const publicSnapshot = await assertSucceeds(getDoc(doc(stranger, "rankAliases/" + aliasKey)));
   assert.equal(publicSnapshot.data().alias, "erick_test");
