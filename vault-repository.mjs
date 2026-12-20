@@ -71,8 +71,9 @@ export class EncryptedVaultRepository {
       if(!ALLOWED.has(kind)||typeof id!=="string"||!id.trim()||id.length>512) throw new Error("Eliminación de lote inválida.");
       return {store:STORE[kind],id};
     });
-    await this.adapter.applyBatchWithInbox({puts:encryptedPuts,deletes:safeDeletes,inboxUpdate});
-    return {puts:encryptedPuts.length,deletes:safeDeletes.length,status:inboxUpdate.status};
+    const committed=await this.adapter.applyBatchWithInbox({puts:encryptedPuts,deletes:safeDeletes,inboxUpdate});
+    return {puts:encryptedPuts.length,deletes:safeDeletes.length,status:committed?.status||inboxUpdate.status,
+      idempotent:committed?.idempotent===true};
   }
   async get(kind,id){
     this.#assert(); if(!ALLOWED.has(kind)||typeof id!=='string') throw new Error('Consulta inválida.');
