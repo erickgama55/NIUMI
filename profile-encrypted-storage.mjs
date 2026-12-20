@@ -317,6 +317,8 @@ export const PROFILE_ENCRYPTED_STORAGE_INFO = Object.freeze({
   recordCipher: "AES-256-GCM",
   preferenceCipher: "AES-256-GCM",
   outboxCipher: "AES-256-GCM",
+  causalMetadata: "per-entity-vector-clock",
+  requiresPersistentDeviceIdentity: true,
   requiresIndependentProfileKey: true,
   refusesPlaintextProfileRows: true,
   integratedIntoApplication: false
