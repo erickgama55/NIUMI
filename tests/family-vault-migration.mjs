@@ -84,6 +84,20 @@ assert.equal(new Set(storedRecords.map(x=>x.id)).size,2);
 assert.ok(storedRecords.every(x=>x.familyEncrypted===true&&x.packet));
 assert.ok(storedRecords.every(x=>!JSON.stringify(x).includes('"food"')));
 
+// pendingDeletes is a legacy, unnamespaced list. With multiple profiles
+// it cannot be attributed safely; migration must stop before writing staging.
+const ambiguousPendingDeletes=new MemoryMigrationAdapter({
+  ...source,
+  prefs:[...source.prefs,{key:"pendingDeletes",value:["removed-owner-or-paty"]}]
+});
+await assert.rejects(
+  ()=>migrateLegacyDataToFamilyVault({adapter:ambiguousPendingDeletes,profiles,keyResolver,familyVaultKey}),
+  /pendingDeletes requiere migración específica/
+);
+assert.equal((await ambiguousPendingDeletes.readAll("familyVaultRecords")).length,0);
+assert.equal((await ambiguousPendingDeletes.readAll("familyVaultPreferences")).length,0);
+assert.equal((await ambiguousPendingDeletes.readAll("familyVaultOutbox")).length,0);
+
 // An outbox delete with no profile is ambiguous and must not be assigned to owner.
 const ambiguousDelete=new MemoryMigrationAdapter({...source,outbox:[{opId:"record:delete",entity:"record",action:"delete",id:"x"}]});
 await assert.rejects(()=>migrateLegacyDataToFamilyVault({adapter:ambiguousDelete,profiles,keyResolver,familyVaultKey}),/sin perfil explícito/);
