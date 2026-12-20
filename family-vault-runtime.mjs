@@ -12,6 +12,7 @@ import { VaultStorageService } from "./vault-storage.mjs";
 import { ProfileEncryptedStorage } from "./profile-encrypted-storage.mjs";
 import { createIndexedDbFamilyVaultInboxAdapter } from "./indexeddb-family-vault-inbox-adapter.mjs";
 import { authenticateFamilyVaultInboxRows } from "./family-vault-inbox-authentication.mjs";
+import { reserveFamilyVaultVectorClock } from "./family-vault-vector-clock-store.mjs";
 import { FamilyProfileKeyring, familyProfileDescriptorsFromState, addFamilyProfileWithDataKey } from "./family-profile-keyring.mjs";
 import { authenticateFamilyAdmin, authenticateFamilyProfile } from "./family-profiles.mjs";
 
@@ -172,9 +173,11 @@ async function commitRollback(db,expectedFingerprint) {
 }
 
 export class FamilyVaultRuntime {
-  constructor({db}) {
+  constructor({db,deviceId}) {
     if(!db||typeof db.transaction!=="function") throw new TypeError("Se requiere IndexedDB abierta.");
+    if(typeof deviceId!=="string"||!/^[A-Za-z0-9_-]{8,128}$/.test(deviceId)) throw new TypeError("Se requiere un identificador estable del dispositivo.");
     this.db=db;
+    this.deviceId=deviceId;
     this.repository=null;
     this.base=null;
     this.keyring=null;
@@ -271,7 +274,8 @@ export class FamilyVaultRuntime {
     this.familyVaultKey=prepared.keyring.familyVaultKey; this.activeProfileId=profileId;
     this.profiles=[{id:"owner",name:"Perfil principal"},...prepared.familyAccessState.profiles.map(profile=>({id:profile.id,name:profile.name}))];
     this.storage=new ProfileEncryptedStorage({base:this.base,activeProfileId:()=>this.activeProfileId,
-      keyResolver:id=>this.keyring.getKey(id),canReadInternalPreference:()=>this.activeProfileId==="owner"});
+      keyResolver:id=>this.keyring.getKey(id),canReadInternalPreference:()=>this.activeProfileId==="owner",
+      deviceId:this.deviceId,clockResolver:(profileId,entityId,deviceId,observedClock)=>this.reserveMutationClock(profileId,entityId,deviceId,observedClock)});
     this.state="ready";
   }
   /**
@@ -411,6 +415,14 @@ export class FamilyVaultRuntime {
       acceptInboxAndCursor:async(requestedProfileId,rows,cursor)=>{assertActive();if(requestedProfileId!==profileId)throw new Error("Acceso al inbox de otro perfil bloqueado.");return adapter.acceptInboxAndCursor(profileId,rows,cursor);},
       listInbox:async(requestedProfileId,limit)=>{assertActive();if(requestedProfileId!==profileId)throw new Error("Acceso al inbox de otro perfil bloqueado.");return adapter.listInbox(profileId,limit);}
     });
+  }
+  async reserveMutationClock(requestedProfileId,entityId,deviceId,observedClock=null) {
+    if(this.state!=="ready"||!this.activeProfileId) throw new Error("Desbloquea primero la bóveda familiar.");
+    if(requestedProfileId!==this.activeProfileId||deviceId!==this.deviceId) throw new Error("No se puede reservar un reloj para otro perfil o dispositivo.");
+    const profileId=this.activeProfileId;
+    const clock=await reserveFamilyVaultVectorClock(this.db,{profileId,entityId,deviceId,observedClock});
+    if(this.state!=="ready"||this.activeProfileId!==profileId) throw new Error("El perfil activo cambió durante la reserva del reloj.");
+    return clock;
   }
   /**
    * Authenticates opaque inbox rows with the active profile's independent key.
