@@ -44,6 +44,7 @@ try {
   // The known plaintext sentinel must never appear in the stored document.
   const encryptedRecord = {
     id: "record-001",
+    logicalId: "record-001",
     profileId: "owner",
     kind: "family-encrypted-v1",
     familyEncrypted: true,
