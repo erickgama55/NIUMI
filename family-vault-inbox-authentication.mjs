@@ -87,6 +87,7 @@ export const FAMILY_VAULT_INBOX_AUTHENTICATION=Object.freeze({
   version:1,
   authenticatesProfileEnvelope:true,
   validatesOperationIdentity:true,
+  validatesCausalMetadata:true,
   persistsPlaintext:false,
   appliesDomainMutation:false,
   acknowledgesInbox:false
