@@ -15,7 +15,7 @@ class FakeRequest {}
 class FakeDB {
   constructor() {
     this.stores=new Map();
-    for(const name of ["profileVaultRecords","profileVaultPreferences","profileVaultOutbox","familyRestoreVaultRecords","familyRestoreVaultPreferences","familyRestoreVaultOutbox","vaultMeta"]) this.stores.set(name,new Map());
+    for(const name of ["profileVaultRecords","profileVaultPreferences","profileVaultOutbox","profileVaultInbox","familyRestoreVaultRecords","familyRestoreVaultPreferences","familyRestoreVaultOutbox","vaultMeta"]) this.stores.set(name,new Map());
     this.objectStoreNames={contains:name=>this.stores.has(name)};
   }
   transaction(names,mode) {
@@ -119,6 +119,11 @@ const newMember=await runtime.unlockProfile({familyVaultKey:family.key,profileId
 assert.equal(newMember.profileId,added.id);
 assert.deepEqual(await runtime.getStorage().allRecords(),[]);
 await runtime.unlockProfile({familyVaultKey:family.key,profileId:"owner",pin:"135790"});
+const inboxAdapter=runtime.getInboxAdapter();
+await inboxAdapter.acceptInboxAndCursor("owner",[],"owner-cursor");
+assert.equal(await inboxAdapter.getInboxCursor("owner"),"owner-cursor");
+await assert.rejects(()=>inboxAdapter.listInbox("paty"),/otro perfil/);
+
 assert.equal(activated.counts.records,2);
 assert.deepEqual((await runtime.getStorage().allRecords()).map(x=>x.data.privateFor),["owner"]);
 assert.ok(await runtime.getStorage().getPreference("_familyAccessState"),"Owner admin must read family access metadata.");
