@@ -55,7 +55,7 @@ function assertBase(base) {
   }
 }
 export class ProfileEncryptedStorage {
-  constructor({ base, activeProfileId = () => "owner", keyResolver, canReadInternalPreference = () => false }) {
+  constructor({ base, activeProfileId = () => "owner", keyResolver, canReadInternalPreference = () => false, deviceId, clockResolver }) {
     assertBase(base);
     if (typeof activeProfileId !== "function" || typeof keyResolver !== "function" || typeof canReadInternalPreference !== "function") {
       throw new TypeError("Se requiere perfil activo, resolvedor de claves y política de preferencias internas.");
@@ -63,7 +63,15 @@ export class ProfileEncryptedStorage {
     this.base = base;
     this.activeProfileId = activeProfileId;
     this.keyResolver = keyResolver;
+    if(typeof deviceId!=="string"||!/^[A-Za-z0-9_-]{8,128}$/.test(deviceId)||typeof clockResolver!=="function") throw new TypeError("Se requiere un identificador estable de dispositivo y un reservador persistente de relojes.");
     this.canReadInternalPreference = canReadInternalPreference;
+    this.deviceId=deviceId;
+    this.clockResolver=clockResolver;
+  }
+  async #nextClock(profileId,entity,id,observedClock=null) {
+    const clock=await this.clockResolver(profileId,`${entity}:${id}`,this.deviceId,observedClock);
+    if(!clock||typeof clock!=="object"||Array.isArray(clock)) throw new Error("No se pudo reservar el reloj vectorial de la mutación.");
+    return {deviceId:this.deviceId,clock};
   }
   async #key(profileId) {
     assertProfileId(profileId);
@@ -82,8 +90,9 @@ export class ProfileEncryptedStorage {
     const stored={id:storedId,logicalId:record.id,kind:ENCRYPTED_KIND,profileId,familyEncrypted:true,
       data:{[PREF_MARKER]:packet},createdAt:record.createdAt||new Date().toISOString(),
       updatedAt:record.updatedAt||new Date().toISOString(),source:"profile-encrypted"};
+    const causal=await this.#nextClock(profileId,"record",record.id);
     const outbox=await this.#encodeOutbox({opId:newMutationId(),entity:"record",action:"upsert",id:record.id,
-      profileId,payload:stored,updatedAt:stored.updatedAt,createdAt:new Date().toISOString()},profileId);
+      profileId,payload:stored,updatedAt:stored.updatedAt,createdAt:new Date().toISOString(),...causal},profileId);
     await this.base.applyProfileMutation({puts:[{kind:"records",item:stored},{kind:"outbox",item:outbox}]});
     return stored;
   }
@@ -121,9 +130,10 @@ export class ProfileEncryptedStorage {
       const stored={id:storedId,logicalId:value.id,kind:ENCRYPTED_KIND,profileId:active,familyEncrypted:true,
         data:{[PREF_MARKER]:packet},createdAt:value.createdAt||now,updatedAt,source:"profile-encrypted"};
       puts.push({kind:"records",item:stored});
+      const causal=await this.#nextClock(active,"record",value.id);
       puts.push({kind:"outbox",item:await this.#encodeOutbox({
         opId:newMutationId(),entity:"record",action:"upsert",id:value.id,profileId:active,
-        payload:stored,updatedAt,createdAt:now
+        payload:stored,updatedAt,createdAt:now,...causal
       },active)});
     }
     for(const pref of preferences) {
@@ -138,9 +148,10 @@ export class ProfileEncryptedStorage {
       const packet=await encryptFamilyProfileValue(active,"preferences",pref.key,pref.value,key);
       const row={key:pref.key,value:{[PREF_MARKER]:true,packet},updatedAt};
       puts.push({kind:"preferences",item:row});
+      const causal=await this.#nextClock(active,"preference",pref.key);
       puts.push({kind:"outbox",item:await this.#encodeOutbox({
         opId:newMutationId(),entity:"preference",action:"upsert",id:pref.key,
-        profileId:active,payload:row,updatedAt,createdAt:now
+        profileId:active,payload:row,updatedAt,createdAt:now,...causal
       },active)});
     }
     for(const operation of outbox) {
@@ -199,8 +210,9 @@ export class ProfileEncryptedStorage {
     const visible=await this.getRecord(id);
     if(!visible) throw new Error("No puedes eliminar un registro que no pertenece al perfil activo.");
     const active=this.activeProfileId(),updatedAt=new Date().toISOString();
+    const causal=await this.#nextClock(active,"record",id);
     const outbox=await this.#encodeOutbox({opId:newMutationId(),entity:"record",action:"delete",id,
-      profileId:active,updatedAt,createdAt:updatedAt},active);
+      profileId:active,updatedAt,createdAt:updatedAt,...causal},active);
     await this.base.applyProfileMutation({deletes:[{kind:"records",id:physicalId(active,id)}],
       puts:[{kind:"outbox",item:outbox}]});
   }
@@ -236,8 +248,9 @@ export class ProfileEncryptedStorage {
     const cryptoKey=await this.#key(profileId);
     const packet=await encryptFamilyProfileValue(profileId,"preferences",key,value,cryptoKey);
     const row={key,value:{[PREF_MARKER]:true,packet},updatedAt};
+    const causal=await this.#nextClock(profileId,"preference",key);
     const outbox=await this.#encodeOutbox({opId:newMutationId(),entity:"preference",action:"upsert",id:key,
-      profileId,payload:row,updatedAt,createdAt:updatedAt},profileId);
+      profileId,payload:row,updatedAt,createdAt:updatedAt,...causal},profileId);
     await this.base.applyProfileMutation({puts:[{kind:"preferences",item:row},{kind:"outbox",item:outbox}]});
     return row;
   }
