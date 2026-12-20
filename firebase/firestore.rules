@@ -36,7 +36,7 @@ service cloud.firestore {
             && row.get('id', '') is string
             && row.get('id', '').matches('^' + profileId + '::')
             && row.get('documentId', '') == recordId
-            && recordId.startsWith('profile:' + profileId + ':record:')
+            && recordId.matches('^profile:' + profileId + ':record:')
             && packet is map
             && packet.get('application', '') == 'NIUMI-FAMILY-DATA'
             && packet.get('version', 0) == 1
