@@ -201,18 +201,14 @@ service cloud.firestore {
         && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/owner).data.profileId))
         && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/owner).data.profileId)).data.aliasKey == aliasKey
         && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/owner).data.profileId)).data.ownerToken == getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/owner).data.ownerToken;
+      // Legacy cleanup only: anyone active may remove leaked credentials, but
+      // cannot change or claim the public alias while doing so.
       allow update: if activeMember('niumioax-main')
-        && resource.data.ownerToken is string
+        && resource.data.keys().hasAll(['ownerToken', 'profileId'])
         && request.resource.data.keys().hasOnly(['alias', 'aliasKey', 'createdAt'])
         && request.resource.data.alias == resource.data.alias
         && request.resource.data.aliasKey == aliasKey
-        && request.resource.data.createdAt == resource.data.createdAt
-        && exists(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(resource.data.profileId))
-        && get(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(resource.data.profileId)).data.ownerToken == resource.data.ownerToken
-        && existsAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/owner)
-        && getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/owner).data.ownerToken == resource.data.ownerToken
-        && getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/owner).data.profileId == resource.data.profileId;
-        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(resource.data.profileId)).data.aliasKey == aliasKey;
+        && request.resource.data.createdAt == resource.data.createdAt;
       allow delete: if activeMember('niumioax-main')
         && exists(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/owner)
         && get(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/owner).data.uid == request.auth.uid
@@ -237,10 +233,7 @@ service cloud.firestore {
         && request.resource.data.ownerToken.size() == 36
         && request.resource.data.updatedAt is timestamp
         && request.resource.data.keys().hasOnly(['uid', 'profileId', 'aliasKey', 'ownerToken', 'updatedAt'])
-        && (!exists(/databases/$(database)/documents/rankAliases/$(aliasKey))
-          || (get(/databases/$(database)/documents/rankAliases/$(aliasKey)).data.keys().hasAll(['ownerToken', 'profileId'])
-            && get(/databases/$(database)/documents/rankAliases/$(aliasKey)).data.ownerToken == request.resource.data.ownerToken
-            && get(/databases/$(database)/documents/rankAliases/$(aliasKey)).data.profileId == request.resource.data.profileId))
+        && !exists(/databases/$(database)/documents/rankAliases/$(aliasKey))
         && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(request.resource.data.profileId))
         && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(request.resource.data.profileId)).data.aliasKey == aliasKey
         && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(request.resource.data.profileId)).data.ownerToken == request.resource.data.ownerToken;
