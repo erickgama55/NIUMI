@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - feature/niumi-3.3-integral-wellbeing
+      - feat/family-vault-atomic-inbox-commit
   pull_request:
     branches:
       - main

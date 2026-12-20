@@ -92,7 +92,7 @@ assert.ok(plan.outbox.every(x=>!JSON.stringify(x).includes("avena")&&!JSON.strin
 
 const base=new FacadeBase(plan);
 let active="owner";
-const facade=new ProfileEncryptedStorage({base,activeProfileId:()=>active,keyResolver});
+const facade=new ProfileEncryptedStorage({base,activeProfileId:()=>active,keyResolver,deviceId:"cutover-test-device",clockResolver:async(_profileId,_entityId,deviceId,observedClock=null)=>({...observedClock,[deviceId]:Math.max(0,observedClock?.[deviceId]||0)+1})});
 assert.deepEqual((await facade.getRecord("shared")).data,{food:"avena",protein:12});
 assert.deepEqual(await facade.getPreference("profile:owner:settings"),{theme:"dark"});
 assert.equal((await facade.allOutbox()).length,2);
