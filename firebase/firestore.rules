@@ -16,6 +16,49 @@ service cloud.firestore {
       return activeMember(groupId)
         && get(memberPath(groupId, request.auth.uid)).data.role == 'admin';
     }
+    // Family profile data must be opaque AES-GCM envelopes. This prevents
+    // an authenticated client from accidentally syncing legacy plaintext.
+    function validFamilyPacket(packet, profileId, store, logicalId) {
+      return packet is map
+        && packet.application == 'NIUMI-FAMILY-DATA'
+        && packet.version == 1
+        && packet.profileId == profileId
+        && packet.store == store
+        && packet.recordId == logicalId
+        && packet.envelope is map
+        && packet.envelope.iv is string
+        && packet.envelope.data is string;
+    }
+    function encryptedFamilyRecord() {
+      let data = request.resource.data;
+      return data.familyEncrypted == true
+        && data.profileId is string
+        && data.logicalId is string
+        && data.data is map
+        && data.data.keys().hasOnly(['__niumiFamilyEncryptedV1'])
+        && data.data.__niumiFamilyEncryptedV1 is map
+        && validFamilyPacket(
+          data.data.__niumiFamilyEncryptedV1,
+          data.profileId,
+          'records',
+          data.logicalId
+        );
+    }
+    function encryptedFamilyPreference() {
+      let value = request.resource.data.value;
+      let packet = value.__niumiFamilyEncryptedV1;
+      return value is map
+        && value.keys().hasOnly(['__niumiFamilyEncryptedV1'])
+        && packet is map
+        && packet.application == 'NIUMI-FAMILY-DATA'
+        && packet.version == 1
+        && packet.profileId is string
+        && packet.store == 'preferences'
+        && packet.recordId == request.resource.data.key
+        && packet.envelope is map
+        && packet.envelope.iv is string
+        && packet.envelope.data is string;
+    }
     function invitationPath(groupId, inviteId) {
       return /databases/$(database)/documents/groups/$(groupId)/invitations/$(inviteId);
     }
@@ -136,10 +179,16 @@ service cloud.firestore {
     // Explicit private collections used by the current app and Fito Worker.
     // Avoid a recursive wildcard here: it would overlap the stricter consent rule above.
     match /users/{uid}/records/{recordId} {
-      allow read, write: if signedIn() && request.auth.uid == uid && activeMember('niumioax-main');
+      allow read: if signedIn() && request.auth.uid == uid && activeMember('niumioax-main');
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && activeMember('niumioax-main') && encryptedFamilyRecord();
+      allow delete: if signedIn() && request.auth.uid == uid && activeMember('niumioax-main');
     }
     match /users/{uid}/preferences/{preferenceId} {
-      allow read, write: if signedIn() && request.auth.uid == uid && activeMember('niumioax-main');
+      allow read: if signedIn() && request.auth.uid == uid && activeMember('niumioax-main');
+      allow create, update: if signedIn() && request.auth.uid == uid
+        && activeMember('niumioax-main') && encryptedFamilyPreference();
+      allow delete: if signedIn() && request.auth.uid == uid && activeMember('niumioax-main');
     }
     match /users/{uid}/devices/{deviceId} {
       allow read, write: if signedIn() && request.auth.uid == uid && activeMember('niumioax-main');
