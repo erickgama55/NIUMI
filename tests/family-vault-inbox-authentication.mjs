@@ -35,4 +35,7 @@ await assert.rejects(()=>authenticateFamilyVaultInboxRows({profileId:"owner",row
 const badOperation={...operation,profileId:"paty"};
 const badPacket=await encryptFamilyProfileValue("owner","outbox",opId,badOperation,profileKey);
 await assert.rejects(()=>authenticateFamilyVaultInboxRows({profileId:"owner",rows:[{...row,packet:badPacket}],profileKey}),/esquema familiar/);
+const legacyOperation={...operation};delete legacyOperation.clock;delete legacyOperation.deviceId;
+const legacyPacket=await encryptFamilyProfileValue("owner","outbox",opId,legacyOperation,profileKey);
+await assert.rejects(()=>authenticateFamilyVaultInboxRows({profileId:"owner",rows:[{...row,packet:legacyPacket}],profileKey}),/esquema familiar/);
 console.log("NIÚMI family inbox authenticated processing boundary: PASS");
