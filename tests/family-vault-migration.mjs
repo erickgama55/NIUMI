@@ -116,6 +116,21 @@ const deleteRow=resolvedOutbox.find(row=>row.profileId==="owner"&&row.logicalId=
 assert.ok(deleteRow&&deleteRow.familyEncrypted===true);
 assert.ok(!(await resolvedPendingDeletes.readAll("familyVaultPreferences")).some(row=>row.logicalId==="pendingDeletes"));
 
+// A legacy pending delete must not create a second tombstone for an ID
+// already represented in the durable outbox.
+const duplicatePendingDelete=new MemoryMigrationAdapter({
+  ...source,
+  prefs:[...source.prefs,{key:"pendingDeletes",value:["removed"],updatedAt:"2026-12-18T10:00:00.000Z"}]
+});
+await assert.rejects(
+  ()=>migrateLegacyDataToFamilyVault({
+    adapter:duplicatePendingDelete,profiles,keyResolver,familyVaultKey,
+    pendingDeletesProfileId:"owner"
+  }),
+  /duplica una operación de borrado existente/
+);
+assert.equal((await duplicatePendingDelete.readAll("familyVaultOutbox")).length,0);
+
 // An outbox delete with no profile is ambiguous and must not be assigned to owner.
 const ambiguousDelete=new MemoryMigrationAdapter({...source,outbox:[{opId:"record:delete",entity:"record",action:"delete",id:"x"}]});
 await assert.rejects(()=>migrateLegacyDataToFamilyVault({adapter:ambiguousDelete,profiles,keyResolver,familyVaultKey}),/sin perfil explícito/);
