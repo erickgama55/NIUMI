@@ -150,9 +150,8 @@ service cloud.firestore {
     match /users/{uid}/rankProfiles/{profileId} {
       allow get: if signedIn() && request.auth.uid == uid;
       allow list: if false;
-      // Profile identity is private and self-owned. Cross-document consistency
-      // is enforced by the public alias and private-owner rules, avoiding
-      // circular getAfter() dependencies during atomic batch writes.
+      // Profile identity is private and self-owned. The staged flow is validated by the public-alias and private-owner rules,
+      // without circular getAfter() dependencies.
       allow create: if signedIn()
         && request.auth.uid == uid
         && activeMember('niumioax-main')
