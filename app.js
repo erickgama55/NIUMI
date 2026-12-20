@@ -51,6 +51,7 @@ import { createFamilyVaultBackupEnvelope, prepareFamilyVaultBackupRestore } from
 import { persistFamilyVaultRestorePlan, createIndexedDbFamilyVaultRestoreRepository } from "./family-vault-restore-persistence.mjs";
 import { createVaultLifecycle } from "./vault-lifecycle.mjs";
 import { resolvePendingVaultOwnership } from "./vault-pending-ownership.mjs";
+import { assertFamilyVaultLegacyCloudSyncAllowed } from "./family-vault-sync-policy.mjs";
 import { authenticateFamilyAdmin, resetFamilyProfilePin } from "./family-profiles.mjs";
 import { FamilyProfileKeyring, createFamilyAccessWithOwner, addFamilyProfileWithDataKey, ensureFamilyProfileDataKeys, familyProfileDescriptorsFromState } from "./family-profile-keyring.mjs";
 
@@ -80,7 +81,7 @@ const NIUMI_GROUP_ID="niumioax-main";
 const APP_VERSION="3.3.0-integral-wellbeing",DB="niumi_integral_10",VER=10,STORE="records",PREF="prefs",OUTBOX="outbox",VAULT="vaultMeta";
 let vaultDescriptor=null,vaultSessionKey=null,vaultRuntime=null,vaultRememberDeviceUntil=null,vaultPlaintextPurged=false,vaultLifecycle=null,vaultVisibilityHandler=null,vaultPageHideHandler=null,vaultShield=null,vaultRestorePlan=null;
 function encryptedStorage(){if(!vaultDescriptor)return null;if(!vaultRuntime)throw new Error("La bóveda está configurada pero no está disponible. Se bloqueó el acceso sin usar datos en texto claro.");return vaultRuntime.getStorage();}
-function assertLegacyCloudSyncAllowed(operation="sincronización"){if(vaultDescriptor)throw new Error(`Se bloqueó ${operation}: la bóveda está configurada y Firestore aún no usa cifrado de extremo a extremo.`)}
+function assertLegacyCloudSyncAllowed(operation="sincronización"){return assertFamilyVaultLegacyCloudSyncAllowed(operation,!!vaultDescriptor)}
 async function initializeFirebase(){if(firebaseApp){auth=getAuth(firebaseApp);cloud=getFirestore(firebaseApp);return true}if(firebaseInitPromise)return firebaseInitPromise;firebaseInitPromise=(async()=>{await loadFirebaseSDK();firebaseApp=initializeApp(firebaseConfig);auth=getAuth(firebaseApp);cloud=getFirestore(firebaseApp);return true})();try{return await firebaseInitPromise}catch(error){firebaseInitPromise=null;throw error}}
 let db, editingId=null;
 let activeProfileId="owner", familyProfiles=[], legacyProfilesArchive=[];
