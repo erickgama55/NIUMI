@@ -663,15 +663,18 @@ async function publishRankAlias(alias,profileId){
  let finalAlias=alias,previousAliasKeyForCleanup="";
  const publicRef=doc(cloud,"rankAliases",aliasKey);
  const identityRef=doc(cloud,"users",uid,"rankProfiles",profileId);
- const ownerRef=doc(cloud,"rankAliases",aliasKey,"privateOwners",uid);
+ const ownerRef=doc(cloud,"rankAliases",aliasKey,"privateOwners","owner");
  const [publicSnapshot,identitySnapshot,ownerSnapshot]=await Promise.all([
-  getDoc(publicRef),getDoc(identityRef),getDoc(ownerRef)
+  getDoc(publicRef),getDoc(identityRef),getDoc(ownerRef).catch(error=>{
+   if(error?.code==="permission-denied")return null;
+   throw error;
+  })
  ]);
  const previous=identitySnapshot.exists()?identitySnapshot.data():null;
- const legacyOwner=publicSnapshot.exists()&&!ownerSnapshot.exists()&&!!previous&&
+ const legacyOwner=publicSnapshot.exists()&&(!ownerSnapshot||!ownerSnapshot.exists())&&!!previous&&
   publicSnapshot.data().ownerToken===previous.ownerToken&&
   publicSnapshot.data().profileId===profileId&&publicSnapshot.data().aliasKey===aliasKey;
- if(publicSnapshot.exists()&&!legacyOwner&&(!previous||!ownerSnapshot.exists()||
+ if(publicSnapshot.exists()&&!legacyOwner&&(!previous||!ownerSnapshot||!ownerSnapshot.exists()||
     ownerSnapshot.data().uid!==uid||ownerSnapshot.data().profileId!==profileId||
     ownerSnapshot.data().ownerToken!==previous.ownerToken||ownerSnapshot.data().aliasKey!==aliasKey)) {
   throw new Error("Ese alias ya está ocupado. Elige otro.");
@@ -693,7 +696,7 @@ async function publishRankAlias(alias,profileId){
  // A failed cleanup leaves the old alias reserved rather than claimable.
  if(previousAliasKeyForCleanup&&previousAliasKeyForCleanup!==aliasKey){
   const oldPublicRef=doc(cloud,"rankAliases",previousAliasKeyForCleanup);
-  const oldOwnerRef=doc(cloud,"rankAliases",previousAliasKeyForCleanup,"privateOwners",uid);
+  const oldOwnerRef=doc(cloud,"rankAliases",previousAliasKeyForCleanup,"privateOwners","owner");
   try{
    const cleanup=writeBatch(cloud);
    cleanup.delete(oldPublicRef);
