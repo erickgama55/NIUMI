@@ -143,7 +143,10 @@ async function validateEncryptedRows({ profileIds, records, preferences, outbox,
           (payload.key !== operation.id || !Object.prototype.hasOwnProperty.call(payload, "value"))) {
         throw new Error("La operación outbox de preferencia no coincide con su payload.");
       }
-      if (stable(payload) !== stable(snapshot)) {
+      const comparablePayload = operation.entity === "record" && payload.familyEncrypted === true
+        ? { ...payload, id: snapshot.id }
+        : payload;
+      if (stable(comparablePayload) !== stable(snapshot)) {
         throw new Error("La actualización pendiente no coincide con el elemento cifrado incluido en el respaldo familiar.");
       }
     } else if (Object.prototype.hasOwnProperty.call(operation, "payload")) {
