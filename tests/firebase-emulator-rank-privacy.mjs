@@ -113,9 +113,20 @@ try {
       profileId: "legacy-owner", updatedAt: new Date()
     });
   });
-  // Establish the private owner record while the legacy public reservation
-  // still contains its original token. Then strip legacy fields in a second
-  // idempotent step; a retry can safely resume between these two operations.
+  // A legacy public token is already exposed, so it cannot safely prove
+  // ownership. A different active member copying it must not claim the alias.
+  const legacyTakeover = writeBatch(stranger);
+  legacyTakeover.set(doc(stranger, "users/rank-stranger/rankProfiles/legacy-owner"), {
+    alias: "legacy_rank", aliasKey: legacyKey, ownerToken: legacyToken,
+    profileId: "legacy-owner", updatedAt: serverTimestamp()
+  });
+  legacyTakeover.set(doc(stranger, "rankAliases/" + legacyKey + "/privateOwners/owner"), {
+    uid: "rank-stranger", profileId: "legacy-owner", aliasKey: legacyKey,
+    ownerToken: legacyToken, updatedAt: serverTimestamp()
+  });
+  await assertFails(legacyTakeover.commit());
+  console.log("RANK_DIAGNOSTIC legacy token takeover rejected: PASS");
+
   const legacyOwner = writeBatch(owner);
   legacyOwner.update(doc(owner, "users/rank-owner/rankProfiles/legacy-owner"), {
     alias: "legacy_rank", aliasKey: legacyKey, ownerToken: legacyToken,
@@ -125,15 +136,19 @@ try {
     uid: "rank-owner", profileId: "legacy-owner", aliasKey: legacyKey,
     ownerToken: legacyToken, updatedAt: serverTimestamp()
   });
-  try { await assertSucceeds(legacyOwner.commit()); console.log("RANK_DIAGNOSTIC legacy migration owner batch: PASS"); } catch (error) { console.error("RANK_DIAGNOSTIC legacy migration owner batch failed:", error?.message || error); throw error; }
+  await assertFails(legacyOwner.commit());
+  console.log("RANK_DIAGNOSTIC legacy migration fails closed: PASS");
 
   const legacyPublic = writeBatch(owner);
   legacyPublic.update(doc(owner, "rankAliases/" + legacyKey), {
     ownerToken: deleteField(), profileId: deleteField()
   });
-  try { await assertSucceeds(legacyPublic.commit()); console.log("RANK_DIAGNOSTIC legacy public cleanup: PASS"); } catch (error) { console.error("RANK_DIAGNOSTIC legacy public cleanup failed:", error?.message || error); throw error; }
+  await assertSucceeds(legacyPublic.commit());
+  console.log("RANK_DIAGNOSTIC legacy public credential cleanup: PASS");
   const migratedLegacy = await assertSucceeds(getDoc(doc(stranger, "rankAliases/" + legacyKey)));
   assert.equal("ownerToken" in migratedLegacy.data(), false);
+  assert.equal("profileId" in migratedLegacy.data(), false);
+  assert.equal(migratedLegacy.data().alias, "legacy_rank");
   await assertFails(getDoc(doc(stranger, "rankAliases/" + legacyKey + "/privateOwners/owner")));
 
   // Register the replacement first, then retire the old reservation in a
