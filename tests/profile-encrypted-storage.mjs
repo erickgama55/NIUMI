@@ -34,7 +34,13 @@ const b=await createFamilyProfileDataKey("paty",familyVaultKey);
 const keys={erick:a.key,paty:b.key};
 let active="erick";
 const base=new MemoryStorage();
-const storage=new ProfileEncryptedStorage({base,activeProfileId:()=>active,keyResolver:id=>keys[id]});
+const clockState=new Map();
+const clockResolver=async(profileId,entityId,deviceId,observedClock=null)=>{
+  const key=profileId+"/"+entityId,clock={...(clockState.get(key)||{})};
+  for(const [id,count] of Object.entries(observedClock||{}))clock[id]=Math.max(clock[id]||0,count);
+  clock[deviceId]=(clock[deviceId]||0)+1;clockState.set(key,clock);return {...clock};
+};
+const storage=new ProfileEncryptedStorage({base,activeProfileId:()=>active,keyResolver:id=>keys[id],deviceId:"device-erick-0001",clockResolver});
 const original={id:"r1",kind:"nutricion",profileId:"erick",data:{food:"avena",protein:12},createdAt:"2026-12-16T10:00:00.000Z"};
 await storage.saveRecord(original);
 const firstMutation=(await storage.allOutbox())[0];
@@ -44,6 +50,9 @@ assert.equal(firstTwoMutations.length,2,"Every record mutation must remain indep
 assert.notEqual(firstTwoMutations[0].opId,firstTwoMutations[1].opId,"Repeated updates must never reuse a logical record ID as operation ID.");
 assert.match(firstTwoMutations[0].opId,/^mutation:/);
 assert.match(firstTwoMutations[1].opId,/^mutation:/);
+assert.equal(firstTwoMutations[0].deviceId,"device-erick-0001");
+assert.equal(firstTwoMutations[0].clock["device-erick-0001"],1);
+assert.equal(firstTwoMutations[1].clock["device-erick-0001"],2,"Repeated edits must advance the same entity causal clock.");
 assert.deepEqual(await storage.getRecord("r1"),{...original,data:{food:"avena",protein:14}});
 const raw=(await base.allRecords()).find(row=>row.logicalId==="r1");
 assert.equal(raw.familyEncrypted,true);
@@ -116,6 +125,6 @@ await assert.rejects(()=>storage.getPreference("profile:erick:settings"),/otro p
 active="erick";
 const plainBase=new MemoryStorage();
 plainBase.records.set("legacy",{id:"legacy",kind:"nutricion",profileId:"erick",data:{food:"legacy"}});
-const failClosed=new ProfileEncryptedStorage({base:plainBase,activeProfileId:()=>active,keyResolver:id=>keys[id]});
+const failClosed=new ProfileEncryptedStorage({base:plainBase,activeProfileId:()=>active,keyResolver:id=>keys[id],deviceId:"device-erick-0001",clockResolver});
 await assert.rejects(()=>failClosed.allRecords(),/sin cifrado independiente/);
 console.log("NIÚMI profile encrypted storage facade: PASS");
