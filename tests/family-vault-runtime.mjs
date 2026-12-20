@@ -123,6 +123,13 @@ const inboxAdapter=runtime.getInboxAdapter();
 await inboxAdapter.acceptInboxAndCursor("owner",[],"owner-cursor");
 assert.equal(await inboxAdapter.getInboxCursor("owner"),"owner-cursor");
 await assert.rejects(()=>inboxAdapter.listInbox("paty"),/otro perfil/);
+await runtime.getStorage().saveRecord({id:"inbox-auth-runtime-record",profileId:"owner",kind:"nutrition",data:{value:42}});
+const encryptedOutboxRows=await runtime.base.allOutbox();
+const authenticated=await runtime.authenticateInboxRows(encryptedOutboxRows);
+assert.ok(authenticated.some(item=>item.operation.id==="inbox-auth-runtime-record"),
+  "The runtime must authenticate inbox packets using only the active profile key.");
+await assert.rejects(()=>runtime.authenticateInboxRows([{...encryptedOutboxRows[0],profileId:"paty"}]),/otro perfil|sin cifrado/);
+
 
 assert.equal(activated.counts.records,2);
 assert.deepEqual((await runtime.getStorage().allRecords()).map(x=>x.data.privateFor),["owner"]);
