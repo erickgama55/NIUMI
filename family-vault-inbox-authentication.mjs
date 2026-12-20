@@ -22,7 +22,12 @@ function assertOperation(operation,profileId) {
      operation.profileId!==profileId||!MUTATION_ID.test(operation.opId||"")||
      !["record","preference"].includes(operation.entity)||
      !["upsert","delete"].includes(operation.action)||
-     typeof operation.id!=="string"||!RECORD_ID.test(operation.id)) {
+     typeof operation.id!=="string"||!RECORD_ID.test(operation.id)||
+     typeof operation.deviceId!=="string"||!/^[A-Za-z0-9_-]{8,128}$/.test(operation.deviceId)||
+     !operation.clock||typeof operation.clock!=="object"||Array.isArray(operation.clock)||
+     Object.keys(operation.clock).length<1||Object.keys(operation.clock).length>64||
+     !Number.isSafeInteger(operation.clock[operation.deviceId])||operation.clock[operation.deviceId]<1||
+     Object.entries(operation.clock).some(([id,count])=>!/^[A-Za-z0-9_-]{8,128}$/.test(id)||!Number.isSafeInteger(count)||count<1)) {
     throw new Error("La operación descifrada no cumple el esquema familiar permitido.");
   }
   if(operation.entity==="preference"&&!/^profile:[A-Za-z0-9_-]{1,128}:.+$/.test(operation.id)) {
