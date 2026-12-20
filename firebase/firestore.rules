@@ -172,7 +172,10 @@ service cloud.firestore {
         && (!exists(/databases/$(database)/documents/rankAliases/$(request.resource.data.aliasKey))
           || (exists(/databases/$(database)/documents/rankAliases/$(request.resource.data.aliasKey)/privateOwners/$(uid))
             && get(/databases/$(database)/documents/rankAliases/$(request.resource.data.aliasKey)/privateOwners/$(uid)).data.ownerToken == request.resource.data.ownerToken
-            && get(/databases/$(database)/documents/rankAliases/$(request.resource.data.aliasKey)/privateOwners/$(uid)).data.profileId == profileId))
+            && get(/databases/$(database)/documents/rankAliases/$(request.resource.data.aliasKey)/privateOwners/$(uid)).data.profileId == profileId)
+          || (exists(/databases/$(database)/documents/users/$(uid)/rankProfiles/$(profileId))
+            && get(/databases/$(database)/documents/users/$(uid)/rankProfiles/$(profileId)).data.ownerToken == request.resource.data.ownerToken
+            && get(/databases/$(database)/documents/rankAliases/$(request.resource.data.aliasKey)).data.ownerToken == request.resource.data.ownerToken))
         && (!exists(/databases/$(database)/documents/users/$(uid)/rankProfiles/$(profileId))
           || get(/databases/$(database)/documents/users/$(uid)/rankProfiles/$(profileId)).data.ownerToken == request.resource.data.ownerToken)
         && (!exists(/databases/$(database)/documents/users/$(uid)/rankProfiles/$(profileId))
@@ -196,7 +199,17 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.aliasKey == aliasKey
         && existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.profileId))
         && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.profileId)).data.aliasKey == aliasKey;
-      allow update: if false;
+      allow update: if activeMember('niumioax-main')
+        && resource.data.ownerToken is string
+        && request.resource.data.keys().hasOnly(['alias', 'aliasKey', 'createdAt'])
+        && request.resource.data.alias == resource.data.alias
+        && request.resource.data.aliasKey == aliasKey
+        && request.resource.data.createdAt == resource.data.createdAt
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(resource.data.profileId))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(resource.data.profileId)).data.ownerToken == resource.data.ownerToken
+        && existsAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid))
+        && getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.ownerToken == resource.data.ownerToken
+        && getAfter(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.profileId == resource.data.profileId;
       allow delete: if activeMember('niumioax-main')
         && exists(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid))
         && get(/databases/$(database)/documents/rankAliases/$(aliasKey)/privateOwners/$(request.auth.uid)).data.uid == request.auth.uid
