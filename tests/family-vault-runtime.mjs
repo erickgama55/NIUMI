@@ -307,12 +307,12 @@ const overflowClock=Object.fromEntries([
 db.stores.get("profileVaultClocks").set(overflowClockKey,{
   id:overflowClockKey,version:1,clock:overflowClock,frontier:[]
 });
+const domainBeforeOverflow=await runtime.getStorage().getRecord("inbox-atomic-record");
 const overflowMutation=await deliverCausalMutation({
   mutationId:"mutation:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
   clock:{"device-peer-0001":1,"device-incoming-0001":1},value:600
 });
 assert.match(overflowMutation.result.error?.message||"",/unión de relojes causales excede el límite/);
-const domainBeforeOverflow=await runtime.getStorage().getRecord("inbox-atomic-record");
 assert.deepEqual(await runtime.getStorage().getRecord("inbox-atomic-record"),domainBeforeOverflow,
   "An oversized causal union must not mutate the domain row.");
 const overflowInbox=(await inboxAdapter.listInbox("owner")).find(row=>row.opId===overflowMutation.opId);
