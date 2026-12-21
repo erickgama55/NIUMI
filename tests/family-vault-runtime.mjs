@@ -143,7 +143,7 @@ assert.equal(newMember.profileId,added.id);
 assert.deepEqual(await runtime.getStorage().allRecords(),[]);
 await runtime.unlockProfile({familyVaultKey:family.key,profileId:"owner",pin:"135790"});
 const inboxAdapter=runtime.getInboxAdapter();
-await inboxAdapter.acceptInboxAndCursor("owner",[],"owner-cursor");
+await inboxAdapter.acceptInboxAndCursor("owner",[],"owner-cursor",null);
 assert.equal(await inboxAdapter.getInboxCursor("owner"),"owner-cursor");
 await assert.rejects(()=>inboxAdapter.listInbox("paty"),/otro perfil/);
 await runtime.getStorage().saveRecord({id:"inbox-auth-runtime-record",profileId:"owner",kind:"nutrition",data:{value:42}});
@@ -173,7 +173,7 @@ const inboundOperation={opId:inboundMutationId,entity:"record",action:"upsert",i
   clock:JSON.parse('{"device-peer-0001":1,"__proto__":7}')};
 const inboxPacket=await encryptFamilyProfileValue("owner","outbox",inboundOpId,inboundOperation,ownerKey);
 await inboxAdapter.acceptInboxAndCursor("owner",[{opId:inboundOpId,profileId:"owner",kind:"family-outbox-v1",
-  familyEncrypted:true,packet:inboxPacket}],"owner-cursor-2");
+  familyEncrypted:true,packet:inboxPacket}],"owner-cursor-2","owner-cursor");
 const authenticatedInbound=await runtime.authenticateInboxRows(await inboxAdapter.listInbox("owner"));
 assert.equal(authenticatedInbound[0].inboxOpId,inboundOpId);
 await assert.rejects(()=>inboxAdapter.commitInboxMutation("owner",{
@@ -346,7 +346,7 @@ const missingOpId="outbox:"+Array.from(new Uint8Array(await crypto.subtle.digest
 const missingOperation={...inboundOperation,opId:missingMutationId,clock:{"device-peer-0001":2}};
 const missingPacket=await encryptFamilyProfileValue("owner","outbox",missingOpId,missingOperation,ownerKey);
 await inboxAdapter.acceptInboxAndCursor("owner",[{opId:missingOpId,profileId:"owner",kind:"family-outbox-v1",
-  familyEncrypted:true,packet:missingPacket}],"owner-cursor-3");
+  familyEncrypted:true,packet:missingPacket}],"owner-cursor-3",await inboxAdapter.getInboxCursor("owner"));
 await runtime.authenticateInboxRows(await inboxAdapter.listInbox("owner"));
 db.stores.get("profileVaultInbox").delete("owner::"+missingOpId);
 const beforeRejectedCommit=await runtime.getStorage().getRecord("inbox-atomic-record");
