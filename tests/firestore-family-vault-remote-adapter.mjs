@@ -1,0 +1,86 @@
+import assert from "node:assert/strict";
+import { createFirestoreFamilyVaultRemoteAdapter } from "../firestore-family-vault-remote-adapter.mjs";
+
+const store = new Map();
+const db = {};
+const sdk = {
+  collection(_db, ...parts) { return { path: parts.join("/") }; },
+  doc(collectionRef, id) { return { path: collectionRef.path + "/" + id, id }; },
+  async runTransaction(_db, callback) {
+    const staged = new Map();
+    const tx = {
+      async get(ref) {
+        const value = staged.has(ref.path) ? staged.get(ref.path) : store.get(ref.path);
+        return { exists: () => value !== undefined, data: () => structuredClone(value) };
+      },
+      set(ref, value) { staged.set(ref.path, structuredClone(value)); }
+    };
+    const result = await callback(tx);
+    for (const [key, value] of staged) store.set(key, value);
+    return result;
+  },
+  query(base, ...constraints) { return { base, constraints }; },
+  orderBy(field, direction) { return { type: "orderBy", field, direction }; },
+  startAfter(createdAt, id) { return { type: "startAfter", createdAt, id }; },
+  limit(value) { return { type: "limit", value }; },
+  documentId() { return "__name__"; },
+  async getDocs(query) {
+    const prefix = query.base.path + "/";
+    const rows = [...store.entries()]
+      .filter(([path]) => path.startsWith(prefix))
+      .map(([path, data]) => ({ id: path.slice(prefix.length), data }))
+      .sort((a, b) => a.data.createdAt.localeCompare(b.data.createdAt) || a.id.localeCompare(b.id));
+    const after = query.constraints.find(x => x.type === "startAfter");
+    const filtered = after ? rows.filter(row =>
+      row.data.createdAt > after.createdAt ||
+      (row.data.createdAt === after.createdAt && row.id > after.id)) : rows;
+    const count = query.constraints.find(x => x.type === "limit").value;
+    return { docs: filtered.slice(0, count).map(row => ({ id: row.id, data: () => structuredClone(row.data) })) };
+  }
+};
+
+const uid = "firebase-owner-uid";
+const adapter = createFirestoreFamilyVaultRemoteAdapter({ db, uid, sdk });
+const profileId = "owner";
+const opId = "outbox:" + "a".repeat(64);
+const documentId = "op_" + "b".repeat(64);
+const data = {
+  application: "NIUMI-FAMILY-SYNC",
+  schemaVersion: 1,
+  profileId,
+  operationId: opId,
+  familyEncrypted: true,
+  packet: {
+    application: "NIUMI-FAMILY-DATA",
+    version: 1,
+    profileId,
+    store: "outbox",
+    recordId: opId,
+    envelope: {
+      application: "NIUMI-VAULT-DATA",
+      version: 1,
+      cipher: "AES-256-GCM",
+      iv: "AAECAwQFBgcICQoL",
+      data: "AQIDBAUGBwgJCgsMDQ4PEA=="
+    }
+  },
+  createdAt: "2026-12-20T12:00:00.000Z"
+};
+
+assert.deepEqual(await adapter.createIfAbsent(profileId, documentId, data), data);
+assert.deepEqual(await adapter.createIfAbsent(profileId, documentId, data), data,
+  "same operation retry must be idempotent");
+await assert.rejects(
+  () => adapter.createIfAbsent(profileId, documentId, { ...data, operationId: "outbox:" + "c".repeat(64) }),
+  /protocolo E2EE/
+);
+await assert.rejects(
+  () => adapter.createIfAbsent("paty", documentId, data),
+  /protocolo E2EE/
+);
+const page = await adapter.listPage(profileId, null, 10);
+assert.equal(page.documents.length, 1);
+assert.equal(page.documents[0].documentId, documentId);
+assert.equal(page.nextCursor, null);
+await assert.rejects(() => adapter.listPage(profileId, null, 101), /página/);
+console.log("NIÚMI Firestore Family Vault adapter: PASS");

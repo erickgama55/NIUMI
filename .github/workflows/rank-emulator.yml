@@ -6,12 +6,14 @@ on:
     paths:
       - "firebase/firestore.rules"
       - "tests/firebase-emulator-rank-privacy.mjs"
+      - "tests/firebase-emulator-family-vault-transport.mjs"
       - ".github/workflows/rank-emulator.yml"
   push:
     branches: [main, 'fix/rank-private-alias-ownership']
     paths:
       - "firebase/firestore.rules"
       - "tests/firebase-emulator-rank-privacy.mjs"
+      - "tests/firebase-emulator-family-vault-transport.mjs"
       - ".github/workflows/rank-emulator.yml"
 
 permissions:
@@ -33,4 +35,4 @@ jobs:
       - name: Install isolated test dependencies
         run: npm install --no-save --package-lock=false firebase@^12 @firebase/rules-unit-testing@^5 firebase-tools@^14
       - name: Run RANK privacy rules against Firestore Emulator
-        run: npx firebase-tools emulators:exec --only firestore --project demo-niumi-rank-privacy "node tests/firebase-emulator-rank-privacy.mjs"
+        run: npx firebase-tools emulators:exec --only firestore --project demo-niumi-rank-privacy "node tests/firebase-emulator-rank-privacy.mjs && node tests/firebase-emulator-family-vault-transport.mjs"
