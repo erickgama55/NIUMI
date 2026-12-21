@@ -62,7 +62,7 @@ assert.equal(JSON.stringify(await listFamilyVaultInbox({ profileId: "erick", ada
 // Replayed pages are idempotent and retain the same cursor.
 await acceptFamilyVaultInboxPage({
   profileId: "erick", documents: [{ documentId: envelope.documentId, data: envelope.data }],
-  nextCursor: "cursor-1", adapter
+  nextCursor: "cursor-1", expectedCursor: "cursor-1", adapter
 });
 assert.equal((await listFamilyVaultInbox({ profileId: "erick", adapter })).length, 1);
 
