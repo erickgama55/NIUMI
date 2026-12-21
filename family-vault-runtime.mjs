@@ -168,11 +168,11 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
           if(frontier.length>256) throw new Error("La frontera causal excede el límite de operaciones.");
           for(const entry of frontier) assertCausalEntry(entry);
           const mergeClocks=(...clocks)=>{
-            const merged={...(causalRow?.clock||{})};
+            const merged=new Map(Object.entries(causalRow?.clock||{}));
             for(const clock of clocks) for(const [deviceId,count] of Object.entries(clock||{})) {
-              merged[deviceId]=Math.max(merged[deviceId]||0,count);
+              merged.set(deviceId,Math.max(merged.get(deviceId)||0,count));
             }
-            return Object.fromEntries(Object.entries(merged).sort(([a],[b])=>a.localeCompare(b)));
+            return Object.fromEntries([...merged.entries()].sort(([a],[b])=>a.localeCompare(b)));
           };
           const compare=(left,right)=>{
             const ids=new Set([...Object.keys(left||{}),...Object.keys(right||{})]);
