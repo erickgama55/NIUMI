@@ -67,7 +67,7 @@ export async function acceptFamilyVaultInboxPage({ profileId, documents, nextCur
 
   const previousCursor = await adapter.getInboxCursor(profileId);
   const cursor = nextCursor ?? previousCursor ?? null;
-  await adapter.acceptInboxAndCursor(profileId, rows, cursor);
+  await adapter.acceptInboxAndCursor(profileId, rows, cursor, previousCursor ?? null);
   return Object.freeze({
     profileId,
     accepted: rows.length,
