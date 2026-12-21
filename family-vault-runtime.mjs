@@ -508,7 +508,8 @@ export class FamilyVaultRuntime {
             throw new Error("La eliminación no coincide exactamente con la operación autenticada.");
           }
         }
-        const result=await this.base.applyProfileMutationWithInbox({puts,deletes,inboxUpdate:{id:profileId+"::"+opId,expectedOpId:opId,expectedProfileId:profileId,expectedPacketFingerprint:capability.fingerprint,status}});
+        const causalStateUpdate={id:await familyVaultClockKey(profileId,operation.entity+":"+operation.id),profileId,operation};
+        const result=await this.base.applyProfileMutationWithInbox({puts,deletes,inboxUpdate:{id:profileId+"::"+opId,expectedOpId:opId,expectedProfileId:profileId,expectedPacketFingerprint:capability.fingerprint,status},causalStateUpdate});
         return result;
       }
     });
