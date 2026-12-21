@@ -41,6 +41,7 @@ const CAUSAL_DEVICE_ID=/^[A-Za-z0-9_-]{8,128}$/;
 function assertCausalClock(clock) {
   if(!clock||typeof clock!=="object"||Array.isArray(clock)) throw new Error("Reloj causal inválido.");
   const entries=Object.entries(clock);
+  if(entries.length<1) throw new Error("El reloj causal debe incluir al menos un dispositivo.");
   if(entries.length>64) throw new Error("El reloj causal excede el límite de dispositivos.");
   for(const [deviceId,count] of entries) {
     if(!CAUSAL_DEVICE_ID.test(deviceId)||!Number.isSafeInteger(count)||count<1) {
