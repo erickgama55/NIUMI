@@ -58,7 +58,7 @@ class FakeDB {
 const db=new FakeDB();
 const adapter=createIndexedDbFamilyVaultInboxAdapter(db);
 const packet={application:"NIUMI-FAMILY-DATA",version:1,profileId:"owner",store:"outbox",recordId:"opaque",envelope:{application:"NIUMI-VAULT-DATA",version:1,cipher:"AES-256-GCM",iv:"iv",data:"ciphertext"}};
-const row={opId:"outbox:abc",profileId:"owner",kind:"family-outbox-v1",familyEncrypted:true,packet,createdAt:"2026-12-20T00:00:00.000Z"};
+const row={opId:"outbox:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",profileId:"owner",kind:"family-outbox-v1",familyEncrypted:true,packet,createdAt:"2026-12-20T00:00:00.000Z"};
 
 await adapter.acceptInboxAndCursor("owner",[row],"cursor-1");
 assert.equal(await adapter.getInboxCursor("owner"),"cursor-1");
@@ -77,12 +77,14 @@ assert.equal(await adapter.getInboxCursor("owner"),"cursor-1");
 assert.deepEqual(await adapter.listInbox("owner"),[row]);
 
 // A different profile cannot read or overwrite the owner's inbox row.
-const patyRow={...row,profileId:"paty",opId:"outbox:abc"};
+const patyRow={...row,profileId:"paty",opId:"outbox:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"};
 await adapter.acceptInboxAndCursor("paty",[patyRow],"paty-cursor");
 assert.equal((await adapter.listInbox("paty")).length,1);
 assert.equal((await adapter.listInbox("owner")).length,1);
 assert.equal(await adapter.getInboxCursor("paty"),"paty-cursor");
 
+await assert.rejects(()=>adapter.acceptInboxAndCursor("owner",[{...row,opId:"outbox:abc"}],"bad"),/solo admite sobres cifrados/,
+  "Malformed operation IDs must be rejected before entering the inbox.");
 await assert.rejects(()=>adapter.acceptInboxAndCursor("owner",[{...row,familyEncrypted:false}],"bad"),/solo admite sobres cifrados/);
 await assert.rejects(()=>adapter.listInbox("owner",101),/límite/);
 console.log("NIÚMI IndexedDB encrypted inbox adapter: PASS");
