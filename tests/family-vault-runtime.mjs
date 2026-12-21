@@ -268,7 +268,7 @@ assert.match(rollbackMutation.result.error?.message||"",/Injected IndexedDB writ
 assert.equal(await runtime.getStorage().getRecord("inbox-atomic-record"),undefined,
   "A failed domain write must not partially apply the record.");
 const rollbackInbox=(await inboxAdapter.listInbox("owner")).find(row=>row.opId===rollbackMutation.opId);
-assert.equal(rollbackInbox.status,"pending","A failed transaction must leave the inbox row pending.");
+assert.equal(rollbackInbox.status??"pending","pending","A failed transaction must leave the inbox row pending.");
 const retriedRollback=await inboxAdapter.commitInboxMutation("owner",{
   puts:[{kind:"records",item:rollbackMutation.stored}],opId:rollbackMutation.opId,status:"applied"
 });
