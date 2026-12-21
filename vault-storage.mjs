@@ -57,7 +57,7 @@ export class VaultStorageService {
     for(const entry of deletes) if(!["records","preferences","outbox"].includes(entry?.kind)) throw new Error("Almacén de eliminación no permitido.");
     return this.repository.applyBatch({puts,deletes});
   }
-  async applyProfileMutationWithInbox({puts=[],deletes=[],inboxUpdate}={}) {
+  async applyProfileMutationWithInbox({puts=[],deletes=[],inboxUpdate,causalStateUpdate}={}) {
     if(!Array.isArray(puts)||!Array.isArray(deletes)) throw new TypeError("Mutación de perfil inválida.");
     for(const entry of puts) {
       if(!["records","preferences","outbox"].includes(entry?.kind)) throw new Error("Almacén de mutación no permitido.");
@@ -66,7 +66,7 @@ export class VaultStorageService {
       }
     }
     for(const entry of deletes) if(!["records","preferences","outbox"].includes(entry?.kind)) throw new Error("Almacén de eliminación no permitido.");
-    return this.repository.applyBatchWithInbox({puts,deletes,inboxUpdate});
+    return this.repository.applyBatchWithInbox({puts,deletes,inboxUpdate,causalStateUpdate});
   }
   putOutbox(operation) {
     if (!operation || typeof operation.opId !== "string" || operation.kind !== "family-outbox-v1" || operation.familyEncrypted !== true || !operation.packet) {
