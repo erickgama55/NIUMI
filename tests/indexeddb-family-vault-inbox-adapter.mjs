@@ -76,6 +76,21 @@ await assert.rejects(()=>adapter.acceptInboxAndCursor("owner",[collision],"curso
 assert.equal(await adapter.getInboxCursor("owner"),"cursor-1");
 assert.deepEqual(await adapter.listInbox("owner"),[row]);
 
+// Duplicate operation identities inside one page are deduplicated when the
+// encrypted packet is byte-for-byte equivalent at the stable-object level.
+const duplicatePageRow={...row,opId:"outbox:"+"b".repeat(64)};
+await adapter.acceptInboxAndCursor("owner",[duplicatePageRow,duplicatePageRow],"cursor-duplicate");
+assert.equal((await adapter.listInbox("owner")).filter(item=>item.opId===duplicatePageRow.opId).length,1);
+assert.equal(await adapter.getInboxCursor("owner"),"cursor-duplicate");
+
+// A same-page identity collision aborts the entire page and must not advance
+// its cursor or persist the first row from that page.
+const samePageFirst={...row,opId:"outbox:"+"c".repeat(64)};
+const samePageCollision={...samePageFirst,packet:{...packet,envelope:{...packet.envelope,data:"different-in-page"}}};
+await assert.rejects(()=>adapter.acceptInboxAndCursor("owner",[samePageFirst,samePageCollision],"cursor-collision"),/Colisión/);
+assert.equal(await adapter.getInboxCursor("owner"),"cursor-duplicate");
+assert.equal((await adapter.listInbox("owner")).some(item=>item.opId===samePageFirst.opId),false);
+
 // A different profile cannot read or overwrite the owner's inbox row.
 const patyRow={...row,profileId:"paty",opId:"outbox:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"};
 await adapter.acceptInboxAndCursor("paty",[patyRow],"paty-cursor");
