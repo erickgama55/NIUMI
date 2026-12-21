@@ -173,7 +173,11 @@ async function deliverCausalMutation({mutationId,clock,action="upsert",value=100
   const opId="outbox:"+Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",
     new TextEncoder().encode("niumi-profile-outbox/v1/owner/"+mutationId))),
     byte=>byte.toString(16).padStart(2,"0")).join("");
-  const stored={...inboundStored,data:{...inboundStored.data,value}};
+  const nextRecord={...inboundRecord,data:{value}};
+  const nextPacket=action==="upsert"
+    ? await encryptFamilyProfileValue("owner","records",inboundRecord.id,nextRecord,ownerKey)
+    : null;
+  const stored={...inboundStored,data:{__niumiFamilyEncryptedV1:nextPacket}};
   const operation={opId:mutationId,entity:"record",action,id:inboundRecord.id,profileId:"owner",
     payload:action==="upsert"?stored:undefined,deviceId:"device-peer-0001",clock};
   const packet=await encryptFamilyProfileValue("owner","outbox",opId,operation,ownerKey);
