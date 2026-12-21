@@ -41,12 +41,12 @@ export async function reserveFamilyVaultVectorClock(db,{profileId,entityId,devic
   const store=tx.objectStore("profileVaultClocks");
   try {
     const current=await requestValue(store.get(id));
-    const clock={...(current?.clock||{})};
-    assertClock(clock);
-    for(const [remoteId,count] of Object.entries(observedClock||{})) clock[remoteId]=Math.max(clock[remoteId]||0,count);
-    if(clock[deviceId]===undefined&&Object.keys(clock).length>=MAX_DEVICES) throw new Error("Se alcanzó el máximo de dispositivos causales.");
-    clock[deviceId]=(clock[deviceId]||0)+1;
-    const result=Object.freeze(Object.fromEntries(Object.entries(clock).sort(([a],[b])=>a.localeCompare(b))));
+    const clock=new Map(Object.entries(current?.clock||{}));
+    assertClock(Object.fromEntries(clock));
+    for(const [remoteId,count] of Object.entries(observedClock||{})) clock.set(remoteId,Math.max(clock.get(remoteId)||0,count));
+    if(!clock.has(deviceId)&&clock.size>=MAX_DEVICES) throw new Error("Se alcanzó el máximo de dispositivos causales.");
+    clock.set(deviceId,(clock.get(deviceId)||0)+1);
+    const result=Object.freeze(Object.fromEntries([...clock.entries()].sort(([a],[b])=>a.localeCompare(b))));
     store.put({...current,id,clock:result,version:1});
     await done;
     return result;
