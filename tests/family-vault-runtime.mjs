@@ -199,7 +199,7 @@ assert.equal(staleUpsert.result.status,"ignored","A stale upsert must not overwr
 assert.equal((await runtime.getStorage().getRecord("inbox-atomic-record")).data.value,100);
 const concurrentEdit=await deliverCausalMutation({
   mutationId:"mutation:55555555-5555-4555-8555-555555555555",
-  clock:{"device-peer-0001":2,"device-peer-0002":1},value:200
+  clock:{"device-peer-0001":1,"device-peer-0002":1},value:200
 });
 assert.equal(concurrentEdit.result.status,"conflict","Concurrent distinct edits must be surfaced, not ordered by wall clock.");
 assert.equal((await runtime.getStorage().getRecord("inbox-atomic-record")).data.value,100);
