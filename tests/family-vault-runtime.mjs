@@ -17,34 +17,56 @@ class FakeDB {
     this.stores=new Map();
     for(const name of ["profileVaultRecords","profileVaultPreferences","profileVaultOutbox","profileVaultInbox","profileVaultClocks","familyRestoreVaultRecords","familyRestoreVaultPreferences","familyRestoreVaultOutbox","vaultMeta"]) this.stores.set(name,new Map());
     this.objectStoreNames={contains:name=>this.stores.has(name)};
+    this.failNextPutStore=null;
   }
   transaction(names,mode) {
     const list=Array.isArray(names)?names:[names];
-    let pending=0,scheduled=false,settled=false;
-    const tx={error:null,oncomplete:null,onabort:null,onerror:null};
+    const working=new Map(list.map(name=>[name,new Map(this.stores.get(name))]));
+    let pending=0,scheduled=false,settled=false,aborted=false;
+    const tx={error:null,oncomplete:null,onabort:null,onerror:null,abort:()=>{
+      if(settled||aborted)return;
+      aborted=true;settled=true;tx.onabort?.();
+    }};
     const maybeComplete=()=>{
-      if(pending===0&&!scheduled&&!settled) {
+      if(pending===0&&!scheduled&&!settled&&!aborted) {
         scheduled=true;
-        queueMicrotask(()=>{if(pending===0&&!settled){settled=true;tx.oncomplete?.();}else scheduled=false;});
+        queueMicrotask(()=>{
+          if(pending===0&&!settled&&!aborted) {
+            for(const name of list)this.stores.set(name,working.get(name));
+            settled=true;tx.oncomplete?.();
+          } else scheduled=false;
+        });
       }
     };
     tx.objectStore=name=>{
       if(!list.includes(name)) throw new Error("store not in transaction");
-      const map=this.stores.get(name); if(!map) throw new Error("unknown store");
-      const request=(work)=>{
+      const map=working.get(name); if(!map) throw new Error("unknown store");
+      const request=work=>{
         const req=new FakeRequest();pending++;scheduled=false;
         queueMicrotask(()=>{
-          try{req.result=work();req.onsuccess?.();}catch(error){req.error=error;req.onerror?.();tx.error=error;tx.onerror?.();}
+          try{if(aborted)throw new Error("Transaction aborted");req.result=work();req.onsuccess?.();}
+          catch(error){req.error=error;tx.error=error;tx.onerror?.();req.onerror?.();}
           pending--;maybeComplete();
         });
         return req;
       };
+      const write=work=>{
+        pending++;scheduled=false;
+        queueMicrotask(()=>{
+          try {
+            if(aborted)throw new Error("Transaction aborted");
+            if(this.failNextPutStore===name){this.failNextPutStore=null;throw new Error("Injected IndexedDB write failure");}
+            work();
+          } catch(error) {tx.error=error;tx.abort();}
+          pending--;maybeComplete();
+        });
+      };
       return {
         get:key=>request(()=>map.get(key)),
         getAll:()=>request(()=>[...map.values()]),
-        put:value=>{pending++;scheduled=false;queueMicrotask(()=>{map.set(value.id??value.key,value);pending--;maybeComplete();});},
-        delete:key=>{pending++;scheduled=false;queueMicrotask(()=>{map.delete(key);pending--;maybeComplete();});},
-        clear:()=>{pending++;scheduled=false;queueMicrotask(()=>{map.clear();pending--;maybeComplete();});}
+        put:value=>write(()=>map.set(value.id??value.key,value)),
+        delete:key=>write(()=>map.delete(key)),
+        clear:()=>write(()=>map.clear())
       };
     };
     return tx;
