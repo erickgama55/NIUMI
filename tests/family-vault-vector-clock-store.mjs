@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
 globalThis.crypto ||= webcrypto;
-import { reserveFamilyVaultVectorClock } from "../family-vault-vector-clock-store.mjs";
+import { reserveFamilyVaultVectorClock, familyVaultClockKey } from "../family-vault-vector-clock-store.mjs";
 
 class Request {}
 class FakeDB {
   constructor(){this.rows=new Map();this.objectStoreNames={contains:name=>name==="profileVaultClocks"};}
   transaction(name,mode){
     assert.equal(name,"profileVaultClocks");assert.equal(mode,"readwrite");
-    const tx={oncomplete:null,onabort:null,onerror:null,error:null};
+    const tx={oncomplete:null,onabort:null,onerror:null,error:null,abort(){this.error ||= new Error("aborted");this.onabort?.();}};
     const request=work=>{const req=new Request();queueMicrotask(()=>{try{req.result=work();req.onsuccess?.();}catch(e){req.error=e;req.onerror?.();tx.error=e;tx.onerror?.();}});return req;};
     tx.objectStore=()=>({
       get:id=>request(()=>this.rows.get(id)),
@@ -38,6 +38,24 @@ assert.deepEqual(otherEntity,{[deviceA]:1});
 const otherProfile=await reserveFamilyVaultVectorClock(db,{profileId:"paty",entityId:"record:weight-1",deviceId:deviceA});
 assert.deepEqual(otherProfile,{[deviceA]:1});
 assert.equal(db.rows.size,4);
+
+// Two individually valid clocks can exceed the device bound when merged.
+// Reject before persisting an unusable 65-device clock.
+const overflowEntity="record:clock-union-overflow";
+const overflowKey=await familyVaultClockKey("owner",overflowEntity);
+const currentClock={};
+for(let i=0;i<40;i++) currentClock[`dev-current-${String(i).padStart(2,"0")}`]=1;
+currentClock[deviceA]=2;
+db.rows.set(overflowKey,{id:overflowKey,version:1,clock:currentClock});
+const observedClock={};
+for(let i=0;i<25;i++) observedClock[`dev-observed-${String(i).padStart(2,"0")}`]=1;
+const beforeOverflow=structuredClone(db.rows.get(overflowKey));
+await assert.rejects(
+  ()=>reserveFamilyVaultVectorClock(db,{profileId:"owner",entityId:overflowEntity,deviceId:deviceA,observedClock}),
+  /unión de relojes causales excede el límite/
+);
+assert.deepEqual(db.rows.get(overflowKey),beforeOverflow,
+  "A rejected clock union must not persist a vector clock above the 64-device bound.");
 for(const row of db.rows.values()) {
   assert.match(row.id,/^clock:[0-9a-f]{64}$/);
   assert.equal(Object.hasOwn(row,"entityId"),false);
