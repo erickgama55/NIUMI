@@ -211,8 +211,9 @@ async function deliverCausalMutation({mutationId,clock,action="upsert",value=100
   const operation={opId:mutationId,entity:"record",action,id:inboundRecord.id,profileId:"owner",
     payload:action==="upsert"?stored:undefined,deviceId:"device-peer-0001",clock};
   const packet=await encryptFamilyProfileValue("owner","outbox",opId,operation,ownerKey);
+  const expectedCursor=await inboxAdapter.getInboxCursor("owner");
   await inboxAdapter.acceptInboxAndCursor("owner",[{opId,profileId:"owner",kind:"family-outbox-v1",
-    familyEncrypted:true,packet}],"causal-"+mutationId);
+    familyEncrypted:true,packet}],"causal-"+mutationId,expectedCursor);
   await runtime.authenticateInboxRows(await inboxAdapter.listInbox("owner"));
   const mutation=action==="delete"
     ? {deletes:[{kind:"records",id:"owner::"+encodeURIComponent(inboundRecord.id)}]}
@@ -308,8 +309,9 @@ async function deliverCausalPreference({mutationId,clock,value,deviceId="device-
   const operation={opId:mutationId,entity:"preference",action:"upsert",id:causalPreferenceKey,
     profileId:"owner",payload:preferenceRow,deviceId,clock};
   const packet=await encryptFamilyProfileValue("owner","outbox",opId,operation,ownerKey);
+  const expectedCursor=await inboxAdapter.getInboxCursor("owner");
   await inboxAdapter.acceptInboxAndCursor("owner",[{opId,profileId:"owner",kind:"family-outbox-v1",
-    familyEncrypted:true,packet}],"preference-"+mutationId);
+    familyEncrypted:true,packet}],"preference-"+mutationId,expectedCursor);
   await runtime.authenticateInboxRows(await inboxAdapter.listInbox("owner"));
   const result=await inboxAdapter.commitInboxMutation("owner",{
     puts:[{kind:"preferences",item:preferenceRow}],opId,status:"applied"
