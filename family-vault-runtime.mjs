@@ -132,8 +132,6 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
           throw new Error("Estado causal de inbox inválido.");
         }
         assertCausalClock(operation.clock);
-        const expectedClockId=await familyVaultClockKey(causalStateUpdate.profileId,operation.entity+":"+operation.id);
-        if(causalStateUpdate.id!==expectedClockId) throw new Error("La clave del estado causal no coincide con su entidad.");
       }
       const stores=[...new Set([...mappedPuts.map(x=>x.store),...mappedDeletes.map(x=>x.store),"profileVaultInbox",
         ...(causalStateUpdate?["profileVaultClocks"]:[])])];
