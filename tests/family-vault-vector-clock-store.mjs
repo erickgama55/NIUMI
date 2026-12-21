@@ -25,6 +25,14 @@ const second=await reserveFamilyVaultVectorClock(db,{profileId:"owner",entityId:
 assert.deepEqual(second,{[deviceA]:2});
 const merged=await reserveFamilyVaultVectorClock(db,{profileId:"owner",entityId:"record:weight-1",deviceId:deviceB,observedClock:{[deviceA]:4}});
 assert.deepEqual(merged,{[deviceA]:4,[deviceB]:1});
+const specialIdClock=await reserveFamilyVaultVectorClock(db,{
+  profileId:"owner",entityId:"record:special-device-id",deviceId:deviceA,
+  observedClock:JSON.parse('{"__proto__":7}')
+});
+assert.equal(Object.hasOwn(specialIdClock,"__proto__"),true,
+  "Observed special device IDs must remain own vector-clock entries.");
+assert.equal(specialIdClock["__proto__"],7,
+  "Observed counters for special device IDs must not be lost during reservation.");
 const otherEntity=await reserveFamilyVaultVectorClock(db,{profileId:"owner",entityId:"record:weight-2",deviceId:deviceA});
 assert.deepEqual(otherEntity,{[deviceA]:1});
 const otherProfile=await reserveFamilyVaultVectorClock(db,{profileId:"paty",entityId:"record:weight-1",deviceId:deviceA});
