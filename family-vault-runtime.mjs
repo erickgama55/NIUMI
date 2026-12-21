@@ -88,7 +88,7 @@ function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
       for(const entry of mappedDeletes) tx.objectStore(entry.store).delete(entry.id);
       await done;
     },
-    async applyBatchWithInbox({puts=[],deletes=[],inboxUpdate}={}) {
+    async applyBatchWithInbox({puts=[],deletes=[],inboxUpdate,causalStateUpdate}={}) {
       if(!Array.isArray(puts)||!Array.isArray(deletes)||!inboxUpdate||
          typeof inboxUpdate.id!=="string"||typeof inboxUpdate.expectedOpId!=="string"||typeof inboxUpdate.expectedPacketFingerprint!=="string"||
          !["applied","ignored","conflict"].includes(inboxUpdate.status)) {
