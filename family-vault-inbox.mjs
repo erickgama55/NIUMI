@@ -38,7 +38,7 @@ function assertAdapter(adapter) {
  * - reject an existing operation ID with different content;
  * - persist nextCursor in the same transaction as inbox insertion.
  */
-export async function acceptFamilyVaultInboxPage({ profileId, documents, nextCursor, adapter }) {
+export async function acceptFamilyVaultInboxPage({ profileId, documents, nextCursor, expectedCursor, adapter }) {
   assertProfileId(profileId);
   assertAdapter(adapter);
   if (!Array.isArray(documents) || documents.length > MAX_PAGE) {
@@ -65,9 +65,15 @@ export async function acceptFamilyVaultInboxPage({ profileId, documents, nextCur
     }
   }
 
-  const previousCursor = await adapter.getInboxCursor(profileId);
-  const cursor = nextCursor ?? previousCursor ?? null;
-  await adapter.acceptInboxAndCursor(profileId, rows, cursor, previousCursor ?? null);
+  if (expectedCursor !== null && expectedCursor !== undefined &&
+      (typeof expectedCursor !== "string" || expectedCursor.length > 2048)) {
+    throw new Error("Cursor esperado inválido.");
+  }
+  if (expectedCursor === undefined) {
+    throw new Error("La página remota requiere el cursor desde el que fue solicitada.");
+  }
+  const cursor = nextCursor ?? expectedCursor ?? null;
+  await adapter.acceptInboxAndCursor(profileId, rows, cursor, expectedCursor ?? null);
   return Object.freeze({
     profileId,
     accepted: rows.length,
