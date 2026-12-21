@@ -10,6 +10,7 @@ import { createIndexedDbFamilyVaultCutoverAdapter } from "../family-vault-cutove
 import { FamilyVaultRuntime } from "../family-vault-runtime.mjs";
 import { createFamilyVaultBackupEnvelope, prepareFamilyVaultBackupRestore } from "../family-vault-backup.mjs";
 import { persistFamilyVaultRestorePlan, createIndexedDbFamilyVaultRestoreRepository } from "../family-vault-restore-persistence.mjs";
+import { familyVaultClockKey } from "../family-vault-vector-clock-store.mjs";
 
 class FakeRequest {}
 class FakeDB {
