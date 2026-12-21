@@ -74,6 +74,40 @@ assert.equal(retry.uploaded, 0);
 assert.equal(retry.downloaded, 1);
 assert.equal(state.inbox.length, 1);
 
+// If the immutable remote create succeeds but local acknowledgement fails,
+// retry must confirm the exact same document and then safely remove the outbox row.
+const crashState={pending:[row],cursor:null,ackAttempts:0};
+const crashRemoteDocs=new Map();
+let createAttempts=0;
+const crashLocal={
+  async listPending(profileId,limit){return crashState.pending.slice(0,limit);},
+  async markUploaded(profileId,opId){
+    crashState.ackAttempts++;
+    if(crashState.ackAttempts===1) throw new Error("injected local acknowledgement failure");
+    crashState.pending=crashState.pending.filter(item=>item.opId!==opId);
+  },
+  async getCursor(){return crashState.cursor;},
+  async acceptInboxAndCursor(profileId,rows,cursor,expectedCursor){
+    assert.equal(crashState.cursor,expectedCursor);
+    crashState.cursor=cursor;
+  }
+};
+const crashRemote={
+  async createIfAbsent(profileId,documentId,data){
+    createAttempts++;
+    if(!crashRemoteDocs.has(documentId)) crashRemoteDocs.set(documentId,structuredClone(data));
+    return crashRemoteDocs.get(documentId);
+  },
+  async listPage(){return {documents:[],nextCursor:null};}
+};
+await assert.rejects(()=>syncFamilyVaultOnce({profileId:"erick",local:crashLocal,remote:crashRemote}),/acknowledgement failure/);
+assert.equal(crashRemoteDocs.size,1,"Remote immutable write must remain available after local ack failure.");
+assert.equal(crashState.pending.length,1,"Failed local acknowledgement must preserve the outbox row for retry.");
+const recovered=await syncFamilyVaultOnce({profileId:"erick",local:crashLocal,remote:crashRemote});
+assert.equal(recovered.uploaded,1);
+assert.equal(createAttempts,2,"Retry must re-confirm the existing immutable remote document.");
+assert.equal(crashState.pending.length,0,"Successful retry must finally acknowledge the outbox row.");
+
 // A conflicting remote document is never overwritten or acknowledged.
 const collisionLocal = {
   ...local,
