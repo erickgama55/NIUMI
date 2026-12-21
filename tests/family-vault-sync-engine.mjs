@@ -31,11 +31,14 @@ const local = {
     state.uploaded.push({ profileId, opId, documentId });
     state.pending = state.pending.filter(item => item.opId !== opId);
   },
-  async acceptRemote(remoteRow) {
-    if (!state.inbox.some(item => item.opId === remoteRow.opId)) state.inbox.push(remoteRow);
-  },
   async getCursor() { return state.cursor; },
-  async setCursor(profileId, cursor) { assert.equal(profileId, "erick"); state.cursor = cursor; }
+  async acceptInboxAndCursor(profileId, rows, cursor) {
+    assert.equal(profileId, "erick");
+    const next = [...state.inbox];
+    for (const remoteRow of rows) if (!next.some(item => item.opId === remoteRow.opId)) next.push(remoteRow);
+    state.inbox = next;
+    state.cursor = cursor;
+  }
 };
 const remote = {
   async createIfAbsent(profileId, documentId, data) {
@@ -77,8 +80,7 @@ const collisionLocal = {
   async listPending() { return [row]; },
   async markUploaded() { assert.fail("No debe confirmarse una colisión."); },
   async getCursor() { return null; },
-  async acceptRemote() {},
-  async setCursor() {}
+  async acceptInboxAndCursor() {}
 };
 const collisionRemote = {
   async createIfAbsent(profileId, documentId, data) { return { ...data, injected: true }; },
