@@ -33,7 +33,7 @@ export function decideFamilyVaultMutation({current,incoming}){
  if(incoming.opId===current.opId)return Object.freeze({decision:"duplicate",apply:false,terminalStatus:"ignored"});
  const relation=compareFamilyVaultVectorClocks(incoming.clock,current.clock);
  if(relation==="dominates")return Object.freeze({decision:"incoming-newer",apply:true,terminalStatus:"applied"});
- if(relation==="dominated"||relation==="equal")return Object.freeze({decision:"incoming-stale",apply:false,terminalStatus:"ignored"});
+ if(relation==="dominated")return Object.freeze({decision:"incoming-stale",apply:false,terminalStatus:"ignored"});
  return Object.freeze({decision:"concurrent-conflict",apply:false,terminalStatus:"conflict"});
 }
 export const FAMILY_VAULT_CAUSAL_CONFLICT_POLICY=Object.freeze({version:1,clock:"vector",concurrent:"explicit-conflict",wallClockTieBreak:false,deviceNameTieBreak:false,automaticConcurrentOverwrite:false});
