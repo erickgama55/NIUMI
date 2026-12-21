@@ -37,7 +37,7 @@ const otherEntity=await reserveFamilyVaultVectorClock(db,{profileId:"owner",enti
 assert.deepEqual(otherEntity,{[deviceA]:1});
 const otherProfile=await reserveFamilyVaultVectorClock(db,{profileId:"paty",entityId:"record:weight-1",deviceId:deviceA});
 assert.deepEqual(otherProfile,{[deviceA]:1});
-assert.equal(db.rows.size,3);
+assert.equal(db.rows.size,4);
 for(const row of db.rows.values()) {
   assert.match(row.id,/^clock:[0-9a-f]{64}$/);
   assert.equal(Object.hasOwn(row,"entityId"),false);
