@@ -70,7 +70,11 @@ export function createIndexedDbFamilyVaultInboxAdapter(db) {
           const id=inboxId(profileId,row.opId);
           const existing=await requestValue(inbox.get(id));
           const stored={...row,id};
-          if (existing && stable(existing)!==stable(stored)) {
+          // Ignore local processing metadata when comparing immutable remote identity.
+          // Re-delivery after processing must preserve the terminal inbox status.
+          const remoteIdentity=row=>({opId:row?.opId,profileId:row?.profileId,kind:row?.kind,
+            familyEncrypted:row?.familyEncrypted,packet:row?.packet,createdAt:row?.createdAt});
+          if (existing && stable(remoteIdentity(existing))!==stable(remoteIdentity(stored))) {
             try { tx.abort(); } catch {}
             throw new Error("Colisión de identidad de operación en el inbox.");
           }
