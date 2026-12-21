@@ -214,7 +214,7 @@ assert.equal(concurrentEdit.result.status,"conflict","Concurrent distinct edits 
 assert.equal((await runtime.getStorage().getRecord("inbox-atomic-record")).data.value,100);
 const newerDelete=await deliverCausalMutation({
   mutationId:"mutation:66666666-6666-4666-8666-666666666666",
-  clock:{"device-peer-0001":3},action:"delete"
+  clock:{"device-peer-0001":4,"device-peer-0002":1},action:"delete"
 });
 assert.equal(newerDelete.result.status,"applied");
 assert.equal(await runtime.getStorage().getRecord("inbox-atomic-record"),undefined);
