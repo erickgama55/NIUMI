@@ -21,7 +21,7 @@ const transactionDone=tx=>new Promise((resolve,reject)=>{
   tx.onabort=()=>reject(tx.error||new Error("Reserva vectorial abortada."));
   tx.onerror=()=>reject(tx.error||new Error("Error en reserva vectorial."));
 });
-async function clockKey(profileId,entityId) {
+export async function familyVaultClockKey(profileId,entityId) {
   const bytes=new TextEncoder().encode("niumi-family-clock/v1/"+profileId+"/"+entityId);
   const digest=new Uint8Array(await crypto.subtle.digest("SHA-256",bytes));
   return "clock:"+Array.from(digest,x=>x.toString(16).padStart(2,"0")).join("");
@@ -36,7 +36,7 @@ export async function reserveFamilyVaultVectorClock(db,{profileId,entityId,devic
   }
   if(observedClock!==null) assertClock(observedClock);
   if(!db?.objectStoreNames?.contains?.("profileVaultClocks")) throw new Error("Falta el almacén persistente de relojes vectoriales.");
-  const id=await clockKey(profileId,entityId);
+  const id=await familyVaultClockKey(profileId,entityId);
   const tx=db.transaction("profileVaultClocks","readwrite"),done=transactionDone(tx);
   const store=tx.objectStore("profileVaultClocks");
   try {
