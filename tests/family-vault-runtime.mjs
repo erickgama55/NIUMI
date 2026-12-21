@@ -264,7 +264,7 @@ const rollbackMutation=await deliverCausalMutation({
   mutationId:"mutation:99999999-9999-4999-8999-999999999999",
   clock:{"device-peer-0001":5,"device-peer-0002":1},value:500,failStore:"profileVaultRecords"
 });
-assert.match(rollbackMutation.result.error?.message||"","Injected IndexedDB write failure");
+assert.match(rollbackMutation.result.error?.message||"",/Injected IndexedDB write failure/);
 assert.equal(await runtime.getStorage().getRecord("inbox-atomic-record"),undefined,
   "A failed domain write must not partially apply the record.");
 const rollbackInbox=(await inboxAdapter.listInbox("owner")).find(row=>row.opId===rollbackMutation.opId);
