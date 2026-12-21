@@ -43,7 +43,7 @@ const transactionDone = tx => new Promise((resolve,reject) => {
   tx.onerror = () => reject(tx.error || new Error("Error de transacción IndexedDB."));
 });
 
-function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
+export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
   const physical = name => {
     const store = storeMap[name];
     if (!store || !db.objectStoreNames?.contains?.(store)) throw new Error("El namespace familiar no está disponible en esta versión de IndexedDB.");
