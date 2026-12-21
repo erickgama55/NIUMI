@@ -1,0 +1,121 @@
+import assert from "node:assert/strict";
+import { indexedDB } from "fake-indexeddb";
+import { createProfileNamespaceAdapter } from "../family-vault-runtime.mjs";
+
+const stable = value => {
+  if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`;
+  if (value && typeof value === "object") return `{${Object.keys(value).sort().map(k => `${JSON.stringify(k)}:${stable(value[k])}`).join(",")}}`;
+  return JSON.stringify(value);
+};
+const requestValue = request => new Promise((resolve,reject) => {
+  request.onsuccess = () => resolve(request.result);
+  request.onerror = () => reject(request.error || new Error("IndexedDB request failed"));
+});
+const transactionDone = tx => new Promise((resolve,reject) => {
+  tx.oncomplete = resolve;
+  tx.onabort = () => reject(tx.error || new Error("IndexedDB transaction aborted"));
+  tx.onerror = () => reject(tx.error || new Error("IndexedDB transaction failed"));
+});
+
+const dbName = "niumi-family-vault-atomicity-" + crypto.randomUUID();
+const open = indexedDB.open(dbName, 1);
+open.onupgradeneeded = () => {
+  const db = open.result;
+  const records = db.createObjectStore("profileVaultRecords", { keyPath: "id" });
+  records.createIndex("uniqueToken", "token", { unique: true });
+  db.createObjectStore("profileVaultPreferences", { keyPath: "id" });
+  db.createObjectStore("profileVaultOutbox", { keyPath: "id" });
+  db.createObjectStore("profileVaultInbox", { keyPath: "id" });
+  db.createObjectStore("profileVaultClocks", { keyPath: "id" });
+};
+const db = await requestValue(open);
+const adapter = createProfileNamespaceAdapter(db);
+const opId = "outbox:atomicity-regression";
+const inboxId = "owner::" + opId;
+const clockId = "clock:atomicity-regression";
+const packet = { version: 1, ciphertext: "opaque-test-packet" };
+const inboxRow = {
+  id: inboxId, opId, profileId: "owner", kind: "family-outbox-v1",
+  familyEncrypted: true, packet, status: "pending"
+};
+const initialClock = {
+  id: clockId, version: 1, clock: { "device-a": 1 },
+  lastApplied: { opId: "outbox:prior", action: "upsert", entity: "record", clock: { "device-a": 1 } },
+  frontier: [{ opId: "outbox:prior", action: "upsert", entity: "record", clock: { "device-a": 1 } }]
+};
+{
+  const tx = db.transaction(["profileVaultRecords", "profileVaultInbox", "profileVaultClocks"], "readwrite");
+  tx.objectStore("profileVaultRecords").put({
+    id: "existing-row", encrypted: true, envelope: { ciphertext: "existing" }, token: "unique-collision"
+  });
+  tx.objectStore("profileVaultInbox").put(inboxRow);
+  tx.objectStore("profileVaultClocks").put(initialClock);
+  await transactionDone(tx);
+}
+const inboxUpdate = {
+  id: inboxId, expectedOpId: opId, expectedProfileId: "owner",
+  expectedPacketFingerprint: stable(packet), status: "applied"
+};
+const causalStateUpdate = {
+  id: clockId, profileId: "owner",
+  operation: {
+    opId, entity: "record", action: "upsert",
+    clock: { "device-a": 2 }, deviceId: "device-a"
+  }
+};
+await assert.rejects(
+  () => adapter.applyBatchWithInbox({
+    puts: [{
+      store: "vaultRecords",
+      row: {
+        id: "new-row", encrypted: true, envelope: { ciphertext: "new" },
+        token: "unique-collision"
+      }
+    }],
+    inboxUpdate, causalStateUpdate
+  }),
+  /constraint|unique|abort/i,
+  "A real IndexedDB uniqueness failure must abort the whole transaction."
+);
+{
+  const tx = db.transaction(["profileVaultRecords", "profileVaultInbox", "profileVaultClocks"], "readonly");
+  const records = tx.objectStore("profileVaultRecords");
+  const inbox = tx.objectStore("profileVaultInbox");
+  const clocks = tx.objectStore("profileVaultClocks");
+  assert.equal(await requestValue(records.get("new-row")), undefined,
+    "Failed domain writes must not leave a partial record.");
+  assert.equal((await requestValue(records.get("existing-row"))).token, "unique-collision");
+  assert.equal((await requestValue(inbox.get(inboxId))).status, "pending",
+    "Inbox status must roll back with the failed domain write.");
+  assert.deepEqual(await requestValue(clocks.get(clockId)), initialClock,
+    "Causal clock and frontier must roll back with the failed domain write.");
+  await transactionDone(tx);
+}
+const retry = await adapter.applyBatchWithInbox({
+  puts: [{
+    store: "vaultRecords",
+    row: {
+      id: "new-row", encrypted: true, envelope: { ciphertext: "new" },
+      token: "unique-after-retry"
+    }
+  }],
+  inboxUpdate, causalStateUpdate
+});
+assert.equal(retry.status, "applied");
+{
+  const tx = db.transaction(["profileVaultRecords", "profileVaultInbox", "profileVaultClocks"], "readonly");
+  assert.equal((await requestValue(tx.objectStore("profileVaultRecords").get("new-row"))).token, "unique-after-retry");
+  assert.equal((await requestValue(tx.objectStore("profileVaultInbox").get(inboxId))).status, "applied");
+  const clock = await requestValue(tx.objectStore("profileVaultClocks").get(clockId));
+  assert.deepEqual(clock.lastApplied.clock, { "device-a": 2 });
+  assert.equal(clock.frontier.length, 1);
+  await transactionDone(tx);
+}
+db.close();
+await new Promise((resolve,reject) => {
+  const deletion = indexedDB.deleteDatabase(dbName);
+  deletion.onsuccess = resolve;
+  deletion.onerror = () => reject(deletion.error);
+  deletion.onblocked = () => reject(new Error("IndexedDB test database deletion was blocked."));
+});
+console.log("NIÚMI family vault atomic commit/rollback on fake-indexeddb: PASS");
