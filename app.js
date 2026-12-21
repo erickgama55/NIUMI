@@ -742,6 +742,7 @@ function bindRankIdentityControls(){
 }
 
 function gamificationPage(){return `<div class="page-head"><div><p class="eyebrow">NIÚMI · COMPETITIVE WELLNESS</p><h2>RANK</h2><p>Compite con constancia. Avanza de rango sin poner tu salud en juego.</p></div><span class="pill rank-live-pill">RANK · SEASON SYSTEM</span></div><div id="gamificationContent"><div class="empty-inline">Preparando tu perfil competitivo…</div></div>`;}
+const DEFAULT_RANK_WORKER_URL="https://niumi-rank.erickgm55.workers.dev";
 function normalizeRankWorkerUrl(value){
  const raw=String(value||"").trim();if(!raw)return "";
  let url;try{url=new URL(raw)}catch{throw new Error("Escribe la URL HTTPS del Worker RANK.")}
@@ -749,7 +750,7 @@ function normalizeRankWorkerUrl(value){
  return url.origin;
 }
 async function callRankWorker(action,profileId){
- const settings=await getPref("rankSettings",profileId||activeProfileId),endpoint=normalizeRankWorkerUrl(settings?.workerUrl);
+ const settings=await getPref("rankSettings",profileId||activeProfileId),endpoint=normalizeRankWorkerUrl(settings?.workerUrl||DEFAULT_RANK_WORKER_URL);
  if(!endpoint)throw new Error("Configura primero la URL del Worker RANK.");
  if(!currentUser)throw new Error("Inicia sesión en NIÚMI.");
  const token=await currentUser.getIdToken();
@@ -816,7 +817,7 @@ async function renderGamificationPage(){
  const profileId=activeProfileId,[all,rankSettings]=await Promise.all([allRecords(profileId),getPref("rankSettings",profileId)]);
  if(profileId!==activeProfileId||!host.isConnected)return;
  const g=buildRankSnapshot(all,{now:new Date(),profileId});
- const savedAlias=sanitizeRankAlias(rankSettings?.alias||"");let savedWorkerUrl="";try{savedWorkerUrl=normalizeRankWorkerUrl(rankSettings?.workerUrl||"")}catch{}
+ const savedAlias=sanitizeRankAlias(rankSettings?.alias||"");let savedWorkerUrl=DEFAULT_RANK_WORKER_URL;try{savedWorkerUrl=normalizeRankWorkerUrl(rankSettings?.workerUrl||DEFAULT_RANK_WORKER_URL)}catch{}
  const pct=Math.round(g.tier.progress),season=g.season;
  const tier=g.tier,number=value=>Number(value||0).toLocaleString("es-MX");
  host.innerHTML=`<section class="rank-hero module-card">
