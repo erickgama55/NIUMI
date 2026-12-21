@@ -370,7 +370,7 @@ await assert.rejects(
 assert.deepEqual([...db.stores.get("profileVaultRecords").entries()],activeRowsBeforeCorruptRestore,
   "Corrupted restore staging must never replace active family records.");
 assert.equal(runtime.state,"ready","A corrupted restore staging must leave the current vault unlocked.");
-restoreRows.set(stagedOwnerSnapshot.id,stagedOwnerSnapshot);
+db.stores.get("familyRestoreVaultRecords").set(stagedOwnerSnapshot.id,stagedOwnerSnapshot);
 
 const restored=await runtime.activateRestore({
   familyVaultKey:family.key,authorizationPin:"135790",masterPin:"135790",profileId:"owner",pin:"135790"
