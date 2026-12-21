@@ -48,7 +48,7 @@ export function createIndexedDbFamilyVaultInboxAdapter(db) {
       await done;
       return row?.value ?? null;
     },
-    async acceptInboxAndCursor(profileId,rows,cursor) {
+    async acceptInboxAndCursor(profileId,rows,cursor,expectedCursor) {
       assertProfile(profileId);
       if (!Array.isArray(rows) || rows.length > 100) throw new Error("Lote de inbox inválido.");
       if (cursor !== null && cursor !== undefined &&
@@ -57,6 +57,12 @@ export function createIndexedDbFamilyVaultInboxAdapter(db) {
       const tx=db.transaction([STORE,META],"readwrite"),done=transactionDone(tx);
       const inbox=tx.objectStore(STORE),meta=tx.objectStore(META);
       try {
+        if (arguments.length >= 4) {
+          const current=await requestValue(meta.get(cursorId(profileId)));
+          if ((current?.value ?? null) !== (expectedCursor ?? null)) {
+            throw new Error("Cursor de inbox obsoleto; se rechazó la página remota.");
+          }
+        }
         for (const row of rows) {
           const id=inboxId(profileId,row.opId);
           const existing=await requestValue(inbox.get(id));
