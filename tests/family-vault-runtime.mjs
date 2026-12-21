@@ -166,6 +166,55 @@ const repeatedCommit=await inboxAdapter.commitInboxMutation("owner",{
   puts:[{kind:"records",item:inboundStored}],opId:inboundOpId,status:"applied"
 });
 assert.equal(repeatedCommit.idempotent,true,"A replay of the same terminal status must be harmless.");
+
+// Causal reconciliation must keep domain state, the last-applied clock and
+// the inbox terminal status aligned for stale, concurrent and delete/upsert cases.
+async function deliverCausalMutation({mutationId,clock,action="upsert",value=100}) {
+  const opId="outbox:"+Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",
+    new TextEncoder().encode("niumi-profile-outbox/v1/owner/"+mutationId))),
+    byte=>byte.toString(16).padStart(2,"0")).join("");
+  const stored={...inboundStored,data:{...inboundStored.data,value}};
+  const operation={opId:mutationId,entity:"record",action,id:inboundRecord.id,profileId:"owner",
+    payload:action==="upsert"?stored:undefined,deviceId:"device-peer-0001",clock};
+  const packet=await encryptFamilyProfileValue("owner","outbox",opId,operation,ownerKey);
+  await inboxAdapter.acceptInboxAndCursor("owner",[{opId,profileId:"owner",kind:"family-outbox-v1",
+    familyEncrypted:true,packet}],"causal-"+mutationId);
+  await runtime.authenticateInboxRows(await inboxAdapter.listInbox("owner"));
+  const mutation=action==="delete"
+    ? {deletes:[{kind:"records",id:"owner::"+encodeURIComponent(inboundRecord.id)}]}
+    : {puts:[{kind:"records",item:stored}]};
+  return {opId,result:await inboxAdapter.commitInboxMutation("owner",{...mutation,opId,status:"applied"})};
+}
+const newerUpsert=await deliverCausalMutation({
+  mutationId:"mutation:33333333-3333-4333-8333-333333333333",
+  clock:{"device-peer-0001":2},value:100
+});
+assert.equal(newerUpsert.result.status,"applied");
+assert.equal((await runtime.getStorage().getRecord("inbox-atomic-record")).data.value,100);
+const staleUpsert=await deliverCausalMutation({
+  mutationId:"mutation:44444444-4444-4444-8444-444444444444",
+  clock:{"device-peer-0001":1},value:1
+});
+assert.equal(staleUpsert.result.status,"ignored","A stale upsert must not overwrite a newer row.");
+assert.equal((await runtime.getStorage().getRecord("inbox-atomic-record")).data.value,100);
+const concurrentEdit=await deliverCausalMutation({
+  mutationId:"mutation:55555555-5555-4555-8555-555555555555",
+  clock:{"device-peer-0001":2,"device-peer-0002":1},value:200
+});
+assert.equal(concurrentEdit.result.status,"conflict","Concurrent distinct edits must be surfaced, not ordered by wall clock.");
+assert.equal((await runtime.getStorage().getRecord("inbox-atomic-record")).data.value,100);
+const newerDelete=await deliverCausalMutation({
+  mutationId:"mutation:66666666-6666-4666-8666-666666666666",
+  clock:{"device-peer-0001":3},action:"delete"
+});
+assert.equal(newerDelete.result.status,"applied");
+assert.equal(await runtime.getStorage().getRecord("inbox-atomic-record"),undefined);
+const staleResurrection=await deliverCausalMutation({
+  mutationId:"mutation:77777777-7777-4777-8777-777777777777",
+  clock:{"device-peer-0001":2},value:300
+});
+assert.equal(staleResurrection.result.status,"ignored","A stale upsert must not resurrect a causally deleted row.");
+assert.equal(await runtime.getStorage().getRecord("inbox-atomic-record"),undefined);
 const missingMutationId="mutation:22222222-2222-4222-8222-222222222222";
 const missingOpId="outbox:"+Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",
   new TextEncoder().encode("niumi-profile-outbox/v1/owner/"+missingMutationId))),
