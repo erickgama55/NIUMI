@@ -212,6 +212,13 @@ const concurrentEdit=await deliverCausalMutation({
 });
 assert.equal(concurrentEdit.result.status,"conflict","Concurrent distinct edits must be surfaced, not ordered by wall clock.");
 assert.equal((await runtime.getStorage().getRecord("inbox-atomic-record")).data.value,100);
+const postConflictAdvance=await deliverCausalMutation({
+  mutationId:"mutation:66666666-6666-4666-8666-666666666666",
+  clock:{"device-peer-0001":3},value:250
+});
+assert.equal(postConflictAdvance.result.status,"conflict",
+  "Advancing only one branch must not erase a previously retained concurrent operation.");
+assert.equal((await runtime.getStorage().getRecord("inbox-atomic-record")).data.value,100);
 const newerDelete=await deliverCausalMutation({
   mutationId:"mutation:66666666-6666-4666-8666-666666666666",
   clock:{"device-peer-0001":4,"device-peer-0002":1},action:"delete"
@@ -219,8 +226,8 @@ const newerDelete=await deliverCausalMutation({
 assert.equal(newerDelete.result.status,"applied");
 assert.equal(await runtime.getStorage().getRecord("inbox-atomic-record"),undefined);
 const staleResurrection=await deliverCausalMutation({
-  mutationId:"mutation:77777777-7777-4777-8777-777777777777",
-  clock:{"device-peer-0001":2},value:300
+  mutationId:"mutation:88888888-8888-4888-8888-888888888888",
+  clock:{"device-peer-0001":3,"device-peer-0002":1},value:300
 });
 assert.equal(staleResurrection.result.status,"ignored","A stale upsert must not resurrect a causally deleted row.");
 assert.equal(await runtime.getStorage().getRecord("inbox-atomic-record"),undefined);
