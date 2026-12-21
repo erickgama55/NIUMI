@@ -118,8 +118,11 @@ function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
         const row=await requestValue(inbox.get(inboxUpdate.id));
         if(!row||row.opId!==inboxUpdate.expectedOpId||row.id!==inboxUpdate.id||row.profileId!==inboxUpdate.expectedProfileId||row.kind!=="family-outbox-v1"||row.familyEncrypted!==true||stable(row.packet)!==inboxUpdate.expectedPacketFingerprint) throw new Error("La fila de inbox no existe o cambió de identidad, perfil o contenido.");
         if(row.status&&row.status!=="pending") {
-          if(row.status===inboxUpdate.status) { await done; return {status:row.status,idempotent:true}; }
-          throw new Error("La fila del inbox ya tiene un estado terminal distinto.");
+          if(["applied","ignored","conflict"].includes(row.status)) {
+            await done;
+            return {status:row.status,idempotent:true};
+          }
+          throw new Error("La fila del inbox ya tiene un estado terminal inválido.");
         }
         let finalStatus=inboxUpdate.status;
         let causalRow=null;
