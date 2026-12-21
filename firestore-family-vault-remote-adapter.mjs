@@ -42,7 +42,7 @@ function assertDocument(documentId, data, profileId) {
   if (bytes > MAX_DOCUMENT_BYTES) throw new Error("El documento cifrado excede el límite permitido.");
 }
 function assertSdk(sdk) {
-  const methods = ["collection", "doc", "runTransaction", "getDoc", "setDoc",
+  const methods = ["collection", "doc", "runTransaction",
     "query", "orderBy", "startAfter", "limit", "getDocs", "documentId"];
   for (const name of methods) if (typeof sdk?.[name] !== "function") {
     throw new TypeError(`Falta la función Firestore ${name}().`);
