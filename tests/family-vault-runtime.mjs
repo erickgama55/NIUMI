@@ -169,7 +169,8 @@ const inboundStored={id:"owner::inbox-atomic-record",logicalId:inboundRecord.id,
   profileId:"owner",familyEncrypted:true,data:{__niumiFamilyEncryptedV1:inboundPacket},
   createdAt:"2026-12-20T12:00:00.000Z",updatedAt:"2026-12-20T12:00:00.000Z",source:"profile-encrypted"};
 const inboundOperation={opId:inboundMutationId,entity:"record",action:"upsert",id:inboundRecord.id,
-  profileId:"owner",payload:inboundStored,deviceId:"device-peer-0001",clock:{"device-peer-0001":1}};
+  profileId:"owner",payload:inboundStored,deviceId:"device-peer-0001",
+  clock:JSON.parse('{"device-peer-0001":1,"__proto__":7}')};
 const inboxPacket=await encryptFamilyProfileValue("owner","outbox",inboundOpId,inboundOperation,ownerKey);
 await inboxAdapter.acceptInboxAndCursor("owner",[{opId:inboundOpId,profileId:"owner",kind:"family-outbox-v1",
   familyEncrypted:true,packet:inboxPacket}],"owner-cursor-2");
@@ -182,6 +183,12 @@ const commitResult=await inboxAdapter.commitInboxMutation("owner",{
   puts:[{kind:"records",item:inboundStored}],opId:inboundOpId,status:"applied"
 });
 assert.equal(commitResult.status,"applied");
+const specialClockKey=await familyVaultClockKey("owner","record:"+inboundRecord.id);
+const specialClock=db.stores.get("profileVaultClocks").get(specialClockKey).clock;
+assert.equal(Object.hasOwn(specialClock,"__proto__"),true,
+  "A valid special device ID must remain an own causal-clock entry.");
+assert.equal(specialClock["__proto__"],7,
+  "Causal clock merging must preserve the counter for the __proto__ device ID.");
 assert.deepEqual((await runtime.getStorage().getRecord("inbox-atomic-record")).data,{value:99});
 const inboxAfterCommit=await inboxAdapter.listInbox("owner");
 assert.equal(inboxAfterCommit.find(row=>row.opId===inboundOpId).status,"applied");
