@@ -129,26 +129,38 @@ function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
         if(causalStateUpdate) {
           const clocks=tx.objectStore("profileVaultClocks");
           causalRow=await requestValue(clocks.get(causalStateUpdate.id));
-          const previous=causalRow?.lastApplied;
           const incoming=causalStateUpdate.operation;
-          if(finalStatus==="applied" && previous) {
-            if(previous.opId===incoming.opId) finalStatus="ignored";
-            else {
-              const ids=new Set([...Object.keys(previous.clock||{}),...Object.keys(incoming.clock||{})]);
-              let newer=false,older=false;
-              for(const id of ids) {
-                const a=incoming.clock[id]||0,b=previous.clock[id]||0;
-                if(a>b)newer=true; if(a<b)older=true;
-              }
-              if(newer&&older || (!newer&&!older)) finalStatus="conflict";
-              else if(older) finalStatus="ignored";
+          const appliedEntry={
+            opId:incoming.opId,action:incoming.action,entity:incoming.entity,
+            clock:incoming.clock,appliedAt:new Date().toISOString()
+          };
+          const frontier=Array.isArray(causalRow?.frontier)&&causalRow.frontier.length
+            ? causalRow.frontier
+            : causalRow?.lastApplied?[causalRow.lastApplied]:[];
+          const compare=(left,right)=>{
+            const ids=new Set([...Object.keys(left||{}),...Object.keys(right||{})]);
+            let ahead=false,behind=false;
+            for(const id of ids) {
+              const a=left?.[id]||0,b=right?.[id]||0;
+              if(a>b)ahead=true;
+              if(a<b)behind=true;
+            }
+            return ahead&&behind?"concurrent":ahead?"after":behind?"before":"equal";
+          };
+          if(finalStatus==="applied") {
+            if(frontier.some(entry=>entry.opId===incoming.opId)) finalStatus="ignored";
+            else if(frontier.length) {
+              const relations=frontier.map(entry=>compare(incoming.clock,entry.clock));
+              if(relations.includes("before")) finalStatus="ignored";
+              else if(relations.includes("concurrent")||relations.includes("equal")) finalStatus="conflict";
             }
           }
           if(finalStatus==="applied") {
-            clocks.put({...causalRow,id:causalStateUpdate.id,version:1,lastApplied:{
-              opId:incoming.opId,action:incoming.action,entity:incoming.entity,
-              clock:incoming.clock,appliedAt:new Date().toISOString()
-            }});
+            clocks.put({...causalRow,id:causalStateUpdate.id,version:1,lastApplied:appliedEntry,frontier:[appliedEntry]});
+          } else if(finalStatus==="conflict") {
+            const retained=frontier.filter(entry=>compare(incoming.clock,entry.clock)!=="after");
+            if(!retained.some(entry=>entry.opId===incoming.opId)) retained.push(appliedEntry);
+            clocks.put({...causalRow,id:causalStateUpdate.id,version:1,frontier:retained});
           }
         }
         if(finalStatus==="applied") {
