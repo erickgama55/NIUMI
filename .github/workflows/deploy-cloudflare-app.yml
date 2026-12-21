@@ -1,0 +1,36 @@
+name: Deploy NIÚMI app to Cloudflare
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "**"
+      - ".assetsignore"
+      - "wrangler.jsonc"
+      - ".github/workflows/deploy-cloudflare-app.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-niumi-app-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy static app (niumi-app)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Deploy to Cloudflare Workers
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: "4"
+          command: deploy --config wrangler.jsonc
