@@ -172,6 +172,7 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
             for(const clock of clocks) for(const [deviceId,count] of Object.entries(clock||{})) {
               merged.set(deviceId,Math.max(merged.get(deviceId)||0,count));
             }
+            if(merged.size>64) throw new Error("La unión de relojes causales excede el límite de dispositivos.");
             return Object.fromEntries([...merged.entries()].sort(([a],[b])=>a.localeCompare(b)));
           };
           const compare=(left,right)=>{
