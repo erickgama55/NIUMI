@@ -1,0 +1,70 @@
+name: Deploy NIÚMI RANK Worker
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "rank-worker/**"
+      - ".github/workflows/deploy-rank-worker.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-niumi-rank-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Deploy RANK Worker
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate deployment configuration
+        env:
+          RANK_KV_NAMESPACE_ID: ${{ secrets.RANK_KV_NAMESPACE_ID }}
+        run: |
+          test -n "$RANK_KV_NAMESPACE_ID" || {
+            echo "::error::Missing RANK_KV_NAMESPACE_ID repository secret. Create the free NIUMI_RANK_SCORES KV namespace in Cloudflare and save its ID as this secret."
+            exit 1
+          }
+
+      - name: Generate temporary Wrangler configuration
+        env:
+          RANK_KV_NAMESPACE_ID: ${{ secrets.RANK_KV_NAMESPACE_ID }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { writeFileSync } from "node:fs";
+          const id = process.env.RANK_KV_NAMESPACE_ID?.trim();
+          if (!id || !/^[a-f0-9]{32}$/i.test(id)) {
+            throw new Error("RANK_KV_NAMESPACE_ID must be a 32-character Cloudflare KV namespace ID.");
+          }
+          const config = {
+            name: "niumi-rank",
+            main: "worker.js",
+            compatibility_date: "2026-12-16",
+            vars: {
+              FIREBASE_PROJECT_ID: "niumioax",
+              ALLOWED_ORIGINS: "https://niumi-app.erickgm55.workers.dev"
+            },
+            kv_namespaces: [{ binding: "RANK_SCORES", id }]
+          };
+          writeFileSync("rank-worker/wrangler.deploy.jsonc", JSON.stringify(config, null, 2) + "\n", { mode: 0o600 });
+          NODE
+
+      - name: Deploy RANK to Cloudflare Workers
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: "4"
+          command: deploy --config rank-worker/wrangler.deploy.jsonc
+
+      - name: Remove temporary configuration
+        if: always()
+        run: rm -f rank-worker/wrangler.deploy.jsonc
