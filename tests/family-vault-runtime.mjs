@@ -244,8 +244,12 @@ assert.equal(concurrentEdit.result.status,"conflict","Concurrent distinct edits 
 assert.equal((await runtime.getStorage().getRecord("inbox-atomic-record")).data.value,100);
 const clockKeyAfterConcurrent=await familyVaultClockKey("owner","record:"+inboundRecord.id);
 const frontierBeforeReservation=structuredClone(db.stores.get("profileVaultClocks").get(clockKeyAfterConcurrent).frontier);
-const reservedAfterConflict=await runtime.reserveMutationClock("owner","record:"+inboundRecord.id,"device-owner-0001",{"device-peer-0001":1,"device-peer-0002":1});
+const reservedAfterConflict=await runtime.reserveMutationClock("owner","record:"+inboundRecord.id,"device-owner-0001");
 assert.ok(reservedAfterConflict["device-owner-0001"]>0);
+assert.equal(reservedAfterConflict["device-peer-0001"],2,
+  "A local reservation must inherit the already-applied remote causal counter.");
+assert.equal(reservedAfterConflict["device-peer-0002"],1,
+  "A local reservation must inherit every unresolved conflict branch without a caller-supplied clock.");
 assert.deepEqual(db.stores.get("profileVaultClocks").get(clockKeyAfterConcurrent).frontier,frontierBeforeReservation,
   "A new local vector-clock reservation must preserve unresolved causal frontier entries.");
 const postConflictAdvance=await deliverCausalMutation({
