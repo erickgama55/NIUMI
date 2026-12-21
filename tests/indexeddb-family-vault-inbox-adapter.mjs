@@ -95,7 +95,8 @@ assert.equal((await adapter.listInbox("owner")).some(item=>item.opId===samePageF
 const patyRow={...row,profileId:"paty",opId:"outbox:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"};
 await adapter.acceptInboxAndCursor("paty",[patyRow],"paty-cursor");
 assert.equal((await adapter.listInbox("paty")).length,1);
-assert.equal((await adapter.listInbox("owner")).length,1);
+assert.equal((await adapter.listInbox("owner")).length,2,
+  "Owner inbox must retain the original row plus the distinct same-page operation.");
 assert.equal(await adapter.getInboxCursor("paty"),"paty-cursor");
 
 await assert.rejects(()=>adapter.acceptInboxAndCursor("owner",[{...row,opId:"outbox:abc"}],"bad"),/solo admite sobres cifrados/,
