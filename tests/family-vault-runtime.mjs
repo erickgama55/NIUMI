@@ -297,6 +297,27 @@ const retriedRollback=await inboxAdapter.commitInboxMutation("owner",{
 });
 assert.equal(retriedRollback.status,"applied","The same operation must be safely retryable after transaction rollback.");
 assert.equal((await runtime.getStorage().getRecord("inbox-atomic-record")).data.value,500);
+// A persisted 64-device clock must not grow beyond the supported limit when
+// an authenticated inbox operation introduces a new device during reconciliation.
+const overflowClockKey=await familyVaultClockKey("owner","record:"+inboundRecord.id);
+const overflowClock=Object.fromEntries([
+  ["device-peer-0001",1],
+  ...Array.from({length:63},(_,index)=>["stored-device-"+String(index+1).padStart(4,"0"),1])
+]);
+db.stores.get("profileVaultClocks").set(overflowClockKey,{
+  id:overflowClockKey,version:1,clock:overflowClock,frontier:[]
+});
+const overflowMutation=await deliverCausalMutation({
+  mutationId:"mutation:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+  clock:{"device-peer-0001":1,"device-incoming-0001":1},value:600
+});
+assert.match(overflowMutation.result.error?.message||"",/unión de relojes causales excede el límite/);
+assert.equal((await runtime.getStorage().getRecord("inbox-atomic-record")),undefined,
+  "An oversized causal union must not mutate the domain row.");
+const overflowInbox=(await inboxAdapter.listInbox("owner")).find(row=>row.opId===overflowMutation.opId);
+assert.equal(overflowInbox.status??"pending","pending",
+  "An oversized causal union must roll back the inbox acknowledgement.");
+
 // Preference mutations use the same per-entity causal frontier and atomic inbox path.
 const causalPreferenceKey="profile:owner:causal-theme";
 async function deliverCausalPreference({mutationId,clock,value,deviceId="device-peer-0001"}) {
