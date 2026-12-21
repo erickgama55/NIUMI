@@ -262,7 +262,6 @@ service cloud.firestore {
     }
 
     // Family Vault remote transport: immutable opaque packets, isolated by UID/profile.
-    // The client cannot update or delete an accepted operation; retries are idempotent.
     match /users/{uid}/familyVaultProfiles/{profileId}/operations/{operationId} {
       function validOpaqueOperation() {
         let data = request.resource.data;
@@ -274,13 +273,7 @@ service cloud.firestore {
           && data.schemaVersion == 1
           && data.profileId == profileId
           && data.operationId is string
-          && data.operationId.matches('^outbox:[0-9a-f]{64}
-    match /{document=**} {
-      allow read, write: if false;
-    }
-  }
-}
-)
+          && data.operationId.matches('^outbox:[0-9a-f]{64}$')
           && data.familyEncrypted == true
           && data.packet is map
           && data.packet.application == 'NIUMI-FAMILY-DATA'
@@ -302,20 +295,8 @@ service cloud.firestore {
       allow create: if signedIn()
         && request.auth.uid == uid
         && activeMember('niumioax-main')
-        && profileId.matches('^[A-Za-z0-9_-]{1,128}
-    match /{document=**} {
-      allow read, write: if false;
-    }
-  }
-}
-)
-        && operationId.matches('^op_[0-9a-f]{64}
-    match /{document=**} {
-      allow read, write: if false;
-    }
-  }
-}
-)
+        && profileId.matches('^[A-Za-z0-9_-]{1,128}$')
+        && operationId.matches('^op_[0-9a-f]{64}$')
         && validOpaqueOperation();
       allow update, delete: if false;
     }
