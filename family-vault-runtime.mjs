@@ -188,6 +188,7 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
           } else if(finalStatus==="conflict") {
             const retained=frontier.filter(entry=>compare(incoming.clock,entry.clock)!=="after");
             if(!retained.some(entry=>entry.opId===incoming.opId)) retained.push(appliedEntry);
+            if(retained.length>256) throw new Error("La frontera causal excede el límite de operaciones.");
             clocks.put({...causalRow,id:causalStateUpdate.id,version:1,frontier:retained});
           }
         }
