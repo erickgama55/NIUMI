@@ -87,7 +87,7 @@ try {
     };
     const causalStateUpdate = {
       id: clockId, profileId: "owner",
-      operation: { opId: "outbox:native-atomicity", entity: "record", action: "upsert", clock: { "device-a": 2 } }
+      operation: { opId: "outbox:native-atomicity", entity: "record", action: "upsert", id: "native-atomicity-record", clock: { "device-a": 2 } }
     };
     let rejected = false;
     try {
