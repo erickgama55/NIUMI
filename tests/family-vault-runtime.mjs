@@ -281,7 +281,7 @@ assert.equal(retriedRollback.status,"applied","The same operation must be safely
 assert.equal((await runtime.getStorage().getRecord("inbox-atomic-record")).data.value,500);
 // Preference mutations use the same per-entity causal frontier and atomic inbox path.
 const causalPreferenceKey="profile:owner:causal-theme";
-async function deliverCausalPreference({mutationId,clock,value}) {
+async function deliverCausalPreference({mutationId,clock,value,deviceId="device-peer-0001"}) {
   const opId="outbox:"+Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",
     new TextEncoder().encode("niumi-profile-outbox/v1/owner/"+mutationId))),
     byte=>byte.toString(16).padStart(2,"0")).join("");
@@ -289,7 +289,7 @@ async function deliverCausalPreference({mutationId,clock,value}) {
   const preferenceRow={key:causalPreferenceKey,value:{__niumiFamilyEncryptedV1:true,packet:valuePacket},
     updatedAt:"2026-12-21T12:00:00.000Z"};
   const operation={opId:mutationId,entity:"preference",action:"upsert",id:causalPreferenceKey,
-    profileId:"owner",payload:preferenceRow,deviceId:"device-peer-0001",clock};
+    profileId:"owner",payload:preferenceRow,deviceId,clock};
   const packet=await encryptFamilyProfileValue("owner","outbox",opId,operation,ownerKey);
   await inboxAdapter.acceptInboxAndCursor("owner",[{opId,profileId:"owner",kind:"family-outbox-v1",
     familyEncrypted:true,packet}],"preference-"+mutationId);
@@ -306,7 +306,7 @@ assert.equal((await deliverCausalPreference({
 assert.equal(await runtime.getStorage().getPreference(causalPreferenceKey),"blue");
 assert.equal((await deliverCausalPreference({
   mutationId:"mutation:bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
-  clock:{"device-peer-0001":1,"device-peer-0002":1},value:"red"
+  clock:{"device-peer-0002":1},deviceId:"device-peer-0002",value:"red"
 })).status,"conflict");
 assert.equal(await runtime.getStorage().getPreference(causalPreferenceKey),"blue",
   "A concurrent preference update must not overwrite the active value.");
