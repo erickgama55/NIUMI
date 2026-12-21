@@ -164,6 +164,50 @@ await assert.rejects(
     "Corrupt causal state must remain unchanged after rejection.");
   await transactionDone(tx);
 }
+// A full causal frontier must not grow beyond its persisted safety bound.
+const fullFrontierOpId = "outbox:full-frontier";
+const fullFrontierInboxId = "owner::" + fullFrontierOpId;
+const fullFrontierClockId = "clock:full-frontier";
+const fullFrontierPacket = { version: 1, ciphertext: "opaque-full-frontier-packet" };
+const fullFrontier = Array.from({ length: 256 }, (_, index) => ({
+  opId: "outbox:retained-" + index, action: "upsert", entity: "record",
+  clock: { "device-a": 1 }
+}));
+const fullFrontierRow = { id: fullFrontierClockId, version: 1, frontier: fullFrontier };
+{
+  const tx = db.transaction(["profileVaultInbox", "profileVaultClocks"], "readwrite");
+  tx.objectStore("profileVaultInbox").put({
+    id: fullFrontierInboxId, opId: fullFrontierOpId, profileId: "owner",
+    kind: "family-outbox-v1", familyEncrypted: true, packet: fullFrontierPacket, status: "pending"
+  });
+  tx.objectStore("profileVaultClocks").put(fullFrontierRow);
+  await transactionDone(tx);
+}
+await assert.rejects(
+  () => adapter.applyBatchWithInbox({
+    inboxUpdate: {
+      id: fullFrontierInboxId, expectedOpId: fullFrontierOpId, expectedProfileId: "owner",
+      expectedPacketFingerprint: stable(fullFrontierPacket), status: "applied"
+    },
+    causalStateUpdate: {
+      id: fullFrontierClockId, profileId: "owner",
+      operation: {
+        opId: "mutation:overflow-frontier", entity: "record", action: "upsert",
+        id: "overflow-frontier-record", clock: { "device-b": 1 }
+      }
+    }
+  }),
+  /La frontera causal excede el límite de operaciones/,
+  "A concurrent operation must not persist a 257-entry causal frontier."
+);
+{
+  const tx = db.transaction(["profileVaultInbox", "profileVaultClocks"], "readonly");
+  assert.equal((await requestValue(tx.objectStore("profileVaultInbox").get(fullFrontierInboxId))).status, "pending",
+    "A frontier-overflow rejection must leave the inbox pending.");
+  assert.deepEqual(await requestValue(tx.objectStore("profileVaultClocks").get(fullFrontierClockId)), fullFrontierRow,
+    "A frontier-overflow rejection must preserve the prior causal frontier.");
+  await transactionDone(tx);
+}
 db.close();
 await new Promise((resolve,reject) => {
   const deletion = indexedDB.deleteDatabase(dbName);
