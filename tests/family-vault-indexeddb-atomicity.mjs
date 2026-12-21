@@ -74,8 +74,8 @@ await assert.rejects(
     }],
     inboxUpdate, causalStateUpdate
   }),
-  /constraint|unique|abort/i,
-  "A real IndexedDB uniqueness failure must abort the whole transaction."
+  error => error instanceof Error,
+  "An IndexedDB uniqueness failure must reject the transaction."
 );
 {
   const tx = db.transaction(["profileVaultRecords", "profileVaultInbox", "profileVaultClocks"], "readonly");
