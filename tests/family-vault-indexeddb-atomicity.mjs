@@ -59,7 +59,7 @@ const inboxUpdate = {
 const causalStateUpdate = {
   id: clockId, profileId: "owner",
   operation: {
-    opId, entity: "record", action: "upsert",
+    opId, entity: "record", action: "upsert", id: "atomicity-record",
     clock: { "device-a": 2 }, deviceId: "device-a"
   }
 };
