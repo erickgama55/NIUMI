@@ -39,7 +39,7 @@ export async function syncFamilyVaultOnce({profileId,local,remote,limit=50}){
    (page.nextCursor!==null&&page.nextCursor!==undefined&&(typeof page.nextCursor!=="string"||page.nextCursor.length>2048)))throw new Error("La página remota o su cursor no son válidos.");
  const rows=[];
  for(const document of page.documents)rows.push(await validateFamilyVaultRemoteEnvelope(document?.documentId,document?.data,profileId));
- await local.acceptInboxAndCursor(profileId,rows,page.nextCursor??cursor??null);
+ await local.acceptInboxAndCursor(profileId,rows,page.nextCursor??cursor??null,cursor??null);
  return Object.freeze({profileId,uploaded,downloaded:rows.length,nextCursor:page.nextCursor??cursor??null});
 }
 export const FAMILY_VAULT_SYNC_ENGINE=Object.freeze({
