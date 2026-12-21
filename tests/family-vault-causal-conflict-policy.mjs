@@ -15,7 +15,7 @@ assert.throws(()=>decideFamilyVaultMutation({current,incoming:{...incoming,profi
 assert.throws(()=>compareFamilyVaultVectorClocks({"bad":1},{"device-a-0001":1}),/Contador vectorial inválido/);
 
 const currentUpsert={...current,action:"upsert"};
-const incomingDelete={...incoming,action:"delete",clock:{"device-a-0001":2,"device-b-0001":1}};
+const incomingDelete={...incoming,action:"delete",clock:{"device-a-0001":1,"device-b-0001":1}};
 assert.deepEqual(decideFamilyVaultMutation({current:currentUpsert,incoming:incomingDelete}),
   {decision:"concurrent-conflict",apply:false,terminalStatus:"conflict"});
 const currentDelete={...current,action:"delete"};
