@@ -102,4 +102,33 @@ await assert.rejects(
 );
 assert.equal(wrote, false);
 
+// A remote page that returns after another sync advanced the cursor is stale.
+// The local atomic compare-and-set must reject it instead of rolling progress back.
+const raceState = { cursor: null, inbox: [] };
+const raceLocal = {
+  async listPending() { return []; },
+  async markUploaded() {},
+  async getCursor() { return raceState.cursor; },
+  async acceptInboxAndCursor(profileId, rows, nextCursor, expectedCursor) {
+    if (raceState.cursor !== expectedCursor) throw new Error("stale cursor rejected");
+    raceState.inbox.push(...rows);
+    raceState.cursor = nextCursor;
+  }
+};
+const delayedRemote = {
+  async createIfAbsent() { throw new Error("No pending uploads expected."); },
+  async listPage(profileId, cursor) {
+    assert.equal(cursor, null);
+    // Simulate a faster concurrent sync committing its page first.
+    raceState.cursor = "newer-page";
+    return { documents: [], nextCursor: "older-page" };
+  }
+};
+await assert.rejects(
+  () => syncFamilyVaultOnce({ profileId: "erick", local: raceLocal, remote: delayedRemote }),
+  /stale cursor rejected/
+);
+assert.equal(raceState.cursor, "newer-page");
+assert.deepEqual(raceState.inbox, []);
+
 console.log("NIÚMI family-vault sync engine: PASS");
