@@ -715,30 +715,32 @@ async function publishRankAlias(alias,profileId){
  return finalAlias;
 }
 function bindRankIdentityControls(){
- const input=$("#rankAliasInput"),button=$("#saveRankAlias"),status=$("#rankAliasStatus");
- if(!input||!button||button.dataset.bound==="1")return;
- button.dataset.bound="1";
- button.addEventListener("click",async()=>{
+ if(document.documentElement.dataset.rankIdentityDelegated==="1")return;
+ document.documentElement.dataset.rankIdentityDelegated="1";
+ document.addEventListener("click",async event=>{
+  const button=event.target?.closest?.("#saveRankAlias");
+  if(!button)return;
+  const input=$("#rankAliasInput"),status=$("#rankAliasStatus");
+  if(!input)return;
+  if(button.disabled)return;
   const profileId=activeProfileId,alias=sanitizeRankAlias(input.value);
-  if(!alias.valid){status.textContent=alias.reason==="length"?"El alias debe tener entre 3 y 20 caracteres.":"Usa solo letras sin acentos, números, guion y guion bajo.";input.focus();return}
-  button.disabled=true;status.textContent="Guardando alias en el perfil activo…";
+  const showStatus=message=>{if(status)status.textContent=message;toast(message)};
+  if(!alias.valid){showStatus(alias.reason==="length"?"El alias debe tener entre 3 y 20 caracteres.":"Usa letras sin acentos, números, guion o guion bajo.");input.focus();return}
+  button.disabled=true;showStatus("Guardando alias en el perfil activo…");
   try{
    await setPref("rankSettings",{alias:alias.alias,updatedAt:new Date().toISOString()},profileId);
    if(profileId!==activeProfileId)return;
-   try{
-    const publishedAlias=await publishRankAlias(alias.alias,profileId);
-    if(profileId!==activeProfileId)return;
-    if(publishedAlias!==alias.alias){input.value=publishedAlias;await setPref("rankSettings",{alias:publishedAlias,updatedAt:new Date().toISOString()},profileId);}
-    status.textContent="Alias publicado. Los demás miembros de NIÚMI podrán identificarte únicamente con este alias.";
-    await loadRankDirectory(profileId);
-    toast("Alias de RANK publicado.");
-   }catch(publicationError){
-    status.textContent="Alias guardado de forma privada. No se pudo publicar: "+String(publicationError?.message||publicationError);
-    toast("Alias guardado; publicación pendiente.");
-   }
-  }catch(error){status.textContent="No se pudo guardar el alias: "+String(error?.message||error);toast("No se pudo guardar el alias.")}
-  finally{button.disabled=false}
- });
+   const publishedAlias=await publishRankAlias(alias.alias,profileId);
+   if(profileId!==activeProfileId)return;
+   if(publishedAlias!==alias.alias){input.value=publishedAlias;await setPref("rankSettings",{alias:publishedAlias,updatedAt:new Date().toISOString()},profileId);}
+   showStatus("Alias publicado. Los demás miembros de NIÚMI podrán identificarte únicamente con este alias.");
+   await loadRankDirectory(profileId);
+  }catch(error){
+   const message="No se pudo publicar el alias: "+String(error?.message||error);
+   if(status)status.textContent=message;
+   toast(message);
+  }finally{button.disabled=false}
+ },true);
 }
 
 function gamificationPage(){return `<div class="page-head"><div><p class="eyebrow">NIÚMI · COMPETITIVE WELLNESS</p><h2>RANK</h2><p>Compite con constancia. Avanza de rango sin poner tu salud en juego.</p></div><span class="pill rank-live-pill">RANK · SEASON SYSTEM</span></div><div id="gamificationContent"><div class="empty-inline">Preparando tu perfil competitivo…</div></div>`;}
