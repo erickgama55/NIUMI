@@ -70,7 +70,7 @@ await adapter.acceptInboxAndCursor("owner",[row],"cursor-1","cursor-1");
 assert.equal((await adapter.listInbox("owner")).length,1);
 
 // Same operation identity with different ciphertext must fail closed and
-// leave both the existing row and cursor unchanged.
+// leave the existing row and cursor unchanged.
 const collision={...row,packet:{...packet,envelope:{...packet.envelope,data:"different-ciphertext"}}};
 await assert.rejects(()=>adapter.acceptInboxAndCursor("owner",[collision],"cursor-2","cursor-1"),/Colisión/);
 assert.equal(await adapter.getInboxCursor("owner"),"cursor-1");
@@ -90,6 +90,8 @@ const samePageCollision={...samePageFirst,packet:{...packet,envelope:{...packet.
 await assert.rejects(()=>adapter.acceptInboxAndCursor("owner",[samePageFirst,samePageCollision],"cursor-collision","cursor-duplicate"),/Colisión/);
 assert.equal(await adapter.getInboxCursor("owner"),"cursor-duplicate");
 assert.equal((await adapter.listInbox("owner")).some(item=>item.opId===samePageFirst.opId),false);
+assert.equal((await adapter.listInbox("owner")).length,2,
+  "A failed page collision must preserve both previously committed distinct operations.");
 
 // A different profile cannot read or overwrite the owner's inbox row.
 const patyRow={...row,profileId:"paty",opId:"outbox:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"};
@@ -100,7 +102,7 @@ assert.equal((await adapter.listInbox("owner")).length,2,
 assert.equal(await adapter.getInboxCursor("paty"),"paty-cursor");
 
 // Omitting the expected cursor is rejected; all direct callers must use CAS.
-await assert.rejects(()=>adapter.acceptInboxAndCursor("owner",[], "cursor-unsafe"),/cursor esperado es obligatorio/);
+await assert.rejects(()=>adapter.acceptInboxAndCursor("owner[],",[], "cursor-unsafe"),/cursor esperado es obligatorio/);
 
 // A delayed page fetched from an older cursor must not overwrite newer progress.
 const staleRow={...row,opId:"outbox:"+"d".repeat(64)};
