@@ -279,6 +279,49 @@ const retriedRollback=await inboxAdapter.commitInboxMutation("owner",{
 });
 assert.equal(retriedRollback.status,"applied","The same operation must be safely retryable after transaction rollback.");
 assert.equal((await runtime.getStorage().getRecord("inbox-atomic-record")).data.value,500);
+// Preference mutations use the same per-entity causal frontier and atomic inbox path.
+const causalPreferenceKey="profile:owner:causal-theme";
+async function deliverCausalPreference({mutationId,clock,value}) {
+  const opId="outbox:"+Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",
+    new TextEncoder().encode("niumi-profile-outbox/v1/owner/"+mutationId))),
+    byte=>byte.toString(16).padStart(2,"0")).join("");
+  const valuePacket=await encryptFamilyProfileValue("owner","preferences",causalPreferenceKey,value,ownerKey);
+  const preferenceRow={key:causalPreferenceKey,value:{__niumiFamilyEncryptedV1:true,packet:valuePacket},
+    updatedAt:"2026-12-21T12:00:00.000Z"};
+  const operation={opId:mutationId,entity:"preference",action:"upsert",id:causalPreferenceKey,
+    profileId:"owner",payload:preferenceRow,deviceId:"device-peer-0001",clock};
+  const packet=await encryptFamilyProfileValue("owner","outbox",opId,operation,ownerKey);
+  await inboxAdapter.acceptInboxAndCursor("owner",[{opId,profileId:"owner",kind:"family-outbox-v1",
+    familyEncrypted:true,packet}],"preference-"+mutationId);
+  await runtime.authenticateInboxRows(await inboxAdapter.listInbox("owner"));
+  const result=await inboxAdapter.commitInboxMutation("owner",{
+    puts:[{kind:"preferences",item:preferenceRow}],opId,status:"applied"
+  });
+  return result;
+}
+assert.equal((await deliverCausalPreference({
+  mutationId:"mutation:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+  clock:{"device-peer-0001":1},value:"blue"
+})).status,"applied");
+assert.equal(await runtime.getStorage().getPreference(causalPreferenceKey),"blue");
+assert.equal((await deliverCausalPreference({
+  mutationId:"mutation:bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+  clock:{"device-peer-0001":1,"device-peer-0002":1},value:"red"
+})).status,"conflict");
+assert.equal(await runtime.getStorage().getPreference(causalPreferenceKey),"blue",
+  "A concurrent preference update must not overwrite the active value.");
+assert.equal((await deliverCausalPreference({
+  mutationId:"mutation:cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+  clock:{"device-peer-0001":2},value:"amber"
+})).status,"conflict",
+  "A partial preference advance must not silently clear a retained conflict.");
+assert.equal((await deliverCausalPreference({
+  mutationId:"mutation:dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+  clock:{"device-peer-0001":3,"device-peer-0002":1},value:"green"
+})).status,"applied");
+assert.equal(await runtime.getStorage().getPreference(causalPreferenceKey),"green",
+  "A preference operation that dominates the complete frontier must resolve it.");
+
 const missingMutationId="mutation:22222222-2222-4222-8222-222222222222";
 const missingOpId="outbox:"+Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",
   new TextEncoder().encode("niumi-profile-outbox/v1/owner/"+missingMutationId))),
