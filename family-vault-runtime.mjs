@@ -161,11 +161,19 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
           if(causalRow?.frontier!==undefined&&!Array.isArray(causalRow.frontier)) {
             throw new Error("La frontera causal persistida está dañada.");
           }
+          if(causalRow?.clock!==undefined) assertCausalClock(causalRow.clock);
           const frontier=Array.isArray(causalRow?.frontier)&&causalRow.frontier.length
             ? causalRow.frontier
             : causalRow?.lastApplied?[causalRow.lastApplied]:[];
           if(frontier.length>256) throw new Error("La frontera causal excede el límite de operaciones.");
           for(const entry of frontier) assertCausalEntry(entry);
+          const mergeClocks=(...clocks)=>{
+            const merged={...(causalRow?.clock||{})};
+            for(const clock of clocks) for(const [deviceId,count] of Object.entries(clock||{})) {
+              merged[deviceId]=Math.max(merged[deviceId]||0,count);
+            }
+            return Object.fromEntries(Object.entries(merged).sort(([a],[b])=>a.localeCompare(b)));
+          };
           const compare=(left,right)=>{
             const ids=new Set([...Object.keys(left||{}),...Object.keys(right||{})]);
             let ahead=false,behind=false;
@@ -185,12 +193,14 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
             }
           }
           if(finalStatus==="applied") {
-            clocks.put({...causalRow,id:causalStateUpdate.id,version:1,lastApplied:appliedEntry,frontier:[appliedEntry]});
+            clocks.put({...causalRow,id:causalStateUpdate.id,version:1,clock:mergeClocks(incoming.clock),
+              lastApplied:appliedEntry,frontier:[appliedEntry]});
           } else if(finalStatus==="conflict") {
             const retained=frontier.filter(entry=>compare(incoming.clock,entry.clock)!=="after");
             if(!retained.some(entry=>entry.opId===incoming.opId)) retained.push(appliedEntry);
             if(retained.length>256) throw new Error("La frontera causal excede el límite de operaciones.");
-            clocks.put({...causalRow,id:causalStateUpdate.id,version:1,frontier:retained});
+            clocks.put({...causalRow,id:causalStateUpdate.id,version:1,
+              clock:mergeClocks(...retained.map(entry=>entry.clock)),frontier:retained});
           }
         }
         if(finalStatus==="applied") {
