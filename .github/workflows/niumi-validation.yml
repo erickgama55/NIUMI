@@ -28,7 +28,7 @@ jobs:
             node --check "$file"
           done
       - name: Install isolated dependencies for emulator-backed tests
-        run: npm install --no-save --package-lock=false firebase@^12 @firebase/rules-unit-testing@^5 firebase-tools@^14
+        run: npm install --no-save --package-lock=false firebase@^12 @firebase/rules-unit-testing@^5 firebase-tools@^14 fake-indexeddb@^6
       - name: Run automated tests
         run: |
           set -e
