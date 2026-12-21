@@ -37,6 +37,25 @@ const requestValue = request => new Promise((resolve,reject) => {
   request.onsuccess = () => resolve(request.result);
   request.onerror = () => reject(request.error || new Error("Error de IndexedDB."));
 });
+const CAUSAL_DEVICE_ID=/^[A-Za-z0-9_-]{8,128}$/;
+function assertCausalClock(clock) {
+  if(!clock||typeof clock!=="object"||Array.isArray(clock)) throw new Error("Reloj causal inválido.");
+  const entries=Object.entries(clock);
+  if(entries.length>64) throw new Error("El reloj causal excede el límite de dispositivos.");
+  for(const [deviceId,count] of entries) {
+    if(!CAUSAL_DEVICE_ID.test(deviceId)||!Number.isSafeInteger(count)||count<1) {
+      throw new Error("Contador causal inválido.");
+    }
+  }
+}
+function assertCausalEntry(entry) {
+  if(!entry||typeof entry!=="object"||Array.isArray(entry)||
+     typeof entry.opId!=="string"||!entry.opId||entry.opId.length>512||
+     !["record","preference"].includes(entry.entity)||!["upsert","delete"].includes(entry.action)) {
+    throw new Error("Entrada de frontera causal inválida.");
+  }
+  assertCausalClock(entry.clock);
+}
 const transactionDone = tx => new Promise((resolve,reject) => {
   tx.oncomplete = resolve;
   tx.onabort = () => reject(tx.error || new Error("Transacción IndexedDB abortada."));
@@ -104,11 +123,17 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
         if(typeof entry.id!=="string"||!entry.id) throw new Error("ID de eliminación inválido.");
         return {store,id:entry.id};
       });
-      if(causalStateUpdate && (!causalStateUpdate.id || causalStateUpdate.profileId!==inboxUpdate.expectedProfileId ||
-         !causalStateUpdate.operation || !["record","preference"].includes(causalStateUpdate.operation.entity) ||
-         !["upsert","delete"].includes(causalStateUpdate.operation.action) ||
-         typeof causalStateUpdate.operation.opId!=="string" || !causalStateUpdate.operation.clock)) {
-        throw new Error("Estado causal de inbox inválido.");
+      if(causalStateUpdate) {
+        const operation=causalStateUpdate.operation;
+        if(typeof causalStateUpdate.id!=="string"||causalStateUpdate.profileId!==inboxUpdate.expectedProfileId||
+           !operation||typeof operation.id!=="string"||!operation.id||operation.id.length>512||
+           !["record","preference"].includes(operation.entity)||!["upsert","delete"].includes(operation.action)||
+           typeof operation.opId!=="string"||!operation.opId||operation.opId.length>512) {
+          throw new Error("Estado causal de inbox inválido.");
+        }
+        assertCausalClock(operation.clock);
+        const expectedClockId=await familyVaultClockKey(causalStateUpdate.profileId,operation.entity+":"+operation.id);
+        if(causalStateUpdate.id!==expectedClockId) throw new Error("La clave del estado causal no coincide con su entidad.");
       }
       const stores=[...new Set([...mappedPuts.map(x=>x.store),...mappedDeletes.map(x=>x.store),"profileVaultInbox",
         ...(causalStateUpdate?["profileVaultClocks"]:[])])];
@@ -134,9 +159,14 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
             opId:incoming.opId,action:incoming.action,entity:incoming.entity,
             clock:incoming.clock,appliedAt:new Date().toISOString()
           };
+          if(causalRow?.frontier!==undefined&&!Array.isArray(causalRow.frontier)) {
+            throw new Error("La frontera causal persistida está dañada.");
+          }
           const frontier=Array.isArray(causalRow?.frontier)&&causalRow.frontier.length
             ? causalRow.frontier
             : causalRow?.lastApplied?[causalRow.lastApplied]:[];
+          if(frontier.length>256) throw new Error("La frontera causal excede el límite de operaciones.");
+          for(const entry of frontier) assertCausalEntry(entry);
           const compare=(left,right)=>{
             const ids=new Set([...Object.keys(left||{}),...Object.keys(right||{})]);
             let ahead=false,behind=false;
