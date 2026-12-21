@@ -191,7 +191,7 @@ assert.equal(repeatedCommit.idempotent,true,"A replay of the same terminal statu
 
 // Causal reconciliation must keep domain state, the last-applied clock and
 // the inbox terminal status aligned for stale, concurrent and delete/upsert cases.
-async function deliverCausalMutation({mutationId,clock,action="upsert",value=100}) {
+async function deliverCausalMutation({mutationId,clock,action="upsert",value=100,failStore=null}) {
   const opId="outbox:"+Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",
     new TextEncoder().encode("niumi-profile-outbox/v1/owner/"+mutationId))),
     byte=>byte.toString(16).padStart(2,"0")).join("");
@@ -209,7 +209,14 @@ async function deliverCausalMutation({mutationId,clock,action="upsert",value=100
   const mutation=action==="delete"
     ? {deletes:[{kind:"records",id:"owner::"+encodeURIComponent(inboundRecord.id)}]}
     : {puts:[{kind:"records",item:stored}]};
-  return {opId,stored,result:await inboxAdapter.commitInboxMutation("owner",{...mutation,opId,status:"applied"})};
+  if(failStore) db.failNextPutStore=failStore;
+  let result;
+  try {
+    result=await inboxAdapter.commitInboxMutation("owner",{...mutation,opId,status:"applied"});
+  } catch(error) {
+    result={error};
+  }
+  return {opId,stored,result};
 }
 const newerUpsert=await deliverCausalMutation({
   mutationId:"mutation:33333333-3333-4333-8333-333333333333",
@@ -253,6 +260,20 @@ const staleResurrection=await deliverCausalMutation({
 });
 assert.equal(staleResurrection.result.status,"ignored","A stale upsert must not resurrect a causally deleted row.");
 assert.equal(await runtime.getStorage().getRecord("inbox-atomic-record"),undefined);
+const rollbackMutation=await deliverCausalMutation({
+  mutationId:"mutation:99999999-9999-4999-8999-999999999999",
+  clock:{"device-peer-0001":5,"device-peer-0002":1},value:500,failStore:"profileVaultRecords"
+});
+assert.match(rollbackMutation.result.error?.message||"","Injected IndexedDB write failure");
+assert.equal(await runtime.getStorage().getRecord("inbox-atomic-record"),undefined,
+  "A failed domain write must not partially apply the record.");
+const rollbackInbox=(await inboxAdapter.listInbox("owner")).find(row=>row.opId===rollbackMutation.opId);
+assert.equal(rollbackInbox.status,"pending","A failed transaction must leave the inbox row pending.");
+const retriedRollback=await inboxAdapter.commitInboxMutation("owner",{
+  puts:[{kind:"records",item:rollbackMutation.stored}],opId:rollbackMutation.opId,status:"applied"
+});
+assert.equal(retriedRollback.status,"applied","The same operation must be safely retryable after transaction rollback.");
+assert.equal((await runtime.getStorage().getRecord("inbox-atomic-record")).data.value,500);
 const missingMutationId="mutation:22222222-2222-4222-8222-222222222222";
 const missingOpId="outbox:"+Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",
   new TextEncoder().encode("niumi-profile-outbox/v1/owner/"+missingMutationId))),
