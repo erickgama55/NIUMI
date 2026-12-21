@@ -19,7 +19,6 @@ const sdk = {
     for (const [key, value] of staged) store.set(key, value);
     return result;
   },
-  async getDoc() {},
   query(base, ...constraints) { return { base, constraints }; },
   orderBy(field, direction) { return { type: "orderBy", field, direction }; },
   startAfter(createdAt, id) { return { type: "startAfter", createdAt, id }; },
