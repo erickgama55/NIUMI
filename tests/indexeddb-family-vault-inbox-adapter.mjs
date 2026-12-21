@@ -102,7 +102,7 @@ assert.equal(await adapter.getInboxCursor("paty"),"paty-cursor");
 // A delayed page fetched from an older cursor must not overwrite newer progress.
 const staleRow={...row,opId:"outbox:"+"d".repeat(64)};
 await assert.rejects(
-  ()=>adapter.acceptInboxAndCursor("owner",[staleRow],"cursor-stale", "cursor-duplicate"),
+  ()=>adapter.acceptInboxAndCursor("owner",[staleRow],"cursor-stale", null),
   /Cursor de inbox obsoleto/
 );
 assert.equal(await adapter.getInboxCursor("owner"),"cursor-duplicate");
