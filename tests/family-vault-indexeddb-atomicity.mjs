@@ -208,6 +208,25 @@ await assert.rejects(
     "A frontier-overflow rejection must preserve the prior causal frontier.");
   await transactionDone(tx);
 }
+// Empty vector clocks are invalid at the atomic adapter boundary too.
+await assert.rejects(
+  () => adapter.applyBatchWithInbox({
+    inboxUpdate: {
+      id: "owner::empty-clock", expectedOpId: "outbox:empty-clock",
+      expectedProfileId: "owner", expectedPacketFingerprint: "empty-clock-fingerprint",
+      status: "applied"
+    },
+    causalStateUpdate: {
+      id: "clock:empty-clock", profileId: "owner",
+      operation: {
+        opId: "mutation:empty-clock", entity: "record", action: "upsert",
+        id: "empty-clock-record", clock: {}
+      }
+    }
+  }),
+  /El reloj causal debe incluir al menos un dispositivo/,
+  "An empty vector clock must be rejected before opening a transaction."
+);
 db.close();
 await new Promise((resolve,reject) => {
   const deletion = indexedDB.deleteDatabase(dbName);
