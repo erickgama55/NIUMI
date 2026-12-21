@@ -187,7 +187,7 @@ async function deliverCausalMutation({mutationId,clock,action="upsert",value=100
   const mutation=action==="delete"
     ? {deletes:[{kind:"records",id:"owner::"+encodeURIComponent(inboundRecord.id)}]}
     : {puts:[{kind:"records",item:stored}]};
-  return {opId,result:await inboxAdapter.commitInboxMutation("owner",{...mutation,opId,status:"applied"})};
+  return {opId,stored,result:await inboxAdapter.commitInboxMutation("owner",{...mutation,opId,status:"applied"})};
 }
 const newerUpsert=await deliverCausalMutation({
   mutationId:"mutation:33333333-3333-4333-8333-333333333333",
@@ -201,6 +201,11 @@ const staleUpsert=await deliverCausalMutation({
 });
 assert.equal(staleUpsert.result.status,"ignored","A stale upsert must not overwrite a newer row.");
 assert.equal((await runtime.getStorage().getRecord("inbox-atomic-record")).data.value,100);
+const replayedStale=await inboxAdapter.commitInboxMutation("owner",{
+  puts:[{kind:"records",item:staleUpsert.stored}],opId:staleUpsert.opId,status:"applied"
+});
+assert.equal(replayedStale.status,"ignored");
+assert.equal(replayedStale.idempotent,true,"A replay of a previously ignored operation must preserve its terminal status.");
 const concurrentEdit=await deliverCausalMutation({
   mutationId:"mutation:55555555-5555-4555-8555-555555555555",
   clock:{"device-peer-0001":1,"device-peer-0002":1},value:200
