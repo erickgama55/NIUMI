@@ -111,6 +111,59 @@ assert.equal(retry.status, "applied");
   assert.equal(clock.frontier.length, 1);
   await transactionDone(tx);
 }
+// Persisted causal-frontier corruption must fail closed without advancing the inbox or domain row.
+const malformedOpId = "outbox:malformed-frontier";
+const malformedInboxId = "owner::" + malformedOpId;
+const malformedClockId = "clock:malformed-frontier";
+const malformedPacket = { version: 1, ciphertext: "opaque-malformed-frontier-packet" };
+const malformedInboxRow = {
+  id: malformedInboxId, opId: malformedOpId, profileId: "owner",
+  kind: "family-outbox-v1", familyEncrypted: true, packet: malformedPacket, status: "pending"
+};
+const malformedClockRow = {
+  id: malformedClockId, version: 1,
+  frontier: [{
+    opId: "outbox:corrupt-prior", action: "upsert", entity: "record",
+    clock: { "invalid device!": 1 }
+  }]
+};
+{
+  const tx = db.transaction(["profileVaultInbox", "profileVaultClocks"], "readwrite");
+  tx.objectStore("profileVaultInbox").put(malformedInboxRow);
+  tx.objectStore("profileVaultClocks").put(malformedClockRow);
+  await transactionDone(tx);
+}
+await assert.rejects(
+  () => adapter.applyBatchWithInbox({
+    puts: [{
+      store: "vaultRecords",
+      row: { id: "must-not-apply", encrypted: true, envelope: { ciphertext: "new" } }
+    }],
+    inboxUpdate: {
+      id: malformedInboxId, expectedOpId: malformedOpId, expectedProfileId: "owner",
+      expectedPacketFingerprint: stable(malformedPacket), status: "applied"
+    },
+    causalStateUpdate: {
+      id: malformedClockId, profileId: "owner",
+      operation: {
+        opId: "mutation:malformed-frontier", entity: "record", action: "upsert",
+        id: "malformed-frontier-record", clock: { "device-a": 2 }
+      }
+    }
+  }),
+  /Contador causal inválido/,
+  "A malformed persisted frontier must reject reconciliation."
+);
+{
+  const tx = db.transaction(["profileVaultRecords", "profileVaultInbox", "profileVaultClocks"], "readonly");
+  assert.equal(await requestValue(tx.objectStore("profileVaultRecords").get("must-not-apply")), undefined,
+    "Corrupt causal state must never apply a domain mutation.");
+  assert.equal((await requestValue(tx.objectStore("profileVaultInbox").get(malformedInboxId))).status, "pending",
+    "Corrupt causal state must leave the inbox operation pending for safe handling.");
+  assert.deepEqual(await requestValue(tx.objectStore("profileVaultClocks").get(malformedClockId)), malformedClockRow,
+    "Corrupt causal state must remain unchanged after rejection.");
+  await transactionDone(tx);
+}
 db.close();
 await new Promise((resolve,reject) => {
   const deletion = indexedDB.deleteDatabase(dbName);
