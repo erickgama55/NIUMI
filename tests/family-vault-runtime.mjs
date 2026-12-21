@@ -260,11 +260,15 @@ const staleResurrection=await deliverCausalMutation({
 });
 assert.equal(staleResurrection.result.status,"ignored","A stale upsert must not resurrect a causally deleted row.");
 assert.equal(await runtime.getStorage().getRecord("inbox-atomic-record"),undefined);
+const rollbackClockKey=await familyVaultClockKey("owner","record:"+inboundRecord.id);
+const causalClockBeforeRollback=db.stores.get("profileVaultClocks").get(rollbackClockKey);
 const rollbackMutation=await deliverCausalMutation({
   mutationId:"mutation:99999999-9999-4999-8999-999999999999",
   clock:{"device-peer-0001":5,"device-peer-0002":1},value:500,failStore:"profileVaultRecords"
 });
 assert.match(rollbackMutation.result.error?.message||"",/Injected IndexedDB write failure/);
+assert.deepEqual(db.stores.get("profileVaultClocks").get(rollbackClockKey),causalClockBeforeRollback,
+  "A failed domain write must also roll back the causal frontier and last-applied clock.");
 assert.equal(await runtime.getStorage().getRecord("inbox-atomic-record"),undefined,
   "A failed domain write must not partially apply the record.");
 const rollbackInbox=(await inboxAdapter.listInbox("owner")).find(row=>row.opId===rollbackMutation.opId);
