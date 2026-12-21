@@ -12,7 +12,7 @@ import { VaultStorageService } from "./vault-storage.mjs";
 import { ProfileEncryptedStorage } from "./profile-encrypted-storage.mjs";
 import { createIndexedDbFamilyVaultInboxAdapter } from "./indexeddb-family-vault-inbox-adapter.mjs";
 import { authenticateFamilyVaultInboxRows } from "./family-vault-inbox-authentication.mjs";
-import { reserveFamilyVaultVectorClock } from "./family-vault-vector-clock-store.mjs";
+import { reserveFamilyVaultVectorClock, familyVaultClockKey } from "./family-vault-vector-clock-store.mjs";
 import { FamilyProfileKeyring, familyProfileDescriptorsFromState, addFamilyProfileWithDataKey } from "./family-profile-keyring.mjs";
 import { authenticateFamilyAdmin, authenticateFamilyProfile } from "./family-profiles.mjs";
 
@@ -104,7 +104,15 @@ function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
         if(typeof entry.id!=="string"||!entry.id) throw new Error("ID de eliminación inválido.");
         return {store,id:entry.id};
       });
-      const tx=db.transaction([...new Set([...mappedPuts.map(x=>x.store),...mappedDeletes.map(x=>x.store),"profileVaultInbox"])],"readwrite");
+      if(causalStateUpdate && (!causalStateUpdate.id || causalStateUpdate.profileId!==inboxUpdate.expectedProfileId ||
+         !causalStateUpdate.operation || !["record","preference"].includes(causalStateUpdate.operation.entity) ||
+         !["upsert","delete"].includes(causalStateUpdate.operation.action) ||
+         typeof causalStateUpdate.operation.opId!=="string" || !causalStateUpdate.operation.clock)) {
+        throw new Error("Estado causal de inbox inválido.");
+      }
+      const stores=[...new Set([...mappedPuts.map(x=>x.store),...mappedDeletes.map(x=>x.store),"profileVaultInbox",
+        ...(causalStateUpdate?["profileVaultClocks"]:[])])];
+      const tx=db.transaction(stores,"readwrite");
       const done=transactionDone(tx),inbox=tx.objectStore("profileVaultInbox");
       try {
         const row=await requestValue(inbox.get(inboxUpdate.id));
@@ -113,11 +121,40 @@ function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
           if(row.status===inboxUpdate.status) { await done; return {status:row.status,idempotent:true}; }
           throw new Error("La fila del inbox ya tiene un estado terminal distinto.");
         }
-        for(const entry of mappedPuts) tx.objectStore(entry.store).put(entry.row);
-        for(const entry of mappedDeletes) tx.objectStore(entry.store).delete(entry.id);
-        inbox.put({...row,status:inboxUpdate.status,processedAt:new Date().toISOString()});
+        let finalStatus=inboxUpdate.status;
+        let causalRow=null;
+        if(causalStateUpdate) {
+          const clocks=tx.objectStore("profileVaultClocks");
+          causalRow=await requestValue(clocks.get(causalStateUpdate.id));
+          const previous=causalRow?.lastApplied;
+          const incoming=causalStateUpdate.operation;
+          if(finalStatus==="applied" && previous) {
+            if(previous.opId===incoming.opId) finalStatus="ignored";
+            else {
+              const ids=new Set([...Object.keys(previous.clock||{}),...Object.keys(incoming.clock||{})]);
+              let newer=false,older=false;
+              for(const id of ids) {
+                const a=incoming.clock[id]||0,b=previous.clock[id]||0;
+                if(a>b)newer=true; if(a<b)older=true;
+              }
+              if(newer&&older || (!newer&&!older)) finalStatus="conflict";
+              else if(older) finalStatus="ignored";
+            }
+          }
+          if(finalStatus==="applied") {
+            clocks.put({...causalRow,id:causalStateUpdate.id,version:1,lastApplied:{
+              opId:incoming.opId,action:incoming.action,entity:incoming.entity,
+              clock:incoming.clock,appliedAt:new Date().toISOString()
+            }});
+          }
+        }
+        if(finalStatus==="applied") {
+          for(const entry of mappedPuts) tx.objectStore(entry.store).put(entry.row);
+          for(const entry of mappedDeletes) tx.objectStore(entry.store).delete(entry.id);
+        }
+        inbox.put({...row,status:finalStatus,processedAt:new Date().toISOString()});
         await done;
-        return {status:inboxUpdate.status,idempotent:false};
+        return {status:finalStatus,idempotent:false};
       } catch(error) {
         try{tx.abort();}catch{}
         try{await done;}catch{}
