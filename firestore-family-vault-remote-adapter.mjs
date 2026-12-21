@@ -43,7 +43,7 @@ function assertDocument(documentId, data, profileId) {
 }
 function assertSdk(sdk) {
   const methods = ["collection", "doc", "runTransaction", "getDoc", "setDoc",
-    "query", "orderBy", "limit", "getDocs", "documentId"];
+    "query", "orderBy", "startAfter", "limit", "getDocs", "documentId"];
   for (const name of methods) if (typeof sdk?.[name] !== "function") {
     throw new TypeError(`Falta la función Firestore ${name}().`);
   }
