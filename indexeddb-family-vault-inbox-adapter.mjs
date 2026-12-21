@@ -6,6 +6,7 @@
  * decrypted and no application data is exposed by this adapter.
  */
 const PROFILE_ID = /^[A-Za-z0-9_-]{1,128}$/;
+const OPERATION_ID = /^outbox:[a-f0-9]{64}$/i;
 const STORE = "profileVaultInbox";
 const META = "vaultMeta";
 const stable = value => {
@@ -30,7 +31,7 @@ function cursorId(profileId) { return `familyVaultInboxCursor:${profileId}`; }
 function assertInboxRow(profileId,row) {
   if (!row || row.profileId !== profileId || row.kind !== "family-outbox-v1" ||
       row.familyEncrypted !== true || !row.packet || typeof row.opId !== "string" ||
-      !row.opId || typeof row.packet !== "object") {
+      !OPERATION_ID.test(row.opId) || typeof row.packet !== "object" || Array.isArray(row.packet)) {
     throw new Error("El inbox solo admite sobres cifrados del perfil activo.");
   }
 }
