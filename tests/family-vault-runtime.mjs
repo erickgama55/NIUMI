@@ -341,7 +341,7 @@ async function deliverCausalPreference({mutationId,clock,value,deviceId="device-
   return result;
 }
 assert.equal((await deliverCausalPreference({
-  mutationId:"mutation:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+  mutationId:"mutation:eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
   clock:{"device-peer-0001":1},value:"blue"
 })).status,"applied");
 assert.equal(await runtime.getStorage().getPreference(causalPreferenceKey),"blue");
