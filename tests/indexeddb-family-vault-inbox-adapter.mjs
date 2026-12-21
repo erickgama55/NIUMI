@@ -99,6 +99,15 @@ assert.equal((await adapter.listInbox("owner")).length,2,
   "Owner inbox must retain the original row plus the distinct same-page operation.");
 assert.equal(await adapter.getInboxCursor("paty"),"paty-cursor");
 
+// A delayed page fetched from an older cursor must not overwrite newer progress.
+const staleRow={...row,opId:"outbox:"+"d".repeat(64)};
+await assert.rejects(
+  ()=>adapter.acceptInboxAndCursor("owner",[staleRow],"cursor-stale", "cursor-duplicate"),
+  /Cursor de inbox obsoleto/
+);
+assert.equal(await adapter.getInboxCursor("owner"),"cursor-duplicate");
+assert.equal((await adapter.listInbox("owner")).some(item=>item.opId===staleRow.opId),false);
+
 await assert.rejects(()=>adapter.acceptInboxAndCursor("owner",[{...row,opId:"outbox:abc"}],"bad"),/solo admite sobres cifrados/,
   "Malformed operation IDs must be rejected before entering the inbox.");
 await assert.rejects(()=>adapter.acceptInboxAndCursor("owner",[{...row,opId:"outbox:"+"A".repeat(64)}],"bad"),/solo admite sobres cifrados/,
