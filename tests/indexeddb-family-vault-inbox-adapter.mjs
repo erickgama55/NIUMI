@@ -4,10 +4,7 @@ import { createIndexedDbFamilyVaultInboxAdapter } from "../indexeddb-family-vaul
 class FakeRequest {}
 class FakeDB {
   constructor() {
-    this.stores=new Map([
-      ["profileVaultInbox",new Map()],
-      ["vaultMeta",new Map()]
-    ]);
+    this.stores=new Map([["profileVaultInbox",new Map()],["vaultMeta",new Map()]]);
     this.objectStoreNames={contains:name=>this.stores.has(name)};
   }
   transaction(names,mode) {
@@ -28,8 +25,7 @@ class FakeDB {
     };
     tx.abort=()=>{
       if(settled)return;
-      settled=true;
-      tx.error=new Error("abort");
+      settled=true;tx.error=new Error("abort");
       queueMicrotask(()=>tx.onabort?.());
     };
     tx.objectStore=name=>{
@@ -45,11 +41,7 @@ class FakeDB {
         });
         return req;
       };
-      return {
-        get:key=>request(()=>map.get(key)),
-        getAll:()=>request(()=>[...map.values()]),
-        put:value=>request(()=>map.set(value.id,value))
-      };
+      return {get:key=>request(()=>map.get(key)),getAll:()=>request(()=>[...map.values()]),put:value=>request(()=>map.set(value.id,value))};
     };
     return tx;
   }
@@ -64,56 +56,39 @@ await adapter.acceptInboxAndCursor("owner",[row],"cursor-1",null);
 assert.equal(await adapter.getInboxCursor("owner"),"cursor-1");
 assert.deepEqual(await adapter.listInbox("owner"),[row]);
 assert.deepEqual(await adapter.listInbox("paty"),[]);
-
-// Replaying the same page is idempotent.
 await adapter.acceptInboxAndCursor("owner",[row],"cursor-1","cursor-1");
 assert.equal((await adapter.listInbox("owner")).length,1);
 
-// Same operation identity with different ciphertext must fail closed and
-// leave the existing row and cursor unchanged.
 const collision={...row,packet:{...packet,envelope:{...packet.envelope,data:"different-ciphertext"}}};
 await assert.rejects(()=>adapter.acceptInboxAndCursor("owner",[collision],"cursor-2","cursor-1"),/Colisión/);
 assert.equal(await adapter.getInboxCursor("owner"),"cursor-1");
 assert.deepEqual(await adapter.listInbox("owner"),[row]);
 
-// Duplicate operation identities inside one page are deduplicated when the
-// encrypted packet is byte-for-byte equivalent at the stable-object level.
 const duplicatePageRow={...row,opId:"outbox:"+"b".repeat(64)};
 await adapter.acceptInboxAndCursor("owner",[duplicatePageRow,duplicatePageRow],"cursor-duplicate","cursor-1");
 assert.equal((await adapter.listInbox("owner")).filter(item=>item.opId===duplicatePageRow.opId).length,1);
 assert.equal(await adapter.getInboxCursor("owner"),"cursor-duplicate");
 
-// A same-page identity collision aborts the entire page and must not advance
-// its cursor or persist the first row from that page.
 const samePageFirst={...row,opId:"outbox:"+"c".repeat(64)};
 const samePageCollision={...samePageFirst,packet:{...packet,envelope:{...packet.envelope,data:"different-in-page"}}};
 await assert.rejects(()=>adapter.acceptInboxAndCursor("owner",[samePageFirst,samePageCollision],"cursor-collision","cursor-duplicate"),/Colisión/);
 assert.equal(await adapter.getInboxCursor("owner"),"cursor-duplicate");
 assert.equal((await adapter.listInbox("owner")).some(item=>item.opId===samePageFirst.opId),false);
-assert.equal((await adapter.listInbox("owner")).length,2,
-  "A failed page collision must preserve both previously committed distinct operations.");
+assert.equal((await adapter.listInbox("owner")).length,2,"A failed page collision must preserve both previously committed distinct operations.");
 
-// A different profile cannot read or overwrite the owner's inbox row.
 const patyRow={...row,profileId:"paty",opId:"outbox:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"};
 await adapter.acceptInboxAndCursor("paty",[patyRow],"paty-cursor",null);
 assert.equal((await adapter.listInbox("paty")).length,1);
-assert.equal((await adapter.listInbox("owner")).length,2,
-  "Owner inbox must retain the original row plus the distinct same-page operation.");
+assert.equal((await adapter.listInbox("owner")).length,2);
 assert.equal(await adapter.getInboxCursor("paty"),"paty-cursor");
 
-// Omitting the expected cursor is rejected; all direct callers must use CAS.
-await assert.rejects(()=>adapter.acceptInboxAndCursor("owner[],",[], "cursor-unsafe"),/cursor esperado es obligatorio/);
+await assert.rejects(()=>adapter.acceptInboxAndCursor("owner",[], "cursor-unsafe"),/cursor esperado es obligatorio/);
 
-// A delayed page fetched from an older cursor must not overwrite newer progress.
 const staleRow={...row,opId:"outbox:"+"d".repeat(64)};
-await assert.rejects(
-  ()=>adapter.acceptInboxAndCursor("owner",[staleRow],"cursor-stale", null),
-  /Cursor de inbox obsoleto/
-);
+await assert.rejects(()=>adapter.acceptInboxAndCursor("owner",[staleRow],"cursor-stale",null),/Cursor de inbox obsoleto/);
 assert.equal(await adapter.getInboxCursor("owner"),"cursor-duplicate");
 assert.equal((await adapter.listInbox("owner")).some(item=>item.opId===staleRow.opId),false);
 
-// Two concurrent page responses based on the same cursor cannot both commit.
 const concurrentA={...row,opId:"outbox:"+"e".repeat(64)};
 const concurrentB={...row,opId:"outbox:"+"f".repeat(64)};
 const concurrent=await Promise.allSettled([
@@ -125,10 +100,8 @@ assert.equal(concurrent.filter(item=>item.status==="rejected").length,1);
 assert.equal(await adapter.getInboxCursor("owner"),"cursor-race-a");
 assert.equal((await adapter.listInbox("owner")).some(item=>item.opId===concurrentB.opId),false);
 
-await assert.rejects(()=>adapter.acceptInboxAndCursor("owner",[{...row,opId:"outbox:abc"}],"bad","cursor-duplicate"),/solo admite sobres cifrados/,
-  "Malformed operation IDs must be rejected before entering the inbox.");
-await assert.rejects(()=>adapter.acceptInboxAndCursor("owner",[{...row,opId:"outbox:"+"A".repeat(64)}],"bad","cursor-duplicate"),/solo admite sobres cifrados/,
-  "Uppercase operation IDs must be rejected because authenticated IDs are canonical lowercase hex.");
+await assert.rejects(()=>adapter.acceptInboxAndCursor("owner",[{...row,opId:"outbox:abc"}],"bad","cursor-duplicate"),/solo admite sobres cifrados/);
+await assert.rejects(()=>adapter.acceptInboxAndCursor("owner",[{...row,opId:"outbox:"+"A".repeat(64)}],"bad","cursor-duplicate"),/solo admite sobres cifrados/);
 await assert.rejects(()=>adapter.acceptInboxAndCursor("owner",[{...row,familyEncrypted:false}],"bad","cursor-duplicate"),/solo admite sobres cifrados/);
 await assert.rejects(()=>adapter.listInbox("owner",101),/límite/);
 console.log("NIÚMI IndexedDB encrypted inbox adapter: PASS");
