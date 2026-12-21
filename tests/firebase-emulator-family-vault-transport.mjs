@@ -45,7 +45,7 @@ try {
   await assertSucceeds(getDocs(collection(owner, "users/" + ownerUid + "/familyVaultProfiles/" + profileId + "/operations")));
   await assertFails(getDoc(doc(stranger, path)));
   await assertFails(getDocs(collection(stranger, "users/" + ownerUid + "/familyVaultProfiles/" + profileId + "/operations")));
-  await assertFails(setDoc(doc(stranger, "users/" + strangerUid + "/familyVaultProfiles/" + profileId + "/operations/" + documentId), operation));
+  await assertFails(setDoc(doc(stranger, "users/" + ownerUid + "/familyVaultProfiles/" + profileId + "/operations/op_" + "d".repeat(64)), { ...operation, operationId: "outbox:" + "e".repeat(64), packet: { ...operation.packet, recordId: "outbox:" + "e".repeat(64) } }));
   await assertFails(getDoc(doc(anonymous, path)));
   await assertFails(updateDoc(ownerRef, { "packet.envelope.data": "plaintext" }));
   await assertFails(deleteDoc(ownerRef));
