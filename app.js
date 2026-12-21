@@ -823,8 +823,32 @@ function bindRankWorkerControls(){
 }
 async function renderGamificationPage(){
  const host=$("#gamificationContent");if(!host)return;
- const profileId=activeProfileId,[all,rankSettings]=await Promise.all([allRecords(profileId),getPref("rankSettings",profileId)]);
+ const profileId=activeProfileId,[all,storedRankSettings]=await Promise.all([allRecords(profileId),getPref("rankSettings",profileId)]);
  if(profileId!==activeProfileId||!host.isConnected)return;
+ let rankSettings=storedRankSettings||{},identityLoadStatus="";
+ // Firestore is the source of truth for competitive identity. Local preferences
+ // are only a cache and may be empty after a new login or on another device.
+ if(currentUser){
+  try{
+   await initializeFirebase();
+   if(profileId!==activeProfileId||!host.isConnected)return;
+   const identityRef=doc(cloud,"users",currentUser.uid,"rankProfiles",profileId);
+   const identitySnapshot=await getDoc(identityRef);
+   if(profileId!==activeProfileId||!host.isConnected)return;
+   if(identitySnapshot.exists()){
+    const identity=identitySnapshot.data(),verifiedAlias=sanitizeRankAlias(identity.alias||"");
+    if(verifiedAlias.valid&&identity.profileId===profileId&&typeof identity.ownerToken==="string"&&identity.ownerToken.length>=16){
+     rankSettings={...rankSettings,alias:verifiedAlias.alias};
+     await setPref("rankSettings",rankSettings,profileId);
+    }else identityLoadStatus="La identidad RANK guardada necesita revisión.";
+   }else{
+    rankSettings={...rankSettings,alias:""};
+    identityLoadStatus="Este perfil de esta cuenta todavía no tiene una identidad RANK vinculada. El directorio muestra alias públicos de toda la comunidad.";
+   }
+  }catch(error){
+   identityLoadStatus="No se pudo verificar tu identidad RANK: "+String(error?.message||error);
+  }
+ }
  const g=buildRankSnapshot(all,{now:new Date(),profileId});
  const savedAlias=sanitizeRankAlias(rankSettings?.alias||"");let savedWorkerUrl=DEFAULT_RANK_WORKER_URL;try{savedWorkerUrl=normalizeRankWorkerUrl(rankSettings?.workerUrl||DEFAULT_RANK_WORKER_URL)}catch{}
  const pct=Math.round(g.tier.progress),season=g.season;
@@ -845,7 +869,7 @@ async function renderGamificationPage(){
  </section>
  <section class="module-card rank-section rank-identity-section"><div class="panel-head"><div><p class="eyebrow">YOUR COMPETITIVE IDENTITY</p><h3>Tu alias de RANK</h3></div><span class="pill">IDENTIDAD PÚBLICA</span></div>
   <div class="rank-identity-form"><label class="field" for="rankAliasInput"><span>Alias (3–20 caracteres)</span><input id="rankAliasInput" type="text" minlength="3" maxlength="20" autocomplete="nickname" autocapitalize="off" spellcheck="false" placeholder="Ej. ERICK_07" value="${savedAlias.valid?esc(savedAlias.alias):""}"><small>Usa letras sin acentos, números, guion o guion bajo. No uses tu nombre real, correo ni datos personales. Si tu alias es anterior a la actualización de privacidad, seguirá reservado; al guardarlo se retirarán sus credenciales públicas y tendrás que elegir un alias nuevo.</small></label><button class="btn btn-gold" id="saveRankAlias" type="button">Guardar alias</button></div>
-  <div class="field-hint" id="rankAliasStatus" role="status" aria-live="polite">${savedAlias.valid?"Alias guardado en este perfil.":"Todavía no has elegido un alias."}</div>
+  <div class="field-hint" id="rankAliasStatus" role="status" aria-live="polite">${identityLoadStatus?esc(identityLoadStatus):(savedAlias.valid?"Alias vinculado a este perfil.":"Todavía no has elegido un alias en este perfil.")}</div>
   <p class="medical-note">La identidad competitiva se separa del nombre del perfil y del correo. Tu alias público identifica tu perfil sin revelar datos personales.</p>
  </section>
  <section class="module-card rank-section"><div class="panel-head"><div><p class="eyebrow">RANK COMMUNITY</p><h3>Participantes</h3></div><span class="pill" id="rankParticipantsCount">—</span></div>
