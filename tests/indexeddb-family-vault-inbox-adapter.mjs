@@ -85,6 +85,8 @@ assert.equal(await adapter.getInboxCursor("paty"),"paty-cursor");
 
 await assert.rejects(()=>adapter.acceptInboxAndCursor("owner",[{...row,opId:"outbox:abc"}],"bad"),/solo admite sobres cifrados/,
   "Malformed operation IDs must be rejected before entering the inbox.");
+await assert.rejects(()=>adapter.acceptInboxAndCursor("owner",[{...row,opId:"outbox:"+"A".repeat(64)}],"bad"),/solo admite sobres cifrados/,
+  "Uppercase operation IDs must be rejected because authenticated IDs are canonical lowercase hex.");
 await assert.rejects(()=>adapter.acceptInboxAndCursor("owner",[{...row,familyEncrypted:false}],"bad"),/solo admite sobres cifrados/);
 await assert.rejects(()=>adapter.listInbox("owner",101),/límite/);
 console.log("NIÚMI IndexedDB encrypted inbox adapter: PASS");
