@@ -68,3 +68,16 @@ jobs:
       - name: Remove temporary configuration
         if: always()
         run: rm -f rank-worker/wrangler.deploy.jsonc
+
+      - name: Smoke test deployed RANK Worker
+        run: |
+          response="$(curl --fail --silent --show-error https://niumi-rank.erickgm55.workers.dev/)"
+          echo "$response" | node --input-type=module -e '
+            let input = "";
+            for await (const chunk of process.stdin) input += chunk;
+            const data = JSON.parse(input);
+            if (data.service !== "NIÚMI RANK" || data.status !== "ready" || data.storage !== "Cloudflare KV") {
+              throw new Error("RANK Worker health response did not match the expected service state.");
+            }
+            console.log("RANK Worker health check passed.");
+          '
