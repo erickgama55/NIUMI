@@ -44,6 +44,7 @@ export async function reserveFamilyVaultVectorClock(db,{profileId,entityId,devic
     const clock=new Map(Object.entries(current?.clock||{}));
     assertClock(Object.fromEntries(clock));
     for(const [remoteId,count] of Object.entries(observedClock||{})) clock.set(remoteId,Math.max(clock.get(remoteId)||0,count));
+    if(clock.size>MAX_DEVICES) throw new Error("La unión de relojes causales excede el límite de dispositivos.");
     if(!clock.has(deviceId)&&clock.size>=MAX_DEVICES) throw new Error("Se alcanzó el máximo de dispositivos causales.");
     clock.set(deviceId,(clock.get(deviceId)||0)+1);
     const result=Object.freeze(Object.fromEntries([...clock.entries()].sort(([a],[b])=>a.localeCompare(b))));
