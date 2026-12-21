@@ -6,7 +6,7 @@
  * decrypted and no application data is exposed by this adapter.
  */
 const PROFILE_ID = /^[A-Za-z0-9_-]{1,128}$/;
-const OPERATION_ID = /^outbox:[a-f0-9]{64}$/i;
+const OPERATION_ID = /^outbox:[a-f0-9]{64}$/;
 const STORE = "profileVaultInbox";
 const META = "vaultMeta";
 const stable = value => {
