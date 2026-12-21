@@ -51,7 +51,7 @@ export class EncryptedVaultRepository {
    * Atomically commits encrypted domain rows and advances one inbox row.
    * Inbox status is durable; packets are retained for audit/replay.
    */
-  async applyBatchWithInbox({puts=[],deletes=[],inboxUpdate}={}) {
+  async applyBatchWithInbox({puts=[],deletes=[],inboxUpdate,causalStateUpdate}={}) {
     this.#assert();
     if(!Array.isArray(puts)||!Array.isArray(deletes)||typeof this.adapter.applyBatchWithInbox!=="function") {
       throw new Error("El adaptador no admite confirmación atómica del inbox.");
@@ -71,7 +71,7 @@ export class EncryptedVaultRepository {
       if(!ALLOWED.has(kind)||typeof id!=="string"||!id.trim()||id.length>512) throw new Error("Eliminación de lote inválida.");
       return {store:STORE[kind],id};
     });
-    const committed=await this.adapter.applyBatchWithInbox({puts:encryptedPuts,deletes:safeDeletes,inboxUpdate});
+    const committed=await this.adapter.applyBatchWithInbox({puts:encryptedPuts,deletes:safeDeletes,inboxUpdate,causalStateUpdate});
     return {puts:encryptedPuts.length,deletes:safeDeletes.length,status:committed?.status||inboxUpdate.status,
       idempotent:committed?.idempotent===true};
   }
