@@ -2379,7 +2379,6 @@ async function flushOutbox() {
         if (profileId) rankProfilesToInvalidate.add(profileId);
       }
     }
-    await Promise.allSettled([...rankProfilesToInvalidate].map(invalidateRankCache));
     const legacyDeletes = legacyProfilesArchive.length ? [] : await getPref("pendingDeletes");
     if (Array.isArray(legacyDeletes) && legacyDeletes.length) {
       for (const id of legacyDeletes) {
@@ -2389,12 +2388,14 @@ async function flushOutbox() {
           const snap = await transaction.get(ref);
           const remote = snap.exists() ? snap.data() : null;
           if (!remote || compareUpdatedAt({ updatedAt }, remote) >= 0) {
-            transaction.set(ref, makeDeleteTombstone(id, updatedAt));
+            transaction.set(ref, {...makeDeleteTombstone(id, updatedAt), profileId: activeProfileId});
           }
         });
       }
+      rankProfilesToInvalidate.add(activeProfileId);
       await putPrefLocal("pendingDeletes", [], new Date().toISOString());
     }
+    await Promise.allSettled([...rankProfilesToInvalidate].map(invalidateRankCache));
     await registerDevice(currentUser);
     setCloudStatus((await getAllOutbox()).filter(op=>isCurrentProfileOutbox(op,activeProfileId,legacyProfilesArchive.length>0)).length
       ? "Quedan cambios pendientes; se reintentará automáticamente."
