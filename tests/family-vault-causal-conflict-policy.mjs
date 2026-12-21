@@ -13,4 +13,20 @@ assert.deepEqual(decideFamilyVaultMutation({current,incoming:{...incoming,clock:
 assert.deepEqual(decideFamilyVaultMutation({current,incoming:{...incoming,clock:{"device-a-0001":1,"device-b-0001":1}}}),{decision:"concurrent-conflict",apply:false,terminalStatus:"conflict"});
 assert.throws(()=>decideFamilyVaultMutation({current,incoming:{...incoming,profileId:"paty"}}),/perfiles o entidades diferentes/);
 assert.throws(()=>compareFamilyVaultVectorClocks({"bad":1},{"device-a-0001":1}),/Contador vectorial inválido/);
+
+const currentUpsert={...current,action:"upsert"};
+const incomingDelete={...incoming,action:"delete",clock:{"device-a-0001":1,"device-b-0001":1}};
+assert.deepEqual(decideFamilyVaultMutation({current:currentUpsert,incoming:incomingDelete}),
+  {decision:"concurrent-conflict",apply:false,terminalStatus:"conflict"});
+const currentDelete={...current,action:"delete"};
+const incomingUpsert={...incoming,action:"upsert",clock:{"device-a-0001":1,"device-b-0001":1}};
+assert.deepEqual(decideFamilyVaultMutation({current:currentDelete,incoming:incomingUpsert}),
+  {decision:"concurrent-conflict",apply:false,terminalStatus:"conflict"});
+const newerDelete={...incomingDelete,clock:{"device-a-0001":3,"device-b-0001":1}};
+assert.deepEqual(decideFamilyVaultMutation({current:currentUpsert,incoming:newerDelete}),
+  {decision:"incoming-newer",apply:true,terminalStatus:"applied"});
+const newerUpsert={...incomingUpsert,clock:{"device-a-0001":3}};
+assert.deepEqual(decideFamilyVaultMutation({current:currentDelete,incoming:newerUpsert}),
+  {decision:"incoming-newer",apply:true,terminalStatus:"applied"});
+
 console.log("NIÚMI family vault causal conflict policy: PASS");
