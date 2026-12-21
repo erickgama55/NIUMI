@@ -249,7 +249,7 @@ assert.equal(postConflictAdvance.result.status,"conflict",
   "Advancing only one branch must not erase a previously retained concurrent operation.");
 assert.equal((await runtime.getStorage().getRecord("inbox-atomic-record")).data.value,100);
 const newerDelete=await deliverCausalMutation({
-  mutationId:"mutation:66666666-6666-4666-8666-666666666666",
+  mutationId:"mutation:77777777-7777-4777-8777-777777777777",
   clock:{"device-peer-0001":4,"device-peer-0002":1},action:"delete"
 });
 assert.equal(newerDelete.result.status,"applied");
