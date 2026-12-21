@@ -242,6 +242,12 @@ const concurrentEdit=await deliverCausalMutation({
 });
 assert.equal(concurrentEdit.result.status,"conflict","Concurrent distinct edits must be surfaced, not ordered by wall clock.");
 assert.equal((await runtime.getStorage().getRecord("inbox-atomic-record")).data.value,100);
+const clockKeyAfterConcurrent=await familyVaultClockKey("owner","record:"+inboundRecord.id);
+const frontierBeforeReservation=structuredClone(db.stores.get("profileVaultClocks").get(clockKeyAfterConcurrent).frontier);
+const reservedAfterConflict=await runtime.reserveMutationClock("owner","record:"+inboundRecord.id,"device-owner-0001",{"device-peer-0001":1,"device-peer-0002":1});
+assert.ok(reservedAfterConflict["device-owner-0001"]>0);
+assert.deepEqual(db.stores.get("profileVaultClocks").get(clockKeyAfterConcurrent).frontier,frontierBeforeReservation,
+  "A new local vector-clock reservation must preserve unresolved causal frontier entries.");
 const postConflictAdvance=await deliverCausalMutation({
   mutationId:"mutation:66666666-6666-4666-8666-666666666666",
   clock:{"device-peer-0001":3},value:250
