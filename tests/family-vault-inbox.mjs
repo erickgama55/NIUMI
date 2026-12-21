@@ -30,7 +30,10 @@ class MemoryInboxAdapter {
   async listInbox(profileId, limit) {
     return [...this.inbox.values()].filter(item => item.profileId === profileId).slice(0, limit);
   }
-  async acceptInboxAndCursor(profileId, rows, cursor) {
+  async acceptInboxAndCursor(profileId, rows, cursor, expectedCursor) {
+    if ((this.cursors.get(profileId) ?? null) !== (expectedCursor ?? null)) {
+      throw new Error("stale inbox cursor rejected");
+    }
     const nextInbox = new Map(this.inbox);
     for (const item of rows) {
       const key = `${profileId}/${item.opId}`;
@@ -50,7 +53,7 @@ class MemoryInboxAdapter {
 const adapter = new MemoryInboxAdapter();
 const accepted = await acceptFamilyVaultInboxPage({
   profileId: "erick", documents: [{ documentId: envelope.documentId, data: envelope.data }],
-  nextCursor: "cursor-1", adapter
+  nextCursor: "cursor-1", expectedCursor: null, adapter
 });
 assert.deepEqual(accepted, { profileId: "erick", accepted: 1, nextCursor: "cursor-1" });
 assert.equal((await listFamilyVaultInbox({ profileId: "erick", adapter })).length, 1);
@@ -67,16 +70,24 @@ assert.equal((await listFamilyVaultInbox({ profileId: "erick", adapter })).lengt
 const before = await adapter.getInboxCursor("erick");
 adapter.fail = true;
 await assert.rejects(() => acceptFamilyVaultInboxPage({
-  profileId: "erick", documents: [], nextCursor: "cursor-2", adapter
+  profileId: "erick", documents: [], nextCursor: "cursor-2", expectedCursor: "cursor-1", adapter
 }), /simulated transaction failure/);
 assert.equal(await adapter.getInboxCursor("erick"), before);
 adapter.fail = false;
+
+// A page fetched from cursor-1 cannot commit after another worker advanced it.
+adapter.cursors.set("erick", "cursor-newer");
+await assert.rejects(() => acceptFamilyVaultInboxPage({
+  profileId: "erick", documents: [], nextCursor: "cursor-stale",
+  expectedCursor: "cursor-1", adapter
+}), /stale inbox cursor rejected/);
+assert.equal(await adapter.getInboxCursor("erick"), "cursor-newer");
 
 // Profile isolation and malformed remote documents fail closed.
 assert.deepEqual(await listFamilyVaultInbox({ profileId: "paty", adapter }), [], "Profiles must never see another profile's inbox rows.");
 await assert.rejects(() => acceptFamilyVaultInboxPage({
   profileId: "paty", documents: [{ documentId: envelope.documentId, data: envelope.data }],
-  nextCursor: "x", adapter
+  nextCursor: "x", expectedCursor: "cursor-1", adapter
 }), /no pertenece/);
 await assert.rejects(() => acceptFamilyVaultInboxPage({
   profileId: "erick", documents: [{ documentId: "bad", data: envelope.data }],
