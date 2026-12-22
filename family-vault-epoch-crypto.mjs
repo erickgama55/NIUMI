@@ -124,7 +124,7 @@ export async function verifyFamilyVaultEpochManifest(manifest, {
   if (!Number.isSafeInteger(minimumSequence) || fields.epochSequence < minimumSequence) {
     throw new Error("La época representa una degradación de secuencia.");
   }
-  const key = await deriveMacKey(rootSecret, fields.epochId);
+  const key = await deriveFamilyVaultEpochAuthenticationKey(rootSecret, fields.epochId);
   const valid = await subtle().verify("HMAC", key, base64ToBytes(authenticator), encoder.encode(canonical(fields)));
   if (!valid) throw new Error("La autenticación criptográfica del manifiesto falló.");
   return Object.freeze({ ...fields, authenticated: true });
