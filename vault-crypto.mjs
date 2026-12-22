@@ -69,19 +69,26 @@ function validateVault(vault) {
 export async function createVault(password) {
   assertPassword(password);
   const rawDek = random(32), recoveryBytes = random(32);
-  const vault = {application:"NIUMI-VAULT",version:VERSION,cipher:"AES-256-GCM",
-    passwordWrap:await passwordWrapper(rawDek,password), recoveryWrap:await recoveryWrapper(rawDek,recoveryBytes),
-    createdAt:new Date().toISOString()};
-  const key = await importDek(rawDek);
-  const recoveryKey = hex(recoveryBytes);
-  rawDek.fill(0);
-  recoveryBytes.fill(0);
-  return {vault,key,recoveryKey};
+  try {
+    const vault = {application:"NIUMI-VAULT",version:VERSION,cipher:"AES-256-GCM",
+      passwordWrap:await passwordWrapper(rawDek,password), recoveryWrap:await recoveryWrapper(rawDek,recoveryBytes),
+      createdAt:new Date().toISOString()};
+    const key = await importDek(rawDek);
+    return {vault,key,recoveryKey:hex(recoveryBytes)};
+  } finally {
+    rawDek.fill(0);
+    recoveryBytes.fill(0);
+  }
+}
+async function importAndZeroizeDek(rawDek) {
+  try { return await importDek(rawDek); }
+  finally { rawDek.fill(0); }
 }
 export async function unlockVaultWithPassword(vault,password) {
   validateVault(vault);
   const key = await passwordKey(password,unb64(vault.passwordWrap.salt));
-  return importDek(await unwrap(vault.passwordWrap,key,"password"));
+  const rawDek = await unwrap(vault.passwordWrap,key,"password");
+  return importAndZeroizeDek(rawDek);
 }
 export async function rotateVaultRecoveryKey(vault,password) {
   validateVault(vault);
@@ -96,9 +103,14 @@ export async function rotateVaultRecoveryKey(vault,password) {
 export async function unlockVaultWithRecovery(vault,recoveryKey) {
   validateVault(vault);
   const raw = unhex(recoveryKey);
-  const key = await subtle().importKey("raw",raw,{name:"AES-GCM"},false,["encrypt","decrypt"]);
-  raw.fill(0);
-  return importDek(await unwrap(vault.recoveryWrap,key,"recovery"));
+  let key;
+  try {
+    key = await subtle().importKey("raw",raw,{name:"AES-GCM"},false,["encrypt","decrypt"]);
+  } finally {
+    raw.fill(0);
+  }
+  const rawDek = await unwrap(vault.recoveryWrap,key,"recovery");
+  return importAndZeroizeDek(rawDek);
 }
 export async function changeVaultPassword(vault, currentPassword, newPassword) {
   validateVault(vault); assertPassword(newPassword);
