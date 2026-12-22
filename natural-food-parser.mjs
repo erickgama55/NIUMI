@@ -3,7 +3,7 @@ import { describeFoodIdentity } from "./food-identity.mjs";
 // NIÚMI · Interpretación conservadora de descripciones alimentarias en español.
 // Extrae únicamente ingredientes y cantidades expresados de forma explícita.
 // No estima gramos, piezas, volúmenes, marcas, recetas ni nutrientes.
-const normalize = value => String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("es-MX").replace(/[^a-z0-9\s]/g, " ").trim().replace(/\s+/g, " ");
+const normalize = value => String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("es-MX").replace(/([0-9])[,.]([0-9])/g, "$1.$2").replace(/[^a-z0-9.\\s]/g, " ").trim().replace(/\s+/g, " ");
 
 const NUMBER_WORDS = Object.freeze({un:1,una:1,uno:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9,diez:10});
 const INGREDIENTS = Object.freeze([
