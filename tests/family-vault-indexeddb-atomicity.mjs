@@ -28,8 +28,8 @@ open.onupgradeneeded = () => {
   db.createObjectStore("profileVaultInbox", { keyPath: "id" });
   db.createObjectStore("profileVaultClocks", { keyPath: "id" });
 };
-const db = await requestValue(open);
-const adapter = createProfileNamespaceAdapter(db);
+let db = await requestValue(open);
+let adapter = createProfileNamespaceAdapter(db);
 const opId = "outbox:atomicity-regression";
 const inboxId = "owner::" + opId;
 const clockId = "clock:atomicity-regression";
@@ -272,6 +272,22 @@ assert.equal(concurrentUpdate.status, "conflict",
   assert.equal((await requestValue(tx.objectStore("profileVaultInbox").get(conflictInboxId))).status, "conflict");
   const clock = await requestValue(tx.objectStore("profileVaultClocks").get(conflictClockId));
   assert.equal(clock.frontier.length, 2, "Both concurrent branches must remain in the causal frontier.");
+  assert.deepEqual(clock.clock, { "device-a-0001": 1, "device-b-0001": 1 });
+  await transactionDone(tx);
+}
+// Simulate an application restart while the conflict is unresolved. The
+// persisted frontier and terminal inbox state must survive closing IndexedDB.
+db.close();
+const reopenedRequest = indexedDB.open(dbName, 1);
+db = await requestValue(reopenedRequest);
+adapter = createProfileNamespaceAdapter(db);
+{
+  const tx = db.transaction(["profileVaultInbox", "profileVaultClocks"], "readonly");
+  assert.equal((await requestValue(tx.objectStore("profileVaultInbox").get(conflictInboxId))).status, "conflict",
+    "Conflict status must survive an application restart.");
+  const clock = await requestValue(tx.objectStore("profileVaultClocks").get(conflictClockId));
+  assert.equal(clock.frontier.length, 2,
+    "Both concurrent branches must survive an application restart.");
   assert.deepEqual(clock.clock, { "device-a-0001": 1, "device-b-0001": 1 });
   await transactionDone(tx);
 }
