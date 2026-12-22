@@ -74,6 +74,25 @@ assert.equal(retry.uploaded, 0);
 assert.equal(retry.downloaded, 1);
 assert.equal(state.inbox.length, 1);
 
+// A late upload may carry a client timestamp older than the previously seen page.
+// The next pass must restart at the beginning and discover it instead of trusting
+// the persisted local cursor as a remote high-water mark.
+const latePhysicalId = `outbox:${"d".repeat(64)}`;
+const lateOperation = {
+  opId: "record:late-arrival", entity: "record", action: "upsert",
+  id: "late-arrival", profileId: "erick", payload: { data: { weight: 87.9 } },
+  createdAt: "2026-12-01T08:00:00.000Z"
+};
+const latePacket = await encryptFamilyProfileValue("erick", "outbox", latePhysicalId, lateOperation, profileKey);
+const lateRow = { opId: latePhysicalId, profileId: "erick", kind: "family-outbox-v1",
+  familyEncrypted: true, packet: latePacket, createdAt: lateOperation.createdAt };
+const { createFamilyVaultRemoteEnvelope } = await import("../family-vault-remote-transport.mjs");
+const lateEnvelope = await createFamilyVaultRemoteEnvelope(lateRow);
+remoteDocs.set(lateEnvelope.documentId, lateEnvelope.data);
+const lateRetry = await syncFamilyVaultOnce({ profileId: "erick", local, remote });
+assert.equal(lateRetry.downloaded, 2, "A full rescan must include both the old row and the late-arriving older timestamp.");
+assert.equal(state.inbox.length, 2, "Late arrivals must be accepted idempotently without losing earlier rows.");
+
 // If the immutable remote create succeeds but local acknowledgement fails,
 // retry must confirm the exact same document and then safely remove the outbox row.
 const crashState={pending:[row],cursor:null,ackAttempts:0};
