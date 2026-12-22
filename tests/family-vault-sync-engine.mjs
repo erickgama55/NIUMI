@@ -191,7 +191,7 @@ assert.deepEqual(raceState.inbox, []);
 // It may be missed in this pass, but a subsequent pass must restart at null and
 // recover it. A scan is exhausted, not a point-in-time snapshot.
 const concurrentState = { cursor: null, inbox: [] };
-const concurrentDocs = new Map([...remoteDocs]);
+const concurrentDocs = new Map([[lateEnvelope.documentId, lateEnvelope.data]]);
 const concurrentLocal = {
   async listPending() { return []; },
   async markUploaded() {},
@@ -212,8 +212,17 @@ const concurrentRemote = {
         const docs = [...concurrentDocs].slice(0, 1).map(([documentId, data]) => ({documentId,data}));
         // Simulate a newly committed document whose timestamp sorts before the
         // already returned page. It is now behind this pass's cursor.
-        const olderId = "op_" + "f".repeat(64);
-        concurrentDocs.set(olderId, { ...[...concurrentDocs.values()][0] });
+        const concurrentPhysicalId = "outbox:" + "f".repeat(64);
+        const concurrentOperation = {
+          opId: "record:concurrent-late-write", entity: "record", action: "upsert",
+          id: "concurrent-late-write", profileId: "erick", payload: { data: { weight: 86.8 } },
+          createdAt: "2026-11-01T08:00:00.000Z"
+        };
+        const concurrentPacket = await encryptFamilyProfileValue("erick", "outbox", concurrentPhysicalId, concurrentOperation, profileKey);
+        const concurrentRow = { opId: concurrentPhysicalId, profileId: "erick", kind: "family-outbox-v1",
+          familyEncrypted: true, packet: concurrentPacket, createdAt: concurrentOperation.createdAt };
+        const concurrentEnvelope = await createFamilyVaultRemoteEnvelope(concurrentRow);
+        concurrentDocs.set(concurrentEnvelope.documentId, concurrentEnvelope.data);
         return { documents: docs, nextCursor: "concurrent-page-1" };
       }
       return { documents: [...concurrentDocs].map(([documentId,data]) => ({documentId,data})), nextCursor: "concurrent-page-2" };
