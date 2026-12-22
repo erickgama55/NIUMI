@@ -41,7 +41,7 @@ const literWater = parseNaturalFoodDescription("Bebí 1.5 litros de agua de lim�
 const literDetails = literWater.items.find(item=>item.id==="beverage").details;
 assert.equal(literDetails.volumeMl,1500);
 assert.equal(literDetails.sweetening,"unsweetened");
-assert.equal(literDetails.nutrition.status,"needs_confirmation");
+assert.equal(literDetails.nutrition.status,"not_applicable");
 
 const explicit = parseNaturalFoodDescription("Comí 2 huevos y 1 salchicha.");
 const explicitById = Object.fromEntries(explicit.items.map(item=>[item.id,item]));
