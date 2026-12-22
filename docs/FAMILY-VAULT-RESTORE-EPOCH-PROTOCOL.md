@@ -204,3 +204,30 @@ A direct inspection of the current transport, inbox authentication, sync coordin
 6. Namespace causal clocks/frontiers by epoch and test stale-device replay, concurrent activation/apply, interrupted rekey, old-v1 delivery, and failed remote handoff.
 
 No code in this audit changes the active vault format or enables sync. These are source-verified blockers and a bounded implementation sequence, not a claim of completion.
+
+
+## 14. Vault lifecycle and profile-membership audit — 2026-12-22
+
+The current application has one shared `vaultSessionKey` (family DEK) used by the family runtime, profile-keyring operations, backup export, and profile unlock. The existing vault APIs return a non-extractable AES-GCM `CryptoKey` directly. A safe epoch-authentication integration must therefore preserve the existing data-key contract while introducing a separate session capability; it must not replace the DEK with an HMAC key or make the DEK extractable.
+
+Verified lifecycle paths:
+- New vault creation in `createVaultCredential()` stores the vault descriptor and keeps the returned AES-GCM key in `vaultSessionKey`.
+- Password and recovery unlock call `unlockVaultWithPassword()` and `unlockVaultWithRecovery()`, then route the same key into `createUnlockedVaultRuntime()`.
+- Remembered-device unlock decrypts the raw DEK from the device-local record, imports it as a non-extractable AES-GCM key, and routes it through the same runtime path.
+- `createDeviceUnlock()` wraps the raw DEK locally and binds the record to `vault.createdAt`; it does not persist an epoch-authentication key.
+- Profile creation is not a one-time event. The active family runtime's `addProfile()` updates encrypted `_familyAccessState`, and app-level setup can also initialize/add profiles. A manifest that MAC-binds the exact profile ID set must be updated atomically whenever membership changes.
+- Family restore/export paths carry `familyAccessState` and profile descriptors, so the epoch profile-set commitment must be recalculated from the staged destination state, not copied blindly from a source backup.
+
+### Consequences and safe API boundary
+
+1. Do not add a required manifest to the current V1 descriptor and immediately reject all descriptors without one; that would lock out existing installations.
+2. Do not generate an epoch manifest for a new vault with a hard-coded profile list unless profile creation is routed through an atomic manifest update. The current owner-only initial state can evolve into multiple profiles later.
+3. Prefer an explicit vault session object at the lifecycle boundary, e.g. `{ dataKey, epochAuthenticationKey, epochManifest }`, while retaining narrowly scoped compatibility for existing storage consumers. The HMAC key must be derived from the transient raw DEK using the manifest epoch ID as HKDF salt, imported non-extractably, and never persisted as raw material.
+4. Password, recovery and device unlock must all produce equivalent authenticated session objects. Device unlock must derive the HMAC key from the recovered raw DEK and the currently authenticated manifest; it must not rely on a separately cached HMAC key.
+5. Profile membership changes must update the manifest's authenticated profile set in the same logical transaction as the encrypted `_familyAccessState` update. If that atomicity cannot be guaranteed by the current storage layer, reject the membership change rather than leave manifest and profile state inconsistent.
+6. Existing V1 vaults need a deliberate, authenticated genesis migration after unlocking with the current root DEK. The migration must bind the current vault identity and verified profile set, write the manifest before enabling any epoch-aware operation, and be crash-safe. Until then, the installation remains legacy-epoch/unfenced and must not enable sync or restore-with-history.
+7. Rotating recovery wrappers or changing the password does not rotate the root DEK and therefore does not revoke a device that already possesses it. Only a new root generation plus explicit re-enrollment can fence those devices.
+
+### Newly identified implementation gate
+
+Before modifying `vault-crypto.mjs` or app unlock handlers, implement and test a versioned vault-session contract plus profile-membership manifest update semantics. This avoids a half-migration in which a valid manifest becomes stale as soon as a second family profile is created. No active vault descriptor or runtime behavior was changed by this audit.
