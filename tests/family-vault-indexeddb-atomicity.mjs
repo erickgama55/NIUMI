@@ -227,6 +227,90 @@ await assert.rejects(
   /El reloj causal debe incluir al menos un dispositivo/,
   "An empty vector clock must be rejected before opening a transaction."
 );
+
+// Concurrent delete versus update must be retained as an explicit conflict.
+// Neither side may mutate the domain record until a causally later resolution.
+const conflictInboxId = "owner::outbox:causal-delete-update";
+const conflictClockId = "clock:causal-delete-update";
+const conflictPacket = { version: 1, ciphertext: "opaque-delete-update-conflict" };
+const conflictInboxRow = {
+  id: conflictInboxId, opId: "outbox:causal-delete-update", profileId: "owner",
+  kind: "family-outbox-v1", familyEncrypted: true, packet: conflictPacket, status: "pending"
+};
+const conflictClockRow = {
+  id: conflictClockId, version: 1,
+  clock: { "device-a-0001": 1 },
+  lastApplied: { opId: "outbox:prior-delete", action: "delete", entity: "record", clock: { "device-a-0001": 1 } },
+  frontier: [{ opId: "outbox:prior-delete", action: "delete", entity: "record", clock: { "device-a-0001": 1 } }]
+};
+{
+  const tx = db.transaction(["profileVaultInbox", "profileVaultClocks"], "readwrite");
+  tx.objectStore("profileVaultInbox").put(conflictInboxRow);
+  tx.objectStore("profileVaultClocks").put(conflictClockRow);
+  await transactionDone(tx);
+}
+const concurrentUpdate = await adapter.applyBatchWithInbox({
+  puts: [{ store: "vaultRecords", row: { id: "must-wait-for-resolution", encrypted: true, envelope: { ciphertext: "opaque-update" } } }],
+  inboxUpdate: {
+    id: conflictInboxId, expectedOpId: conflictInboxRow.opId, expectedProfileId: "owner",
+    expectedPacketFingerprint: stable(conflictPacket), status: "applied"
+  },
+  causalStateUpdate: {
+    id: conflictClockId, profileId: "owner",
+    operation: {
+      opId: "outbox:causal-delete-update", entity: "record", action: "upsert",
+      id: "causal-delete-update", clock: { "device-b-0001": 1 }
+    }
+  }
+});
+assert.equal(concurrentUpdate.status, "conflict",
+  "Concurrent delete and upsert must be recorded as conflict.");
+{
+  const tx = db.transaction(["profileVaultRecords", "profileVaultInbox", "profileVaultClocks"], "readonly");
+  assert.equal(await requestValue(tx.objectStore("profileVaultRecords").get("must-wait-for-resolution")), undefined,
+    "Conflicting upsert must not modify domain data.");
+  assert.equal((await requestValue(tx.objectStore("profileVaultInbox").get(conflictInboxId))).status, "conflict");
+  const clock = await requestValue(tx.objectStore("profileVaultClocks").get(conflictClockId));
+  assert.equal(clock.frontier.length, 2, "Both concurrent branches must remain in the causal frontier.");
+  assert.deepEqual(clock.clock, { "device-a-0001": 1, "device-b-0001": 1 });
+  await transactionDone(tx);
+}
+// A later operation that observes both branches may resolve the conflict.
+const resolutionInboxId = "owner::outbox:causal-resolution";
+const resolutionPacket = { version: 1, ciphertext: "opaque-causal-resolution" };
+{
+  const tx = db.transaction(["profileVaultInbox"], "readwrite");
+  tx.objectStore("profileVaultInbox").put({
+    id: resolutionInboxId, opId: "outbox:causal-resolution", profileId: "owner",
+    kind: "family-outbox-v1", familyEncrypted: true, packet: resolutionPacket, status: "pending"
+  });
+  await transactionDone(tx);
+}
+const resolved = await adapter.applyBatchWithInbox({
+  puts: [{ store: "vaultRecords", row: { id: "resolved-record", encrypted: true, envelope: { ciphertext: "opaque-resolved" } } }],
+  inboxUpdate: {
+    id: resolutionInboxId, expectedOpId: "outbox:causal-resolution", expectedProfileId: "owner",
+    expectedPacketFingerprint: stable(resolutionPacket), status: "applied"
+  },
+  causalStateUpdate: {
+    id: conflictClockId, profileId: "owner",
+    operation: {
+      opId: "outbox:causal-resolution", entity: "record", action: "upsert",
+      id: "causal-delete-update", clock: { "device-a-0001": 2, "device-b-0001": 1 }
+    }
+  }
+});
+assert.equal(resolved.status, "applied");
+{
+  const tx = db.transaction(["profileVaultRecords", "profileVaultInbox", "profileVaultClocks"], "readonly");
+  assert.ok(await requestValue(tx.objectStore("profileVaultRecords").get("resolved-record")),
+    "Causally later resolution may apply its domain mutation.");
+  const clock = await requestValue(tx.objectStore("profileVaultClocks").get(conflictClockId));
+  assert.equal(clock.frontier.length, 1, "A dominating resolution must compact the frontier to one branch.");
+  assert.equal(clock.frontier[0].opId, "outbox:causal-resolution");
+  assert.deepEqual(clock.clock, { "device-a-0001": 2, "device-b-0001": 1 });
+  await transactionDone(tx);
+}
 db.close();
 await new Promise((resolve,reject) => {
   const deletion = indexedDB.deleteDatabase(dbName);
