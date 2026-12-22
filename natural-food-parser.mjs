@@ -17,7 +17,7 @@ const INGREDIENTS = Object.freeze([
 
 function explicitQuantity(text, patterns) {
   for (const pattern of patterns) {
-    const match = text.match(new RegExp("(\b\d+(?:[.,]\d+)?|\bun\b|\buna\b|\buno\b|\bdos\b|\btres\b|\bcuatro\b|\bcinco\b|\bseis\b|\bsiete\b|\bocho\b|\bnueve\b|\bdiez\b)\s+" + pattern + "\b"));
+    const match = text.match(new RegExp(String.raw`(\b\d+(?:[.,]\d+)?|\bun\b|\buna\b|\buno\b|\bdos\b|\btres\b|\bcuatro\b|\bcinco\b|\bseis\b|\bsiete\b|\bocho\b|\bnueve\b|\bdiez\b)\s+${pattern}\b`));
     if (!match) continue;
     const token = match[1].replace(",", ".");
     return NUMBER_WORDS[token] ?? Number(token);
