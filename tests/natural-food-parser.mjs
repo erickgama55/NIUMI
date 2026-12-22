@@ -69,3 +69,35 @@ const explicitPiecesById = Object.fromEntries(explicitPieces.items.map(item=>[it
 assert.equal(explicitPiecesById.egg.quantity,2);
 assert.equal(explicitPiecesById.sausage.quantity,1);
 assert.equal(explicitPiecesById.egg.quantityStatus,"explicit");
+
+const plainWater = parseNaturalFoodDescription("Tomé 500 ml de agua natural.");
+const plainWaterDetails = plainWater.items.find(item=>item.id==="beverage").details;
+assert.equal(plainWaterDetails.type,"plain-water");
+assert.equal(plainWaterDetails.volumeMl,500);
+assert.equal(plainWaterDetails.sweetening,"unsweetened");
+assert.equal(plainWaterDetails.nutrition.status,"not_applicable");
+
+const unsweetenedFlavor = parseNaturalFoodDescription("Tomé 400 ml de agua de sabor sin azúcar.");
+const unsweetenedFlavorDetails = unsweetenedFlavor.items.find(item=>item.id==="beverage").details;
+assert.equal(unsweetenedFlavorDetails.type,"flavored-water");
+assert.equal(unsweetenedFlavorDetails.sweetening,"unsweetened");
+assert.equal(unsweetenedFlavorDetails.sweetenerType,"none");
+assert.equal(unsweetenedFlavorDetails.nutrition.status,"not_applicable");
+
+const steviaWater = parseNaturalFoodDescription("Tomé 400 ml de agua de jamaica con stevia.");
+const steviaDetails = steviaWater.items.find(item=>item.id==="beverage").details;
+assert.equal(steviaDetails.sweetening,"sweetened");
+assert.equal(steviaDetails.sweetenerType,"non_sugar_sweetener");
+assert.equal(steviaDetails.nutrition.status,"needs_confirmation");
+
+const sugarUnknownAmount = parseNaturalFoodDescription("Tomé 350 ml de agua de jamaica endulzada con azúcar.");
+const sugarUnknownDetails = sugarUnknownAmount.items.find(item=>item.id==="beverage").details;
+assert.equal(sugarUnknownDetails.sweetening,"sweetened");
+assert.equal(sugarUnknownDetails.sweetenerType,"sugar");
+assert.ok(sugarUnknownAmount.questions.some(question=>question.field==="sweetenerAmount"));
+
+const mineralWater = parseNaturalFoodDescription("Bebí 600 ml de agua mineral.");
+const mineralDetails = mineralWater.items.find(item=>item.id==="beverage").details;
+assert.equal(mineralDetails.type,"mineral-water");
+assert.equal(mineralDetails.sweetening,"unsweetened");
+assert.equal(mineralDetails.nutrition.status,"not_applicable");
