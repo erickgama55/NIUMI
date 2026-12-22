@@ -40,20 +40,25 @@ export function parseNaturalFoodDescription(description = "") {
     if (matched) add(ingredient,matched);
   }
 
-  const beverageMentioned = /\bagua\b/.test(text) && /(maracuya|sabor|bebida|endulzad|azucar|miel|jamaica|horchata|limon)/.test(text);
+  const plainWaterMentioned = /\\bagua\\s+natural\\b/.test(text);
+  const mineralWaterMentioned = /\\bagua\\s+mineral\\b/.test(text);
+  const flavoredWaterMentioned = /\\bagua\\b/.test(text) && /(maracuya|sabor|bebida|endulzad|azucar|miel|jamaica|horchata|limon|stevia|sucralosa|edulcorante)/.test(text);
+  const beverageMentioned = plainWaterMentioned || mineralWaterMentioned || flavoredWaterMentioned;
   let beverage = null;
   if (beverageMentioned) {
-    const sweetened = /endulzad|con azucar|azucarada|azucar|con miel|miel/.test(text);
-    const unsweetened = /sin azucar|sin endulzar|no endulzad/.test(text);
-    const volumeMatch = text.match(/\b(\d+(?:[.,]\d+)?)\s*(ml|mililitros|l|litros)\b/);
+    const unsweetened = /sin azucar|sin endulzar|no endulzad/.test(text) || plainWaterMentioned || mineralWaterMentioned;
+    const sweetened = /endulzad|con azucar|azucarada|azucar|con miel|miel|stevia|sucralosa|edulcorante/.test(text);
+    const volumeMatch = text.match(/\\b(\\d+(?:[.,]\\d+)?)\\s*(ml|mililitros|l|litros)\\b/);
     const volumeValue = volumeMatch ? Number(volumeMatch[1].replace(",", ".")) : null;
     const volumeMl = volumeValue === null ? null : /^(l|litros)$/.test(volumeMatch[2]) ? volumeValue * 1000 : volumeValue;
-    const sugarMatch = text.match(/\b(\d+(?:[.,]\d+)?)\s*(g|gramos)\s*(?:de\s*)?azucar\b/);
+    const sugarMatch = text.match(/\\b(\\d+(?:[.,]\\d+)?)\\s*(g|gramos)\\s*(?:de\\s*)?azucar\\b/);
     const sweetenerAmount = sugarMatch ? Number(sugarMatch[1].replace(",", ".")) : null;
     const sweetenerType = /miel/.test(text) ? "honey" : /edulcorante|stevia|sucralosa/.test(text) ? "non_sugar_sweetener" : sweetened && !unsweetened ? "sugar" : unsweetened ? "none" : "unknown";
+    const type = plainWaterMentioned ? "plain-water" : mineralWaterMentioned ? "mineral-water" : "flavored-water";
+    const name = plainWaterMentioned ? "Agua natural" : mineralWaterMentioned ? "Agua mineral" : text.includes("maracuya") ? "Agua de maracuyá" : text.includes("jamaica") ? "Agua de jamaica" : text.includes("horchata") ? "Agua de horchata" : "Agua de sabor";
     beverage = {
-      type:"flavored-water",
-      name:text.includes("maracuya") ? "Agua de maracuyá" : text.includes("jamaica") ? "Agua de jamaica" : text.includes("horchata") ? "Agua de horchata" : "Agua de sabor",
+      type,
+      name,
       volumeMl,
       volumeStatus:volumeMl === null ? "unknown" : "explicit",
       sweetening:sweetened && !unsweetened ? "sweetened" : unsweetened ? "unsweetened" : "unknown",
@@ -61,9 +66,11 @@ export function parseNaturalFoodDescription(description = "") {
       sweetenerAmount,
       sweetenerAmountUnit:sweetenerAmount === null ? null : "g",
       sweetenerAmountStatus:sweetenerAmount === null ? "unknown" : "explicit",
-      nutrition: sweetenerType === "sugar" && sweetenerAmount !== null
-        ? { status:"calculated", calories:Number((sweetenerAmount * 4).toFixed(2)), carbs:sweetenerAmount, protein:0, fat:0, basis:"azúcar explícita · 4 kcal/g" }
-        : { status:"needs_confirmation", reason:"Se necesita la cantidad exacta y el tipo de endulzante para estimar nutrientes." }
+      nutrition: type !== "flavored-water" || unsweetened
+        ? { status:"not_applicable", reason:"No se declaró azúcar ni otro aporte energético." }
+        : sweetenerType === "sugar" && sweetenerAmount !== null
+          ? { status:"calculated", calories:Number((sweetenerAmount * 4).toFixed(2)), carbs:sweetenerAmount, protein:0, fat:0, basis:"azúcar explícita · 4 kcal/g" }
+          : { status:"needs_confirmation", reason:"Se necesita la cantidad exacta y el tipo de endulzante para estimar nutrientes." }
     };
     items.push({id:"beverage",name:beverage.name,present:true,quantity:null,unit:null,quantityStatus:"unknown",details:beverage});
   }
