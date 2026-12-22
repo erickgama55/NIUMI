@@ -150,3 +150,12 @@ After commit, lock all in-memory keyrings and require unlock through the new vau
 7. Run full CI on the exact final HEAD; only then request review.
 
 This document is a design gate, not a claim that the protocol has been implemented or that production sync is safe.
+
+
+## 11. Implementation note — root-secret handling
+
+The first isolated primitive module (`family-vault-epoch-crypto.mjs`) derives an HMAC-SHA-256 key with HKDF-SHA-256 from a 32-byte root secret. It does not accept the existing non-extractable AES-GCM `CryptoKey` returned by the current unlock API. This is deliberate: WebCrypto does not permit exporting raw key material from that non-extractable key or silently repurposing an AES-GCM key as HKDF material.
+
+Before this primitive can be wired into the vault lifecycle, the vault create/password-unlock/recovery-unlock paths must derive the epoch-authentication subkey from the raw DEK while it is transiently available, return only the non-extractable derived HMAC key, and zeroize the raw byte buffer immediately. The root DEK itself must remain non-extractable and must not be returned by a public API. Add tests proving the derived key is stable for the same root/epoch, differs across epochs and roots, and cannot be exported.
+
+Until that lifecycle integration and its tests exist, the manifest module is a standalone tested-by-source candidate, not a production trust anchor. Do not call the current integration complete.
