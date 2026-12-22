@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
+import { indexedDB } from "fake-indexeddb";
 globalThis.crypto ||= webcrypto;
 import { reserveFamilyVaultVectorClock, familyVaultClockKey } from "../family-vault-vector-clock-store.mjs";
 
@@ -63,4 +64,40 @@ for(const row of db.rows.values()) {
 }
 await assert.rejects(()=>reserveFamilyVaultVectorClock(db,{profileId:"owner",entityId:"",deviceId:deviceA}),/inválida/);
 await assert.rejects(()=>reserveFamilyVaultVectorClock(db,{profileId:"owner",entityId:"record:x",deviceId:"bad"}),/inválida/);
+
+// Exercise real IndexedDB transaction scheduling with simultaneous reservations.
+// A read/modify/write race must never hand the same counter to two operations.
+const realDbName = "niumi-vector-clock-concurrency-" + crypto.randomUUID();
+const openRequest = indexedDB.open(realDbName, 1);
+openRequest.onupgradeneeded = () => openRequest.result.createObjectStore("profileVaultClocks", { keyPath: "id" });
+const realDb = await new Promise((resolve, reject) => {
+  openRequest.onsuccess = () => resolve(openRequest.result);
+  openRequest.onerror = () => reject(openRequest.error);
+});
+const concurrentReservations = await Promise.all(Array.from({ length: 24 }, () =>
+  reserveFamilyVaultVectorClock(realDb, {
+    profileId: "owner", entityId: "record:concurrent-reservations", deviceId: deviceA
+  })
+));
+const concurrentCounters = concurrentReservations.map(clock => clock[deviceA]).sort((a, b) => a - b);
+assert.deepEqual(concurrentCounters, Array.from({ length: 24 }, (_, index) => index + 1),
+  "Concurrent reservations must receive unique, gap-free counters when no reservation fails.");
+// A reserved tick that is never used (for example, the app crashes after
+// reservation) must not be reused by the next mutation.
+const abandoned = await reserveFamilyVaultVectorClock(realDb, {
+  profileId: "owner", entityId: "record:concurrent-reservations", deviceId: deviceA
+});
+assert.equal(abandoned[deviceA], 25);
+const afterRestart = await reserveFamilyVaultVectorClock(realDb, {
+  profileId: "owner", entityId: "record:concurrent-reservations", deviceId: deviceA
+});
+assert.equal(afterRestart[deviceA], 26,
+  "A counter reserved before a crash must remain consumed after restart.");
+realDb.close();
+await new Promise((resolve, reject) => {
+  const deletion = indexedDB.deleteDatabase(realDbName);
+  deletion.onsuccess = resolve;
+  deletion.onerror = () => reject(deletion.error);
+  deletion.onblocked = () => reject(new Error("Vector clock concurrency database deletion was blocked."));
+});
 console.log("NIÚMI persistent vector clock reservations: PASS");
