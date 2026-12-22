@@ -38,7 +38,8 @@ export function foodIdentityMatches({ foodId, foodName, brand = "", preparation 
   const expected = normalize(foodName || aliases[0] || "");
   const nameMatches = candidateName === expected || aliases.some(alias => candidateName === normalize(alias));
   if (!nameMatches) return false;
-  if (foodId === "sausage" && !String(candidate.brand || "").trim()) return false;\n  const expectedBrand = normalize(brand);
+  if (foodId === "sausage" && !String(candidate.brand || "").trim()) return false;
+  const expectedBrand = normalize(brand);
   const candidateBrand = normalize(candidate.brand);
   if (expectedBrand && expectedBrand !== candidateBrand) return false;
   if (preparation && preparation !== "unspecified") {
