@@ -41,3 +41,5 @@ jobs:
             echo "Running $test"
             node "$test"
           done
+      - name: Run Firestore security rules in emulator
+        run: npx firebase emulators:exec --only firestore --project demo-niumi-family-vault "node tests/firebase-emulator-family-vault-transport.mjs"
