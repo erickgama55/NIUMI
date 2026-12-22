@@ -327,6 +327,35 @@ assert.equal(resolved.status, "applied");
   assert.deepEqual(clock.clock, { "device-a-0001": 2, "device-b-0001": 1 });
   await transactionDone(tx);
 }
+// Replaying an already terminal operation must be idempotent: it must not
+// overwrite a newer local value or alter the causal frontier.
+const replay = await adapter.applyBatchWithInbox({
+  puts: [{ store: "vaultRecords", row: {
+    id: "resolved-record", encrypted: true, envelope: { ciphertext: "stale-replay-must-not-win" }
+  } }],
+  inboxUpdate: {
+    id: resolutionInboxId, expectedOpId: "outbox:causal-resolution",
+    expectedProfileId: "owner", expectedPacketFingerprint: stable(resolutionPacket),
+    status: "applied"
+  },
+  causalStateUpdate: {
+    id: conflictClockId, profileId: "owner",
+    operation: {
+      opId: "outbox:causal-resolution", entity: "record", action: "upsert",
+      id: "causal-delete-update", clock: { "device-a-0001": 2, "device-b-0001": 1 }
+    }
+  }
+});
+assert.deepEqual(replay, { status: "applied", idempotent: true });
+{
+  const tx = db.transaction(["profileVaultRecords", "profileVaultClocks"], "readonly");
+  assert.equal((await requestValue(tx.objectStore("profileVaultRecords").get("resolved-record"))).envelope.ciphertext,
+    "opaque-resolved", "A replay must not overwrite the committed record.");
+  const clock = await requestValue(tx.objectStore("profileVaultClocks").get(conflictClockId));
+  assert.equal(clock.frontier.length, 1);
+  assert.equal(clock.frontier[0].opId, "outbox:causal-resolution");
+  await transactionDone(tx);
+}
 db.close();
 await new Promise((resolve,reject) => {
   const deletion = indexedDB.deleteDatabase(dbName);
