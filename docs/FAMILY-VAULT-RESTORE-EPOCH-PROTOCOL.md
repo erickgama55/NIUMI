@@ -180,3 +180,27 @@ Consequences for epoch integration:
 5. The active family runtime currently has no authenticated epoch descriptor and its remote operation envelope has no epoch identity. The standalone manifest primitive is therefore not yet an enforcement boundary.
 
 This audit supersedes any wording in earlier notes that implies the profile keyring/facade are wholly disconnected from the active family runtime. It does not claim root rotation, epoch fencing, or restore-with-causal-history is implemented.
+
+
+## 13. Active sync/apply boundary audit — 2026-12-22
+
+A direct inspection of the current transport, inbox authentication, sync coordinator, IndexedDB inbox adapter, vector-clock store, and atomic apply adapter confirms the following implementation blockers:
+
+- `family-vault-remote-transport.mjs` is strict protocol v1. Its exact envelope fields are application, schemaVersion, profileId, operationId, familyEncrypted, packet, and createdAt. It has no epoch ID, epoch sequence, manifest reference, or epoch-bound document identity.
+- `family-vault-inbox-authentication.mjs` decrypts the profile-encrypted operation and validates profile, operation ID, entity, action, device ID, and vector clock. It does not receive or validate an authenticated active epoch, and its decrypted operation schema has no epoch field.
+- `family-vault-sync-engine.mjs` validates and uploads/downloads v1 envelopes. Full rescans address late arrivals but do not provide generation fencing. The module explicitly remains not integrated into the application.
+- `indexeddb-family-vault-inbox-adapter.mjs` commits inbox rows and a pagination cursor atomically in stores `profileVaultInbox` and `vaultMeta`, but the cursor metadata is not an authenticated epoch manifest and the adapter does not compare an expected epoch.
+- `createProfileNamespaceAdapter().applyBatchWithInbox()` atomically applies domain puts/deletes, terminal inbox status, and causal frontier. Its transaction currently includes domain stores, `profileVaultInbox`, and optionally `profileVaultClocks`; it does not include `vaultMeta` and does not compare an expected active epoch before committing. Therefore it cannot yet close the authentication-to-apply race required by section 4.
+- `profileVaultClocks` stores per-entity counters/frontier without epoch namespace binding. Clearing or rebuilding it without a new authenticated epoch boundary would not fence stale remote operations.
+- `vault-crypto.mjs` currently returns only the non-extractable AES-GCM DEK from password, recovery, and device unlock. It zeroizes transient raw DEK buffers, so epoch HMAC key derivation must be integrated inside those lifecycle paths (or through a carefully scoped session API) before zeroization; it cannot be bolted on after unlock from the returned CryptoKey.
+
+### Required next implementation slice
+
+1. Add an epoch-aware vault session result that returns the existing non-extractable AES key plus a separately derived non-extractable HMAC key; derive both from transient raw DEK bytes and zeroize those bytes in a single `finally` path. Audit every unlock entry point, including remembered-device unlock, and do not expose raw DEK bytes.
+2. Persist and authenticate the active epoch manifest in vault metadata. Define exact metadata key, schema, migration behavior for existing vaults, and fail-closed handling when absent or invalid. Existing vaults must not be silently assigned an epoch without an authenticated migration.
+3. Version the remote envelope/document identity to include epoch ID. Keep old v1 documents in an isolated legacy namespace or quarantine path; never reinterpret them as current-epoch operations.
+4. Pass the authenticated epoch into inbox authentication, require the operation and envelope to agree, and reject stale epochs before queueing.
+5. Extend the atomic apply transaction to include `vaultMeta`; compare the exact expected epoch and manifest fingerprint inside the same readwrite transaction that changes domain rows, inbox status, and causal frontier. A mismatch must abort all writes.
+6. Namespace causal clocks/frontiers by epoch and test stale-device replay, concurrent activation/apply, interrupted rekey, old-v1 delivery, and failed remote handoff.
+
+No code in this audit changes the active vault format or enables sync. These are source-verified blockers and a bounded implementation sequence, not a claim of completion.
