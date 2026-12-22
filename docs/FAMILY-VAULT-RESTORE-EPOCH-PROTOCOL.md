@@ -1,0 +1,152 @@
+# Family Vault restore and causal-epoch protocol — design gate
+
+Status: proposed design; no production behavior changes.
+Scope: safe portable restore and stale-device fencing for Family Vault.
+Constraints: local-first, no paid services, no billing, no production sync activation, no automatic PR merge.
+
+## 1. Verified current behavior
+
+- Portable backup format V1 contains family access state, raw profile key material inside the encrypted backup payload, encrypted records, encrypted preferences, and encrypted outbox rows.
+- Restore preflight re-wraps the imported profile keys under the destination family vault DEK. It does not create new profile data keys and it preserves encrypted domain payloads and pending operation identities.
+- Restore staging is isolated and verified before activation.
+- `FamilyVaultRuntime.activateRestore()` authenticates the current administrator, authenticates the restored administrator and destination profile, verifies staged rows, then refuses activation when local `profileVaultInbox` or `profileVaultClocks` contains history.
+- The current profile keyring wraps profile DEKs under the family vault DEK. The 30-day device-unlock record is bound to `vault.createdAt`; a newly created vault descriptor therefore invalidates the old device-unlock record.
+- Remote operations are immutable create-if-absent documents. The current remote envelope has no epoch/generation field. Firestore rules validate envelope shape and ownership, but cannot authenticate ciphertext contents or a client-generated HMAC.
+- The existing remote ordering uses `createdAt` and document ID, which is not a causal ordering guarantee.
+
+## 2. Security objective
+
+After a restore cutover, no operation created under the pre-restore cryptographic generation may mutate the restored domain state. This must remain true for:
+- a device that was offline during restore;
+- a device with an old root key or cached profile key;
+- a retry of an operation already uploaded before restore;
+- a replayed inbox row;
+- an interrupted restore or interrupted rekey;
+- a device that returns with stale local inbox, clocks, or outbox.
+
+The protocol must fail closed when generation provenance cannot be authenticated.
+
+## 3. Key hierarchy and required rotation
+
+A restore cutover must create a new random family-vault DEK (root generation), not merely re-wrap the existing profile descriptors. The new root DEK is wrapped by newly generated password and recovery wrappers. Its new vault descriptor gets a fresh immutable vault identity, so device-unlock records bound to the previous `vault.createdAt` cannot unlock it.
+
+For every profile:
+1. Generate a fresh random profile DEK.
+2. Re-encrypt every restored record, preference value, and pending outbox operation under the new profile DEK with the existing profile/store/record AAD binding.
+3. Wrap each new profile DEK under the new family root DEK.
+4. Validate every newly encrypted envelope by decrypting it with the newly generated keys before activation.
+5. Retain old keys only in the encrypted source backup or an explicitly isolated rollback package; never retain them in the active keyring or new active descriptors.
+
+The restore must preserve semantic data and pending user intent, but it must not preserve old cryptographic operation identities or old causal clocks as active-generation identities.
+
+## 4. Epoch identity and operation binding
+
+Introduce a random, non-reusable `vaultEpochId` (128 bits or stronger) and a monotonically increasing `epochSequence` for human-readable ordering. The random ID is the primary generation identity; sequence alone is not sufficient.
+
+Every remote operation envelope and every decrypted operation payload must carry the same epoch identity. The authenticated encryption context (AAD) must include:
+- protocol version;
+- vault epoch ID;
+- profile ID;
+- store/entity;
+- immutable operation ID.
+
+The inbox authentication boundary must reject an envelope whose epoch differs from the currently authenticated epoch before it can enter the apply queue. The atomic IndexedDB apply transaction must re-check the expected epoch while committing domain rows, inbox terminal status, and causal frontier. This prevents a race where an epoch changes between authentication and application.
+
+The active epoch and its authenticated manifest must be persisted with the active vault metadata. The epoch must not be inferred from `createdAt`, Firestore order, local wall-clock time, or a cursor.
+
+## 5. Epoch manifest and trust model
+
+A manifest must bind at least:
+- protocol/version;
+- vault identity and epoch ID/sequence;
+- predecessor epoch ID (or explicit genesis marker);
+- restore transaction/source fingerprint;
+- profile namespace set;
+- key-generation commitment (never raw key material);
+- creation metadata for diagnostics only.
+
+Authenticate the manifest with a MAC derived from the *new* root DEK using a domain-separated HKDF key. Verify the MAC before trusting any manifest field. An old device holding only the prior root cannot forge a valid manifest for the new epoch.
+
+Important limitation: Firestore Security Rules cannot verify this MAC. Rules can enforce authenticated UID, active membership, strict field allowlists, immutable documents, and size/type bounds; cryptographic epoch authenticity remains a client-side verification requirement. A stale device may still upload junk or old-epoch documents if the rules permit writes, so clients must reject them before domain application. Availability/abuse controls are a separate server-side concern and must not be misrepresented as cryptographic fencing.
+
+Do not use a client-writable, unsigned "current epoch" pointer as the trust anchor. A manifest chain can fork if multiple devices holding the same current root can initiate rotations. Resolve this by requiring a distinct administrator-only rotation capability/key or an explicit fork-detection and recovery protocol. Do not claim single-writer authority from the existing six-digit PIN: it is only a local UI gate.
+
+## 6. Restore transaction phases
+
+### Phase A — preflight (no active writes)
+- Authenticate the source backup and all existing records/preferences/outbox rows.
+- Verify backup schema and profile membership.
+- Verify the destination vault and administrator authorization.
+- Build a deterministic restore plan and fingerprint.
+- Reject contradictory pending-delete/upsert snapshots and malformed operation histories.
+
+### Phase B — isolated rekey staging
+- Generate new root DEK, new profile DEKs, new vault wrappers, new descriptors, new epoch ID and authenticated manifest.
+- Re-encrypt all domain data and pending operations into dedicated restore stores.
+- Assign fresh operation IDs to imported pending operations; preserve original IDs only as encrypted audit metadata where useful.
+- Rebuild per-entity vector clocks from the staged operations under the new epoch and a fresh device identity namespace. Never merge old-generation clocks into the new frontier.
+- Verify row counts, identities, AEAD authentication, manifest MAC, operation uniqueness, and causal invariants.
+- Persist resumable progress metadata. A restart resumes only if the plan fingerprint and generation IDs match exactly.
+
+### Phase C — atomic local activation
+In one IndexedDB readwrite transaction, compare the expected prior active-generation marker and replace:
+- active vault descriptor reference / root-generation metadata;
+- active family namespace rows;
+- active epoch manifest and epoch ID;
+- new causal clocks/frontier;
+- outbox and inbox generation markers;
+- restore status and cutover marker.
+
+Do not clear or partially replace active stores before this transaction. If the database cannot atomically include all required stores, keep activation disabled until the schema supports it.
+
+After commit, lock all in-memory keyrings and require unlock through the new vault descriptor. Old remembered unlock records must fail because the vault identity changed.
+
+### Phase D — remote handoff and stale-device recovery
+- Publish the new authenticated epoch manifest through an immutable remote control record, then verify it by reading it back.
+- All clients verify the manifest MAC and predecessor relationship before accepting operations.
+- Operations from any older epoch are terminally rejected/quarantined; they are never translated automatically into the new epoch.
+- A returning device must authenticate against the new root and perform a clean bootstrap of the new epoch. If it cannot, it remains quarantined and the user must re-authorize/re-enroll it.
+- Remote upload acknowledgement must include epoch identity and exact immutable document comparison.
+
+## 7. Crash, rollback, and recovery rules
+
+- Before Phase C, old active state remains authoritative; staged restore can be resumed or discarded.
+- After Phase C, do not roll back by restoring old clocks or accepting old operations. Recovery must be forward-only from the new epoch or a separately authenticated rollback epoch with a higher sequence and new keys.
+- If remote manifest publication fails after local activation, local writes may continue only under an explicit local-only state; sync remains disabled until remote handoff is verified.
+- Never silently clear inbox, clocks, or outbox to make restore pass.
+- Never reuse operation IDs, device counters, epoch IDs, or prior root/profile keys in the new generation.
+
+## 8. Required tests before implementation can be enabled
+
+1. Restore to a clean device and verify all records/preferences/outbox decrypt under new keys.
+2. Restore with non-empty inbox and clocks; verify no pre-activation mutation and successful staged rekey.
+3. Offline stale device returns with old root, old profile key, old outbox and old inbox; verify no old operation can be applied.
+4. Replayed previously uploaded operation is rejected by epoch before causal comparison.
+5. Race: inbox authentication begins under epoch A, restore activates epoch B, then apply attempts; atomic epoch re-check must reject.
+6. Crash at every staging batch, manifest creation, local commit boundary, and remote handoff boundary.
+7. Two concurrent restore/rotation attempts; only one activation may win and the loser must leave active data untouched.
+8. Forked or malformed manifest, bad MAC, wrong predecessor, downgrade, missing profile, extra profile, and epoch-sequence overflow.
+9. Pending upsert/delete history and delete tombstones are preserved semantically without carrying old clocks.
+10. New device unlock works; old remembered unlock and old vault descriptor fail.
+11. Backup V1 compatibility and export/import round-trip after rekey.
+12. Firestore Emulator tests for immutable manifest/operation documents, UID isolation, membership revocation, exact field allowlists and denied update/delete.
+
+## 9. Release gates
+
+- No production sync activation until all tests above pass on the exact final commit.
+- No Firestore rules deployment, billing activation, or paid service.
+- No automatic merge. PR remains open for explicit review/approval.
+- If the epoch/rotation protocol is not complete, keep restore blocked whenever causal history exists and keep remote sync disabled.
+- A local-only stable release may be evaluated separately, but only after auditing the active app paths and clearly documenting that cross-device sync/restore-with-history is unavailable.
+
+## 10. Implementation sequence
+
+1. Add pure epoch manifest, HKDF/MAC and operation-context primitives with unit tests.
+2. Add a new backup/restore plan version that stages fresh root/profile keys and re-encrypts all payloads.
+3. Add schema stores/indexes and resumable rekey staging.
+4. Add atomic activation with epoch compare-and-swap and all generation stores in one transaction.
+5. Add remote manifest adapter and Firestore emulator rules/tests.
+6. Add stale-device quarantine/rebootstrap flow.
+7. Run full CI on the exact final HEAD; only then request review.
+
+This document is a design gate, not a claim that the protocol has been implemented or that production sync is safe.
