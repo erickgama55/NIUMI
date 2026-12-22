@@ -48,9 +48,10 @@ const remote = {
   },
   async listPage(profileId, cursor, limit) {
     assert.equal(profileId, "erick");
-    assert.equal(cursor, null);
     assert.equal(limit, 50);
-    return { documents: [...remoteDocs].map(([documentId, data]) => ({ documentId, data })), nextCursor: "page-1" };
+    if (cursor === null) return { documents: [...remoteDocs].map(([documentId, data]) => ({ documentId, data })), nextCursor: "page-1" };
+    assert.equal(cursor, "page-1");
+    return { documents: [], nextCursor: null };
   }
 };
 
@@ -65,10 +66,9 @@ assert.equal(state.inbox.length, 1);
 assert.equal(state.cursor, "page-1");
 
 // A retry is idempotent: no pending upload remains and inbox does not duplicate.
-remote.listPage = async () => ({
-  documents: [...remoteDocs].map(([documentId, data]) => ({ documentId, data })),
-  nextCursor: "page-1"
-});
+remote.listPage = async (_profileId, cursor) => cursor === null
+  ? { documents: [...remoteDocs].map(([documentId, data]) => ({ documentId, data })), nextCursor: "page-1" }
+  : { documents: [], nextCursor: null };
 const retry = await syncFamilyVaultOnce({ profileId: "erick", local, remote });
 assert.equal(retry.uploaded, 0);
 assert.equal(retry.downloaded, 1);
@@ -125,6 +125,8 @@ await assert.rejects(
   /no coincide/
 );
 assert.equal(FAMILY_VAULT_SYNC_ENGINE.remoteWrites, "immutable-create-if-absent");
+assert.equal(FAMILY_VAULT_SYNC_ENGINE.remotePagination, "full-rescan-each-pass");
+assert.equal(FAMILY_VAULT_SYNC_ENGINE.lateArrivalSafe, true);
 
 // Cross-profile local rows fail before any remote write.
 const foreignLocal = { ...local, async listPending() { return [{ ...row, profileId: "paty" }]; } };
@@ -136,7 +138,7 @@ await assert.rejects(
 );
 assert.equal(wrote, false);
 
-// A remote page that returns after another sync advanced the cursor is stale.
+// A remote page that returns after another sync advanced the local CAS token is stale.
 // The local atomic compare-and-set must reject it instead of rolling progress back.
 const raceState = { cursor: null, inbox: [] };
 const raceLocal = {
@@ -155,7 +157,7 @@ const delayedRemote = {
     assert.equal(cursor, null);
     // Simulate a faster concurrent sync committing its page first.
     raceState.cursor = "newer-page";
-    return { documents: [], nextCursor: "older-page" };
+    return { documents: [...remoteDocs].map(([documentId, data]) => ({ documentId, data })), nextCursor: "older-page" };
   }
 };
 await assert.rejects(
