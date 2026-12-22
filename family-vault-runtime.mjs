@@ -458,6 +458,20 @@ export class FamilyVaultRuntime {
       if(!access.authenticated) throw new Error(access.reason==="locked"?"Acceso temporalmente bloqueado.":"PIN del perfil restaurado incorrecto; no se reemplazó la bóveda activa.");
       prepared.familyAccessState=access.state;
       await prepared.keyring.unlockProfile(profileId);
+      // Portable backups do not carry the local inbox/frontier history. Replacing
+      // domain rows while retaining that history (or clearing it) can make later
+      // remote replays stale, resurrect deletes, or reuse causal history. Until
+      // restore has an explicit causal-epoch handoff protocol, fail closed.
+      const causalTx=this.db.transaction(["profileVaultInbox","profileVaultClocks"],"readonly");
+      const causalDone=transactionDone(causalTx);
+      const [causalInbox,causalClocks]=await Promise.all([
+        requestValue(causalTx.objectStore("profileVaultInbox").getAll()),
+        requestValue(causalTx.objectStore("profileVaultClocks").getAll())
+      ]);
+      await causalDone;
+      if(causalInbox.length||causalClocks.length) {
+        throw new Error("Restauración bloqueada: existe historial causal local. Se requiere un protocolo de época causal antes de reemplazar la bóveda.");
+      }
       const names=[...Object.values(STORE_MAP),"vaultMeta"];
       const readStores=[...Object.values(RESTORE_STORE_MAP)];
       const readTx=this.db.transaction(readStores,"readonly"),readFinished=transactionDone(readTx);
