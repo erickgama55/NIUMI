@@ -6,6 +6,7 @@ on:
       - main
       - feature/niumi-3.3-integral-wellbeing
       - feat/family-vault-atomic-inbox-commit
+      - feat/family-vault-restore-epoch-design
   pull_request:
     branches:
       - main
