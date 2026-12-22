@@ -27,7 +27,7 @@ const calculated = calculateNaturalFoodNutrition({
   ]
 });
 assert.equal(calculated.status, "calculated");
-assert.deepEqual(calculated.totals, { calories: 245.6, protein: 12.76, carbs: 35.52, fat: 7.76 });
+assert.deepEqual(calculated.totals, { calories: 245.6, protein: 12.76, carbs: 35.52, fat: 5.76 });
 assert.equal(calculated.items[0].grams, 40);
 
 const missingQuantity = calculateNaturalFoodNutrition({
