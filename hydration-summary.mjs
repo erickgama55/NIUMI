@@ -1,0 +1,40 @@
+const numeric = value => value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value)) ? Number(value) : null;
+
+export function summarizeHydrationRecords(records = [], { profileId = null, now = new Date() } = {}) {
+  const current = now instanceof Date ? now : new Date(now);
+  if (!Number.isFinite(current.getTime())) return { totalMl: 0, count: 0, byDrink: [], estimatedSugarGrams: 0, estimatedCalories: 0, estimatedCount: 0 };
+  const day = [current.getFullYear(), String(current.getMonth() + 1).padStart(2, "0"), String(current.getDate()).padStart(2, "0")].join("-");
+  const entries = records.filter(record => {
+    if (record?.kind !== "hidratacion") return false;
+    if (profileId !== null && String(record.profileId || "owner") !== String(profileId || "owner")) return false;
+    const timestamp = Date.parse(record.createdAt || "");
+    if (!Number.isFinite(timestamp) || timestamp > current.getTime()) return false;
+    const date = new Date(timestamp);
+    const key = [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
+    return key === day;
+  });
+  const groups = new Map();
+  let totalMl = 0, estimatedSugarGrams = 0, estimatedCalories = 0, estimatedCount = 0;
+  for (const record of entries) {
+    const amount = numeric(record.data?.amount);
+    if (amount !== null && amount > 0) totalMl += amount;
+    const drink = String(record.data?.drink || "Otra bebida");
+    groups.set(drink, (groups.get(drink) || 0) + (amount !== null && amount > 0 ? amount : 0));
+    const estimate = record.data?.nutritionEstimate;
+    const grams = numeric(estimate?.carbs);
+    const calories = numeric(estimate?.calories);
+    if (estimate?.status === "calculated" && grams !== null && grams >= 0 && calories !== null && calories >= 0) {
+      estimatedSugarGrams += grams;
+      estimatedCalories += calories;
+      estimatedCount++;
+    }
+  }
+  return {
+    totalMl,
+    count: entries.length,
+    byDrink: [...groups.entries()].map(([drink, amountMl]) => ({ drink, amountMl })).sort((a,b) => b.amountMl-a.amountMl || a.drink.localeCompare(b.drink,"es")),
+    estimatedSugarGrams: Number(estimatedSugarGrams.toFixed(2)),
+    estimatedCalories: Number(estimatedCalories.toFixed(2)),
+    estimatedCount
+  };
+}
