@@ -17,7 +17,7 @@ const INGREDIENTS = Object.freeze([
 
 function explicitQuantity(text, patterns) {
   for (const pattern of patterns) {
-    const match = text.match(new RegExp("(\\b\\d+(?:[.,]\\d+)?|\\bun\\b|\\buna\\b|\\buno\\b|\\bdos\\b|\\btres\\b|\\bcuatro\\b|\\bcinco\\b|\\bseis\\b|\\bsiete\\b|\\bocho\\b|\\bnueve\\b|\\bdiez\\b)\\s+" + pattern + "\\b"));
+    const match = text.match(new RegExp("(\b\d+(?:[.,]\d+)?|\bun\b|\buna\b|\buno\b|\bdos\b|\btres\b|\bcuatro\b|\bcinco\b|\bseis\b|\bsiete\b|\bocho\b|\bnueve\b|\bdiez\b)\s+" + pattern + "\b"));
     if (!match) continue;
     const token = match[1].replace(",", ".");
     return NUMBER_WORDS[token] ?? Number(token);
@@ -40,18 +40,18 @@ export function parseNaturalFoodDescription(description = "") {
     if (matched) add(ingredient,matched);
   }
 
-  const plainWaterMentioned = /\\bagua\\s+natural\\b/.test(text);
-  const mineralWaterMentioned = /\\bagua\\s+mineral\\b/.test(text);
-  const flavoredWaterMentioned = /\\bagua\\b/.test(text) && /(maracuya|sabor|bebida|endulzad|azucar|miel|jamaica|horchata|limon|stevia|sucralosa|edulcorante)/.test(text);
+  const plainWaterMentioned = /\bagua\s+natural\b/.test(text);
+  const mineralWaterMentioned = /\bagua\s+mineral\b/.test(text);
+  const flavoredWaterMentioned = /\bagua\b/.test(text) && /(maracuya|sabor|bebida|endulzad|azucar|miel|jamaica|horchata|limon|stevia|sucralosa|edulcorante)/.test(text);
   const beverageMentioned = plainWaterMentioned || mineralWaterMentioned || flavoredWaterMentioned;
   let beverage = null;
   if (beverageMentioned) {
     const unsweetened = /sin azucar|sin endulzar|no endulzad/.test(text) || plainWaterMentioned || mineralWaterMentioned;
     const sweetened = /endulzad|con azucar|azucarada|azucar|con miel|miel|stevia|sucralosa|edulcorante/.test(text);
-    const volumeMatch = text.match(/\\b(\\d+(?:[.,]\\d+)?)\\s*(ml|mililitros|l|litros)\\b/);
+    const volumeMatch = text.match(/\b(\d+(?:[.,]\d+)?)\s*(ml|mililitros|l|litros)\b/);
     const volumeValue = volumeMatch ? Number(volumeMatch[1].replace(",", ".")) : null;
     const volumeMl = volumeValue === null ? null : /^(l|litros)$/.test(volumeMatch[2]) ? volumeValue * 1000 : volumeValue;
-    const sugarMatch = text.match(/\\b(\\d+(?:[.,]\\d+)?)\\s*(g|gramos)\\s*(?:de\\s*)?azucar\\b/);
+    const sugarMatch = text.match(/\b(\d+(?:[.,]\d+)?)\s*(g|gramos)\s*(?:de\s*)?azucar\b/);
     const sweetenerAmount = sugarMatch ? Number(sugarMatch[1].replace(",", ".")) : null;
     const sweetenerType = /miel/.test(text) ? "honey" : /edulcorante|stevia|sucralosa/.test(text) ? "non_sugar_sweetener" : sweetened && !unsweetened ? "sugar" : unsweetened ? "none" : "unknown";
     const type = plainWaterMentioned ? "plain-water" : mineralWaterMentioned ? "mineral-water" : "flavored-water";
