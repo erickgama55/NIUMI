@@ -70,7 +70,7 @@ function validateFields(fields) {
   if (typeof fields.createdAt !== "string" || !Number.isFinite(Date.parse(fields.createdAt)) ||
       new Date(fields.createdAt).toISOString() !== fields.createdAt) throw new Error("Fecha del manifiesto inválida.");
 }
-async function deriveMacKey(rootSecret, epochId) {
+export async function deriveFamilyVaultEpochAuthenticationKey(rootSecret, epochId) {
   assertRootSecret(rootSecret);
   const material = await subtle().importKey("raw", rootSecret, "HKDF", false, ["deriveKey"]);
   return subtle().deriveKey({
@@ -101,7 +101,7 @@ export async function createFamilyVaultEpochManifest({
     createdAt
   };
   validateFields(fields);
-  const key = await deriveMacKey(rootSecret, epochId);
+  const key = await deriveFamilyVaultEpochAuthenticationKey(rootSecret, epochId);
   const signature = await subtle().sign("HMAC", key, encoder.encode(canonical(fields)));
   return Object.freeze({ ...fields, authenticator: bytesToBase64(new Uint8Array(signature)) });
 }
