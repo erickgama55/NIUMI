@@ -15,11 +15,27 @@ assert.equal(byId.butter,undefined);
 assert.equal(byId.beverage.details.volumeMl,null);
 assert.equal(byId.beverage.details.sweetening,"sweetened");
 assert.equal(byId.beverage.details.sweetenerAmount,null);
+assert.equal(byId.beverage.details.nutrition.status,"needs_confirmation");
 assert.equal(result.nutrition.status,"not_calculated");
 assert.equal(result.safeguards.inventedQuantities,false);
 assert.ok(result.questions.some(question=>question.item==="Salchicha"&&question.field==="quantity"));
 assert.ok(result.questions.some(question=>question.field==="volume"));
 assert.ok(result.questions.some(question=>question.field==="sweetenerAmount"));
+
+const sweetenedWater = parseNaturalFoodDescription("Tomé 350 ml de agua de jamaica con 18 g de azúcar.");
+const waterDetails = sweetenedWater.items.find(item=>item.id==="beverage").details;
+assert.equal(waterDetails.volumeMl,350);
+assert.equal(waterDetails.sweetenerType,"sugar");
+assert.equal(waterDetails.sweetenerAmount,18);
+assert.equal(waterDetails.nutrition.calories,72);
+assert.equal(waterDetails.nutrition.carbs,18);
+assert.equal(sweetenedWater.questions.length,0);
+
+const honeyWater = parseNaturalFoodDescription("Tomé 500 ml de agua de maracuyá con miel.");
+const honeyDetails = honeyWater.items.find(item=>item.id==="beverage").details;
+assert.equal(honeyDetails.volumeMl,500);
+assert.equal(honeyDetails.sweetenerType,"honey");
+assert.equal(honeyDetails.nutrition.status,"needs_confirmation");
 
 const explicit = parseNaturalFoodDescription("Comí 2 huevos y 1 salchicha.");
 const explicitById = Object.fromEntries(explicit.items.map(item=>[item.id,item]));
