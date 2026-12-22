@@ -1,3 +1,5 @@
+import { describeFoodIdentity } from "./food-identity.mjs";
+
 // NIÚMI · Interpretación conservadora de descripciones alimentarias en español.
 // Extrae únicamente ingredientes y cantidades expresados de forma explícita.
 // No estima gramos, piezas, volúmenes, marcas, recetas ni nutrientes.
@@ -29,7 +31,7 @@ export function parseNaturalFoodDescription(description = "") {
   const items = [];
   const add = (ingredient, sourceText) => {
     const quantity = explicitQuantity(text, ingredient.patterns);
-    items.push({id:ingredient.id,name:ingredient.name,present:true,quantity,unit:quantity === null ? null : ingredient.unit,quantityStatus:quantity === null ? "unknown" : "explicit",sourceText});
+    items.push({id:ingredient.id,name:ingredient.name,present:true,quantity,unit:quantity === null ? null : ingredient.unit,quantityStatus:quantity === null ? "unknown" : "explicit",sourceText,identity:describeFoodIdentity(ingredient.id,raw)});
   };
   for (const ingredient of INGREDIENTS) {
     const matched = ingredient.patterns.find(term=>text.includes(term));
