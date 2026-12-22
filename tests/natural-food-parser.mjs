@@ -37,6 +37,12 @@ assert.equal(honeyDetails.volumeMl,500);
 assert.equal(honeyDetails.sweetenerType,"honey");
 assert.equal(honeyDetails.nutrition.status,"needs_confirmation");
 
+const literWater = parseNaturalFoodDescription("Bebí 1.5 litros de agua de limón sin azúcar.");
+const literDetails = literWater.items.find(item=>item.id==="beverage").details;
+assert.equal(literDetails.volumeMl,1500);
+assert.equal(literDetails.sweetening,"unsweetened");
+assert.equal(literDetails.nutrition.status,"needs_confirmation");
+
 const explicit = parseNaturalFoodDescription("Comí 2 huevos y 1 salchicha.");
 const explicitById = Object.fromEntries(explicit.items.map(item=>[item.id,item]));
 assert.equal(explicitById.egg.quantity,2);
