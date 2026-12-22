@@ -475,6 +475,7 @@ assert.equal(runtime.state,"ready","A causal-history restore refusal must preser
 assert.equal(db.stores.get("profileVaultRecords").size,2,
   "A restore refused for causal history must not replace active records.");
 db.stores.get("profileVaultClocks").clear();
+db.stores.get("profileVaultInbox").clear();
 
 const restored=await runtime.activateRestore({
   familyVaultKey:family.key,authorizationPin:"135790",masterPin:"135790",profileId:"owner",pin:"135790"
