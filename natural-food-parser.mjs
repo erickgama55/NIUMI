@@ -43,7 +43,7 @@ export function parseNaturalFoodDescription(description = "") {
   const beverageMentioned = /\bagua\b/.test(text) && /(maracuya|sabor|bebida|endulzad|azucar|miel|jamaica|horchata|limon)/.test(text);
   let beverage = null;
   if (beverageMentioned) {
-    const sweetened = /endulzad|con azucar|azucarada|con miel|miel/.test(text);
+    const sweetened = /endulzad|con azucar|azucarada|azucar|con miel|miel/.test(text);
     const unsweetened = /sin azucar|sin endulzar|no endulzad/.test(text);
     const volumeMatch = text.match(/\b(\d+(?:[.,]\d+)?)\s*(ml|mililitros|l|litros)\b/);
     const volumeValue = volumeMatch ? Number(volumeMatch[1].replace(",", ".")) : null;
