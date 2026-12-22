@@ -186,4 +186,47 @@ await assert.rejects(
 assert.equal(raceState.cursor, "newer-page");
 assert.deepEqual(raceState.inbox, []);
 
-console.log("NIÚMI family-vault sync engine: PASS");
+
+// A concurrent insert can land behind the page cursor after that page was read.
+// It may be missed in this pass, but a subsequent pass must restart at null and
+// recover it. A scan is exhausted, not a point-in-time snapshot.
+const concurrentState = { cursor: null, inbox: [] };
+const concurrentDocs = new Map([...remoteDocs]);
+const concurrentLocal = {
+  async listPending() { return []; },
+  async markUploaded() {},
+  async getCursor() { return concurrentState.cursor; },
+  async acceptInboxAndCursor(_profileId, rows, cursor, expectedCursor) {
+    if (concurrentState.cursor !== expectedCursor) throw new Error("stale cursor rejected");
+    for (const item of rows) if (!concurrentState.inbox.some(x => x.opId === item.opId)) concurrentState.inbox.push(item);
+    concurrentState.cursor = cursor;
+  }
+};
+let concurrentPass = 0;
+const concurrentRemote = {
+  async createIfAbsent() { throw new Error("No pending uploads expected."); },
+  async listPage(_profileId, cursor) {
+    if (cursor === null) {
+      concurrentPass++;
+      if (concurrentPass === 1) {
+        const docs = [...concurrentDocs].slice(0, 1).map(([documentId, data]) => ({documentId,data}));
+        // Simulate a newly committed document whose timestamp sorts before the
+        // already returned page. It is now behind this pass's cursor.
+        const olderId = "op_" + "f".repeat(64);
+        concurrentDocs.set(olderId, { ...[...concurrentDocs.values()][0] });
+        return { documents: docs, nextCursor: "concurrent-page-1" };
+      }
+      return { documents: [...concurrentDocs].map(([documentId,data]) => ({documentId,data})), nextCursor: "concurrent-page-2" };
+    }
+    if (cursor === "concurrent-page-1") return { documents: [], nextCursor: null };
+    if (cursor === "concurrent-page-2") return { documents: [], nextCursor: null };
+    throw new Error("Unexpected concurrent test cursor.");
+  }
+};
+const firstConcurrent = await syncFamilyVaultOnce({profileId:"erick",local:concurrentLocal,remote:concurrentRemote});
+assert.equal(firstConcurrent.scanExhausted,true);
+assert.equal(firstConcurrent.completeScan,undefined);
+const secondConcurrent = await syncFamilyVaultOnce({profileId:"erick",local:concurrentLocal,remote:concurrentRemote});
+assert.equal(secondConcurrent.downloaded,2,"The next full rescan must recover a write missed behind the active page cursor.");
+assert.equal(concurrentState.inbox.length,2);
+\nconsole.log("NIÚMI family-vault sync engine: PASS");
