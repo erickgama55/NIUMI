@@ -57,3 +57,31 @@ assert.equal(partial.items[0].status, "calculated");
 assert.equal(partial.totals, null, "No debe mostrar totales parciales como si fueran la comida completa.");
 
 console.log("NIÚMI natural food nutrition engine: PASS");
+
+const eggCatalog = [{ id: "food-egg", data: {
+  food: "Huevo", portion: "100 g",
+  calories: 143, protein: 12.6, carbs: 0.7, fat: 9.5,
+  source: "Ficha nutrimental de prueba", sourceType: "verified-reference"
+} }];
+const confirmedEggEquivalence = [{
+  id: "eq-egg-piece", kind: "equivalenciasAlimentos",
+  data: { foodKey: "huevo", unit: "pieza", gramsPerUnit: 50, confirmed: true }
+}];
+
+const equivalentEggs = calculateNaturalFoodNutrition({
+  catalog: eggCatalog,
+  equivalences: confirmedEggEquivalence,
+  ingredients: [{ foodId: "food-egg", foodName: "huevos", quantity: 2, unit: "pieza" }]
+});
+assert.equal(equivalentEggs.status, "calculated");
+assert.equal(equivalentEggs.items[0].grams, 100);
+assert.equal(equivalentEggs.items[0].quantityMethod, "user-confirmed");
+assert.deepEqual(equivalentEggs.totals, { calories: 143, protein: 12.6, carbs: 0.7, fat: 9.5 });
+
+const unconfirmedEggs = calculateNaturalFoodNutrition({
+  catalog: eggCatalog,
+  ingredients: [{ foodId: "food-egg", foodName: "huevos", quantity: 2, unit: "pieza" }]
+});
+assert.equal(unconfirmedEggs.status, "needs_confirmation");
+assert.equal(unconfirmedEggs.totals, null);
+assert.equal(unconfirmedEggs.pending[0].status, "quantity_pending");
