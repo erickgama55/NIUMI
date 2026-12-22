@@ -1,0 +1,59 @@
+import assert from "node:assert/strict";
+import { calculateNaturalFoodNutrition } from "../natural-food-nutrition.mjs";
+
+const catalog = [
+  { id: "food-oats", data: {
+    food: "Avena seca", portion: "100 g",
+    calories: 389, protein: 16.9, carbs: 66.3, fat: 6.9,
+    source: "Etiqueta nutrimental de prueba", sourceType: "label"
+  } },
+  { id: "food-yogurt", data: {
+    food: "Yogur natural", portion: "150 g",
+    calories: 90, protein: 6, carbs: 9, fat: 3,
+    source: "Etiqueta nutrimental de prueba", sourceType: "label"
+  } },
+  { id: "food-incomplete", data: {
+    food: "Alimento incompleto", portion: "100 g",
+    calories: 100, protein: 2, carbs: "", fat: 1,
+    source: "Etiqueta incompleta", sourceType: "label"
+  } }
+];
+
+const calculated = calculateNaturalFoodNutrition({
+  catalog,
+  ingredients: [
+    { foodId: "food-oats", grams: 40 },
+    { foodId: "food-yogurt", grams: 150 }
+  ]
+});
+assert.equal(calculated.status, "calculated");
+assert.deepEqual(calculated.totals, { calories: 245.6, protein: 12.76, carbs: 35.52, fat: 7.76 });
+assert.equal(calculated.items[0].grams, 40);
+
+const missingQuantity = calculateNaturalFoodNutrition({
+  catalog,
+  ingredients: [{ foodId: "food-oats" }]
+});
+assert.equal(missingQuantity.status, "needs_confirmation");
+assert.equal(missingQuantity.totals, null);
+assert.equal(missingQuantity.pending[0].status, "quantity_pending");
+
+const missingFoodData = calculateNaturalFoodNutrition({
+  catalog,
+  ingredients: [{ foodId: "food-incomplete", grams: 50 }]
+});
+assert.equal(missingFoodData.status, "needs_confirmation");
+assert.equal(missingFoodData.totals, null);
+assert.equal(missingFoodData.pending[0].status, "nutrition_unavailable");
+
+const partial = calculateNaturalFoodNutrition({
+  catalog,
+  ingredients: [
+    { foodId: "food-oats", grams: 40 },
+    { foodId: "unknown-food", grams: 20 }
+  ]
+});
+assert.equal(partial.items[0].status, "calculated");
+assert.equal(partial.totals, null, "No debe mostrar totales parciales como si fueran la comida completa.");
+
+console.log("NIÚMI natural food nutrition engine: PASS");
