@@ -159,3 +159,24 @@ The first isolated primitive module (`family-vault-epoch-crypto.mjs`) derives an
 Before this primitive can be wired into the vault lifecycle, the vault create/password-unlock/recovery-unlock paths must derive the epoch-authentication subkey from the raw DEK while it is transiently available, return only the non-extractable derived HMAC key, and zeroize the raw byte buffer immediately. The root DEK itself must remain non-extractable and must not be returned by a public API. Add tests proving the derived key is stable for the same root/epoch, differs across epochs and roots, and cannot be exported.
 
 Until that lifecycle integration and its tests exist, the manifest module is a standalone tested-by-source candidate, not a production trust anchor. Do not call the current integration complete.
+
+## 12. Active application integration audit — 2026-12-22
+
+A follow-up source inspection corrects an earlier overly broad statement: the family profile keyring and encrypted-storage facade are already connected to the active family runtime. They are not merely isolated prototypes.
+
+Verified active path:
+- `app.js` imports `FamilyVaultRuntime`, routes vault unlock/recovery through `createUnlockedVaultRuntime()`, and selects the family runtime when the family cutover marker exists.
+- `FamilyVaultRuntime.#prepare()` opens the `profileVault*` namespace with the family DEK, loads the encrypted `_familyAccessState`, and reconstructs the profile keyring.
+- `FamilyVaultRuntime.activate()` and `unlockProfile()` authenticate the relevant PIN and install `ProfileEncryptedStorage`.
+- `ProfileEncryptedStorage` encrypts records, preferences and outbox payloads with independent profile keys; the outer repository remains encrypted with the family DEK.
+- The current profile descriptors are stored inside encrypted `_familyAccessState`; their profile DEKs are wrapped by the family DEK.
+- `FamilyVaultRuntime.activateRestore()` still refuses replacement when local causal inbox or clock history exists. It does not perform an epoch rekey.
+
+Consequences for epoch integration:
+1. A root rotation must rewrap or regenerate every profile DEK descriptor and re-encrypt the outer repository rows. If profile DEKs are regenerated, all inner profile envelopes must also be re-encrypted.
+2. The migration must include records, preferences, outbox, the encrypted family access state, and any additional stores or metadata that carry generation-sensitive state.
+3. Existing device-unlock records are bound to `vault.createdAt`; a new vault identity can invalidate remembered unlocks, but password/recovery rewrapping alone does not revoke a device that already holds the old DEK.
+4. The active family restore currently guards causal history by refusing activation. This protection must remain until a complete new-epoch restore transaction can atomically replace data and causal state.
+5. The active family runtime currently has no authenticated epoch descriptor and its remote operation envelope has no epoch identity. The standalone manifest primitive is therefore not yet an enforcement boundary.
+
+This audit supersedes any wording in earlier notes that implies the profile keyring/facade are wholly disconnected from the active family runtime. It does not claim root rotation, epoch fencing, or restore-with-causal-history is implemented.
