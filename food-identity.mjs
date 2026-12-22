@@ -6,7 +6,9 @@ const FOOD_ALIASES = Object.freeze({
   egg: ["huevo","huevos","huevo de gallina"],
   sausage: ["salchicha","salchichas"],
   quesillo: ["quesillo","queso oaxaca","quesillo oaxaqueno"],
-  tomato: ["jitomate","jitomates","tomate rojo"]
+  tomato: ["jitomate","jitomates","tomate rojo"],
+  oil: ["aceite","aceites"],
+  butter: ["mantequilla"]
 });
 
 export function inferFoodPreparation(foodId, description = "") {
@@ -38,7 +40,7 @@ export function foodIdentityMatches({ foodId, foodName, brand = "", preparation 
   const expected = normalize(foodName || aliases[0] || "");
   const nameMatches = candidateName === expected || aliases.some(alias => candidateName === normalize(alias));
   if (!nameMatches) return false;
-  if (foodId === "sausage" && !String(candidate.brand || "").trim()) return false;
+  if (foodId === "sausage" && (!String(candidate.brand || "").trim() || !String(brand || "").trim())) return false;
   const expectedBrand = normalize(brand);
   const candidateBrand = normalize(candidate.brand);
   if (expectedBrand && expectedBrand !== candidateBrand) return false;
