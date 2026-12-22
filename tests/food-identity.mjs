@@ -7,6 +7,7 @@ assert.equal(describeFoodIdentity("tomato","salsa de jitomate").preparation,"coo
 assert.equal(describeFoodIdentity("quesillo","quesillo").preparation,"unspecified");
 assert.equal(foodIdentityMatches({foodId:"sausage",foodName:"Salchicha",brand:"FUD"},{food:"Salchicha",brand:"FUD"}),true);
 assert.equal(foodIdentityMatches({foodId:"sausage",foodName:"Salchicha",brand:"FUD"},{food:"Salchicha",brand:"Kir"}),false);
+assert.equal(foodIdentityMatches({foodId:"sausage",foodName:"Salchicha"},{food:"Salchicha",brand:"FUD"}),false);
 assert.equal(foodIdentityMatches({foodId:"tomato",foodName:"Jitomate",preparation:"raw"},{food:"Jitomate",state:"cooked"}),false);
 assert.equal(foodIdentityMatches({foodId:"quesillo",foodName:"Quesillo"},{food:"Queso fresco"}),false);
 console.log("NIÚMI food identity safeguards: PASS");
