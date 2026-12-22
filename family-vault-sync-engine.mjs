@@ -10,7 +10,7 @@ import { createFamilyVaultRemoteEnvelope, validateFamilyVaultRemoteEnvelope } fr
 
 const PROFILE_ID=/^[A-Za-z0-9_-]{1,128}$/;
 const MAX_BATCH=100;
-const stable=value=>Array.isArray(value)?`[${value.map(stable).join(",")}] `.trim():value&&typeof value==="object"?`{${Object.keys(value).sort().map(k=>`${JSON.stringify(k)}:${stable(value[k])}`).join(",")}}`:JSON.stringify(value);
+const stable=value=>Array.isArray(value)?`[${value.map(stable).join(",")}]`:value&&typeof value==="object"?`{${Object.keys(value).sort().map(k=>`${JSON.stringify(k)}:${stable(value[k])}`).join(",")}}`:JSON.stringify(value);
 function assertProfileId(value){if(typeof value!=="string"||!PROFILE_ID.test(value))throw new Error("Identificador de perfil inválido.");}
 function assertLimit(value){if(!Number.isInteger(value)||value<1||value>MAX_BATCH)throw new RangeError("El tamaño del lote debe estar entre 1 y 100.");}
 function assertLocal(local){for(const method of ["listPending","markUploaded","getCursor","acceptInboxAndCursor"])if(typeof local?.[method]!=="function")throw new TypeError(`Falta local.${method}().`);}
@@ -48,7 +48,9 @@ export async function syncFamilyVaultOnce({profileId,local,remote,limit=50}){
   expectedCursor=page.nextCursor;lastDurableCursor=page.nextCursor;
   downloaded+=rows.length;remoteCursor=page.nextCursor;
  }
- return Object.freeze({profileId,uploaded,downloaded,nextCursor:lastDurableCursor,completeScan:true});
+ // Exhaustion means this pagination pass reached an empty page; it is not a
+ // point-in-time snapshot while other devices may still be writing.
+ return Object.freeze({profileId,uploaded,downloaded,nextCursor:lastDurableCursor,scanExhausted:true});
 }
 export const FAMILY_VAULT_SYNC_ENGINE=Object.freeze({
  version:3,maxBatch:MAX_BATCH,transport:"opaque-encrypted-outbox",
