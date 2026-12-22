@@ -238,4 +238,4 @@ assert.equal(firstConcurrent.completeScan,undefined);
 const secondConcurrent = await syncFamilyVaultOnce({profileId:"erick",local:concurrentLocal,remote:concurrentRemote});
 assert.equal(secondConcurrent.downloaded,2,"The next full rescan must recover a write missed behind the active page cursor.");
 assert.equal(concurrentState.inbox.length,2);
-\nconsole.log("NIÚMI family-vault sync engine: PASS");
+console.log("NIÚMI family-vault sync engine: PASS");
