@@ -3,6 +3,7 @@ import { webcrypto } from "node:crypto";
 globalThis.crypto ||= webcrypto;
 import {
   createFamilyVaultEpochManifest,
+  deriveFamilyVaultEpochAuthenticationKey,
   verifyFamilyVaultEpochManifest,
   FAMILY_VAULT_EPOCH_PROTOCOL
 } from "../family-vault-epoch-crypto.mjs";
@@ -10,6 +11,22 @@ import {
 const root = crypto.getRandomValues(new Uint8Array(32));
 const otherRoot = crypto.getRandomValues(new Uint8Array(32));
 const fingerprint = "a".repeat(64);
+
+const epochKeyA = await deriveFamilyVaultEpochAuthenticationKey(root, "d".repeat(64));
+const epochKeyARepeat = await deriveFamilyVaultEpochAuthenticationKey(root, "d".repeat(64));
+const epochKeyB = await deriveFamilyVaultEpochAuthenticationKey(root, "e".repeat(64));
+const otherRootEpochKey = await deriveFamilyVaultEpochAuthenticationKey(otherRoot, "d".repeat(64));
+assert.equal(epochKeyA.extractable, false);
+await assert.rejects(() => crypto.subtle.exportKey("raw", epochKeyA));
+const sample = new TextEncoder().encode("NIUMI epoch key derivation");
+const signatureA = await crypto.subtle.sign("HMAC", epochKeyA, sample);
+const signatureARepeat = await crypto.subtle.sign("HMAC", epochKeyARepeat, sample);
+const signatureB = await crypto.subtle.sign("HMAC", epochKeyB, sample);
+const signatureOtherRoot = await crypto.subtle.sign("HMAC", otherRootEpochKey, sample);
+assert.deepEqual(new Uint8Array(signatureA), new Uint8Array(signatureARepeat));
+assert.notDeepEqual(new Uint8Array(signatureA), new Uint8Array(signatureB));
+assert.notDeepEqual(new Uint8Array(signatureA), new Uint8Array(signatureOtherRoot));
+
 const manifest = await createFamilyVaultEpochManifest({
   rootSecret: root,
   vaultId: "vault-owner-0001",
