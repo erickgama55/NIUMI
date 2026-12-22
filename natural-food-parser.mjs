@@ -10,7 +10,9 @@ const INGREDIENTS = Object.freeze([
   {id:"egg",name:"Huevo",patterns:["huevo","huevos"],unit:"pieza"},
   {id:"sausage",name:"Salchicha",patterns:["salchicha","salchichas"],unit:"pieza"},
   {id:"quesillo",name:"Quesillo",patterns:["quesillo","queso oaxaca"],unit:null},
-  {id:"tomato",name:"Jitomate",patterns:["jitomate","jitomates","tomate rojo"],unit:null}
+  {id:"tomato",name:"Jitomate",patterns:["jitomate","jitomates","tomate rojo"],unit:null},
+  {id:"oil",name:"Aceite",patterns:["aceite","aceites"],unit:null},
+  {id:"butter",name:"Mantequilla",patterns:["mantequilla"],unit:null}
 ]);
 
 function explicitQuantity(text, patterns) {
