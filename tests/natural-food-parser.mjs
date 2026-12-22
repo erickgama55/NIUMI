@@ -60,3 +60,12 @@ assert.equal(unknown.nutrition.status,"not_calculated");
 
 assert.equal(parseNaturalFoodDescription("").status,"empty");
 console.log("NIÚMI conservative natural food parser: PASS");
+
+const commaLiterWater = parseNaturalFoodDescription("Tomé 1,5 litros de agua de limón sin azúcar.");
+assert.equal(commaLiterWater.items.find(item=>item.id==="beverage").details.volumeMl,1500);
+
+const explicitPieces = parseNaturalFoodDescription("Preparé un omelette con dos huevos y una salchicha.");
+const explicitPiecesById = Object.fromEntries(explicitPieces.items.map(item=>[item.id,item]));
+assert.equal(explicitPiecesById.egg.quantity,2);
+assert.equal(explicitPiecesById.sausage.quantity,1);
+assert.equal(explicitPiecesById.egg.quantityStatus,"explicit");
