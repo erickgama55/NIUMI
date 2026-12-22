@@ -24,18 +24,26 @@ export function inferFoodPreparation(foodId, description = "") {
   return "unspecified";
 }
 
+function normalizePreparation(value) {
+  const key = normalize(value);
+  if (["cooked","cocido","cocida","cocidos","cocidas","preparado","preparada","frito","frita","asado","asada","hervido","hervida","omelette"].includes(key)) return "cooked";
+  if (["raw","crudo","cruda","fresco","fresca"].includes(key)) return "raw";
+  if (["melted","fundido","fundida"].includes(key)) return "melted";
+  return key;
+}
+
 export function foodIdentityMatches({ foodId, foodName, brand = "", preparation = "unspecified" } = {}, candidate = {}) {
   const candidateName = normalize(candidate.food || candidate.name || "");
   const aliases = FOOD_ALIASES[foodId] || [];
   const expected = normalize(foodName || aliases[0] || "");
   const nameMatches = candidateName === expected || aliases.some(alias => candidateName === normalize(alias));
   if (!nameMatches) return false;
-  const expectedBrand = normalize(brand);
+  if (foodId === "sausage" && !String(candidate.brand || "").trim()) return false;\n  const expectedBrand = normalize(brand);
   const candidateBrand = normalize(candidate.brand);
   if (expectedBrand && expectedBrand !== candidateBrand) return false;
   if (preparation && preparation !== "unspecified") {
     const candidatePreparation = normalize(candidate.state || candidate.preparation || "");
-    if (!candidatePreparation || candidatePreparation !== normalize(preparation)) return false;
+    if (!candidatePreparation || normalizePreparation(candidatePreparation) !== normalizePreparation(preparation)) return false;
   }
   return true;
 }
