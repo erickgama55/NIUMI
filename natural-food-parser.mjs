@@ -40,15 +40,15 @@ export function parseNaturalFoodDescription(description = "") {
     if (matched) add(ingredient,matched);
   }
 
-  const beverageMentioned = /\\bagua\\b/.test(text) && /(maracuya|sabor|bebida|endulzad|azucar|miel|jamaica|horchata|limon)/.test(text);
+  const beverageMentioned = /\bagua\b/.test(text) && /(maracuya|sabor|bebida|endulzad|azucar|miel|jamaica|horchata|limon)/.test(text);
   let beverage = null;
   if (beverageMentioned) {
     const sweetened = /endulzad|con azucar|azucarada|con miel|miel/.test(text);
     const unsweetened = /sin azucar|sin endulzar|no endulzad/.test(text);
-    const volumeMatch = text.match(/\\b(\\d+(?:[.,]\\d+)?)\\s*(ml|mililitros|l|litros)\\b/);
+    const volumeMatch = text.match(/\b(\d+(?:[.,]\d+)?)\s*(ml|mililitros|l|litros)\b/);
     const volumeValue = volumeMatch ? Number(volumeMatch[1].replace(",", ".")) : null;
     const volumeMl = volumeValue === null ? null : /^(l|litros)$/.test(volumeMatch[2]) ? volumeValue * 1000 : volumeValue;
-    const sugarMatch = text.match(/\\b(\\d+(?:[.,]\\d+)?)\\s*(g|gramos)\\s*(?:de\\s*)?azucar\\b/);
+    const sugarMatch = text.match(/\b(\d+(?:[.,]\d+)?)\s*(g|gramos)\s*(?:de\s*)?azucar\b/);
     const sweetenerAmount = sugarMatch ? Number(sugarMatch[1].replace(",", ".")) : null;
     const sweetenerType = /miel/.test(text) ? "honey" : /edulcorante|stevia|sucralosa/.test(text) ? "non_sugar_sweetener" : sweetened && !unsweetened ? "sugar" : unsweetened ? "none" : "unknown";
     beverage = {
