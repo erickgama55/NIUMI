@@ -461,6 +461,21 @@ assert.deepEqual([...db.stores.get("profileVaultRecords").entries()],activeRowsB
 assert.equal(runtime.state,"ready","A corrupted restore staging must leave the current vault unlocked.");
 db.stores.get("familyRestoreVaultRecords").set(stagedOwnerSnapshot.id,stagedOwnerSnapshot);
 
+// A restore must fail closed when local causal history exists: the portable
+// backup does not contain inbox/frontier state and cannot safely replace it.
+db.stores.get("profileVaultClocks").set("clock:restore-guard",{
+  id:"clock:restore-guard",clock:{"device-owner-0001":7},version:1
+});
+await assert.rejects(
+  ()=>runtime.activateRestore({familyVaultKey:family.key,authorizationPin:"135790",masterPin:"135790",
+    profileId:"owner",pin:"135790"}),
+  /historial causal local/
+);
+assert.equal(runtime.state,"ready","A causal-history restore refusal must preserve the active vault.");
+assert.equal(db.stores.get("profileVaultRecords").size,2,
+  "A restore refused for causal history must not replace active records.");
+db.stores.get("profileVaultClocks").clear();
+
 const restored=await runtime.activateRestore({
   familyVaultKey:family.key,authorizationPin:"135790",masterPin:"135790",profileId:"owner",pin:"135790"
 });
