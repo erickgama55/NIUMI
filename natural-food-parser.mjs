@@ -40,19 +40,30 @@ export function parseNaturalFoodDescription(description = "") {
     if (matched) add(ingredient,matched);
   }
 
-  const beverageMentioned = /\bagua\b/.test(text) && /(maracuya|sabor|bebida|endulzad|azucar|miel)/.test(text);
+  const beverageMentioned = /\\bagua\\b/.test(text) && /(maracuya|sabor|bebida|endulzad|azucar|miel|jamaica|horchata|limon)/.test(text);
   let beverage = null;
   if (beverageMentioned) {
-    const sweetened = /endulzad|con azucar|azucarada|con miel/.test(text);
+    const sweetened = /endulzad|con azucar|azucarada|con miel|miel/.test(text);
     const unsweetened = /sin azucar|sin endulzar|no endulzad/.test(text);
+    const volumeMatch = text.match(/\\b(\\d+(?:[.,]\\d+)?)\\s*(ml|mililitros|l|litros)\\b/);
+    const volumeValue = volumeMatch ? Number(volumeMatch[1].replace(",", ".")) : null;
+    const volumeMl = volumeValue === null ? null : /^(l|litros)$/.test(volumeMatch[2]) ? volumeValue * 1000 : volumeValue;
+    const sugarMatch = text.match(/\\b(\\d+(?:[.,]\\d+)?)\\s*(g|gramos)\\s*(?:de\\s*)?azucar\\b/);
+    const sweetenerAmount = sugarMatch ? Number(sugarMatch[1].replace(",", ".")) : null;
+    const sweetenerType = /miel/.test(text) ? "honey" : /edulcorante|stevia|sucralosa/.test(text) ? "non_sugar_sweetener" : sweetened && !unsweetened ? "sugar" : unsweetened ? "none" : "unknown";
     beverage = {
       type:"flavored-water",
-      name:text.includes("maracuya") ? "Agua de maracuyá" : "Agua de sabor",
-      volumeMl:null,
-      volumeStatus:"unknown",
+      name:text.includes("maracuya") ? "Agua de maracuyá" : text.includes("jamaica") ? "Agua de jamaica" : text.includes("horchata") ? "Agua de horchata" : "Agua de sabor",
+      volumeMl,
+      volumeStatus:volumeMl === null ? "unknown" : "explicit",
       sweetening:sweetened && !unsweetened ? "sweetened" : unsweetened ? "unsweetened" : "unknown",
-      sweetenerAmount:null,
-      sweetenerAmountStatus:"unknown"
+      sweetenerType,
+      sweetenerAmount,
+      sweetenerAmountUnit:sweetenerAmount === null ? null : "g",
+      sweetenerAmountStatus:sweetenerAmount === null ? "unknown" : "explicit",
+      nutrition: sweetenerType === "sugar" && sweetenerAmount !== null
+        ? { status:"calculated", calories:Number((sweetenerAmount * 4).toFixed(2)), carbs:sweetenerAmount, protein:0, fat:0, basis:"azúcar explícita · 4 kcal/g" }
+        : { status:"needs_confirmation", reason:"Se necesita la cantidad exacta y el tipo de endulzante para estimar nutrientes." }
     };
     items.push({id:"beverage",name:beverage.name,present:true,quantity:null,unit:null,quantityStatus:"unknown",details:beverage});
   }
@@ -62,8 +73,8 @@ export function parseNaturalFoodDescription(description = "") {
     if (item.quantityStatus === "unknown" && item.id !== "beverage") questions.push({item:item.name,field:"quantity",reason:"No se indicó cantidad."});
   }
   if (beverage) {
-    questions.push({item:beverage.name,field:"volume",reason:"No se indicó el volumen del vaso o recipiente."});
-    if (beverage.sweetening === "sweetened") questions.push({item:beverage.name,field:"sweetenerAmount",reason:"Se indicó que está endulzada, pero no cuánto azúcar o endulzante contiene."});
+    if (beverage.volumeMl === null) questions.push({item:beverage.name,field:"volume",reason:"No se indicó el volumen del vaso o recipiente."});
+    if (beverage.sweetening === "sweetened" && beverage.sweetenerAmount === null) questions.push({item:beverage.name,field:"sweetenerAmount",reason:"Se indicó que está endulzada, pero no cuánto azúcar o endulzante contiene."});
   }
 
   return {
