@@ -16,6 +16,7 @@ import { rankMealOptions, remainingTargets, SMART_MEALS, matchMealInventory } fr
 import { buildNextMealGuidance } from "./next-meal-guidance.mjs";
 import { summarizeDailyNutrition, findPlannedMealConsumption } from "./food-flow-engine.mjs";
 import { buildDailySnapshot, chooseNextAction, buildConsistencySummary, buildRoutineDraft, isRecordFresh, buildDailyDecisionContext } from "./daily-guidance.mjs";
+import { buildDailyThread } from "./daily-thread.mjs";
 import { buildWellbeingTrends } from "./wellbeing-trends.mjs";
 import { buildWellbeingRecommendations } from "./wellbeing-trend-guidance.mjs";
 import { scaleFood, compareSubstitution, buildEmergencyMeals, auditWeeklyInventory, analyzeRecipeAvailability, suggestRecipeSubstitutions } from "./recipe-engine.mjs";
@@ -2008,13 +2009,24 @@ async function refreshDashboard(){
  set("dashSleepDetail",(dashboard.sleep.status==="no_recent_record"?"No hay un registro válido de las últimas 36 horas.":dashboard.sleep.status==="short_rest"?"Registro reciente: menos de 6 horas de sueño.":"Registro reciente disponible.")+" "+(dashboard.sleep.quality===null?"Calidad del sueño sin registrar.":"Calidad registrada: "+dashboard.sleep.quality+"/5."));
  const actionHost=$("#dailyNextAction");
  if(actionHost){
-  const dest=action.type==="planned_training"?"agenda":action.action==="meal"?"recetas":action.action==="exercise"?"ejercicio":action.action==="review"?"perfil":action.action==="checkin"?"checkin":action.action==="water"?"hidratacion":action.action==="recovery"?"recuperacion":"recuperacion";
-  const label=action.type==="planned_training"?"Abrir entrenamiento en Agenda":action.action==="meal"?"Ver ideas de comida":action.action==="exercise"?"Ver opciones de movimiento":action.action==="review"?"Revisar evaluación":action.action==="checkin"?"Hacer revisión diaria":action.action==="water"?"Registrar hidratación":"Ver recuperación";
-  const mealSuggestions="";
+  // Hilo diario: sueño, comida y entrenamiento conectados. La seguridad de
+  // la evaluación manda; en lo demás, la recomendación principal del hilo
+  // ocupa Siguiente acción y las secundarias van en lista corta, sin
+  // bloques nuevos ni metas cambiadas en silencio.
+  const thread=buildDailyThread({records:all,profileId,snapshot,now});
+  const useThread=action.type!=="safety"&&thread.primary;
+  const dest=useThread?thread.primary.page:action.type==="planned_training"?"agenda":action.action==="meal"?"recetas":action.action==="exercise"?"ejercicio":action.action==="review"?"perfil":action.action==="checkin"?"checkin":action.action==="water"?"hidratacion":"recuperacion";
+  const label=useThread?thread.primary.button:action.type==="planned_training"?"Abrir entrenamiento en Agenda":action.action==="meal"?"Ver ideas de comida":action.action==="exercise"?"Ver opciones de movimiento":action.action==="review"?"Revisar evaluación":action.action==="checkin"?"Hacer revisión diaria":action.action==="water"?"Registrar hidratación":"Ver recuperación";
   const decisionContext=buildDailyDecisionContext(snapshot,action,{records:all.filter(r=>(r.profileId||"owner")===profileId),recovery:recovery?{...recovery.data,recordedAt:recovery.createdAt}:null,now});
-  const evidenceHtml=decisionContext.evidence.length?'<div class="daily-action-evidence"><b>Por qué aparece esta recomendación</b><ul>'+decisionContext.evidence.map(item=>'<li>'+esc(item)+'</li>').join("")+'</ul></div>':"";
-  const coverageHtml='<small class="daily-action-coverage">Contexto disponible: '+esc(decisionContext.coverageLabel)+'</small>';
-  actionHost.innerHTML='<span class="daily-action-type">'+esc(action.title)+'</span><p>'+esc(action.message)+'</p>'+evidenceHtml+scientificWhyMarkup([primaryRuleForSurface(action.action==="water"?"hidratacion":action.action==="exercise"?"entrenamiento":action.action==="meal"?"nutricion":"hoy",{sleepHours:dashboard?.sleep?.hours}).rule.id],esc)+coverageHtml+mealSuggestions+'<button class="btn btn-outline" type="button" data-open="'+dest+'">'+label+' →</button>';
+  const coverageHtml='<small class="daily-action-coverage">Contexto disponible: '+esc(decisionContext.coverageLabel)+' · '+esc(thread.note)+'</small>';
+  if(useThread){
+   const secondaryHtml=thread.secondary.length?'<div class="daily-action-evidence"><b>También hoy</b><ul>'+thread.secondary.map(item=>'<li><b>'+esc(item.title)+'.</b> '+esc(item.action)+'</li>').join("")+'</ul></div>':"";
+   const ruleIds=[...new Set([...thread.primary.ruleIds,...thread.secondary.flatMap(item=>item.ruleIds)])];
+   actionHost.innerHTML='<span class="daily-action-type">'+esc(thread.primary.title)+'</span><p>'+esc(thread.primary.action)+'</p><p class="muted">'+esc(thread.primary.why)+'</p>'+secondaryHtml+scientificWhyMarkup(ruleIds,esc)+coverageHtml+'<button class="btn btn-outline" type="button" data-open="'+esc(dest)+'">'+esc(label)+' →</button>';
+  }else{
+   const evidenceHtml=decisionContext.evidence.length?'<div class="daily-action-evidence"><b>Por qué aparece esta recomendación</b><ul>'+decisionContext.evidence.map(item=>'<li>'+esc(item)+'</li>').join("")+'</ul></div>':"";
+   actionHost.innerHTML='<span class="daily-action-type">'+esc(action.title)+'</span><p>'+esc(action.message)+'</p>'+evidenceHtml+scientificWhyMarkup([primaryRuleForSurface("hoy",{sleepHours:dashboard?.sleep?.hours}).rule.id],esc)+coverageHtml+'<button class="btn btn-outline" type="button" data-open="'+dest+'">'+label+' →</button>';
+  }
  }
  const nextMealHost=$("#nextMealRecommendation");
  if(nextMealHost){
@@ -2023,7 +2035,9 @@ async function refreshDashboard(){
   if(guidance.status==="ready"){
    const consumedCalories=Math.round(guidance.consumed.calories),consumedProtein=guidance.consumed.protein.toFixed(1),remainingCalories=Math.round(guidance.remaining.calories),remainingProtein=guidance.remaining.protein.toFixed(1);
    const options=guidance.options.map(meal=>{const stock=meal.stockMatch;const detail=stock.hasInventory?stock.matchedCount+'/'+stock.totalIngredients+' ingredientes coinciden con la despensa':'Sin existencias registradas para comparar';const missing=stock.hasInventory&&stock.missingIngredients.length?'<small>Faltaría revisar: '+stock.missingIngredients.map(esc).join(', ')+'</small>':'';return '<article class="next-meal-option"><div><b>'+esc(meal.name)+'</b><small>'+(meal.origin==="personal"?"Receta personal · ":"Biblioteca NIÚMI · ")+meal.protein+' g proteína · '+meal.kcal+' kcal · '+(meal.minutes===null?"tiempo no registrado":meal.minutes+" min")+' · '+(meal.cost===null?"costo no registrado":"≈ $"+Number(meal.cost).toFixed(2)+" MXN")+'</small><small>'+detail+'</small>'+missing+'</div></article>';}).join('');
-   nextMealHost.innerHTML='<div class="next-meal-intake"><span>Registrado hoy</span><b>'+consumedCalories+' kcal · '+consumedProtein+' g proteína</b><small>Restante respecto a tus metas confirmadas: '+remainingCalories+' kcal · '+remainingProtein+' g proteína</small></div><p class="next-meal-context">Ideas para tu próxima comida: <b>'+esc(guidance.mealType.toLocaleLowerCase("es-MX"))+'</b></p><div class="next-meal-options">'+options+'</div><button class="link-btn" type="button" data-open="recetas">Abrir biblioteca de recetas →</button><small class="next-meal-disclaimer">Las cifras de la biblioteca NIÚMI son estimaciones por porción; las recetas personales usan los valores guardados y se calculan por porción. Verifica cantidades y preparación. Esta sugerencia no registra consumo ni modifica metas o planes.</small>';
+   const threadMeal=buildDailyThread({records:all,profileId,snapshot,now}).adjustments.nextMeal;
+   const threadMealNote=threadMeal.prioritizeProtein?'<p class="next-meal-context">Hilo de hoy: '+(threadMeal.afterLegDay?'entrenaste pierna y ':'')+'prioriza unos '+threadMeal.proteinGrams+' g de proteína en esta comida, dentro de tus calorías restantes.</p>':"";
+   nextMealHost.innerHTML=threadMealNote+'<div class="next-meal-intake"><span>Registrado hoy</span><b>'+consumedCalories+' kcal · '+consumedProtein+' g proteína</b><small>Restante respecto a tus metas confirmadas: '+remainingCalories+' kcal · '+remainingProtein+' g proteína</small></div><p class="next-meal-context">Ideas para tu próxima comida: <b>'+esc(guidance.mealType.toLocaleLowerCase("es-MX"))+'</b></p><div class="next-meal-options">'+options+'</div><button class="link-btn" type="button" data-open="recetas">Abrir biblioteca de recetas →</button><small class="next-meal-disclaimer">Las cifras de la biblioteca NIÚMI son estimaciones por porción; las recetas personales usan los valores guardados y se calculan por porción. Verifica cantidades y preparación. Esta sugerencia no registra consumo ni modifica metas o planes.</small>';
   }else{
    nextMealHost.innerHTML='<p class="next-meal-empty">'+esc(messages[guidance.status]||"Aún no hay información suficiente para recomendar una siguiente comida.")+'</p><button class="link-btn" type="button" data-open="'+(guidance.status==="targets_unconfirmed"?"perfil":guidance.status==="incomplete_data"?"nutricion":"recetas")+'">'+(guidance.status==="targets_unconfirmed"?"Revisar objetivos →":guidance.status==="incomplete_data"?"Completar registro nutricional →":"Consultar recetas →")+'</button>';
   }

@@ -7,6 +7,7 @@ import {
   buildTrainingSession, getExercise, prescribeExercise, suggestLoad,
 } from "./training-catalog.mjs";
 import { scientificWhyMarkup } from "./scientific-ui.mjs";
+import { buildDailyThread } from "./daily-thread.mjs";
 
 const GOALS = [
   ["salud", "Salud y constancia"],
@@ -99,7 +100,11 @@ export function trainingSessionMarkup(session, esc) {
   const volume = Object.entries(session.weeklyVolume.recorded)
     .sort((a, b) => b[1] - a[1]).slice(0, 6)
     .map(([muscle, sets]) => `${esc(muscle)} ${esc(sets)}`).join(" · ");
-  return session.items.map((item, index) => exerciseCard(item, index, esc)).join("") +
+  const adjustment = session.items[0]?.prescription;
+  const adjustmentNote = adjustment?.adjusted
+    ? `<p class="muted">Sesión ajustada por el hilo de hoy (${esc(adjustment.adjustmentReason || "fatiga registrada")}): una serie menos o esfuerzo más conservador. Es gestión de fatiga, heurística declarada; puedes hacer la sesión completa si te sientes bien.</p>`
+    : "";
+  return adjustmentNote + session.items.map((item, index) => exerciseCard(item, index, esc)).join("") +
     `<p class="muted">Volumen efectivo últimos 7 días${volume ? `: ${volume}` : ": aún sin series registradas"}. ${esc(session.weeklyVolume.note)}</p>` +
     scientificWhyMarkup(["training-hypertrophy-volume", "training-frequency"], esc);
 }
@@ -126,9 +131,11 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
   const render = async () => {
     const setup = currentSetup();
     const records = await getRecords();
+    const thread = buildDailyThread({ records, profileId, goal: setup.goal });
     session = buildTrainingSession({
       setup: { preset: setup.preset }, focus: setup.focus,
       goal: setup.goal, level: setup.level, records, profileId,
+      sessionAdjustment: thread.adjustments.session,
     });
     host.innerHTML = trainingSessionMarkup(session, esc);
   };
@@ -144,8 +151,11 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
     const slot = Number(select.closest("[data-training-slot]")?.dataset.trainingSlot);
     const exercise = getExercise(select.value);
     if (!exercise || !session?.items[slot]) return;
-    const prescription = prescribeExercise(exercise, { goal: setup.goal, level: setup.level });
     const records = await getRecords();
+    const thread = buildDailyThread({ records, profileId, goal: setup.goal });
+    const prescription = prescribeExercise(exercise, {
+      goal: setup.goal, level: setup.level, sessionAdjustment: thread.adjustments.session,
+    });
     const previous = session.items[slot];
     const items = [...session.items];
     items[slot] = Object.freeze({
