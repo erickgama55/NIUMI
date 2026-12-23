@@ -13,15 +13,16 @@ function personalRecipeOptions(records,remaining,inventory,constraints){
   const ingredientText=" "+normalize(names.join(" "))+" ";
   // Límites de palabra: «pan» no bloquea queso panela; el término completo sí.
   const termMatches=term=>{const t=normalize(term);return t&&new RegExp("(^|[^a-z0-9])"+t.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+"(e?s)?([^a-z0-9]|$)").test(ingredientText);};
-  const blocked=[...(constraints.allergies||[]),...(constraints.intolerances||[]),...(constraints.dislikedFoods||[])].some(termMatches);
+  const asTermList=value=>Array.isArray(value)?value:(typeof value==="string"&&value.trim()?[value]:[]);
+  const blocked=[...asTermList(constraints.allergies),...asTermList(constraints.intolerances),...asTermList(constraints.dislikedFoods)].some(termMatches);
   const tags=[...(Array.isArray(data.tags)?data.tags:[]),data.diet||"",data.foodPattern||""].map(normalize);
   const patternOk=!constraints.foodPattern||constraints.foodPattern==="omnivore"||tags.some(tag=>tag.includes(normalize(constraints.foodPattern))||(constraints.foodPattern==="vegan"&&tag.includes("vegan"))||(constraints.foodPattern==="vegetarian"&&(tag.includes("vegetarian")||tag.includes("vegan"))));
   const minutes=numeric(data.prepMinutes)?Number(data.prepMinutes):numeric(data.minutes)?Number(data.minutes):null;
   const timeOk=!Number.isFinite(constraints.maxCookingMinutes)||(minutes!==null&&minutes<=constraints.maxCookingMinutes);
   if(blocked||!patternOk||!timeOk)return [];
   const kcal=Number(data.calories)/servings,protein=Number(data.protein)/servings;
-  if(!Number.isFinite(kcal)||!Number.isFinite(protein))return [];
-  const cost=numeric(data.cost)?Number(data.cost)/servings:null;
+  if(!Number.isFinite(kcal)||!Number.isFinite(protein)||kcal<0||protein<0)return [];
+  const cost=numeric(data.cost)&&Number(data.cost)>=0?Number(data.cost)/servings:null;
   let score=0;
   if(numeric(remaining.calories))score+=Math.abs(kcal-Number(remaining.calories))/Math.max(1,Number(remaining.calories))*20;
   if(numeric(remaining.protein))score+=Math.abs(protein-Number(remaining.protein))/Math.max(1,Number(remaining.protein))*30-protein/Math.max(1,Number(remaining.protein))*5;
@@ -60,5 +61,5 @@ export function buildNextMealGuidance({records=[],profileId="owner",targets=null
  const personal=personalRecipeOptions(scopedRecords,remaining,inventory,hard);
  const ranked=[...library,...personal].sort((a,b)=>b.stockMatch.matchedCount-a.stockMatch.matchedCount||a.score-b.score).slice(0,2);
  if(!ranked.length)return {status:"no_options",mealType,consumed,remaining,mealCount,estimatedEntries};
- return {status:"ready",mealType,consumed,remaining,mealCount,estimatedEntries,options:ranked,inventoryAvailable:inventory.some(item=>item?.status==="Disponible")};
+ return {status:"ready",mealType,consumed,remaining,mealCount,estimatedEntries,options:ranked,inventoryAvailable:inventory.some(item=>String(item?.status||"").trim().toLocaleLowerCase("es-MX")==="disponible"&&(item?.quantity===undefined||Number(String(item.quantity).replace(",","."))>0))};
 }

@@ -7,13 +7,14 @@ export function summarizeHydrationRecords(records = [], { profileId = null, now 
   const day = [current.getFullYear(), String(current.getMonth() + 1).padStart(2, "0"), String(current.getDate()).padStart(2, "0")].join("-");
   const seenIds = new Set();
   const entries = records.filter(record => {
+    if (record?.kind !== "hidratacion") return false;
+    if (profileId !== null && String(record.profileId || "owner") !== String(profileId || "owner")) return false;
+    // Dedupe dentro del perfil: el mismo id en otro perfil no borra esta agua.
     if (record?.id) {
-      const key = `${record.kind}:${record.id}`;
+      const key = `${record.profileId || "owner"}:${record.kind}:${record.id}`;
       if (seenIds.has(key)) return false;
       seenIds.add(key);
     }
-    if (record?.kind !== "hidratacion") return false;
-    if (profileId !== null && String(record.profileId || "owner") !== String(profileId || "owner")) return false;
     const timestamp = Date.parse(record.createdAt || "");
     if (!Number.isFinite(timestamp) || timestamp > current.getTime()) return false;
     const date = new Date(timestamp);

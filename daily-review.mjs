@@ -14,15 +14,17 @@ const inWindow=(record,now,hours=36)=>{const time=timestamp(record),current=new 
 export function buildDailyReview({records=[],profileId="owner",date=new Date(),now=new Date()}={}){
  const key=typeof date==="string"?date:localDay(date);
  // Duplicate records (same id, e.g. sync retries) count once.
+ // Alcance de perfil antes de deduplicar: el mismo id en otro perfil no
+ // puede borrar la comida/agua de este perfil.
  const seenIds=new Set();
- const deduped=(records||[]).filter(record=>{
+ const deduped=(records||[]).filter(record=>(record?.profileId||"owner")===profileId).filter(record=>{
   const id=String(record?.id??"").trim();
   if(!id)return true;
   if(seenIds.has(id))return false;
   seenIds.add(id);
   return true;
  });
- const scoped=deduped.filter(record=>(record.profileId||"owner")===profileId&&Number.isFinite(timestamp(record))&&timestamp(record)<=new Date(now).getTime());
+ const scoped=deduped.filter(record=>Number.isFinite(timestamp(record))&&timestamp(record)<=new Date(now).getTime());
  const day=scoped.filter(record=>localDay(record.createdAt)===key);
  // Meals come from the food-flow engine: a sweetened hydration beverage with a
  // complete estimate counts once, and duplicate plannedMealId consumptions

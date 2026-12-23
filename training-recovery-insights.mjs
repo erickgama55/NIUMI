@@ -1,4 +1,4 @@
-const finite=value=>value!==null&&value!==undefined&&value!==""&&Number.isFinite(Number(value));
+const finite=value=>typeof value!=="boolean"&&value!==null&&value!==undefined&&value!==""&&!Array.isArray(value)&&Number.isFinite(Number(value));
 const numeric=value=>finite(value)?Number(value):null;
 const profileOf=record=>record?.profileId||"owner";
 const timeOf=value=>{const parsed=Date.parse(value);return Number.isFinite(parsed)?parsed:null;};
@@ -9,7 +9,12 @@ const dayMs=86400000;
 export function buildTrainingRecoveryInsights({records=[],profileId="owner",now=new Date(),windowDays=28}={}){
  const end=now instanceof Date?now.getTime():Date.parse(now),safeEnd=Number.isFinite(end)?end:Date.now();
  const days=Math.max(1,Number(windowDays)||28),start=safeEnd-days*dayMs;
- const scoped=(records||[]).filter(row=>profileOf(row)===profileId);
+ // Duplicados de sync (mismo id) cuentan una vez: un solo registro malo
+ // duplicado no se convierte en «señales repetidas».
+ const seenIds=new Set();
+ const scoped=(records||[]).filter(row=>profileOf(row)===profileId).filter(row=>{
+  const id=String(row?.id??"").trim();if(!id)return true;
+  if(seenIds.has(id))return false;seenIds.add(id);return true;});
  const sessions=scoped.filter(row=>row.kind==="ejercicio").map(row=>timeOf(row.createdAt)).filter(at=>at!==null&&at<=safeEnd&&at>=start).sort((a,b)=>a-b);
  const rows=scoped.filter(row=>row.kind==="recuperacion"||row.kind==="sueno").map(row=>{
   const at=timeOf(row.createdAt);if(at===null||at>safeEnd||at<start)return null;

@@ -28,7 +28,7 @@ const dedupeById = records => {
   const seen = new Set();
   return records.filter(record => {
     if (!record?.id) return true;
-    const key = `${record.kind}:${record.id}`;
+    const key = `${record.profileId || "owner"}:${record.kind}:${record.id}`;
     if (seen.has(key)) return false;
     seen.add(key);
     return true;

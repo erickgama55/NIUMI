@@ -1,3 +1,4 @@
+import { bodyWeightKg } from "./body-weight.mjs";
 const n=value=>value!==null&&value!==undefined&&value!==""&&Number.isFinite(Number(value))?Number(value):null;
 const DEFAULT_FOCUSES=["protein","calories","water","activity","sleep","weight"];
 export const HOME_FOCUS_OPTIONS=[
@@ -17,12 +18,17 @@ export function normalizeHomeFocuses(value){
  return value.filter((x,i,a)=>valid.has(x)&&a.indexOf(x)===i);
 }
 export function buildHomeExperience({snapshot={},records=[],focuses=DEFAULT_FOCUSES,profileId="owner",now=new Date()}={}){
- const rows=records.filter(r=>(r.profileId||"owner")===profileId);
+ // Duplicados de sync (mismo id) cuentan una vez en conteos e historial.
+ const seenIds=new Set();
+ const rows=records.filter(r=>(r.profileId||"owner")===profileId).filter(r=>{
+  const id=String(r?.id??"").trim();if(!id)return true;
+  if(seenIds.has(id))return false;seenIds.add(id);return true;});
  const nowMs=new Date(now).getTime();
  const safeNowMs=Number.isFinite(nowMs)?nowMs:Date.now();
  // Peso solo de mediciones de peso (no cintura u otra medida) y sin futuros;
  // la última sesión tampoco puede ser futura.
- const weight=latest(rows,"progreso",safeNowMs,r=>/peso/i.test(String(r.data?.measure||""))&&n(r.data?.value)!==null);
+ const weight=latest(rows,"progreso",safeNowMs,r=>bodyWeightKg(r)!==null);
+ const weightKg=weight?Math.round(bodyWeightKg(weight)*10)/10:null;
  const recovery=latest(rows,"recuperacion",safeNowMs);
  const exercise=latest(rows,"ejercicio",safeNowMs);
  const sleep=snapshot.sleep||{};
@@ -32,7 +38,7 @@ export function buildHomeExperience({snapshot={},records=[],focuses=DEFAULT_FOCU
   water:{value:snapshot.water?.consumed===null||snapshot.water?.consumed===undefined?"—":Math.round(snapshot.water.consumed).toLocaleString("es-MX")+" ml",detail:snapshot.water?.target===null||snapshot.water?.target===undefined?"Sin referencia personal":snapshot.water.remaining===null?"Registro incompleto":Math.round(snapshot.water.remaining).toLocaleString("es-MX")+" ml restantes",known:snapshot.water?.consumed!==null&&snapshot.water?.consumed!==undefined},
   activity:{value:snapshot.exercise?.sessionsToday===undefined?"—":String(snapshot.exercise.sessionsToday),detail:exercise?"Última sesión: "+new Date(exercise.createdAt).toLocaleDateString("es-MX"):"Sin sesión registrada",known:!!exercise||snapshot.exercise?.sessionsToday>0},
   sleep:{value:n(sleep.hours)===null?"—":n(sleep.hours)+" h",detail:sleep.recordedAt?"Registro reciente"+(n(sleep.quality)!==null?" · calidad "+n(sleep.quality)+"/5":""):"Sin registro reciente",known:n(sleep.hours)!==null},
-  weight:{value:n(weight?.data?.value)===null?"—":n(weight.data.value)+" kg",detail:weight?"Última medición: "+new Date(weight.createdAt).toLocaleDateString("es-MX"):"Sin medición registrada",known:n(weight?.data?.value)!==null},
+  weight:{value:weightKg===null?"—":weightKg+" kg",detail:weight?"Última medición: "+new Date(weight.createdAt).toLocaleDateString("es-MX"):"Sin medición registrada",known:weightKg!==null},
   recovery:{value:n(recovery?.data?.recovery)===null?"—":n(recovery.data.recovery)+"/5",detail:recovery?"Último registro: "+new Date(recovery.createdAt).toLocaleDateString("es-MX"):"Sin registro de recuperación",known:n(recovery?.data?.recovery)!==null}
  };
  const selected=normalizeHomeFocuses(focuses);

@@ -55,7 +55,18 @@ export function materializeWeeklyTrainingAgendaDraft({draft,records=[],profileId
     }
   }
   const createdAt=new Date(now).toISOString();
-  return draft.sessions.filter(session=>!occupied.has(session.date)).map(session=>({
+  const todayKey=localDayKey(now);
+  const seenDates=new Set();
+  return draft.sessions.filter(session=>{
+    // Sin duplicar el mismo día dentro del borrador ni materializar
+    // fechas pasadas o imposibles de un borrador viejo/manipulado.
+    const date=String(session?.date||"");
+    const parsed=/^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+    if(!parsed||occupied.has(date)||seenDates.has(date)||date<todayKey)return false;
+    const check=new Date(Number(parsed[1]),Number(parsed[2])-1,Number(parsed[3]));
+    if(localDayKey(check)!==date)return false;
+    seenDates.add(date);return true;
+  }).map(session=>({
     id:idFactory(),profileId,kind:"agenda",data:{...session},createdAt,updatedAt:createdAt,source:"weekly-training-plan"
   }));
 }

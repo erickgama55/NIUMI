@@ -1,5 +1,6 @@
 const profileOf = record => record?.profileId || "owner";
-const finiteOrBlank = value => value === "" || value === null || value === undefined || Number.isFinite(Number(value));
+const finiteOrBlank = value => value === "" || value === null || value === undefined
+  || (typeof value !== "boolean" && !Array.isArray(value) && Number.isFinite(Number(value)) && Number(value) >= 0);
 
 /**
  * Links a saved routine to an Agenda training without changing the source routine.

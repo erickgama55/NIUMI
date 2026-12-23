@@ -1,11 +1,12 @@
 import { toComparableMass, inventoryAvailability } from "./inventory-units.mjs";
 // Motor local de sustituciones y menú de emergencia. Solo usa el catálogo del perfil.
-const num=v=>v!==null&&v!==undefined&&v!==""&&Number.isFinite(Number(v))?Number(v):null;
+const num=v=>typeof v!=="boolean"&&v!==null&&v!==undefined&&v!==""&&!Array.isArray(v)&&Number.isFinite(Number(v))?Number(v):null;
+const nonNegative=v=>{const parsed=num(v);return parsed!==null&&parsed>=0?parsed:null;};
 const nutrientKeys=["calories","protein","carbs","fat"];
 export function scaleFood(food,grams){
  const portionText=String(food?.data?.portion??"").trim(),portionMatch=portionText.match(/^([\d.]+)\s*(kg|g)?$/i),portionValue=portionMatch?Number(portionMatch[1]):null,portionUnit=(portionMatch?.[2]||"g").toLowerCase(),portion=portionValue!==null&&portionValue>0?(portionUnit==="kg"?portionValue*1000:portionValue):null,factor=portion!==null&&Number(grams)>0?Number(grams)/portion:null;
- const values={};for(const k of nutrientKeys)values[k]=factor===null||num(food?.data?.[k])===null?null:num(food.data[k])*factor;
- const unitCost=num(food?.data?.cost),cost=factor===null||unitCost===null?null:unitCost*factor;
+ const values={};for(const k of nutrientKeys)values[k]=factor===null||nonNegative(food?.data?.[k])===null?null:nonNegative(food.data[k])*factor;
+ const unitCost=nonNegative(food?.data?.cost),cost=factor===null||unitCost===null?null:unitCost*factor;
  return {foodId:food.id,name:food.data?.food||"Alimento",grams:Number(grams),...values,cost};
 }
 export function compareSubstitution(original,replacement){
@@ -60,7 +61,8 @@ export function calculateRecipeTotals(ingredients=[],servings=1){
  // result incomplete (and null out that nutrient) instead of being dropped.
  let incomplete=valid.length!==list.length;
  for(const k of [...nutrientKeys,"cost"]){const vals=valid.map(x=>num(x[k]));const usable=vals.length&&vals.every(v=>v!==null&&v>=0);if(!usable)incomplete=true;totals[k]=usable?vals.reduce((a,b)=>a+b,0):null;}
- return {totals,perServing:Object.fromEntries(Object.entries(totals).map(([k,v])=>[k,v===null?null:v/Math.max(1,Number(servings)||1)])),ingredientCount:valid.length,incomplete,complete:!incomplete};
+ const servingCount=num(servings)!==null&&num(servings)>0?num(servings):1;
+ return {totals,perServing:Object.fromEntries(Object.entries(totals).map(([k,v])=>[k,v===null?null:v/servingCount])),ingredientCount:valid.length,incomplete,complete:!incomplete};
 }
 
 const normalizeName=s=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase().replace(/\s+/g," ");
@@ -79,7 +81,8 @@ export function auditWeeklyInventory({plans=[],recipes=[],inventory=[]}={}){
  const recipeMap=new Map(recipes.map(r=>[r.id,r])),needs=new Map();
  for(const plan of plans){
   const recipe=recipeMap.get(plan.data?.recipeId);if(!recipe)continue;
-  const factor=(num(plan.data?.servings)||1)/(num(recipe.data?.servings)||1);
+  const planServings=num(plan.data?.servings),recipeServings=num(recipe.data?.servings);
+  const factor=(planServings!==null&&planServings>0?planServings:1)/(recipeServings!==null&&recipeServings>0?recipeServings:1);
   const raw=recipe.data?.ingredients;
   // Text-form ingredients and ingredients without verifiable grams are flagged
   // incomplete instead of being silently dropped from the audit.
@@ -130,9 +133,10 @@ const inventoryMassForProduct=(inventory,productName)=>{
  * Unknown piece/package equivalences remain unknown; quantities are never guessed.
  */
 export function analyzeRecipeAvailability({recipe,inventory=[],servings=null}={}){
- const baseServings=num(recipe?.data?.servings)||1;
- const requestedServings=num(servings)||baseServings;
- const validServings=requestedServings>0?requestedServings:baseServings;
+ const rawBase=num(recipe?.data?.servings);
+ const baseServings=rawBase!==null&&rawBase>0?rawBase:1;
+ const rawRequested=num(servings);
+ const validServings=rawRequested!==null&&rawRequested>0?rawRequested:baseServings;
  const factor=validServings/baseServings;
  const rawIngredients=recipe?.data?.ingredients;
  const ingredients=typeof rawIngredients==="string"
