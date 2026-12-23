@@ -30,9 +30,6 @@ function assertOperation(operation,profileId) {
      Object.entries(operation.clock).some(([id,count])=>!/^[A-Za-z0-9_-]{8,128}$/.test(id)||!Number.isSafeInteger(count)||count<1)) {
     throw new Error("La operación descifrada no cumple el esquema familiar permitido.");
   }
-  if(operation.entity==="preference"&&!/^profile:[A-Za-z0-9_-]{1,128}:.+$/.test(operation.id)) {
-    throw new Error("La preferencia remota no pertenece a un espacio de perfil válido.");
-  }
   if(operation.entity==="preference") {
     // The preference namespace must be the authenticated profile's own:
     // accepting any profile: prefix would let one profile's device write or
