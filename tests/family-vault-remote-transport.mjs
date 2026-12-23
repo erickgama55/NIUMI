@@ -57,6 +57,36 @@ assert.deepEqual(
 const retry = await createFamilyVaultRemoteEnvelope({ ...row, createdAt: row.createdAt });
 assert.equal(retry.documentId, remote.documentId);
 
+// Epoch v2 binds the numeric sequence and cryptographic generation together.
+const epochId = "b".repeat(64);
+const epochSequence = 2;
+const epochRow = { ...row, epochId };
+const epochRemote = await createFamilyVaultRemoteEnvelope(epochRow, { epochId, epochSequence });
+assert.equal(epochRemote.data.schemaVersion, 2);
+assert.equal(epochRemote.data.epoch, epochSequence);
+assert.equal(epochRemote.data.epochSequence, epochSequence);
+assert.equal(epochRemote.data.epochId, epochId);
+const epochRestored = await validateFamilyVaultRemoteEnvelope(
+  epochRemote.documentId, epochRemote.data, "erick", { epochId, epochSequence }
+);
+assert.equal(epochRestored.epoch, epochSequence);
+assert.equal(epochRestored.epochSequence, epochSequence);
+assert.equal(epochRestored.epochId, epochId);
+await assert.rejects(
+  () => validateFamilyVaultRemoteEnvelope(epochRemote.documentId, epochRemote.data, "erick",
+    { epochId, epochSequence: 3 }),
+  /época activa/
+);
+await assert.rejects(
+  () => validateFamilyVaultRemoteEnvelope(epochRemote.documentId,
+    { ...epochRemote.data, epoch: 3 }, "erick", { epochId, epochSequence }),
+  /época activa/
+);
+await assert.rejects(
+  () => createFamilyVaultRemoteEnvelope(epochRow, { epochId, epochSequence: 0 }),
+  /Secuencia numérica/
+);
+
 // Cross-profile reads, metadata substitution and path substitution fail closed.
 await assert.rejects(
   () => validateFamilyVaultRemoteEnvelope(remote.documentId, remote.data, "paty"),
