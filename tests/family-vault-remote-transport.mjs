@@ -27,6 +27,7 @@ const row = {
   profileId: "erick",
   kind: "family-outbox-v1",
   familyEncrypted: true,
+  epoch: 1,
   packet,
   createdAt: "2026-12-20T12:00:00.000Z"
 };
@@ -39,19 +40,24 @@ assert.equal(remote.data.application, "NIUMI-FAMILY-SYNC");
 assert.equal(remote.data.familyEncrypted, true);
 assert.equal(remote.data.profileId, "erick");
 assert.equal(remote.data.operationId, operationId);
+assert.equal(remote.data.epoch, 1);
 assert.equal(Object.hasOwn(remote.data, "entity"), false);
 assert.equal(Object.hasOwn(remote.data, "action"), false);
 assert.equal(Object.hasOwn(remote.data, "id"), false);
 assert.equal(JSON.stringify(remote.data).includes("dato privado"), false);
 assert.equal(JSON.stringify(remote.data).includes("weight-2026-12-20"), false);
 
-const restored = await validateFamilyVaultRemoteEnvelope(remote.documentId, remote.data, "erick");
+const restored = await validateFamilyVaultRemoteEnvelope(remote.documentId, remote.data, "erick", { expectedEpoch: 1 });
 assert.equal(restored.kind, "family-outbox-v1");
 assert.equal(restored.opId, operationId);
 assert.deepEqual(
   await decryptFamilyProfileValue("erick", "outbox", operationId, restored.packet, profileKey),
   operation
 );
+
+// Epoch fencing: stale/future envelopes cannot be accepted as the active epoch.
+await assert.rejects(() => validateFamilyVaultRemoteEnvelope(remote.documentId, remote.data, "erick", { expectedEpoch: 2 }), /época/);
+await assert.rejects(() => createFamilyVaultRemoteEnvelope({ ...row, epoch: 0 }), /época/);
 
 // Stable document identity makes retries target the same Firestore document.
 const retry = await createFamilyVaultRemoteEnvelope({ ...row, createdAt: row.createdAt });
