@@ -529,18 +529,24 @@ service cloud.firestore {
         let manifest = exists(manifestPath) ? get(manifestPath).data : null;
         return data.keys().hasOnly([
             'application', 'schemaVersion', 'profileId', 'operationId',
-            'epochId', 'familyEncrypted', 'packet', 'createdAt'
+            'epoch', 'epochSequence', 'epochId', 'familyEncrypted', 'packet', 'createdAt'
           ])
           && data.keys().hasAll([
             'application', 'schemaVersion', 'profileId', 'operationId',
-            'epochId', 'familyEncrypted', 'packet', 'createdAt'
+            'epoch', 'epochSequence', 'epochId', 'familyEncrypted', 'packet', 'createdAt'
           ])
           && data.schemaVersion == 2
+          && data.epoch is int
+          && data.epoch >= 1
+          && data.epochSequence is int
+          && data.epochSequence == data.epoch
           && hex256(data.epochId)
           && validOperationBase(data)
           && head != null
           && validEpochHead(head)
           && head.epochId == data.epochId
+          && data.epoch == head.epochSequence
+          && data.epochSequence == head.epochSequence
           && manifest != null
           && validEpochManifest(manifest)
           && manifest.epochId == head.epochId
