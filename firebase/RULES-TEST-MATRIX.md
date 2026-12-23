@@ -66,3 +66,47 @@ Las reglas de usuario se limitan intencionalmente a `records`, `preferences` y `
 | Cualquier usuario | Publicar email, UID, nombre real o campos extra en alias público | Denegado por esquema estricto |
 
 El documento público `rankAliases/{aliasKey}` no contiene UID, correo ni identificador de perfil. La relación de propiedad queda en `users/{uid}/rankProfiles/{profileId}`, accesible solo al UID autenticado. La reserva, publicación y cambio de alias deben ejecutarse como una única transacción Firestore. La puntuación competitiva todavía no se escribe en esta colección ni se confía al cliente.
+
+
+## Family Vault — contrato canónico de época (propuesta de integración)
+
+Estado: **contrato de integración para revisión; no habilita sincronización ni despliegue**. Esta sección resuelve la nomenclatura entre el transporte numérico de `main` y el protocolo criptográfico de los borradores #238/#246. No declara implementada la integración.
+
+### Identidad y secuencia
+
+| Campo | Tipo | Semántica | Regla |
+|---|---|---|---|
+| `epoch` | entero positivo | Secuencia monotónica compatible con el ancla actual de Firestore | Debe ser igual a `epochSequence`; nunca retrocede ni salta más de uno |
+| `epochSequence` | entero positivo | Secuencia autenticada incluida en el manifiesto | Debe ser igual a `epoch` en el sobre y en el head remoto |
+| `epochId` | 256 bits hexadecimales | Identidad aleatoria e irrepetible de la generación | Debe coincidir con el manifiesto autenticado activo |
+| `previousEpochId` | hex o null | Predecesora criptográfica | En génesis es null; al avanzar debe ser el epochId activo anterior |
+| `vaultId` | string estable | Identidad de la bóveda raíz | Debe coincidir en manifiesto, sesión y head |
+| `manifestFingerprint` | SHA-256 hex | Identidad del manifiesto autenticado | Se usa para compare-and-swap local y remoto; no sustituye su MAC |
+
+**Decisión de compatibilidad:** `epoch` y `epochSequence` son dos nombres de la misma secuencia y deben ser idénticos. No son contadores independientes. `epochId` no se deriva del número: distingue criptográficamente cada generación, incluso si un dispositivo antiguo intenta reutilizar una secuencia.
+
+### Sobre remoto v2
+
+El protocolo canónico de una operación remota nueva incluye exactamente los campos de sobre v2 definidos por el codec de Family Vault: `application`, `schemaVersion`, `profileId`, `operationId`, `epoch`, `epochId`, `familyEncrypted`, `packet` y `createdAt`. El codec debe rechazar campos extra, secuencias inconsistentes, perfil incorrecto, epochId distinto del activo y cualquier paquete que no esté cifrado y ligado al perfil/operación.
+
+La identidad del documento remoto debe incluir `epochId` además de perfil y operación. Una misma operación lógica bajo otra generación no reutiliza la identidad física de un documento de la generación anterior.
+
+### Fronteras de aceptación
+
+1. **Sesión:** autenticar el manifiesto con material no extraíble derivado de la DEK raíz; comprobar vaultId, fingerprint, secuencia y conjunto de perfiles.
+2. **Outbox:** solo se publica una fila cuyo epoch y epochId coinciden con la sesión autenticada. Las filas anteriores quedan en cuarentena; no se reescriben como si fueran nuevas.
+3. **Transporte:** validar el sobre v2 y su identidad física antes de aceptar el paquete.
+4. **Inbox:** verificar epochId, secuencia y autenticador de operación antes de descifrar/aplicar. Una operación antigua o de otro perfil se rechaza.
+5. **Commit local:** volver a comprobar fingerprint/epochId dentro de la misma transacción IndexedDB que aplica los datos, actualiza inbox y causal frontier. Si cambió la época, abortar todo el lote.
+6. **Firestore:** el head es monotónico y se actualiza mediante compare-and-swap. Manifiesto y head se publican atómicamente; las operaciones deben coincidir con ambos campos de época. Reglas solo de forma no validan MAC: el cliente debe autenticar el manifiesto y la operación.
+
+### Compatibilidad y migración
+
+- Los sobres v1 con solo `epoch` no se reinterpretan como v2 ni se les inventa un `epochId` al leerlos.
+- Antes de activar un head v2, cualquier documento v1 preexistente debe permanecer en cuarentena o ser migrado mediante un procedimiento explícito y autenticado. No se permite aceptar silenciosamente ambas generaciones.
+- No desplegar estas reglas ni activar red hasta que los tests unitarios, de inbox, de restauración y Firestore Emulator cubran génesis, avance +1, salto, retroceso, fork, replay, documento v1, epochId obsoleto, cambio de perfil y carrera entre restore/commit.
+- Los PR #238/#245/#246 son borradores de referencia; no son una base autorizada para producción. El PR #247 valida el contrato numérico anterior y no demuestra por sí solo la compatibilidad con v2.
+
+### Criterios de salida
+
+La integración solo puede considerarse completa cuando el mismo contrato se aplica en codec, sync engine/coordinator, inbox authentication, IndexedDB atomic commit, vector clocks, restore, Firestore rules y emulator tests; y cuando CI y el build de preview pasan en un PR actualizado contra el `main` vigente. No se considera suficiente que compile únicamente el codec o que pasen pruebas aisladas.
