@@ -16,16 +16,16 @@ const uses = [...html.matchAll(/<use href="#i-([a-z0-9-]+)"\s*\/>/g)].map(match 
 assert.ok(symbols.size >= 25, 'The shared icon sprite must define the complete icon family');
 for (const icon of uses) assert.ok(symbols.has(icon), `Missing SVG symbol: ${icon}`);
 
-const navItems = [...html.matchAll(/<button class="nav-item[^"]*" data-page="([^"]+)">([\s\S]*?)<\/button>/g)];
+const navItems = [...html.matchAll(/<button class="nav-item[^"]*" data-page="([^"]+)"[^>]*>([\s\S]*?)<\/button>/g)];
 assert.ok(navItems.length >= 25, 'Sidebar navigation should retain its complete set of destinations');
 for (const [, page, markup] of navItems) {
   assert.match(markup, /<svg class="nav-icon"/, `Sidebar item ${page} must use the shared SVG icon family`);
   assert.doesNotMatch(markup, /<use href="#i-grid"/, `Sidebar item ${page} should not use the generic grid icon`);
   assert.doesNotMatch(markup, /[\u{1F300}-\u{1FAFF}]/u, `Sidebar item ${page} must not contain emoji icons`);
 }
-assert.equal((html.match(/class="nav-icon"/g) || []).length, navItems.length, 'Each sidebar item must have exactly one SVG icon');
+assert.equal((html.match(/class="nav-icon"/g) || []).length, navItems.length + 5, 'Each sidebar item and hub summary must have exactly one SVG icon');
 assert.equal((html.match(/class="mobile-icon"/g) || []).length, 5, 'Mobile navigation must use five consistent SVG icons');
-assert.equal((html.match(/class="stat-icon"/g) || []).length, 4, 'Dashboard metric icons must use the shared icon family');
+assert.equal((html.match(/class="stat-icon"/g) || []).length, 0, 'Inicio podado ya no duplica tarjetas de métricas');
 assert.equal((html.match(/class="quick-svg"/g) || []).length, 6, 'Quick actions must use consistent SVG icons');
 
 assert.match(css, /\.nav-item \.nav-icon\{[^}]*width:19px[^}]*height:19px/s, 'Sidebar SVG icons must share dimensions');
