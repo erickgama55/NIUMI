@@ -24,7 +24,9 @@ const hex = char => char.repeat(64);
 const EPOCH_1 = hex("1"), EPOCH_2 = hex("2"), EPOCH_3 = hex("3"), EPOCH_FORGED = hex("f");
 const FP = { g1: hex("a"), g1Grow: hex("b"), shrink: hex("c"), substitute: hex("d"),
   g2: hex("e"), skip: hex("9"), fork: hex("8"), otherVault: hex("7"), g3: hex("6"),
-  stranger: hex("5") };
+  stranger: hex("5"), growRestore: hex("4"), growCreated: hex("3"),
+  growNoop: hex("2"), oldSeq: hex("1"), adminGenesis: hex("0"),
+  malformedSeed: "f".repeat(63) + "e" };
 const VAULT_ID = "vault-epoch-test-1";
 const NOW = "2026-12-23T12:00:00.000Z";
 const AUTHENTICATOR = "A".repeat(43) + "=";
@@ -177,6 +179,45 @@ try {
   await denied(deleteDoc(doc(owner, headPath)));
   await denied(setDoc(doc(owner, headPath), head())); // no-op rewrite is not a transition
 
+  // Publication window: before any head, only a genesis manifest may be
+  // published (admin's own account has no head yet).
+  await denied(setDoc(doc(admin,
+    `users/vault-admin/familyVaultEpochManifests/${FP.g2}`),
+    manifest({ epochId: EPOCH_2, epochSequence: 2, previousEpochId: EPOCH_1 })));
+  // A malformed manifest seeded with rules disabled (older rules / admin
+  // SDK) cannot be legitimized by pointing a genesis head at it: head
+  // agreement re-validates the exact manifest schema.
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(),
+      `users/vault-admin/familyVaultEpochManifests/${FP.malformedSeed}`),
+      manifest({ extra: true }));
+  });
+  await denied(setDoc(doc(admin, "users/vault-admin/familyVaultEpochHead/current"),
+    head({ manifestFingerprint: FP.malformedSeed })));
+  await env.withSecurityRulesDisabled(async context => {
+    await deleteDoc(doc(context.firestore(),
+      `users/vault-admin/familyVaultEpochManifests/${FP.malformedSeed}`));
+  });
+  // A v1 upload cannot be smuggled into the genesis batch either: the
+  // whole batch is denied and nothing is published.
+  const smuggleBatch = writeBatch(admin);
+  smuggleBatch.set(doc(admin,
+    `users/vault-admin/familyVaultEpochManifests/${FP.adminGenesis}`), manifest());
+  smuggleBatch.set(doc(admin, "users/vault-admin/familyVaultEpochHead/current"),
+    head({ manifestFingerprint: FP.adminGenesis }));
+  smuggleBatch.set(doc(admin, opPath("vault-admin")), operation());
+  await denied(smuggleBatch.commit());
+  const adminHeadAfterSmuggle =
+    await ok(getDoc(doc(admin, "users/vault-admin/familyVaultEpochHead/current")));
+  assert.equal(adminHeadAfterSmuggle.exists(), false);
+  const adminBatch = writeBatch(admin);
+  adminBatch.set(doc(admin,
+    `users/vault-admin/familyVaultEpochManifests/${FP.adminGenesis}`), manifest());
+  adminBatch.set(doc(admin, "users/vault-admin/familyVaultEpochHead/current"),
+    head({ manifestFingerprint: FP.adminGenesis }));
+  await ok(adminBatch.commit());
+  await ok(setDoc(doc(admin, opPath("vault-admin")), v2(EPOCH_1)));
+
   // Another account publishes its own genesis atomically (manifest + head
   // in one batch) and stays fully isolated from the owner.
   const strangerBatch = writeBatch(stranger);
@@ -215,6 +256,18 @@ try {
   await ok(setDoc(doc(owner, manifestPath(FP.substitute)),
     manifest({ profileIds: ["owner", "otro"] })));
   await denied(setDoc(doc(owner, headPath), head({ manifestFingerprint: FP.substitute })));
+  // Growth must keep epoch identity immutable and strictly gain profiles,
+  // mirroring assertFamilyVaultEpochTransition in #238.
+  await ok(setDoc(doc(owner, manifestPath(FP.growRestore)),
+    manifest({ profileIds: ["owner", "otro", "paty"], restoreFingerprint: hex("9") })));
+  await denied(setDoc(doc(owner, headPath), head({ manifestFingerprint: FP.growRestore })));
+  await ok(setDoc(doc(owner, manifestPath(FP.growCreated)),
+    manifest({ profileIds: ["owner", "otro", "paty"],
+      createdAt: "2026-12-24T12:00:00.000Z" })));
+  await denied(setDoc(doc(owner, headPath), head({ manifestFingerprint: FP.growCreated })));
+  await ok(setDoc(doc(owner, manifestPath(FP.growNoop)),
+    manifest({ profileIds: ["owner", "paty"] })));
+  await denied(setDoc(doc(owner, headPath), head({ manifestFingerprint: FP.growNoop })));
 
   // ---- Phase E: advance, downgrade, skip, fork, vault swap ----
   await ok(setDoc(doc(owner, manifestPath(FP.g2)),
@@ -226,8 +279,9 @@ try {
   await ok(setDoc(doc(owner, opPath("vault-owner")), v2(EPOCH_2)));
   // Downgrade back to genesis.
   await denied(setDoc(doc(owner, headPath), head()));
-  // Skip a sequence.
-  await ok(setDoc(doc(owner, manifestPath(FP.skip)),
+  // Skip a sequence: the manifest itself is outside the publication
+  // window (head is at sequence 2, only 2 or 3 may publish).
+  await denied(setDoc(doc(owner, manifestPath(FP.skip)),
     manifest({ epochId: EPOCH_3, epochSequence: 4, previousEpochId: EPOCH_2 })));
   await denied(setDoc(doc(owner, headPath),
     head({ epochId: EPOCH_3, epochSequence: 4, previousEpochId: EPOCH_2,
@@ -238,8 +292,9 @@ try {
   await denied(setDoc(doc(owner, headPath),
     head({ epochId: EPOCH_3, epochSequence: 3, previousEpochId: EPOCH_1,
       manifestFingerprint: FP.fork })));
-  // Vault identity cannot change mid-chain.
-  await ok(setDoc(doc(owner, manifestPath(FP.otherVault)),
+  // Vault identity cannot change mid-chain, and its manifest cannot even
+  // be published once a head for another vault exists.
+  await denied(setDoc(doc(owner, manifestPath(FP.otherVault)),
     manifest({ vaultId: "vault-other-9999", epochId: EPOCH_3, epochSequence: 3,
       previousEpochId: EPOCH_2 })));
   await denied(setDoc(doc(owner, headPath),
@@ -258,6 +313,9 @@ try {
       manifestFingerprint: FP.g3 })));
   await denied(setDoc(doc(owner, opPath("vault-owner")), v2(EPOCH_2)));
   await ok(setDoc(doc(owner, opPath("vault-owner")), v2(EPOCH_3)));
+  // Historical manifests cannot be backfilled after the head moved past
+  // them; each manifest must publish at its own transition.
+  await denied(setDoc(doc(owner, manifestPath(FP.oldSeq)), manifest()));
 
   // ---- Phase F: membership revocation takes effect immediately ----
   await env.withSecurityRulesDisabled(async context => {

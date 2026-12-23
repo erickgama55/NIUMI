@@ -11,6 +11,23 @@ architecture: it guessed a records/preferences envelope shape (the real
 preference row is `{key, value: {__niumiFamilyEncryptedV1: true, packet}}`,
 not the shape #154 validated) and had no epoch, manifest, or head concept.
 
+## Dependency on draft PR #238 (documentary, not a branch coupling)
+
+These rules mirror the epoch protocol implemented in draft PR #238
+(`family-vault-epoch-crypto.mjs`, `family-vault-epoch-store.mjs`, remote
+transport v2 in `family-vault-remote-transport.mjs`), reviewed at its head
+`683c6c2` against main `4aaa280`. That protocol is **not in main yet**, so
+this draft is reviewable on its own (rules and emulator suite are
+self-contained) but must not be merged or deployed ahead of #238: merge
+order is #238 first, then this, and deploying the rules is a separate
+explicit decision by Erick after both. Alignment points checked against
+#238: manifest field set and constants, `vaultId` shape
+(`vault-<32 hex>`, derived only from the descriptor `createdAt`, so a
+password change or recovery re-wrap — which keep the same root DEK — does
+not change it and does not orphan the head), profile-growth semantics
+(`assertFamilyVaultEpochTransition`), and the v2 envelope field set and
+epoch-bound document identity.
+
 ## Paths
 
 All paths are per-account; nobody — admin included — reads or writes under
@@ -35,13 +52,23 @@ Everything not listed is denied.
 - Manifests are immutable and keyed by their SHA-256 fingerprint, so
   re-authenticating the same epoch after profile-set growth publishes a new
   document instead of mutating history. Manifest and head may be published
-  in one atomic batch (`getAfter` agreement check).
+  in one atomic batch (`getAfter` agreement check, which also re-validates
+  the exact manifest schema so a pre-existing malformed manifest cannot be
+  legitimized by pointing a head at it).
+- Publication window: before any head exists only a sequence-1 genesis
+  manifest may be published; once a head exists, only manifests for the
+  head's `vaultId` at the current sequence (growth) or the next sequence
+  (advance). Other-vault, far-future and historical-backfill manifests are
+  denied — every epoch manifest must publish at its own transition, which
+  the head-agreement check already requires.
 - The head is the single compare-and-swap pointer. Genesis must be
   sequence 1. An update must either **advance** exactly one sequence naming
   the current epoch as predecessor, or **grow** the profile set within the
-  same epoch (superset only; shrink/substitute denied). `vaultId` never
-  changes; downgrades, sequence skips, forks (wrong predecessor), no-op
-  rewrites, and deletes are denied. Because each update is evaluated against
+  same epoch (strict superset, with `restoreFingerprint` and `createdAt`
+  immutable, mirroring #238's transition rule; shrink/substitute and
+  same-set re-publish denied). `vaultId` never changes; downgrades,
+  sequence skips, forks (wrong predecessor), no-op rewrites, and deletes
+  are denied. Because each update is evaluated against
   the current head document, two racing transitions cannot both win: the
   loser is re-evaluated against the new head and denied.
 - Publishing is not idempotent at the rules layer (re-creating an existing
@@ -56,12 +83,19 @@ Everything not listed is denied.
   `AES-256-GCM`, IV exactly 16 base64 chars (12 bytes), ciphertext base64,
   24–700,000 chars (the codec's `MAX_DOCUMENT_BYTES` bound). `createdAt`
   must be ISO-8601 UTC. Document ID must be `op_<64 hex>`.
-- **v1 (legacy, no epoch)** is accepted only while no epoch head exists.
-  Once a head is published, v1 uploads are denied, so a stale device cannot
-  downgrade the account back to unfenced transport.
+- **v1 (legacy, no epoch)** is accepted only while no epoch head exists,
+  including not in the same atomic batch that publishes the genesis head
+  (`existsAfter` check). Once a head is published, v1 uploads are denied,
+  so a stale device cannot downgrade the account back to unfenced
+  transport.
 - **v2** must name the head's current `epochId` and a `profileId` present in
-  the head manifest. Old-epoch, forged-epoch, and out-of-manifest-profile
-  uploads are denied by rules, not just quarantined by clients.
+  the head manifest; the head and its manifest are re-validated for exact
+  schema and mutual agreement on every upload. Old-epoch, forged-epoch, and
+  out-of-manifest-profile uploads are denied by rules, not just
+  quarantined by clients. Publication order is therefore: manifest, then
+  head (or manifest+head in one batch), then v2 operations — an operation
+  cannot ride in the same batch as the head transition that would fence
+  it in.
 
 ## What rules cannot verify (client responsibilities)
 
@@ -88,3 +122,12 @@ Everything not listed is denied.
   re-encryption, coordinator wiring, and stale-device re-enrollment remain
   the activation gates from the epoch protocol. Production sync stays off
   (`appIntegrationEnabled: false`) until Erick decides otherwise.
+- Two consequences of the current protocol shape, declared rather than
+  papered over: (1) true root rotation creates a fresh vault identity
+  (new descriptor/`createdAt`, hence new `vaultId`), and the head forbids
+  `vaultId` changes, so rotation cannot advance this head — it needs a
+  designed handoff (the old epoch authorizing the new vault identity) in
+  the protocol and a rules revision before activation; allowing a bare
+  `vaultId` swap in rules would let any account credential hijack the
+  fence. (2) A fresh UID cannot import an epoch above sequence 1 (genesis
+  is sequence 1 only), so account migration needs the same handoff design.

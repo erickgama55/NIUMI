@@ -2,9 +2,12 @@
 //
 // DO NOT DEPLOY until Erick explicitly decides. This file is the candidate
 // ruleset for the Family Vault epoch architecture (see
-// docs/FIRESTORE-EPOCH-RULES-V2.md). CI only runs it against the local
-// Firestore Emulator with a demo-* project; nothing here activates
-// production sync, billing, or any paid service.
+// docs/FIRESTORE-EPOCH-RULES-V2.md). It mirrors the epoch protocol in
+// draft PR #238 (family-vault-epoch-crypto.mjs / remote transport v2),
+// which is not in main yet: review/merge order is #238 first, and neither
+// draft deploys anything. CI only runs it against the local Firestore
+// Emulator with a demo-* project; nothing here activates production
+// sync, billing, or any paid service.
 //
 // Rules can verify identity, membership, exact schema, sizes and the
 // epoch-head compare-and-swap transitions below. They cannot verify the
@@ -102,14 +105,49 @@ service cloud.firestore {
         && hex256(data.manifestFingerprint)
         && isoTimestamp(data.updatedAt);
     }
-    // The manifest a head points at must agree with the head. getAfter()
-    // also covers publishing manifest and head in one atomic batch.
+    // The manifest a head points at must agree with the head and still
+    // satisfy the exact manifest schema, so a pre-existing malformed
+    // manifest (seeded under older rules or by an admin SDK) cannot be
+    // legitimized by pointing a head at it. getAfter() also covers
+    // publishing manifest and head in one atomic batch.
     function headManifestAgrees(uid, head) {
       return existsAfter(epochManifestPath(uid, head.manifestFingerprint))
+        && validEpochManifest(getAfter(epochManifestPath(uid, head.manifestFingerprint)).data)
         && getAfter(epochManifestPath(uid, head.manifestFingerprint)).data.epochId == head.epochId
         && getAfter(epochManifestPath(uid, head.manifestFingerprint)).data.epochSequence == head.epochSequence
         && getAfter(epochManifestPath(uid, head.manifestFingerprint)).data.previousEpochId == head.previousEpochId
         && getAfter(epochManifestPath(uid, head.manifestFingerprint)).data.vaultId == head.vaultId;
+    }
+    // Manifest publication window. Before any head exists only a genesis
+    // (sequence 1) manifest may be published; afterwards only the current
+    // epoch (profile growth) or the next sequence (advance), always for
+    // the head's vault. This denies immutable junk manifests for other
+    // vaults, far-future sequences, and historical backfill: every epoch
+    // manifest must already exist before its head transition can win, so
+    // no legitimate backfill is needed.
+    function manifestPublishable(uid, data) {
+      return (!exists(epochHeadPath(uid)) && data.epochSequence == 1)
+        || (exists(epochHeadPath(uid))
+          && validEpochHead(get(epochHeadPath(uid)).data)
+          && get(epochHeadPath(uid)).data.vaultId == data.vaultId
+          && (data.epochSequence == get(epochHeadPath(uid)).data.epochSequence
+            || data.epochSequence == get(epochHeadPath(uid)).data.epochSequence + 1));
+    }
+    // Same-epoch growth mirrors assertFamilyVaultEpochTransition in #238:
+    // epoch identity fields (restoreFingerprint, createdAt) are immutable
+    // and the profile set must strictly grow; a same-set re-publish is
+    // idempotent client-side and must not churn the head.
+    function epochProfileGrowth(uid, oldHead, newHead) {
+      return exists(epochManifestPath(uid, oldHead.manifestFingerprint))
+        && validEpochManifest(get(epochManifestPath(uid, oldHead.manifestFingerprint)).data)
+        && getAfter(epochManifestPath(uid, newHead.manifestFingerprint)).data.profileIds
+            .hasAll(get(epochManifestPath(uid, oldHead.manifestFingerprint)).data.profileIds)
+        && getAfter(epochManifestPath(uid, newHead.manifestFingerprint)).data.profileIds.size()
+            > get(epochManifestPath(uid, oldHead.manifestFingerprint)).data.profileIds.size()
+        && getAfter(epochManifestPath(uid, newHead.manifestFingerprint)).data.restoreFingerprint
+            == get(epochManifestPath(uid, oldHead.manifestFingerprint)).data.restoreFingerprint
+        && getAfter(epochManifestPath(uid, newHead.manifestFingerprint)).data.createdAt
+            == get(epochManifestPath(uid, oldHead.manifestFingerprint)).data.createdAt;
     }
     function invitationPath(groupId, inviteId) {
       return /databases/$(database)/documents/groups/$(groupId)/invitations/$(inviteId);
@@ -365,7 +403,8 @@ service cloud.firestore {
       allow get, list: if ownActive(uid);
       allow create: if ownActive(uid)
         && hex256(fingerprint)
-        && validEpochManifest(request.resource.data);
+        && validEpochManifest(request.resource.data)
+        && manifestPublishable(uid, request.resource.data);
       allow update, delete: if false;
     }
 
@@ -385,6 +424,7 @@ service cloud.firestore {
         && headManifestAgrees(uid, request.resource.data);
       allow update: if ownActive(uid)
         && headId == 'current'
+        && validEpochHead(resource.data)
         && validEpochHead(request.resource.data)
         && request.resource.data.vaultId == resource.data.vaultId
         && request.resource.data.manifestFingerprint != resource.data.manifestFingerprint
@@ -394,15 +434,12 @@ service cloud.firestore {
           (request.resource.data.epochSequence == resource.data.epochSequence + 1
             && request.resource.data.previousEpochId == resource.data.epochId
             && request.resource.data.epochId != resource.data.epochId)
-          // Growth: same epoch, profile set may only gain members.
+          // Growth: same epoch, profile set strictly gains members and
+          // the epoch identity fields stay immutable (see helper).
           || (request.resource.data.epochId == resource.data.epochId
             && request.resource.data.epochSequence == resource.data.epochSequence
             && request.resource.data.previousEpochId == resource.data.previousEpochId
-            && exists(epochManifestPath(uid, resource.data.manifestFingerprint))
-            && getAfter(epochManifestPath(uid, request.resource.data.manifestFingerprint)).data.profileIds
-                .hasAll(get(epochManifestPath(uid, resource.data.manifestFingerprint)).data.profileIds)
-            && getAfter(epochManifestPath(uid, request.resource.data.manifestFingerprint)).data.profileIds.size()
-                >= get(epochManifestPath(uid, resource.data.manifestFingerprint)).data.profileIds.size())
+            && epochProfileGrowth(uid, resource.data, request.resource.data))
         );
       allow delete: if false;
     }
@@ -468,7 +505,10 @@ service cloud.firestore {
           ])
           && data.schemaVersion == 1
           && validOperationBase(data)
-          && !exists(epochHeadPath(uid));
+          // existsAfter also denies smuggling a v1 upload into the same
+          // atomic batch that publishes the genesis head.
+          && !exists(epochHeadPath(uid))
+          && !existsAfter(epochHeadPath(uid));
       }
       function validV2Operation() {
         let data = request.resource.data;
@@ -484,8 +524,16 @@ service cloud.firestore {
           && hex256(data.epochId)
           && validOperationBase(data)
           && exists(epochHeadPath(uid))
+          && validEpochHead(get(epochHeadPath(uid)).data)
           && get(epochHeadPath(uid)).data.epochId == data.epochId
           && exists(epochManifestPath(uid, get(epochHeadPath(uid)).data.manifestFingerprint))
+          && validEpochManifest(get(epochManifestPath(uid, get(epochHeadPath(uid)).data.manifestFingerprint)).data)
+          && get(epochManifestPath(uid, get(epochHeadPath(uid)).data.manifestFingerprint)).data.epochId
+              == get(epochHeadPath(uid)).data.epochId
+          && get(epochManifestPath(uid, get(epochHeadPath(uid)).data.manifestFingerprint)).data.epochSequence
+              == get(epochHeadPath(uid)).data.epochSequence
+          && get(epochManifestPath(uid, get(epochHeadPath(uid)).data.manifestFingerprint)).data.vaultId
+              == get(epochHeadPath(uid)).data.vaultId
           && get(epochManifestPath(uid, get(epochHeadPath(uid)).data.manifestFingerprint))
               .data.profileIds.hasAll([profileId]);
       }

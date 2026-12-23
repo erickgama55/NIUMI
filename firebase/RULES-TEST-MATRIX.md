@@ -85,8 +85,12 @@ Cubierto por `tests/firebase-emulator-family-vault-transport.mjs` (permitir/dene
 | Miembro | Head que salta el génesis, apunta a manifiesto ausente, reescritura sin cambio, listar heads | Denegado |
 | Miembro con head publicado | Subir sobre v1 (downgrade), v2 de época vieja/forjada/futura, v2 sin `epochId`, v2 de perfil fuera del manifiesto | Denegado |
 | Miembro con head publicado | Subir v2 de la época actual y perfil del manifiesto | Permitido |
-| Miembro | Crecer perfiles en la misma época (superconjunto) | Permitido |
-| Miembro | Encoger o sustituir perfiles en la misma época | Denegado |
+| Miembro | Crecer perfiles en la misma época (superconjunto estricto, identidad de época inmutable) | Permitido |
+| Miembro | Encoger, sustituir o re-publicar el mismo conjunto de perfiles; crecer cambiando `restoreFingerprint`/`createdAt` | Denegado |
+| Miembro sin head | Publicar manifiesto de secuencia >1 | Denegado |
+| Miembro con head | Publicar manifiesto de otra bóveda, secuencia futura lejana o histórica (backfill) | Denegado |
+| Miembro | Head génesis apuntando a manifiesto malformado preexistente | Denegado |
+| Miembro | Colar una subida v1 en el lote atómico que publica el head génesis | Denegado (lote completo) |
 | Miembro | Avanzar época secuencia +1 con predecesor correcto | Permitido |
 | Miembro | Downgrade de head, salto de secuencia, bifurcación (predecesor incorrecto), cambiar `vaultId` | Denegado |
 | Miembro revocado tras publicar | Leer operación/manifiesto/head o subir v2 | Denegado de inmediato |
