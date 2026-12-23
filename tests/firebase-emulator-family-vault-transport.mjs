@@ -32,6 +32,12 @@ try {
       await seed(doc(db, "groups/niumioax-main/members/" + uid),
         { uid, role: "member", status: "active" });
     }
+    // Operations are accepted only when an active anti-rollback epoch anchor exists.
+    const { setDoc: seed } = await import("firebase/firestore");
+    await seed(doc(db, "users/" + ownerUid + "/familyVaultProfiles/" + profileId + "/epochAnchor/current"), {
+      epoch: 1, status: "active", manifestHash: "genesis-manifest-hash",
+      prevManifestHash: "genesis", updatedAt: "2026-12-20T12:00:00.000Z"
+    });
   });
   const owner = env.authenticatedContext(ownerUid,
     { email: "owner@example.test", email_verified: true }).firestore();
