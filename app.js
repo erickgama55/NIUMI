@@ -561,16 +561,21 @@ async function loadSmartShopping(){
  const result=buildSmartShoppingList({records,profileId,weekOf,now:new Date()});
  host.innerHTML=smartShoppingMarkup(result,esc);
  if(weekInput&&!weekInput.dataset.bound){weekInput.dataset.bound="1";weekInput.addEventListener("change",loadSmartShopping);}
- $("#createSmartShopping")?.addEventListener("click",async()=>{
+ let creatingSmartShopping=false;
+ $("#createSmartShopping")?.addEventListener("click",async event=>{
+  if(creatingSmartShopping)return;
   if(profileId!==activeProfileId){toast("El perfil cambió. Vuelve a abrir Lista de compras.");return;}
+  creatingSmartShopping=true;event.currentTarget.disabled=true;
+  try{
   const now=new Date().toISOString(),originKey="weekly-menu:"+(weekOf||localDateKey(new Date()));
   const current=await allRecords(profileId);if(profileId!==activeProfileId)return;
   const fresh=buildSmartShoppingList({records:current,profileId,weekOf,now:new Date()});
-  const reconciled=reconcileShoppingItems(current,smartShoppingCandidates(fresh),originKey);
-  for(const update of reconciled.updates)await saveRecord({...update.record,data:update.data,updatedAt:now},profileId);
-  for(const data of reconciled.additions)await saveRecord({id:crypto.randomUUID?crypto.randomUUID():String(Date.now()+Math.random()),kind:"listaCompras",profileId,data,createdAt:now,updatedAt:now,source:"weekly-menu"},profileId);
+  const reconciled=reconcileShoppingItems(current,smartShoppingCandidates(fresh),originKey,profileId);
+  for(const update of reconciled.updates){if(profileId!==activeProfileId)return;await saveRecord({...update.record,data:update.data,updatedAt:now},profileId);}
+  for(const data of reconciled.additions){if(profileId!==activeProfileId)return;await saveRecord({id:crypto.randomUUID?crypto.randomUUID():String(Date.now()+Math.random()),kind:"listaCompras",profileId,data,createdAt:now,updatedAt:now,source:"weekly-menu"},profileId);}
   toast(reconciled.additions.length+reconciled.updates.length?"Lista sincronizada: "+reconciled.additions.length+" nuevos y "+reconciled.updates.length+" actualizados. Marca comprado en un toque abajo.":"Tu lista ya estaba sincronizada; no se duplicó nada.");
   loadHistory("listaCompras");loadSmartShopping();
+  }finally{creatingSmartShopping=false;}
  });
 }
 function weeklyMenuPanel(){return '<article class="module-card"><h3>Menú semanal inteligente</h3><p>Combina tus recetas guardadas con propuestas de la biblioteca mexicana de NIÚMI. Respeta las restricciones confirmadas del perfil, prioriza existencias y estima costos cuando hay precios registrados. Planificar no descuenta inventario.</p><div class="form-grid"><div class="field"><label for="smartWeekServings">Personas / porciones</label><input id="smartWeekServings" type="number" min="1" max="30" value="1"></div><div class="field"><label for="smartWeekBudget">Presupuesto semanal (MXN, opcional)</label><input id="smartWeekBudget" type="number" min="0" max="50000" step="10" placeholder="Sin límite definido"></div><div class="field"><label for="smartWeekPattern">Preferencia alimentaria</label><select id="smartWeekPattern"><option value="">Sin filtro</option><option value="vegetarian">Vegetariana</option><option value="vegan">Vegana</option></select></div><div class="field"><label for="smartWeekAvoid">Ingredientes a evitar</label><input id="smartWeekAvoid" maxlength="200" placeholder="Separados por coma"></div><div class="field full"><span class="field-label">Comidas</span><div class="form-grid"><label class="stock-choice"><input type="checkbox" data-week-meal value="Desayuno" checked> Desayuno</label><label class="stock-choice"><input type="checkbox" data-week-meal value="Comida" checked> Comida</label><label class="stock-choice"><input type="checkbox" data-week-meal value="Cena" checked> Cena</label></div></div><div class="field full"><span class="field-label">Días</span><div class="form-grid">'+["Lunes","Martes","Miércoles","Jueves","Viernes","Sábado","Domingo"].map(day=>'<label class="stock-choice"><input type="checkbox" data-week-day value="'+day+'" checked> '+day+'</label>').join("")+'</div></div></div><div class="btn-row"><button class="btn btn-gold" id="generateWeeklyDraft" type="button">Generar menú semanal</button></div><div id="smartWeeklyContext" class="notice">Se usarán los datos del perfil activo. Las metas solo se aplican si están confirmadas.</div><div id="smartWeeklyDraft" class="list-stack">Configura los días y comidas para generar una propuesta.</div><div id="smartWeeklyGaps" class="notice">Los faltantes aparecerán al generar el menú.</div><div class="btn-row"><button class="btn btn-gold" id="saveSmartWeekDraft" type="button" disabled>Guardar borrador en mi plan</button><button class="btn btn-outline" id="smartWeekShopping" type="button" disabled>Crear lista de compras</button></div><p class="medical-note">Las equivalencias desconocidas se marcan para revisión. No se inventan cantidades ni se modifica el inventario.</p></article><article class="module-card"><h3>Menú de emergencia</h3><p>Busca recetas guardadas que puedas preparar con cantidades verificadas de tu inventario disponible.</p><div class="field"><label for="emergencyWeekServings">Porciones necesarias</label><input id="emergencyWeekServings" type="number" min="1" max="30" value="1"></div><div class="btn-row"><button class="btn btn-outline" id="buildEmergencyWeekly" type="button">Buscar comidas posibles</button></div><div id="emergencyWeeklyResults" class="list-stack">Las opciones aparecerán aquí.</div></article><article class="module-card"><h3>Planificador manual y revisión de inventario</h3><p>Agrega recetas guardadas y revisa los faltantes de tu semana.</p><div class="form-grid"><div class="field"><label for="menuDay">Día</label><select id="menuDay"><option>Lunes</option><option>Martes</option><option>Miércoles</option><option>Jueves</option><option>Viernes</option><option>Sábado</option><option>Domingo</option></select></div><div class="field"><label for="menuMeal">Tiempo de comida</label><select id="menuMeal"><option>Desayuno</option><option>Colación</option><option>Comida</option><option>Cena</option></select></div><div class="field full"><label for="menuRecipe">Receta guardada</label><select id="menuRecipe"><option value="">Selecciona una receta…</option></select></div><div class="field"><label for="menuServings">Porciones planeadas</label><input id="menuServings" type="number" min="1" step="1" value="1"></div><div class="field"><label for="menuDate">Fecha de la semana (lunes)</label><input id="menuDate" type="date"></div></div><div class="btn-row"><button class="btn btn-gold" id="menuAdd" type="button">Agregar al menú</button></div><section id="weeklyMenuProgress" class="weekly-menu-progress" aria-live="polite"><div class="weekly-menu-progress-head"><b>Avance de la semana</b><strong id="weeklyMenuPercent">0%</strong></div><div class="weekly-menu-progress-track"><span id="weeklyMenuProgressBar"></span></div><div id="weeklyMenuCounts" class="weekly-menu-counts">Cargando resumen…</div></section><div class="weekly-menu-filters" role="group" aria-label="Filtrar comidas planeadas"><button type="button" class="active" data-menu-filter="all" aria-pressed="true">Todas</button><button type="button" data-menu-filter="pending" aria-pressed="false">Pendientes</button><button type="button" data-menu-filter="completed" aria-pressed="false">Realizadas</button></div><div id="weeklyMenuBoard" class="list-stack">Cargando planificación…</div><div class="btn-row"><button class="btn btn-outline" id="auditWeeklyMenu" type="button">Revisar inventario y faltantes</button></div><div id="weeklyShoppingGaps" class="notice">Agrega recetas con ingredientes y existencias.</div><div class="btn-row"><button class="btn btn-outline" id="createShoppingFromAudit" type="button" disabled>Crear lista con faltantes</button></div></article><article class="module-card"><h3>Lista de compras desde una receta</h3><p>Escala los ingredientes según las porciones necesarias.</p><div class="field"><label for="shoppingRecipe">Receta</label><select id="shoppingRecipe"><option value="">Selecciona una receta…</option></select></div><div class="field"><label for="shoppingServings">Porciones necesarias</label><input id="shoppingServings" type="number" min="1" value="1"></div><div class="btn-row"><button class="btn btn-outline" id="recipeToShopping" type="button">Enviar ingredientes a compras</button></div><div id="shoppingFeedback" class="notice">Los artículos se agregarán a Lista de compras.</div></article>'}
@@ -606,12 +611,14 @@ async function initWeeklyMenu(){
  const addShopping=async gaps=>{
   if(weeklyShoppingSyncInProgress)return;
   weeklyShoppingSyncInProgress=true;
+  const profileId=activeProfileId;
   try{
    const measured=gaps.rows||[],now=new Date().toISOString(),weekOf=date?.value||localDateKey(new Date()),originKey="weekly-menu:"+weekOf;
    const candidates=smartShoppingCandidates(gaps);
-   const reconciled=reconcileShoppingItems(await allRecords(),candidates,originKey);
-   for(const update of reconciled.updates)await saveRecord({...update.record,data:update.data,updatedAt:now});
-   for(const data of reconciled.additions)await saveRecord({id:crypto.randomUUID?crypto.randomUUID():String(Date.now()+Math.random()),kind:"listaCompras",data,createdAt:now,updatedAt:now,source:"weekly-menu"});
+   const current=await allRecords(profileId);if(profileId!==activeProfileId)return;
+   const reconciled=reconcileShoppingItems(current,candidates,originKey,profileId);
+   for(const update of reconciled.updates){if(profileId!==activeProfileId)return;await saveRecord({...update.record,data:update.data,updatedAt:now},profileId);}
+   for(const data of reconciled.additions){if(profileId!==activeProfileId)return;await saveRecord({id:crypto.randomUUID?crypto.randomUUID():String(Date.now()+Math.random()),kind:"listaCompras",profileId,data,createdAt:now,updatedAt:now,source:"weekly-menu"},profileId);}
    const changed=reconciled.additions.length+reconciled.updates.length;
    toast(changed?"Lista de compras sincronizada: "+reconciled.additions.length+" nuevos y "+reconciled.updates.length+" cantidades actualizadas. "+reconciled.preserved.length+" ya comprados/no disponibles se conservaron.":measured.length?"La lista ya estaba sincronizada; no se duplicaron artículos.":"No hay faltantes medibles; revisa las equivalencias pendientes.");
   }finally{weeklyShoppingSyncInProgress=false;}
@@ -760,14 +767,16 @@ async function initWeeklyMenu(){
   if(recipeShoppingSyncInProgress)return;
   recipeShoppingSyncInProgress=true;
   const button=$("#recipeToShopping");if(button)button.disabled=true;
+  const profileId=activeProfileId;
   try{
    const recipe=recipes.find(r=>r.id===$("#shoppingRecipe")?.value),servings=Math.max(1,Number($("#shoppingServings")?.value)||1);
-   if(!recipe||!Array.isArray(recipe.data.ingredients)||!recipe.data.ingredients.length){toast("Selecciona una receta con ingredientes guardados.");return;}
-   const factor=servings/(Number(recipe.data.servings)||1),now=new Date().toISOString(),originKey="recipe:"+recipe.id,records=await allRecords(),equivalences=records.filter(row=>row.kind==="equivalenciasAlimentos"&&row.data?.confirmed===true);
+   if(!recipe||String(recipe.profileId||"owner")!==String(profileId)||!Array.isArray(recipe.data.ingredients)||!recipe.data.ingredients.length){toast("Selecciona una receta con ingredientes guardados de este perfil.");return;}
+   const factor=servings/(Number(recipe.data.servings)||1),now=new Date().toISOString(),originKey="recipe:"+recipe.id,records=await allRecords(profileId);if(profileId!==activeProfileId)return;
+   const equivalences=records.filter(row=>row.kind==="equivalenciasAlimentos"&&row.data?.confirmed===true);
    const candidates=recipe.data.ingredients.map(ing=>{const resolved=resolveRecipeIngredientGrams(ing,equivalences),grams=resolved.ok?resolved.grams*factor:null;return {item:ing.name,category:"Otro",quantity:grams!==null?Number(grams.toFixed(2))+" g":"Cantidad por definir",status:"Pendiente",priority:"Media",fromRecipe:recipe.data.name,...(resolved.ok&&resolved.method==="user-confirmed"?{equivalenceId:resolved.equivalenceId,quantityResolution:"equivalencia confirmada"}:{})};});
-   const reconciled=reconcileShoppingItems(records,candidates,originKey);
-   for(const update of reconciled.updates)await saveRecord({...update.record,data:update.data,updatedAt:now});
-   for(const data of reconciled.additions)await saveRecord({id:crypto.randomUUID?crypto.randomUUID():String(Date.now()+Math.random()),kind:"listaCompras",data,createdAt:now,updatedAt:now,source:"recipe-to-shopping"});
+   const reconciled=reconcileShoppingItems(records,candidates,originKey,profileId);
+   for(const update of reconciled.updates){if(profileId!==activeProfileId)return;await saveRecord({...update.record,data:update.data,updatedAt:now},profileId);}
+   for(const data of reconciled.additions){if(profileId!==activeProfileId)return;await saveRecord({id:crypto.randomUUID?crypto.randomUUID():String(Date.now()+Math.random()),kind:"listaCompras",profileId,data,createdAt:now,updatedAt:now,source:"recipe-to-shopping"},profileId);}
    $("#shoppingFeedback").textContent="Lista de "+recipe.data.name+": "+reconciled.additions.length+" ingredientes nuevos, "+reconciled.updates.length+" cantidades actualizadas y "+reconciled.preserved.length+" artículos comprados/no disponibles protegidos.";toast("Lista de compras sincronizada.");
   }catch(error){console.error("NIÚMI: no se pudo sincronizar la lista desde la receta",error);toast("No se pudo sincronizar la lista. Tus registros anteriores se conservaron.");}
   finally{recipeShoppingSyncInProgress=false;if(button)button.disabled=false;}
@@ -2048,16 +2057,20 @@ el.querySelectorAll("[data-shopping-receipt]").forEach(form=>form.addEventListen
  event.preventDefault();
  const button=form.querySelector('[type="submit"]');if(button)button.disabled=true;
  try{
-  const rows=await allRecords(),shopping=rows.find(row=>row.id===form.dataset.shoppingReceipt&&row.kind==="listaCompras");
+  const profileId=activeProfileId;
+  const rows=await allRecords(profileId);if(profileId!==activeProfileId)return;
+  const shopping=rows.find(row=>row.id===form.dataset.shoppingReceipt&&row.kind==="listaCompras");
   if(!shopping){toast("El artículo de compra ya no está disponible.");return;}
   const values=Object.fromEntries(new FormData(form).entries());
   const result=prepareShoppingReceipt({shoppingRecord:shopping,inventoryRecords:rows.filter(row=>row.kind==="inventario"),quantity:values.quantity,unit:values.unit,storage:values.storage,expiry:values.expiry||"",now:new Date().toISOString()});
   if(!result.ok){
-   const messages={PURCHASE_NOT_CONFIRMED:"Primero marca el artículo como Comprado.",RECEIVED_QUANTITY_INVALID:"Indica una cantidad recibida mayor que cero.",RECEIVED_UNIT_INVALID:"Selecciona una unidad válida.",RECEIVED_STORAGE_INVALID:"Selecciona dónde guardar el producto.",RECEIPT_LINK_ALREADY_EXISTS:"El artículo ya tiene una recepción vinculada.",SHOPPING_ITEM_NAME_REQUIRED:"El artículo no tiene nombre."};
+   const messages={PURCHASE_NOT_CONFIRMED:"Primero marca el artículo como Comprado.",RECEIVED_QUANTITY_INVALID:"Indica una cantidad recibida mayor que cero.",RECEIVED_UNIT_INVALID:"Selecciona una unidad válida.",RECEIVED_STORAGE_INVALID:"Selecciona dónde guardar el producto.",RECEIVED_EXPIRY_INVALID:"La fecha de caducidad no es válida.",RECEIVED_EXPIRY_PAST:"Esa caducidad ya pasó: no se registra como disponible. Revisa la fecha.",RECEIPT_LINK_ALREADY_EXISTS:"El artículo ya tiene una recepción vinculada.",SHOPPING_ITEM_NAME_REQUIRED:"El artículo no tiene nombre."};
    toast(messages[result.error]||"No se pudo preparar la recepción.");return;
   }
-  if(!result.alreadyReceived)await saveRecord(result.inventoryRecord);
-  await saveRecord(result.shoppingRecord);
+  if(profileId!==activeProfileId)return;
+  if(!result.alreadyReceived)await saveRecord({...result.inventoryRecord,profileId:result.inventoryRecord.profileId||profileId},profileId);
+  if(profileId!==activeProfileId)return;
+  await saveRecord({...result.shoppingRecord,profileId:result.shoppingRecord.profileId||profileId},profileId);
   toast(result.alreadyReceived?"Se recuperó el vínculo de recepción sin duplicar inventario.":"Recepción registrada. La existencia ya está disponible en inventario.");
   await loadHistory(key);await refreshDashboard();
  }catch(error){console.error("NIÚMI: error al registrar recepción",error);toast("No se pudo completar la recepción. Puedes reintentar sin duplicar existencias.");}
@@ -2100,8 +2113,8 @@ function renderHomeExperience({records,snapshot,profileId,focuses}){
 let oneTapState={profileId:null,definitions:[],records:[]};
 function oneTapEditorMarkup(definitions,records,profileId){
  const defs=normalizeOneTapDefinitions(definitions);
- const defined=new Set(defs.map(def=>def.id));
- const suggestions=existingOneTapNames(records,profileId).filter(item=>!defined.has(item.kind+":"+item.name.toLocaleLowerCase("es-MX")));
+ const definedNames=new Set(defs.map(def=>def.kind+":"+def.name.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("es-MX").trim()));
+ const suggestions=existingOneTapNames(records,profileId).filter(item=>!definedNames.has(item.kind+":"+item.name.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("es-MX").trim()));
  const dayNames=["D","L","M","X","J","V","S"];
  return `<details class="one-tap-editor"><summary>Configurar hábitos y suplementos</summary>
  ${suggestions.length?`<p class="one-tap-note">Ya registraste estos nombres; puedes reutilizarlos:</p><div class="one-tap-suggestions">${suggestions.map(item=>`<button type="button" class="one-tap-suggest" data-one-tap-add-existing="${esc(item.kind)}" data-name="${esc(item.name)}">+ ${esc(item.name)}</button>`).join("")}</div>`:""}
@@ -2142,9 +2155,10 @@ async function addOneTapDefinition(input){
  const profileId=activeProfileId;
  const definitions=normalizeOneTapDefinitions(await getPref("oneTapDefinitions",profileId));
  if(profileId!==activeProfileId)return;
- const slug=String(input.name||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("es-MX").trim();
- const definition={...input,id:input.kind+":"+slug,since:localDateKey(new Date()),active:true};
- if(definitions.some(def=>def.id===definition.id)){toast("Eso ya está en tu lista de un toque.");return}
+ const slug=String(input.name||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("es-MX").trim().replace(/\s+/g," ");
+ const moment=input.moment||"manana";
+ const definition={...input,moment,id:input.kind+":"+slug+":"+moment,since:localDateKey(new Date()),active:true};
+ if(definitions.some(def=>def.id===definition.id||(def.kind===definition.kind&&def.moment===moment&&def.name.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("es-MX").trim()===slug))){toast("Eso ya está en tu lista de un toque en ese momento.");return;}
  await setPref("oneTapDefinitions",[...definitions,definition],profileId);
  if(profileId!==activeProfileId)return;
  toast("Agregado a tu lista de hoy.");refreshDashboard();
@@ -2170,18 +2184,30 @@ async function deleteOneTapRecord(id,profileId){
  refreshSyncIndicator();
  if(currentUser)flushOutbox().catch(()=>setCloudStatus("Eliminación guardada · pendiente de sincronizar"));
 }
+const oneTapToggleInProgress=new Set();
 async function toggleOneTap(id){
+ // Doble toque rápido no crea dos marcas: la segunda espera a la primera.
+ if(oneTapToggleInProgress.has(id))return;
+ oneTapToggleInProgress.add(id);
+ try{
  const profileId=activeProfileId,now=new Date(),todayKey=localDateKey(now);
  const [definitions,records]=await Promise.all([getPref("oneTapDefinitions",profileId),allRecords(profileId)]);
  if(profileId!==activeProfileId)return;
  const definition=normalizeOneTapDefinitions(definitions).find(def=>def.id===id);
  if(!definition)return;
  const item=buildOneTapToday({definitions,records,profileId,now}).items.find(entry=>entry.id===id);
+ // Chip obsoleto (otro día, definición inactiva o no programada hoy) no marca.
+ if(!item){toast("Eso no está programado para hoy.");return;}
  try{
-  if(item?.done){
+  if(item.done){
+   const todays=records.filter(record=>record.kind===definition.kind&&record.data?.oneTap&&record.data?.definitionId===id&&(record.data?.date||localDateKey(record.createdAt))===todayKey);
+   if(!todays.length){
+    // Hecho por registro manual: desmarcar aquí no borra ese registro.
+    toast("Hoy ya está registrado a mano en "+(definition.kind==="habitos"?"Hábitos":"Suplementos")+"; edítalo o elimínalo ahí si fue un error.");
+    return;
+   }
    if(!confirm(`¿Desmarcar «${definition.name}» de hoy?`))return;
    if(profileId!==activeProfileId)return;
-   const todays=records.filter(record=>record.kind===definition.kind&&record.data?.oneTap&&record.data?.definitionId===id&&(record.data?.date||localDateKey(record.createdAt))===todayKey);
    for(const record of todays){if(profileId!==activeProfileId)return;await deleteOneTapRecord(record.id,profileId)}
    toast("Desmarcado. Sin problema.");
   }else{
@@ -2193,6 +2219,7 @@ async function toggleOneTap(id){
   }
   if(profileId===activeProfileId)refreshDashboard();
  }catch(error){toast("No se pudo guardar: "+(error?.message||error))}
+ }finally{oneTapToggleInProgress.delete(id);}
 }
 
 let dashboardRefreshSequence=0;
@@ -2371,6 +2398,7 @@ async function exportFamilyEncryptedBackup(){
   const pass=await askSecret("Crea una contraseña independiente para el archivo familiar. Usa al menos 12 caracteres.");
   if(pass===null)return;if(pass.length<12)throw new Error("La contraseña debe tener al menos 12 caracteres.");
   if(await askSecret("Repite la contraseña del respaldo familiar.")!==pass)throw new Error("Las contraseñas no coinciden.");
+  if(activeProfileId!=="owner")throw new Error("El perfil cambió durante la confirmación; vuelve a iniciar el respaldo familiar desde el perfil principal.");
   const keyring=vaultRuntime.keyring;
   try{
     await keyring.unlockAllForAdministrator();
@@ -2389,8 +2417,8 @@ async function exportFamilyEncryptedBackup(){
     await keyring.unlockProfile("owner");
   }
 }
-async function exportEncryptedBackup(){if(localDataBlocked)throw new Error("Los datos locales pertenecen a otra cuenta. Inicia sesión con la cuenta propietaria para exportarlos.");const exportProfileId=activeProfileId;const records=await allRecords(exportProfileId),preferences=vaultDescriptor?(await encryptedStorage().allPreferences()).filter(x=>!String(x.key).startsWith("_")&&x.key!=="pendingDeletes"&&isCurrentProfilePreferenceKey(x.key,exportProfileId)).map(x=>({...x,key:x.key.startsWith(`profile:${exportProfileId}:`)?x.key:`profile:${exportProfileId}:${x.key}`})):await new Promise((resolve,reject)=>{const req=db.transaction(PREF,"readonly").objectStore(PREF).getAll();req.onsuccess=()=>resolve((req.result||[]).filter(x=>!String(x.key).startsWith("_")&&x.key!=="pendingDeletes"&&isCurrentProfilePreferenceKey(x.key,activeProfileId)).map(x=>({...x,key:x.key.startsWith(`profile:${activeProfileId}:`)?x.key:`profile:${activeProfileId}:${x.key}`})));req.onerror=()=>reject(req.error)});const outbox=vaultDescriptor?await encryptedStorage().allOutbox():await new Promise((resolve,reject)=>{const req=db.transaction(OUTBOX,"readonly").objectStore(OUTBOX).getAll();req.onsuccess=()=>resolve((req.result||[]).filter(op=>isCurrentProfileOutbox(op,activeProfileId,legacyProfilesArchive.length>0)));req.onerror=()=>reject(req.error)});const pass=await askSecret("Crea una contraseña para proteger este respaldo cifrado. Usa al menos 12 caracteres y guárdala: NIÚMI no puede recuperarla.");if(pass===null)return;if(pass.length<12)throw new Error("La contraseña debe tener al menos 12 caracteres.");const confirmPass=await askSecret("Escribe nuevamente la contraseña para confirmar.");if(confirmPass!==pass)throw new Error("Las contraseñas no coinciden.");const payload={application:"NIÚMI",version:APP_VERSION,schemaVersion:5,exportedAt:new Date().toISOString(),records,preferences,outbox,notice:"Respaldo personal cifrado. Incluye operaciones pendientes de sincronización. La contraseña no se puede recuperar."};const envelope=await encryptBackupEnvelope(payload,pass);await download("niumi-respaldo-cifrado.json",JSON.stringify(envelope,null,2),"application/json");toast("Respaldo cifrado preparado, incluidas las operaciones pendientes. Conserva la contraseña por separado.")}
-async function exportCompleteBackup(){if(localDataBlocked)throw new Error("Los datos locales pertenecen a otra cuenta. Inicia sesión con la cuenta propietaria para exportarlos.");if(vaultDescriptor)throw new Error("La exportación completa en texto claro está deshabilitada con la bóveda configurada. Usa el respaldo cifrado.");const records=await allRecords(),prefs=await new Promise((resolve,reject)=>{const req=db.transaction(PREF,"readonly").objectStore(PREF).getAll();req.onsuccess=()=>resolve((req.result||[]).filter(x=>!String(x.key).startsWith("_")&&x.key!=="pendingDeletes"&&isCurrentProfilePreferenceKey(x.key,activeProfileId)).map(x=>({...x,key:x.key.startsWith(`profile:${activeProfileId}:`)?x.key:`profile:${activeProfileId}:${x.key}`})));req.onerror=()=>reject(req.error)});await download("niumi-respaldo-completo.json",JSON.stringify({application:"NIÚMI",version:APP_VERSION,schemaVersion:3,exportedAt:new Date().toISOString(),records,preferences:prefs,notice:"Respaldo personal. Protégelo: puede contener información privada."},null,2),"application/json");toast("Respaldo completo preparado.")}
+async function exportEncryptedBackup(){if(localDataBlocked)throw new Error("Los datos locales pertenecen a otra cuenta. Inicia sesión con la cuenta propietaria para exportarlos.");const exportProfileId=activeProfileId;const records=await allRecords(exportProfileId),preferences=vaultDescriptor?(await encryptedStorage().allPreferences()).filter(x=>!String(x.key).startsWith("_")&&x.key!=="pendingDeletes"&&isCurrentProfilePreferenceKey(x.key,exportProfileId)).map(x=>({...x,key:x.key.startsWith(`profile:${exportProfileId}:`)?x.key:`profile:${exportProfileId}:${x.key}`})):await new Promise((resolve,reject)=>{const req=db.transaction(PREF,"readonly").objectStore(PREF).getAll();req.onsuccess=()=>resolve((req.result||[]).filter(x=>!String(x.key).startsWith("_")&&x.key!=="pendingDeletes"&&isCurrentProfilePreferenceKey(x.key,exportProfileId)).map(x=>({...x,key:x.key.startsWith(`profile:${exportProfileId}:`)?x.key:`profile:${exportProfileId}:${x.key}`})));req.onerror=()=>reject(req.error)});const outbox=vaultDescriptor?(await encryptedStorage().allOutbox()).filter(op=>isCurrentProfileOutbox(op,exportProfileId,legacyProfilesArchive.length>0)):await new Promise((resolve,reject)=>{const req=db.transaction(OUTBOX,"readonly").objectStore(OUTBOX).getAll();req.onsuccess=()=>resolve((req.result||[]).filter(op=>isCurrentProfileOutbox(op,exportProfileId,legacyProfilesArchive.length>0)));req.onerror=()=>reject(req.error)});const pass=await askSecret("Crea una contraseña para proteger este respaldo cifrado. Usa al menos 12 caracteres y guárdala: NIÚMI no puede recuperarla.");if(pass===null)return;if(pass.length<12)throw new Error("La contraseña debe tener al menos 12 caracteres.");const confirmPass=await askSecret("Escribe nuevamente la contraseña para confirmar.");if(confirmPass!==pass)throw new Error("Las contraseñas no coinciden.");const payload={application:"NIÚMI",version:APP_VERSION,schemaVersion:5,exportedAt:new Date().toISOString(),records,preferences,outbox,notice:"Respaldo personal cifrado. Incluye operaciones pendientes de sincronización. La contraseña no se puede recuperar."};const envelope=await encryptBackupEnvelope(payload,pass);await download("niumi-respaldo-cifrado.json",JSON.stringify(envelope,null,2),"application/json");toast("Respaldo cifrado preparado, incluidas las operaciones pendientes. Conserva la contraseña por separado.")}
+async function exportCompleteBackup(){if(localDataBlocked)throw new Error("Los datos locales pertenecen a otra cuenta. Inicia sesión con la cuenta propietaria para exportarlos.");if(vaultDescriptor)throw new Error("La exportación completa en texto claro está deshabilitada con la bóveda configurada. Usa el respaldo cifrado.");const exportProfileId=activeProfileId;const records=await allRecords(exportProfileId),prefs=await new Promise((resolve,reject)=>{const req=db.transaction(PREF,"readonly").objectStore(PREF).getAll();req.onsuccess=()=>resolve((req.result||[]).filter(x=>!String(x.key).startsWith("_")&&x.key!=="pendingDeletes"&&isCurrentProfilePreferenceKey(x.key,exportProfileId)).map(x=>({...x,key:x.key.startsWith(`profile:${exportProfileId}:`)?x.key:`profile:${exportProfileId}:${x.key}`})));req.onerror=()=>reject(req.error)});await download("niumi-respaldo-completo.json",JSON.stringify({application:"NIÚMI",version:APP_VERSION,schemaVersion:3,exportedAt:new Date().toISOString(),records,preferences:prefs,notice:"Respaldo personal. Protégelo: puede contener información privada."},null,2),"application/json");toast("Respaldo completo preparado.")}
 async function clearLocalData(){
   if(activeProfileId!=="owner")throw new Error("Solo el perfil principal puede borrar todos los datos de este dispositivo.");
   if(localDataBlocked)throw new Error("No puedes borrar datos locales protegidos para otra cuenta.");
@@ -2670,7 +2698,7 @@ function bindVaultControls(){$("#privacyExportFamilyEncrypted")?.addEventListene
 function bindPrivacyControls(){bindVaultControls();const ex=$("#privacyExport"),enc=$("#privacyExportEncrypted"),cl=$("#privacyClear"),so=$("#privacySignout"),verify=$("#privacyVerifyEmail");if(ex)ex.onclick=()=>exportCompleteBackup().catch(e=>toast("No se pudo exportar: "+e.message));if(enc)enc.onclick=()=>exportEncryptedBackup().catch(e=>toast("No se pudo cifrar el respaldo: "+e.message));if(cl)cl.onclick=()=>clearLocalData().catch(e=>toast("No se pudieron borrar los datos: "+e.message));if(verify)verify.onclick=async()=>{if(!currentUser){toast("Inicia sesión primero.");return}if(currentUser.emailVerified){toast("Este correo ya está verificado.");return}try{await sendEmailVerification(currentUser);toast("Correo de verificación enviado. Revisa también spam.")}catch(e){toast("No se pudo enviar la verificación: "+e.message)}};if(so)so.onclick=async()=>{if(!currentUser){toast("No hay una sesión iniciada.");return}if(!confirm("¿Cerrar la sesión de esta cuenta en este dispositivo? Los datos locales no se borrarán."))return;try{await signOutClean()}catch(e){toast("No se pudo cerrar sesión: "+e.message)}}}
 async function bindExportButtons(){let b=$("#exportAll");if(b)b.onclick=()=>exportJSON().catch(e=>toast(e.message));let c=$("#exportCSV");if(c)c.onclick=()=>exportCSV().catch(e=>toast(e.message));let imp=$("#importJSON"),file=$("#importFile");if(imp&&file){imp.onclick=()=>file.click();file.onchange=()=>{if(file.files?.[0])importJSON(file.files[0])}}let clear=$("#clearDemo");if(clear)clear.onclick=async()=>{if(activeProfileId!=="owner"){toast("Solo el perfil principal puede borrar todos los registros locales.");return}if(localDataBlocked){toast("Los datos locales pertenecen a otra cuenta.");return}if(!confirm("¿Borrar todos los registros locales? Esta acción no se puede deshacer."))return;const names=vaultDescriptor?[STORE,OUTBOX,"vaultRecords","vaultOutbox"]:[STORE,OUTBOX];let t=db.transaction(names,"readwrite");for(const name of names)t.objectStore(name).clear();t.oncomplete=()=>{syncAllowed=false;if(cloudUnsub)cloudUnsub();cloudUnsub=null;refreshSyncIndicator();toast("Registros locales eliminados. La copia en la nube permanece intacta y puede volver a descargarse al sincronizar.");navigate("ajustes")}}}
 async function download(name,text,type){let u=URL.createObjectURL(new Blob([text],{type})),a=document.createElement("a");a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}
-async function exportJSON(){if(localDataBlocked)throw new Error("Los datos locales pertenecen a otra cuenta. Inicia sesión con la cuenta propietaria para exportarlos.");if(vaultDescriptor)throw new Error("La exportación en texto claro está deshabilitada con la bóveda configurada. Usa el respaldo cifrado.");let records=await allRecords(),prefs={};for(let k of ["profile","displayName","settings"])prefs[k]=await getPref(k);await download("niumi-respaldo-local.json",JSON.stringify({application:"NIÚMI",version:APP_VERSION,schemaVersion:3,exportedAt:new Date().toISOString(),records,preferences:prefs},null,2),"application/json");toast("Respaldo JSON preparado.")}
+async function exportJSON(){if(localDataBlocked)throw new Error("Los datos locales pertenecen a otra cuenta. Inicia sesión con la cuenta propietaria para exportarlos.");if(vaultDescriptor)throw new Error("La exportación en texto claro está deshabilitada con la bóveda configurada. Usa el respaldo cifrado.");const exportProfileId=activeProfileId;let records=await allRecords(exportProfileId),prefs={};for(let k of ["profile","displayName","settings"])prefs[k]=await getPref(k,exportProfileId);await download("niumi-respaldo-local.json",JSON.stringify({application:"NIÚMI",version:APP_VERSION,schemaVersion:3,exportedAt:new Date().toISOString(),records,preferences:prefs},null,2),"application/json");toast("Respaldo JSON preparado.")}
 function normalizeBackupPreferences(raw){
   if(raw===undefined||raw===null)return [];
   const out=[];
@@ -2729,7 +2757,7 @@ async function importJSON(file){
     toast("Respaldo restaurado. Los cambios quedaron en cola para sincronizar.");await refreshDashboard();refreshSyncIndicator();if(currentUser)flushOutbox().catch(()=>setCloudStatus("Respaldo restaurado · sincronización pendiente"));
   }catch(e){alert("No se pudo importar el archivo: "+e.message)}
 }
-async function exportCSV(){if(localDataBlocked)throw new Error("Los datos locales pertenecen a otra cuenta. Inicia sesión con la cuenta propietaria para exportarlos.");if(vaultDescriptor)throw new Error("La exportación en texto claro está deshabilitada con la bóveda configurada. Usa el respaldo cifrado.");let records=await allRecords(),keys=[...new Set(records.flatMap(r=>Object.keys(r.data)))],rows=[["id","module","createdAt",...keys],...records.map(r=>[r.id,r.kind,r.createdAt,...keys.map(k=>r.data[k]??"")])];let csv=rows.map(row=>row.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(",")).join("\n");await download("niumi-registros.csv","\uFEFF"+csv,"text/csv");toast("CSV preparado.")}
+async function exportCSV(){if(localDataBlocked)throw new Error("Los datos locales pertenecen a otra cuenta. Inicia sesión con la cuenta propietaria para exportarlos.");if(vaultDescriptor)throw new Error("La exportación en texto claro está deshabilitada con la bóveda configurada. Usa el respaldo cifrado.");const exportProfileId=activeProfileId;let records=await allRecords(exportProfileId),keys=[...new Set(records.flatMap(r=>Object.keys(r.data||{})))],rows=[["id","module","createdAt",...keys],...records.map(r=>[r.id,r.kind,r.createdAt,...keys.map(k=>r.data[k]??"")])];let csv=rows.map(row=>row.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(",")).join("\n");await download("niumi-registros.csv","\uFEFF"+csv,"text/csv");toast("CSV preparado.")}
 function addExpandedNavigation(){/* Navigation is authored in index.html; keep it stable and avoid duplicate links. */}
 
 const quickActionItems=[["nutricion","Comida","food"],["hidratacion","Agua","drop"],["ejercicio","Ejercicio","dumbbell"],["sueno","Sueño","moon"],["habitos","Ánimo y hábitos","smile"],["progreso","Peso y medidas","chart"],["suplementos","Suplementos","pill"],["medicamentos","Medicamentos","shield"]];
