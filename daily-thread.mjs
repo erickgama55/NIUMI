@@ -10,9 +10,12 @@
 import { explainRule } from "./scientific-library.mjs";
 import { getExercise, weeklyMuscleVolume } from "./training-catalog.mjs";
 
-const n = (value) =>
-  value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value))
-    ? Number(value) : null;
+const n = (value) => {
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  if (typeof value !== "string") return null;
+  const text = value.trim().replace(",", ".");
+  return text !== "" && Number.isFinite(Number(text)) ? Number(text) : null;
+};
 const normalize = (value) => String(value ?? "")
   .normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("es-MX");
 const dayKey = (value) => {
@@ -20,8 +23,11 @@ const dayKey = (value) => {
   return Number.isNaN(d.getTime()) ? null
     : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
-const LEG_MUSCLES = new Set(["cuadriceps", "isquiotibiales", "gluteos", "pantorrilla", "gemelos", "aductores"]);
-const LEG_TEXT = /pierna|sentadilla|peso muerto|prensa|zancada|desplante|hip thrust|gemelo|pantorrilla/;
+// Nombres reales del catálogo normalizados: glúteo e isquiosurales incluidos
+// (puente de glúteo y curl femoral también son pierna).
+const LEG_MUSCLES = new Set(["cuadriceps", "isquiosurales", "isquiotibiales", "gluteo", "gluteos", "pantorrilla", "gemelos", "aductores"]);
+const LEG_TEXT = /pierna|sentadilla|peso muerto|prensa|zancada|desplante|hip thrust|puente de gluteo|curl femoral|gemelo|pantorrilla/;
+const LEG_NEGATED = /\b(no|sin)\b[^.]{0,20}\bpierna\b/;
 
 function scopedRecords(records, profileId, nowMs) {
   return (records || []).filter((record) => {
@@ -38,13 +44,14 @@ function sleepContext(scoped, nowMs) {
   const last = rows[0] || null;
   const fresh = last && nowMs - Date.parse(last.createdAt) <= 36 * 3600000;
   // Regularidad: dispersión de la hora de despertar en 7 días (≥3 registros).
-  const wakes = rows
-    .filter((r) => nowMs - Date.parse(r.createdAt) <= 7 * 86400000)
-    .map((r) => {
-      const match = /^(\d{1,2}):(\d{2})$/.exec(String(r.data?.wake || "").trim());
-      return match ? Number(match[1]) * 60 + Number(match[2]) : null;
-    })
-    .filter((value) => value !== null);
+  const wakeByDay = new Map();
+  for (const r of rows.filter((row) => nowMs - Date.parse(row.createdAt) <= 7 * 86400000)) {
+    const match = /^(\d{1,2}):(\d{2})$/.exec(String(r.data?.wake || "").trim());
+    if (!match || Number(match[1]) > 23 || Number(match[2]) > 59) continue;
+    const key = dayKey(r.createdAt);
+    if (key && !wakeByDay.has(key)) wakeByDay.set(key, Number(match[1]) * 60 + Number(match[2]));
+  }
+  const wakes = [...wakeByDay.values()];
   const wakeSpreadMinutes = wakes.length >= 3 ? Math.max(...wakes) - Math.min(...wakes) : null;
   return {
     hours: fresh ? n(last.data.hours) : null,
@@ -63,13 +70,25 @@ function trainingContext(scoped, profileId, now, todayKey) {
     const key = dayKey(record.createdAt);
     if (!key) continue;
     const at = Date.parse(record.createdAt);
-    if (lastAt === null || at > lastAt) lastAt = at;
     const detailed = Array.isArray(record.data?.exerciseSets) ? record.data.exerciseSets : [];
-    const isLeg = detailed.some((entry) => {
+    const performedDetailed = detailed.filter((entry) => entry && typeof entry === "object"
+      && (Array.isArray(entry.sets) ? entry.sets : []).some((set) =>
+        (Number.isInteger(n(set?.reps)) && n(set?.reps) > 0)
+        || (n(set?.seconds) > 0 && n(set?.seconds) <= 86400)));
+    const legacy = Array.isArray(record.data?.exercises) ? record.data.exercises : [];
+    const performedLegacy = legacy.filter((entry) => Number.isInteger(n(entry?.sets)) && n(entry?.sets) > 0);
+    const activity = normalize(record.data?.activity);
+    // Un registro vacío no es «ya entrenaste»; «hoy no pierna» no es pierna.
+    const performed = performedDetailed.length > 0 || performedLegacy.length > 0
+      || (n(record.data?.sets) > 0) || (n(record.data?.duration) > 0) || activity !== "";
+    if (!performed) continue;
+    if (lastAt === null || at > lastAt) lastAt = at;
+    const isLeg = performedDetailed.some((entry) => {
       const exercise = getExercise(entry.exerciseId);
       return exercise?.primaryMuscles.some((muscle) => LEG_MUSCLES.has(normalize(muscle)))
         || LEG_TEXT.test(normalize(entry.name));
-    }) || LEG_TEXT.test(normalize(record.data?.activity));
+    }) || performedLegacy.some((entry) => LEG_TEXT.test(normalize(entry?.name)))
+      || (LEG_TEXT.test(activity) && !LEG_NEGATED.test(activity));
     if (key === todayKey) { trainedToday = true; if (isLeg) legToday = true; }
     if (key === yesterdayKey && isLeg) legYesterday = true;
   }
@@ -80,13 +99,25 @@ function trainingContext(scoped, profileId, now, todayKey) {
 }
 
 function recoveryContext(scoped, nowMs) {
+  const todayKey = dayKey(new Date(nowMs));
+  const yesterday = new Date(nowMs); yesterday.setDate(yesterday.getDate() - 1);
   const rows = scoped
-    .filter((r) => r.kind === "recuperacion" && nowMs - Date.parse(r.createdAt) <= 36 * 3600000)
+    .filter((r) => {
+      if (r.kind !== "recuperacion" || nowMs - Date.parse(r.createdAt) > 36 * 3600000) return false;
+      // Fecha declarada vieja/futura no es la recuperación de hoy.
+      const declared = String(r.data?.date || "").trim();
+      return !/^\d{4}-\d{2}-\d{2}$/.test(declared)
+        || declared === todayKey || declared === dayKey(yesterday);
+    })
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
   const last = rows[0] || null;
+  const scale = (value) => {
+    const parsed = n(value);
+    return parsed !== null && parsed >= 1 && parsed <= 10 ? parsed : null;
+  };
   return {
-    fatigue: last ? n(last.data?.fatigue) : null,
-    soreness: last ? n(last.data?.soreness) : null,
+    fatigue: last ? scale(last.data?.fatigue) : null,
+    soreness: last ? scale(last.data?.soreness) : null,
   };
 }
 
@@ -112,7 +143,8 @@ function recommendation({ id, priority, title, action, why, ruleIds, page, butto
  * registrar lo que falta; nunca inventa valores ni cambia metas.
  */
 export function buildDailyThread({ records = [], profileId = "owner", snapshot = null, goal = "salud", now = new Date() } = {}) {
-  const current = now instanceof Date ? now : new Date(now);
+  const parsedNow = now instanceof Date ? now : new Date(now);
+  const current = Number.isFinite(parsedNow.getTime()) ? parsedNow : new Date();
   const nowMs = current.getTime();
   const todayKey = dayKey(current);
   const scoped = scopedRecords(records, profileId, nowMs);
@@ -120,11 +152,20 @@ export function buildDailyThread({ records = [], profileId = "owner", snapshot =
   const training = trainingContext(scoped, profileId, current, todayKey);
   const recovery = recoveryContext(scoped, nowMs);
   const hour = current.getHours();
-  const proteinRemaining = n(snapshot?.protein?.remaining);
-  const caloriesRemaining = n(snapshot?.calories?.remaining);
-  const waterRemaining = n(snapshot?.water?.remaining);
-  const waterConsumed = n(snapshot?.water?.consumed);
-  const mealCount = n(snapshot?.meals?.count) ?? 0;
+  // Snapshot de otro perfil o con valores absurdos no alimenta el hilo.
+  const usableSnapshot = snapshot && (!snapshot.profileId
+    || String(snapshot.profileId) === String(profileId)) ? snapshot : null;
+  const bounded = (value, max) => {
+    const parsed = n(value);
+    return parsed !== null && Math.abs(parsed) <= max ? parsed : null;
+  };
+  const proteinRemaining = bounded(usableSnapshot?.protein?.remaining, 10000);
+  const caloriesRemaining = bounded(usableSnapshot?.calories?.remaining, 100000);
+  const waterRemaining = bounded(usableSnapshot?.water?.remaining, 100000);
+  const waterConsumed = bounded(usableSnapshot?.water?.consumed, 100000);
+  const rawMealCount = n(usableSnapshot?.meals?.count);
+  const mealCount = rawMealCount !== null && Number.isInteger(rawMealCount) && rawMealCount >= 0
+    ? Math.min(rawMealCount, 100) : 0;
 
   const shortSleep = sleep.hours !== null && sleep.hours < 6;
   const lowSleep = sleep.hours !== null && sleep.hours >= 6 && sleep.hours < 7;
@@ -207,9 +248,9 @@ export function buildDailyThread({ records = [], profileId = "owner", snapshot =
   if (sleep.hours === null) missing.push("sueño de anoche");
   if (mealCount === 0) missing.push("una comida de hoy");
   if (waterConsumed === null) missing.push("hidratación de hoy");
-  if (missing.length >= 2 && !candidates.length) {
+  if (missing.length >= 2) {
     add({
-      id: "registrar-faltante", priority: 95,
+      id: "registrar-faltante", priority: candidates.length ? 65 : 95,
       title: "Registra lo que falta para conectar tu día",
       action: `Aún no hay registro de ${missing.join(" ni ")}. Sin esos datos NIÚMI no inventa valores: registra uno y el hilo se arma solo.`,
       why: "Las recomendaciones salen de tus registros reales y de reglas con fuente; sin datos, lo honesto es pedir el dato.",

@@ -44,12 +44,17 @@ export function isCurrentProfileRecord(record, activeProfileId = "owner") {
 
 export function isCurrentProfileOutbox(op, activeProfileId = "owner", hasArchivedProfiles = false) {
   if (op?.entity === "record") {
-    const profileId = op.profileId || op.payload?.profileId;
-    return profileId
-      ? profileId === activeProfileId
-      : (activeProfileId === "owner" && !hasArchivedProfiles);
+    // La envoltura y el payload deben ser del mismo perfil: un payload ajeno
+    // no entra en la exportación del activo aunque op.profileId coincida.
+    const declared = [op.profileId, op.payload?.profileId].filter(Boolean);
+    if (declared.length) return declared.every((id) => id === activeProfileId);
+    return activeProfileId === "owner" && !hasArchivedProfiles;
   }
-  if (op?.entity === "preference") return isCurrentProfilePreferenceKey(op.id, activeProfileId);
+  if (op?.entity === "preference") {
+    if (!isCurrentProfilePreferenceKey(op.id, activeProfileId)) return false;
+    const payloadKey = op.payload?.key;
+    return !payloadKey || payloadKey === op.id;
+  }
   return false;
 }
 

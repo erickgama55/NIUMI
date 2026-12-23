@@ -138,7 +138,7 @@ assert.equal(normalizeProfilePreferenceKey('nutritionTargets', 'owner'), 'profil
 assert.equal(normalizeProfilePreferenceKey('profile:owner:profile:owner:settings', 'owner'), 'profile:owner:settings');
 assert.throws(() => normalizeProfilePreferenceKey('profile:paty:settings', 'owner'), /otro perfil/);
 assert.ok(app.includes('filter(op=>isCurrentProfileOutbox(op,activeProfileId,legacyProfilesArchive.length>0))'));
-assert.ok(app.includes('isCurrentProfilePreferenceKey(x.key,activeProfileId)'));
+assert.ok(app.includes('isCurrentProfilePreferenceKey(x.key,exportProfileId)'), 'exportaciones filtran por el perfil capturado al iniciar, no por el activo tras un await');
 assert.ok(app.includes('Se detectaron perfiles locales heredados'));
 assert.ok(app.includes('fitoConversationHistory'));
 assert.ok(app.includes('conversación guardada en este perfil'), 'Fito must retrieve prior conversation turns from the active profile only.');
