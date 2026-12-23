@@ -3,10 +3,28 @@ import assert from 'node:assert/strict';
 const app=fs.readFileSync(new URL('../app.js',import.meta.url),'utf8');
 const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
 const css=fs.readFileSync(new URL('../ui-polish.css',import.meta.url),'utf8');
-// Ningún módulo huérfano: todo label tiene ruta en un hub (incl. archivo secundario)
+// Ningún módulo visible huérfano: todo label tiene ruta en un hub (incl.
+// archivo secundario), salvo los ocultos de la navegación por decisión
+// 2026-12-23, que conservan pantalla, código y datos sin exponerse.
+const HIDDEN_MODULES=['profesionales','recuperacion','deportivo','lesiones'];
 const labels=[...app.match(/const labels=\{([\s\S]*?)\};/)[1].matchAll(/(\w+):"/g)].map(m=>m[1]);
 const nav=[...html.matchAll(/<button class="nav-item" data-page="([^"]+)"/g)].map(m=>m[1]);
-assert.deepEqual([...new Set(nav)].sort(),[...labels].sort(),'cada módulo debe seguir alcanzable vía hub o buscador');
+assert.deepEqual([...new Set(nav)].sort(),labels.filter(page=>!HIDDEN_MODULES.includes(page)).sort(),'cada módulo visible debe seguir alcanzable vía hub o buscador');
+for(const page of HIDDEN_MODULES){
+  assert.ok(!nav.includes(page),page+' oculto de hubs y buscador');
+  assert.ok(!html.includes('data-open="'+page+'"'),page+' sin enlaces visibles desde Inicio');
+  assert.ok(labels.includes(page),page+' conserva su etiqueta/pantalla');
+  assert.match(app,new RegExp('\\n\\s*'+page+':\\{icon:'),page+' conserva su configuración y formulario');
+}
+assert.match(app,/const HIDDEN_MODULES=\["profesionales","recuperacion","deportivo","lesiones"\]/);
+assert.ok(!app.includes(':"recuperacion"'),'ningún destino visible apunta a Recuperación oculta');
+const dailyReview=fs.readFileSync(new URL('../daily-review.mjs',import.meta.url),'utf8');
+const homeExperience=fs.readFileSync(new URL('../home-experience.mjs',import.meta.url),'utf8');
+assert.ok(!dailyReview.includes('page:"recuperacion"'),'revisión diaria enlaza a Sueño, no a Recuperación oculta');
+assert.ok(!homeExperience.includes('page:"recuperacion"'),'enfoque Recuperación enlaza a Ejercicio');
+// Señal absorbida: molestia reciente avisa en la sesión de Entrenamiento
+assert.match(app,/trainingInjuryNotice/);
+assert.match(app,/r\.kind==="lesiones"/);
 assert.equal(nav.length,new Set(nav).size,'sin destinos duplicados en la navegación');
 // Cinco hubs
 assert.deepEqual([...html.matchAll(/data-hub="([^"]+)"/g)].map(m=>m[1]),['hoy','comida','actividad','salud','mas']);

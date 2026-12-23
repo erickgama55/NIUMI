@@ -100,6 +100,10 @@ let pendingMealNutritionCalculation=null,pendingNaturalMealCalculator=null,pendi
 let activeProfileId="owner", familyProfiles=[], legacyProfilesArchive=[];
 const FAMILY_PREF="_familyProfiles";
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+// Módulos ocultos de la navegación (2026-12-23): conservan pantalla, código
+// y registros; solo salieron de hubs, barra móvil y buscador. Reactivar =
+// reponer su botón en index.html y quitarlo de esta lista y del test de poda.
+const HIDDEN_MODULES=["profesionales","recuperacion","deportivo","lesiones"];
 const labels={inventario:"Inventario de despensa",inicio:"Inicio",perfil:"Mi perfil y evaluación",progreso:"Progreso y mediciones",nutricion:"Nutrición y comidas",alimentos:"Base de alimentos",recetas:"Recetas y menús",ejercicio:"Ejercicio y rutinas",hidratacion:"Hidratación",sueno:"Sueño y recuperación",habitos:"Hábitos y bienestar",digestiva:"Salud digestiva",suplementos:"Suplementos",medicamentos:"Medicamentos",laboratorios:"Laboratorios",cardiovascular:"Salud cardiovascular",mental:"Bienestar emocional",deportivo:"Rendimiento deportivo",lesiones:"Lesiones y movilidad",sustancias:"Alcohol y sustancias",compras:"Compras e inventario",finanzas:"Presupuesto bienestar",familia:"Grupo familiar",profesionales:"Profesionales",dispositivos:"Dispositivos",fito:"Fito",ciencia:"Biblioteca científica",reportes:"Reportes",privacidad:"Privacidad y seguridad",ajustes:"Ajustes",plansemanal:"Planificador semanal",rutinas:"Biblioteca de rutinas",objetivos:"Objetivos y metas",recuperacion:"Recuperación y fatiga",listaCompras:"Lista de compras",presupuesto:"Presupuesto personal",agenda:"Agenda de bienestar",checkin:"Revisión diaria",fitoDiario:"Bitácora de Fito",fuentes:"Fuentes científicas",gamificacion:"RANK"};
 const configs={
 perfil:{icon:"◎",desc:"Construye tu punto de partida. Puedes completar tu perfil por etapas.",fields:[["Nombre o alias","text","displayName"],["Edad","number","age"],["Estatura (cm)","number","height"],["Peso actual (kg)","number","weight"],["Peso objetivo (kg)","number","targetWeight"],["Objetivo principal","select","goal",["Perder grasa conservando músculo","Ganar masa muscular","Recomposición corporal","Mantener peso y mejorar hábitos","Rendimiento deportivo","Otro"]],["Sexo biológico (opcional)","select","sex",["Femenino","Masculino","Prefiero no responder","Otro contexto clínico"]],["Nivel de actividad","select","activity",["Sedentario","Ligero","Moderado","Alto","Muy alto"]],["Antecedentes, restricciones o notas","textarea","healthNotes"]],hint:"La evaluación no sustituye una valoración profesional. Los datos clínicos y antropométricos de este prototipo se guardan localmente sin cifrado."},
@@ -1374,6 +1378,19 @@ function recipeTools(){return smartMealPlannerPanel()+`<article class="module-ca
 
 function loadTrainingToday(){
  const profileId=activeProfileId;
+ // Lesiones y movilidad está oculto de la navegación; si hay una molestia
+ // reciente registrada, su señal vive aquí como aviso breve en la sesión.
+ allRecords(profileId).then(records=>{
+  if(profileId!==activeProfileId)return;
+  const host=$("#trainingInjuryNotice");if(!host)return;
+  const cutoff=Date.now()-30*864e5;
+  const injury=records.filter(r=>r.kind==="lesiones"&&Date.parse(r.createdAt)>=cutoff)
+   .sort((a,b)=>String(b.createdAt).localeCompare(String(a.createdAt)))[0];
+  if(!injury)return;
+  const area=String(injury.data?.area||"").trim(),intensity=injury.data?.intensity;
+  host.textContent="Molestia registrada"+(area?" en "+area:"")+(intensity!==undefined&&intensity!==""?" (intensidad "+intensity+"/10)":"")+" el "+new Date(injury.createdAt).toLocaleDateString("es-MX")+": adapta o evita los ejercicios que la agraven y detente ante dolor agudo.";
+  host.hidden=false;
+ }).catch(()=>{});
  bindTrainingToday({
   esc,profileId,
   getSetup:()=>getPref("trainingSetup",profileId),
@@ -2122,8 +2139,8 @@ async function refreshDashboard(){
   // bloques nuevos ni metas cambiadas en silencio.
   const thread=buildDailyThread({records:all,profileId,snapshot,now});
   const useThread=action.type!=="safety"&&thread.primary;
-  const dest=useThread?thread.primary.page:action.type==="planned_training"?"agenda":action.action==="meal"?"recetas":action.action==="exercise"?"ejercicio":action.action==="review"?"perfil":action.action==="checkin"?"checkin":action.action==="water"?"hidratacion":"recuperacion";
-  const label=useThread?thread.primary.button:action.type==="planned_training"?"Abrir entrenamiento en Agenda":action.action==="meal"?"Ver ideas de comida":action.action==="exercise"?"Ver opciones de movimiento":action.action==="review"?"Revisar evaluación":action.action==="checkin"?"Hacer revisión diaria":action.action==="water"?"Registrar hidratación":"Ver recuperación";
+  const dest=useThread?thread.primary.page:action.type==="planned_training"?"agenda":action.action==="meal"?"recetas":action.action==="exercise"?"ejercicio":action.action==="review"?"perfil":action.action==="checkin"?"checkin":action.action==="water"?"hidratacion":"sueno";
+  const label=useThread?thread.primary.button:action.type==="planned_training"?"Abrir entrenamiento en Agenda":action.action==="meal"?"Ver ideas de comida":action.action==="exercise"?"Ver opciones de movimiento":action.action==="review"?"Revisar evaluación":action.action==="checkin"?"Hacer revisión diaria":action.action==="water"?"Registrar hidratación":"Registrar descanso";
   const decisionContext=buildDailyDecisionContext(snapshot,action,{records:all.filter(r=>(r.profileId||"owner")===profileId),recovery:recovery?{...recovery.data,recordedAt:recovery.createdAt}:null,now});
   const coverageHtml='<small class="daily-action-coverage">Contexto disponible: '+esc(decisionContext.coverageLabel)+' · '+esc(thread.note)+'</small>';
   if(useThread){

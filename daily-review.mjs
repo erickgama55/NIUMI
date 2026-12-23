@@ -80,7 +80,7 @@ const HOME_ACTIONS={
  water:{page:"hidratacion",action:"Registra el agua o las bebidas que sí tomaste.",button:"Revisar hidratación"},
  movement:{page:"ejercicio",action:"Si hiciste actividad, puedes registrarla. No se asume que hayas estado inactivo.",button:"Revisar actividad"},
  sleep:{page:"sueno",action:"Añade tu registro de sueño cuando tengas el dato.",button:"Registrar sueño"},
- recovery:{page:"recuperacion",action:"Registra cómo te sientes físicamente si deseas hacerlo.",button:"Revisar recuperación"},
+ recovery:{page:"sueno",action:"Registra tu descanso si deseas hacerlo; la recuperación se refleja en Hoy y en tu sesión.",button:"Registrar descanso"},
  wellbeing:{page:"checkin",action:"Guarda tu percepción personal y cierra la revisión del día.",button:"Cerrar revisión"}
 };
 /** Home checklist: only unresolved areas become optional shortcuts. */
