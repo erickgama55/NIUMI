@@ -65,6 +65,52 @@ assert.equal(state.uploaded.length, 1);
 assert.equal(state.inbox.length, 1);
 assert.equal(state.cursor, "page-1");
 
+// Active epoch v2: sequence and generation identity travel together.
+const activeEpochId = "b".repeat(64);
+const activeEpochSequence = 2;
+const activeEpochRow = { ...row, epochId: activeEpochId };
+const epochState = { pending: [row, activeEpochRow], inbox: [], cursor: null, uploaded: [] };
+const epochRemoteDocs = new Map();
+const epochLocal = {
+  async listPending(_profileId, limit) { return epochState.pending.slice(0, limit); },
+  async markUploaded(profileId, opId, documentId) {
+    epochState.uploaded.push({ profileId, opId, documentId });
+    epochState.pending = epochState.pending.filter(item => item.opId !== opId);
+  },
+  async getCursor() { return epochState.cursor; },
+  async acceptInboxAndCursor(_profileId, rows, cursor) {
+    epochState.inbox.push(...rows);
+    epochState.cursor = cursor;
+  }
+};
+const epochRemote = {
+  async createIfAbsent(_profileId, documentId, data) {
+    if (!epochRemoteDocs.has(documentId)) epochRemoteDocs.set(documentId, structuredClone(data));
+    return epochRemoteDocs.get(documentId);
+  },
+  async listPage(_profileId, cursor) {
+    if (cursor === null) return {
+      documents: [...epochRemoteDocs].map(([documentId, data]) => ({ documentId, data })),
+      nextCursor: "epoch-page-1"
+    };
+    return { documents: [], nextCursor: null };
+  }
+};
+const epochResult = await syncFamilyVaultOnce({
+  profileId: "erick", local: epochLocal, remote: epochRemote,
+  activeEpoch: { manifest: { epochId: activeEpochId, epochSequence: activeEpochSequence, profileIds: ["erick"] } }
+});
+assert.equal(epochResult.uploaded, 1);
+assert.equal(epochResult.quarantinedUploads, 1, "epoch-less legacy rows must not be uploaded as v2");
+assert.equal(epochResult.downloaded, 1);
+assert.equal(epochState.inbox[0].epoch, activeEpochSequence);
+assert.equal(epochState.inbox[0].epochSequence, activeEpochSequence);
+assert.equal(epochState.inbox[0].epochId, activeEpochId);
+const [epochDocument] = [...epochRemoteDocs.values()];
+assert.equal(epochDocument.epoch, activeEpochSequence);
+assert.equal(epochDocument.epochSequence, activeEpochSequence);
+assert.equal(epochDocument.epochId, activeEpochId);
+
 // A retry is idempotent: no pending upload remains and inbox does not duplicate.
 remote.listPage = async (_profileId, cursor) => cursor === null
   ? { documents: [...remoteDocs].map(([documentId, data]) => ({ documentId, data })), nextCursor: "page-1" }
