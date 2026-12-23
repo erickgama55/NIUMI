@@ -1,6 +1,6 @@
 # NIÚMI 3.0 — matriz de validación de Firestore Rules
 
-Estas pruebas deben ejecutarse con Firebase Emulator Suite o en un proyecto de pruebas antes de producción. No se han ejecutado todavía en esta entrega.
+Estas pruebas se ejecutan con Firebase Emulator Suite en CI (proyecto `demo-*`, sin producción). La suite de transporte de época v2 vive en `tests/firebase-emulator-family-vault-transport.mjs`; diseño y límites en `docs/FIRESTORE-EPOCH-RULES-V2.md`. **No desplegar reglas hasta decisión explícita de Erick.**
 
 | Actor | Operación | Resultado esperado |
 |---|---|---|
@@ -66,3 +66,35 @@ Las reglas de usuario se limitan intencionalmente a `records`, `preferences` y `
 | Cualquier usuario | Publicar email, UID, nombre real o campos extra en alias público | Denegado por esquema estricto |
 
 El documento público `rankAliases/{aliasKey}` no contiene UID, correo ni identificador de perfil. La relación de propiedad queda en `users/{uid}/rankProfiles/{profileId}`, accesible solo al UID autenticado. La reserva, publicación y cambio de alias deben ejecutarse como una única transacción Firestore. La puntuación competitiva todavía no se escribe en esta colección ni se confía al cliente.
+
+
+## Family Vault — transporte de época v2 (emulador)
+
+Cubierto por `tests/firebase-emulator-family-vault-transport.mjs` (permitir/denegar):
+
+| Actor | Operación | Resultado esperado |
+|---|---|---|
+| Miembro activo verificado, sin head de época | Crear/leer/listar sobre v1 propio | Permitido |
+| Miembro activo verificado, sin head | Crear sobre v2 | Denegado |
+| Otro miembro o admin | Leer/escribir operaciones, manifiesto o head de otra cuenta | Denegado |
+| Sin membresía, correo no verificado, revocado o anónimo | Leer/escribir bajo su propio UID | Denegado |
+| Miembro | Sobre con campos extra, esquema 3, perfil/recordId que no coincide, cipher/IV/base64 inválidos, >700 000 caracteres, fecha no ISO, ID inválido | Denegado |
+| Miembro | Actualizar o borrar operación/manifiesto/head; rutas no declaradas | Denegado |
+| Miembro | Publicar manifiesto génesis válido; manifiesto con campos extra, autenticador inválido, predecesor en secuencia 1, sin `owner`, >129 perfiles | Permitido / Denegado |
+| Miembro | Head génesis secuencia 1 con manifiesto coincidente (o lote atómico manifiesto+head) | Permitido |
+| Miembro | Head que salta el génesis, apunta a manifiesto ausente, reescritura sin cambio, listar heads | Denegado |
+| Miembro con head publicado | Subir sobre v1 (downgrade), v2 de época vieja/forjada/futura, v2 sin `epochId`, v2 de perfil fuera del manifiesto | Denegado |
+| Miembro con head publicado | Subir v2 de la época actual y perfil del manifiesto | Permitido |
+| Miembro | Crecer perfiles en la misma época (superconjunto estricto, identidad de época inmutable) | Permitido |
+| Miembro | Encoger, sustituir o re-publicar el mismo conjunto de perfiles; crecer cambiando `restoreFingerprint`/`createdAt` | Denegado |
+| Miembro sin head | Publicar manifiesto de secuencia >1 | Denegado |
+| Miembro con head | Publicar manifiesto de otra bóveda, secuencia futura lejana o histórica (backfill) | Denegado |
+| Miembro | Head génesis apuntando a manifiesto malformado preexistente | Denegado |
+| Miembro | Colar una subida v1 en el lote atómico que publica el head génesis | Denegado (lote completo) |
+| Miembro | Avanzar época secuencia +1 con predecesor correcto | Permitido |
+| Miembro | Downgrade de head, salto de secuencia, bifurcación (predecesor incorrecto), cambiar `vaultId` | Denegado |
+| Miembro revocado tras publicar | Leer operación/manifiesto/head o subir v2 | Denegado de inmediato |
+
+Las reglas no pueden verificar el HMAC del manifiesto ni el autenticador de
+época de la operación, ni el contenido cifrado: eso lo verifica el cliente
+antes de aplicar. Ver `docs/FIRESTORE-EPOCH-RULES-V2.md`.
