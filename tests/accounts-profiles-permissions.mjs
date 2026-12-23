@@ -168,5 +168,5 @@ assert.doesNotMatch(app, /prompt\("[^"]*(PIN maestro|contraseña)[^"]*"\)/i, "se
 assert.match(app, /askSecret\(/);
 assert.match(app, /purgeTransientProfileState\(\);\s*\n\s*activeProfileId=profileId;/);
 const sw = await readFile(new URL("../sw.js", import.meta.url), "utf8");
-assert.match(sw, /const cacheable=!url\.search&&FILES\.includes\(url\.pathname\);/);
+assert.match(sw, /const precached=FILES\.includes\(url\.pathname\);[\s\S]*cache\.put\(url\.pathname/);
 console.log("PASS: accounts, profiles and permissions (PIN policy, rename/rotate/remove, logout cleanup, SW cache)");
