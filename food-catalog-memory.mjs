@@ -3,8 +3,9 @@
 import { foodIdentityMatches, findCompatibleFoodCatalogEntries } from "./food-identity.mjs";
 
 const SNAPSHOT_FIELDS = ["food","name","brand","state","preparation","portion","calories","protein","carbs","fat","fiber","sodium","source","nutritionSource","sourceType","sourceReference","sourceReferenceUrl","nutritionBasis"];
-const snapshotCatalogFood = data => Object.fromEntries(SNAPSHOT_FIELDS.map(key => [key, data?.[key] ?? null]));
-const sameSnapshot = (a,b) => JSON.stringify(snapshotCatalogFood(a)) === JSON.stringify(snapshotCatalogFood(b));
+const stableStringify = value => value && typeof value === "object" ? (Array.isArray(value) ? "["+value.map(stableStringify).join(",")+"]" : "{"+Object.keys(value).sort().map(key=>JSON.stringify(key)+":"+stableStringify(value[key])).join(",")+"}") : JSON.stringify(value);
+const snapshotCatalogFood = data => JSON.parse(JSON.stringify(data || {}));
+const sameSnapshot = (a,b) => stableStringify(a) === stableStringify(snapshotCatalogFood(b));
 
 export function createFoodCatalogMemory({ profileId, foodIdentity, catalogEntry, confirmedAt = new Date().toISOString() } = {}) {
   if (!profileId || !foodIdentity?.foodId || !foodIdentity?.foodName || !catalogEntry?.id || !catalogEntry?.data) return { ok:false, code:"MEMORY_INPUT_INVALID" };
