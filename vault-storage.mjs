@@ -46,7 +46,7 @@ export class VaultStorageService {
   allPreferences() { return this.repository.getAll('preferences'); }
   allOutbox() { return this.repository.getAll('outbox'); }
 
-  async applyProfileMutation({puts=[],deletes=[],localCausalUpdate=null,localCausalUpdates=null}={}) {
+  async applyProfileMutation({puts=[],deletes=[],metaPuts=[],localCausalUpdate=null,localCausalUpdates=null}={}) {
     if(!Array.isArray(puts)||!Array.isArray(deletes)) throw new TypeError("Mutación de perfil inválida.");
     for(const entry of puts) {
       if(!["records","preferences","outbox"].includes(entry?.kind)) throw new Error("Almacén de mutación no permitido.");
@@ -55,9 +55,9 @@ export class VaultStorageService {
       }
     }
     for(const entry of deletes) if(!["records","preferences","outbox"].includes(entry?.kind)) throw new Error("Almacén de eliminación no permitido.");
-    return this.repository.applyBatch({puts,deletes,localCausalUpdate,localCausalUpdates});
+    return this.repository.applyBatch({puts,deletes,metaPuts,localCausalUpdate,localCausalUpdates});
   }
-  async applyProfileMutationWithInbox({puts=[],deletes=[],inboxUpdate,causalStateUpdate}={}) {
+  async applyProfileMutationWithInbox({puts=[],deletes=[],inboxUpdate,causalStateUpdate,expectedEpoch=null}={}) {
     if(!Array.isArray(puts)||!Array.isArray(deletes)) throw new TypeError("Mutación de perfil inválida.");
     for(const entry of puts) {
       if(!["records","preferences","outbox"].includes(entry?.kind)) throw new Error("Almacén de mutación no permitido.");
@@ -66,7 +66,7 @@ export class VaultStorageService {
       }
     }
     for(const entry of deletes) if(!["records","preferences","outbox"].includes(entry?.kind)) throw new Error("Almacén de eliminación no permitido.");
-    return this.repository.applyBatchWithInbox({puts,deletes,inboxUpdate,causalStateUpdate});
+    return this.repository.applyBatchWithInbox({puts,deletes,inboxUpdate,causalStateUpdate,expectedEpoch});
   }
   putOutbox(operation) {
     if (!operation || typeof operation.opId !== "string" || operation.kind !== "family-outbox-v1" || operation.familyEncrypted !== true || !operation.packet) {

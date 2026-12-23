@@ -48,12 +48,17 @@ export function createIndexedDbFamilyVaultInboxAdapter(db) {
       await done;
       return row?.value ?? null;
     },
-    async acceptInboxAndCursor(profileId,rows,cursor,expectedCursor) {
+    async acceptInboxAndCursor(profileId,rows,cursor,expectedCursor,expectedEpochId=null) {
       assertProfile(profileId);
       if (!Array.isArray(rows) || rows.length > 100) throw new Error("Lote de inbox inválido.");
       if (cursor !== null && cursor !== undefined &&
           (typeof cursor !== "string" || cursor.length > 2048)) throw new Error("Cursor inválido.");
-      for (const row of rows) assertInboxRow(profileId,row);
+      for (const row of rows) {
+        assertInboxRow(profileId,row);
+        if (expectedEpochId!==null&&row.epochId!==expectedEpochId) {
+          throw new Error("El inbox rechazó una operación de época antigua o sin época.");
+        }
+      }
       const tx=db.transaction([STORE,META],"readwrite"),done=transactionDone(tx);
       const inbox=tx.objectStore(STORE),meta=tx.objectStore(META);
       try {
@@ -73,7 +78,7 @@ export function createIndexedDbFamilyVaultInboxAdapter(db) {
           // Ignore local processing metadata when comparing immutable remote identity.
           // Re-delivery after processing must preserve the terminal inbox status.
           const remoteIdentity=row=>({opId:row?.opId,profileId:row?.profileId,kind:row?.kind,
-            familyEncrypted:row?.familyEncrypted,packet:row?.packet,createdAt:row?.createdAt});
+            familyEncrypted:row?.familyEncrypted,packet:row?.packet,createdAt:row?.createdAt,epochId:row?.epochId??null});
           if (existing && stable(remoteIdentity(existing))!==stable(remoteIdentity(stored))) {
             try { tx.abort(); } catch {}
             throw new Error("Colisión de identidad de operación en el inbox.");

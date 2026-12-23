@@ -60,7 +60,7 @@ function assertOperation(operation,profileId) {
  * The returned operations are in-memory only and must be passed directly to
  * a future atomic apply-and-ack transaction.
  */
-export async function authenticateFamilyVaultInboxRows({profileId,rows,profileKey}) {
+export async function authenticateFamilyVaultInboxRows({profileId,rows,profileKey,activeEpoch=null,epochOperationVerifier=null}) {
   if(typeof profileId!=="string"||!PROFILE_ID.test(profileId)) throw new Error("Perfil inválido.");
   if(!profileKey) throw new Error("El perfil debe estar desbloqueado para autenticar el inbox.");
   if(!Array.isArray(rows)||rows.length>100) throw new Error("Lote de inbox inválido.");
@@ -71,10 +71,27 @@ export async function authenticateFamilyVaultInboxRows({profileId,rows,profileKe
        row.familyEncrypted!==true||typeof row.opId!=="string"||!row.packet) {
       throw new Error("El inbox contiene un sobre de otro perfil o sin cifrado.");
     }
+    if(activeEpoch) {
+      if(!activeEpoch.manifest?.profileIds?.includes(profileId)) {
+        throw new Error("El perfil no pertenece a la época activa; operación en cuarentena.");
+      }
+      if(row.epochId!==activeEpoch.manifest.epochId) {
+        throw new Error("Operación de una época antigua o sin época; rechazada antes de la cola de aplicación.");
+      }
+      if(typeof epochOperationVerifier!=="function") {
+        throw new Error("La época activa requiere verificador criptográfico de operaciones.");
+      }
+    }
     if(seen.has(row.opId)) throw new Error("El inbox contiene una operación repetida.");
     seen.add(row.opId);
     const operation=await decryptFamilyProfileValue(profileId,"outbox",row.opId,row.packet,profileKey);
     assertOperation(operation,profileId);
+    if(activeEpoch) {
+      if(operation.epochId!==activeEpoch.manifest.epochId) {
+        throw new Error("La operación descifrada pertenece a una época antigua; rechazada.");
+      }
+      await epochOperationVerifier(operation);
+    }
     if(await physicalOperationId(profileId,operation.opId)!==row.opId) {
       throw new Error("La identidad de la operación no coincide con el sobre cifrado.");
     }
@@ -90,5 +107,6 @@ export const FAMILY_VAULT_INBOX_AUTHENTICATION=Object.freeze({
   validatesCausalMetadata:true,
   persistsPlaintext:false,
   appliesDomainMutation:false,
-  acknowledgesInbox:false
+  acknowledgesInbox:false,
+  epochFencingWhenActiveEpochSupplied:true
 });
