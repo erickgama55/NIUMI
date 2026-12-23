@@ -14,10 +14,11 @@
  *
  * Transport only: downloaded packets land in the local inbox. Applying them
  * to domain data (authenticateInboxRows + causal conflict decision +
- * commitInboxMutation) is a separate stage that still depends on the causal
- * frontier work (#196/#199, not in main). Do not enable this in the app
- * until that apply stage and the Firestore rules deployment are decided
- * explicitly; see docs/FAMILY-VAULT-ROTATION-BACKUP-TRANSPORT.md.
+ * commitInboxMutation) is a separate stage that is not wired yet, even
+ * though the causal frontier (#196+#199) is now in main. Do not enable
+ * this in the app until that apply stage and the Firestore rules
+ * deployment are decided explicitly; see
+ * docs/FAMILY-VAULT-ROTATION-BACKUP-TRANSPORT.md.
  */
 import { createFamilyVaultSyncLocalAdapter } from "./family-vault-sync-local-adapter.mjs";
 import { createFirestoreFamilyVaultRemoteAdapter } from "./firestore-family-vault-remote-adapter.mjs";

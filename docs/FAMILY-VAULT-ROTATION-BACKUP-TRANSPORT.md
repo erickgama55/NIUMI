@@ -100,10 +100,11 @@ Añadido por esta auditoría, desactivado:
 
 Falta para activar (en orden, ninguno hecho aquí):
 
-1. Aplicación del inbox con decisión causal: la frontera causal atómica es
-   la cadena #196/#199/#197, aún sin fusionar. Sin ella, aplicar operaciones
-   remotas concurrentes puede sobrescribir ediciones locales sin conflicto.
-   El coordinador se limita a transportar por esa razón.
+1. Aplicación del inbox con decisión causal: la frontera causal atómica
+   (#196+#199) ya está en main desde el 2026-12-22, pero la etapa que
+   aplica el inbox usándola aún no está cableada. Sin esa etapa, aplicar
+   operaciones remotas concurrentes puede sobrescribir ediciones locales
+   sin conflicto. El coordinador se limita a transportar por esa razón.
 2. Cableado en `app.js`: importar el coordinador tras un flag apagado,
    desestructurar `query/orderBy/startAfter/limit/documentId` del SDK,
    disparadores (desbloqueo/online/manual), estado en UI y precache en
@@ -136,7 +137,8 @@ Qué lo bloquea exactamente hoy:
    esas reglas hoy dejaría a los usuarios sin bóveda sin sincronizar.
 4. Su propio cuerpo lo declara bloqueado hasta integrar el sobre cifrado en
    runtime/outbox con pruebas de ida y vuelta; el punto 13 muestra que la
-   aplicación causal aún no está en main.
+   etapa de aplicación del inbox aún no está cableada, aunque la frontera
+   causal (#196+#199) ya está en main.
 
 Cómo desbloquearlo sin activar reglas de producción:
 
