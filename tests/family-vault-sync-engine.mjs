@@ -55,7 +55,7 @@ const remote = {
   }
 };
 
-const result = await syncFamilyVaultOnce({ profileId: "erick", local, remote });
+const result = await syncFamilyVaultOnce({ profileId: "erick", local, remote, epoch: 1 });
 assert.deepEqual(
   { uploaded: result.uploaded, downloaded: result.downloaded, nextCursor: result.nextCursor },
   { uploaded: 1, downloaded: 1, nextCursor: "page-1" }
@@ -69,7 +69,7 @@ assert.equal(state.cursor, "page-1");
 remote.listPage = async (_profileId, cursor) => cursor === null
   ? { documents: [...remoteDocs].map(([documentId, data]) => ({ documentId, data })), nextCursor: "page-1" }
   : { documents: [], nextCursor: null };
-const retry = await syncFamilyVaultOnce({ profileId: "erick", local, remote });
+const retry = await syncFamilyVaultOnce({ profileId: "erick", local, remote, epoch: 1 });
 assert.equal(retry.uploaded, 0);
 assert.equal(retry.downloaded, 1);
 assert.equal(state.inbox.length, 1);
@@ -84,12 +84,12 @@ const lateOperation = {
   createdAt: "2026-12-01T08:00:00.000Z"
 };
 const latePacket = await encryptFamilyProfileValue("erick", "outbox", latePhysicalId, lateOperation, profileKey);
-const lateRow = { opId: latePhysicalId, profileId: "erick", kind: "family-outbox-v1",
+const lateRow = { opId: latePhysicalId, profileId: "erick", epoch: 1, kind: "family-outbox-v1",
   familyEncrypted: true, packet: latePacket, createdAt: lateOperation.createdAt };
 const { createFamilyVaultRemoteEnvelope } = await import("../family-vault-remote-transport.mjs");
 const lateEnvelope = await createFamilyVaultRemoteEnvelope(lateRow);
 remoteDocs.set(lateEnvelope.documentId, lateEnvelope.data);
-const lateRetry = await syncFamilyVaultOnce({ profileId: "erick", local, remote });
+const lateRetry = await syncFamilyVaultOnce({ profileId: "erick", local, remote, epoch: 1 });
 assert.equal(lateRetry.downloaded, 2, "A full rescan must include both the old row and the late-arriving older timestamp.");
 assert.equal(state.inbox.length, 2, "Late arrivals must be accepted idempotently without losing earlier rows.");
 
@@ -119,10 +119,10 @@ const crashRemote={
   },
   async listPage(){return {documents:[],nextCursor:null};}
 };
-await assert.rejects(()=>syncFamilyVaultOnce({profileId:"erick",local:crashLocal,remote:crashRemote}),/acknowledgement failure/);
+await assert.rejects(()=>syncFamilyVaultOnce({profileId:"erick",local:crashLocal,remote:crashRemote,epoch:1}),/acknowledgement failure/);
 assert.equal(crashRemoteDocs.size,1,"Remote immutable write must remain available after local ack failure.");
 assert.equal(crashState.pending.length,1,"Failed local acknowledgement must preserve the outbox row for retry.");
-const recovered=await syncFamilyVaultOnce({profileId:"erick",local:crashLocal,remote:crashRemote});
+const recovered=await syncFamilyVaultOnce({profileId:"erick",local:crashLocal,remote:crashRemote,epoch:1});
 assert.equal(recovered.uploaded,1);
 assert.equal(createAttempts,2,"Retry must re-confirm the existing immutable remote document.");
 assert.equal(crashState.pending.length,0,"Successful retry must finally acknowledge the outbox row.");
@@ -140,7 +140,7 @@ const collisionRemote = {
   async listPage() { return { documents: [], nextCursor: null }; }
 };
 await assert.rejects(
-  () => syncFamilyVaultOnce({ profileId: "erick", local: collisionLocal, remote: collisionRemote }),
+  () => syncFamilyVaultOnce({ profileId: "erick", local: collisionLocal, remote: collisionRemote, epoch: 1 }),
   /no coincide/
 );
 assert.equal(FAMILY_VAULT_SYNC_ENGINE.remoteWrites, "immutable-create-if-absent");
@@ -152,7 +152,7 @@ const foreignLocal = { ...local, async listPending() { return [{ ...row, profile
 let wrote = false;
 const guardedRemote = { ...remote, async createIfAbsent() { wrote = true; }, async listPage() { return { documents: [], nextCursor: null }; } };
 await assert.rejects(
-  () => syncFamilyVaultOnce({ profileId: "erick", local: foreignLocal, remote: guardedRemote }),
+  () => syncFamilyVaultOnce({ profileId: "erick", local: foreignLocal, remote: guardedRemote, epoch: 1 }),
   /otro perfil/
 );
 assert.equal(wrote, false);
@@ -180,7 +180,7 @@ const delayedRemote = {
   }
 };
 await assert.rejects(
-  () => syncFamilyVaultOnce({ profileId: "erick", local: raceLocal, remote: delayedRemote }),
+  () => syncFamilyVaultOnce({ profileId: "erick", local: raceLocal, remote: delayedRemote, epoch: 1 }),
   /stale cursor rejected/
 );
 assert.equal(raceState.cursor, "newer-page");
@@ -219,7 +219,7 @@ const concurrentRemote = {
           createdAt: "2026-11-01T08:00:00.000Z"
         };
         const concurrentPacket = await encryptFamilyProfileValue("erick", "outbox", concurrentPhysicalId, concurrentOperation, profileKey);
-        const concurrentRow = { opId: concurrentPhysicalId, profileId: "erick", kind: "family-outbox-v1",
+        const concurrentRow = { opId: concurrentPhysicalId, profileId: "erick", epoch: 1, kind: "family-outbox-v1",
           familyEncrypted: true, packet: concurrentPacket, createdAt: concurrentOperation.createdAt };
         const concurrentEnvelope = await createFamilyVaultRemoteEnvelope(concurrentRow);
         concurrentDocs.set(concurrentEnvelope.documentId, concurrentEnvelope.data);
@@ -232,10 +232,10 @@ const concurrentRemote = {
     throw new Error("Unexpected concurrent test cursor.");
   }
 };
-const firstConcurrent = await syncFamilyVaultOnce({profileId:"erick",local:concurrentLocal,remote:concurrentRemote});
+const firstConcurrent = await syncFamilyVaultOnce({profileId:"erick",local:concurrentLocal,remote:concurrentRemote,epoch:1});
 assert.equal(firstConcurrent.scanExhausted,true);
 assert.equal(firstConcurrent.completeScan,undefined);
-const secondConcurrent = await syncFamilyVaultOnce({profileId:"erick",local:concurrentLocal,remote:concurrentRemote});
+const secondConcurrent = await syncFamilyVaultOnce({profileId:"erick",local:concurrentLocal,remote:concurrentRemote,epoch:1});
 assert.equal(secondConcurrent.downloaded,2,"The next full rescan must recover a write missed behind the active page cursor.");
 assert.equal(concurrentState.inbox.length,2);
 console.log("NIÚMI family-vault sync engine: PASS");
