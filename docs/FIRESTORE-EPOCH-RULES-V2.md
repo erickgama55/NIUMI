@@ -131,3 +131,8 @@ Everything not listed is denied.
   `vaultId` swap in rules would let any account credential hijack the
   fence. (2) A fresh UID cannot import an epoch above sequence 1 (genesis
   is sequence 1 only), so account migration needs the same handoff design.
+
+
+## Alias numérico del transporte
+
+En cada sobre v2, `epoch` y `epochSequence` son enteros positivos idénticos. Ambos deben coincidir con `head.epochSequence`, y `epochId` debe coincidir con `head.epochId`. El identificador del documento también incorpora `epochSequence` y `epochId`; un valor numérico discordante se rechaza antes de aceptar el paquete.
