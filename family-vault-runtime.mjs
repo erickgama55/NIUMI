@@ -229,6 +229,7 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
         for(const entry of mappedPuts) tx.objectStore(entry.store).put(entry.row);
         for(const entry of mappedDeletes) tx.objectStore(entry.store).delete(entry.id);
         await refreshMarkerCounts(tx);
+        if(purgeProfileId) { const clockStore=tx.objectStore("profileVaultClocks"); for(const key of purgeClockKeys) clockStore.delete(key); }
         await done;
       } catch(error) {
         try{tx.abort();}catch{}
@@ -353,7 +354,7 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
         throw (error&&error.message!=="Transaction aborted")?error:((doneError&&doneError.message!=="Transaction aborted")?doneError:(tx.error||error));
       }
     },
-    async applyBatchWithMeta({puts=[],deletes=[],metaPuts=[],purgeProfileId=null,expectedEpochFingerprint=null}={}) {
+    async applyBatchWithMeta({puts=[],deletes=[],metaPuts=[],purgeProfileId=null,purgeClockKeys=[],expectedEpochFingerprint=null}={}) {
       if(!Array.isArray(metaPuts)||metaPuts.some(entry=>!["familyVaultCutover","familyVaultActive",FAMILY_VAULT_EPOCH_META_ID].includes(entry?.id)||!entry.value)) {
         throw new Error("Metadatos familiares no permitidos.");
       }
@@ -827,6 +828,7 @@ export class FamilyVaultRuntime {
     const counts={records:records.length-deletes.filter(d=>d.kind==="records").length,
       preferences:preferences.length-deletes.filter(d=>d.kind==="preferences").length,
       outbox:outbox.length-deletes.filter(d=>d.kind==="outbox").length};
+    const purgeClockKeys=await Promise.all([...records.filter(row=>row?.profileId===profileId&&typeof row.logicalId==="string").map(row=>familyVaultClockKey(profileId,"record:"+row.logicalId)),...preferences.filter(row=>String(row?.key||"").startsWith("profile:"+profileId+":")).map(row=>familyVaultClockKey(profileId,"preference:"+row.key))]);
     const profileIds=["owner",...result.state.profiles.map(profile=>profile.id)].sort();
     const updatedAt=new Date().toISOString();
     // Removing a profile shrinks the manifest set, which the protocol only
@@ -848,6 +850,7 @@ export class FamilyVaultRuntime {
       puts:[{kind:"preferences",item:{key:"_familyAccessState",value:result.state,updatedAt}}],
       deletes,
       purgeProfileId:profileId,
+      purgeClockKeys,
       expectedEpochFingerprint:this.epoch?this.epoch.fingerprint:"",
       metaPuts:[
         {id:META_CUTOVER,value:{...cutover,profileIds,counts,updatedAt}},
