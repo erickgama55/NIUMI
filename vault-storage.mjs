@@ -46,7 +46,7 @@ export class VaultStorageService {
   allPreferences() { return this.repository.getAll('preferences'); }
   allOutbox() { return this.repository.getAll('outbox'); }
 
-  async applyProfileMutation({puts=[],deletes=[]}={}) {
+  async applyProfileMutation({puts=[],deletes=[],metaPuts=[]}={}) {
     if(!Array.isArray(puts)||!Array.isArray(deletes)) throw new TypeError("Mutación de perfil inválida.");
     for(const entry of puts) {
       if(!["records","preferences","outbox"].includes(entry?.kind)) throw new Error("Almacén de mutación no permitido.");
