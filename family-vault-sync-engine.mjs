@@ -22,8 +22,9 @@ function assertRemote(remote){for(const method of ["createIfAbsent","listPage"])
  * durable high-water cursor. Duplicate inbox delivery is idempotent. The
  * local cursor remains an atomic compare-and-set token for concurrent scans.
  */
-export async function syncFamilyVaultOnce({profileId,local,remote,limit=50}){
+export async function syncFamilyVaultOnce({profileId,local,remote,epoch,limit=50}){
  assertProfileId(profileId);assertLimit(limit);assertLocal(local);assertRemote(remote);
+ if(!Number.isInteger(epoch)||epoch<1)throw new Error("Época de bóveda remota inválida.");
  const pending=await local.listPending(profileId,limit);
  if(!Array.isArray(pending)||pending.length>limit)throw new Error("La cola local devolvió un lote inválido.");
  let uploaded=0;
@@ -43,7 +44,7 @@ export async function syncFamilyVaultOnce({profileId,local,remote,limit=50}){
   if(page.documents.length===0)break;
   if(typeof page.nextCursor!=="string"||page.nextCursor===remoteCursor)throw new Error("La página remota no avanzó su cursor; se detuvo el escaneo.");
   const rows=[];
-  for(const document of page.documents)rows.push(await validateFamilyVaultRemoteEnvelope(document?.documentId,document?.data,profileId));
+  for(const document of page.documents)rows.push(await validateFamilyVaultRemoteEnvelope(document?.documentId,document?.data,profileId,{expectedEpoch:epoch}));
   await local.acceptInboxAndCursor(profileId,rows,page.nextCursor,expectedCursor??null);
   expectedCursor=page.nextCursor;lastDurableCursor=page.nextCursor;
   downloaded+=rows.length;remoteCursor=page.nextCursor;
