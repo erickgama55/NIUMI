@@ -49,4 +49,54 @@ const inconsistent = structuredClone(nutrition);
 inconsistent.totals = { ...inconsistent.totals, calories: inconsistent.totals.calories + 50 };
 assert.equal(createMealNutritionCalculation({ profileId: "perfil-a", description, nutrition: inconsistent }), null);
 
+// Edición manual de totales tras calcular: mandan los valores de la persona
+// y el desglose se descarta; jamás queda un snapshot que contradiga los
+// totales guardados ni se sobrescribe la edición en silencio.
+const manualForm = { food: description, meal: "Desayuno", calories: "500", protein: "30", carbs: "5", fat: "20" };
+const manual = attachMealNutritionCalculation(manualForm, calculation, { profileId: "perfil-a", description });
+assert.equal(manual.calories, "500");
+assert.equal(manual.protein, "30");
+assert.equal(manual.nutritionCalculation, undefined);
+// Persistencia: tras guardar y recargar (JSON), sigue sin desglose y el
+// resumen diario suma los totales manuales, no los calculados.
+const manualRecord = { id: "meal-manual", kind: "nutricion", profileId: "perfil-a", createdAt: now.toISOString(), data: JSON.parse(JSON.stringify(manual)) };
+assert.equal(manualRecord.data.nutritionCalculation, undefined);
+assert.equal(summarizeDailyNutrition([manualRecord], { profileId: "perfil-a", now }).totals.calories.value, 500);
+
+// Editar un registro existente cambiando solo un total: mismo resultado,
+// aunque el snapshot guardado siga atado a la misma descripción.
+const editedTotals = attachMealNutritionCalculation(
+  { food: description, calories: String(nutrition.totals.calories), protein: "99", carbs: String(nutrition.totals.carbs), fat: String(nutrition.totals.fat) },
+  data.nutritionCalculation, { profileId: "perfil-a", description });
+assert.equal(editedTotals.protein, "99");
+assert.equal(editedTotals.nutritionCalculation, undefined);
+
+// Vaciar los campos también es edición manual: no resucitan los calculados.
+const cleared = attachMealNutritionCalculation({ food: description, calories: "", protein: "", carbs: "", fat: "" }, calculation, { profileId: "perfil-a", description });
+assert.equal(cleared.calories, "");
+assert.equal(cleared.nutritionCalculation, undefined);
+
+// Totales del formulario iguales a los calculados (como quedan al calcular o
+// al abrir un registro para editar sin tocar macros): el snapshot se conserva.
+const untouched = attachMealNutritionCalculation(
+  { food: description, calories: String(nutrition.totals.calories), protein: String(nutrition.totals.protein), carbs: String(nutrition.totals.carbs), fat: String(nutrition.totals.fat) },
+  data.nutritionCalculation, { profileId: "perfil-a", description });
+assert.deepEqual(untouched.nutritionCalculation, calculation);
+assert.equal(untouched.calories, nutrition.totals.calories);
+
+// Un snapshot obsoleto que viniera dentro de `data` no sobrevive al guardar,
+// aunque no haya cálculo vigente que adjuntar.
+const smuggled = attachMealNutritionCalculation({ food: "Otra comida", calories: "999", nutritionCalculation: calculation }, null, { profileId: "perfil-a", description: "Otra comida" });
+assert.equal(smuggled.calories, "999");
+assert.equal(smuggled.nutritionCalculation, undefined);
+
+// Snapshot alterado: si el desglose ya no suma los totales del snapshot, no
+// se re-adjunta ni impone sus totales al registro.
+const tampered = structuredClone(calculation);
+tampered.totals = { ...tampered.totals, calories: 9999 };
+assert.equal(isMealNutritionCalculationCurrent(tampered, { profileId: "perfil-a", description }), false);
+const tamperedAttach = attachMealNutritionCalculation({ food: description, calories: "300" }, tampered, { profileId: "perfil-a", description });
+assert.equal(tamperedAttach.calories, "300");
+assert.equal(tamperedAttach.nutritionCalculation, undefined);
+
 console.log("NIÚMI meal nutrition integration: PASS");

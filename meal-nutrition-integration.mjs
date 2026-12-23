@@ -39,20 +39,39 @@ export function createMealNutritionCalculation({ profileId, description, nutriti
 }
 
 export function isMealNutritionCalculationCurrent(calculation, { profileId, description } = {}) {
-  return !!calculation
-    && calculation.status === "calculated"
-    && String(calculation.profileId || "") === String(profileId || "")
-    && calculation.description === description
-    && MACROS.every(key => number(calculation.totals?.[key]) !== null);
+  if (!calculation
+    || calculation.status !== "calculated"
+    || String(calculation.profileId || "") !== String(profileId || "")
+    || calculation.description !== description
+    || !Array.isArray(calculation.items) || !calculation.items.length
+    || calculation.items.some(item => !item?.catalogFoodId || number(item.grams) === null || MACROS.some(key => number(item.nutrients?.[key]) === null))
+    || MACROS.some(key => number(calculation.totals?.[key]) === null || number(calculation.totals[key]) < 0)) return false;
+  // El desglose persistido debe seguir sumando los totales del snapshot; un
+  // snapshot alterado o corrupto (importación, sincronización) no se re-adjunta.
+  return MACROS.every(key => {
+    const sum = round(calculation.items.reduce((acc, item) => acc + Number(item.nutrients[key]), 0));
+    return Math.abs(sum - Number(calculation.totals[key])) <= 0.05;
+  });
 }
 
-// Devuelve una copia de `data` con los totales calculados y el snapshot.
-// Si el cálculo no corresponde a este perfil/descripción, devuelve `data`
-// intacto: un cálculo viejo o de otro perfil jamás se adjunta.
+// Devuelve una copia de `data` lista para persistir, con coherencia
+// totales↔desglose garantizada:
+// - Cálculo vigente y totales del formulario ausentes o iguales a los
+//   calculados: se adjuntan totales y snapshot.
+// - Totales editados a mano (cualquier campo presente que difiera del
+//   cálculo, incluido vaciarlo): mandan los valores manuales y el snapshot
+//   se descarta, para no guardar un desglose que ya no explica los totales
+//   ni sobrescribir en silencio la edición de la persona.
+// - Cálculo viejo, de otro perfil o inconsistente: nunca se adjunta, y un
+//   snapshot que viniera dentro de `data` tampoco sobrevive.
 export function attachMealNutritionCalculation(data = {}, calculation, { profileId, description } = {}) {
-  if (!isMealNutritionCalculationCurrent(calculation, { profileId, description })) return { ...data };
+  const { nutritionCalculation: _discarded, ...rest } = data;
+  if (!isMealNutritionCalculationCurrent(calculation, { profileId, description })) return rest;
+  const manuallyEdited = MACROS.some(key => key in rest
+    && (number(rest[key]) === null || Math.abs(number(rest[key]) - Number(calculation.totals[key])) > 0.01));
+  if (manuallyEdited) return rest;
   return {
-    ...data,
+    ...rest,
     ...Object.fromEntries(MACROS.map(key => [key, calculation.totals[key]])),
     nutritionCalculation: calculation
   };
