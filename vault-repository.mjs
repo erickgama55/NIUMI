@@ -51,7 +51,7 @@ export class EncryptedVaultRepository {
    * Atomically commits encrypted domain rows and advances one inbox row.
    * Inbox status is durable; packets are retained for audit/replay.
    */
-  async applyBatchWithInbox({puts=[],deletes=[],inboxUpdate,causalStateUpdate}={}) {
+  async applyBatchWithInbox({puts=[],deletes=[],inboxUpdate,causalStateUpdate,expectedEpoch=null}={}) {
     this.#assert();
     if(!Array.isArray(puts)||!Array.isArray(deletes)||typeof this.adapter.applyBatchWithInbox!=="function") {
       throw new Error("El adaptador no admite confirmación atómica del inbox.");
