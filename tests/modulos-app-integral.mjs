@@ -116,7 +116,8 @@ const precacheModules = [
   'personalization-engine', 'shopping-receiving',
   'training-session-execution', 'usda-foundation-foods',
   'weekly-food-summary', 'weekly-menu-engine', 'weekly-training-agenda',
-  'wellbeing-orchestrator', 'wellbeing-trend-guidance', 'wellbeing-trends'
+  'wellbeing-orchestrator', 'wellbeing-trend-guidance', 'wellbeing-trends',
+  'scientific-library', 'scientific-ui'
 ];
 for (const name of precacheModules) {
   assert.ok(sw.includes(`"/${name}.mjs"`), `sw.js must precache ${name}.mjs`);
