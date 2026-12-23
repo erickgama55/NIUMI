@@ -105,12 +105,15 @@ export function buildMuscleMap({ records = [], profileId = "owner", goal = "salu
     const detailed = Array.isArray(record.data?.exerciseSets) ? record.data.exerciseSets : [];
     if (detailed.length) {
       for (const entry of detailed) {
-        const sets = (entry.sets || []).filter((set) => Number(set.reps) > 0).length;
+        // La serie isométrica (segundos) también cuenta en el mapa.
+        const sets = (entry.sets || []).filter((set) =>
+          Number(set.reps) > 0 || Number(set.seconds) > 0).length;
         counted = addExercise(getExercise(entry.exerciseId) || exerciseByName(entry.name), sets) || counted;
       }
     } else if (Array.isArray(record.data?.exercises)) {
       for (const entry of record.data.exercises) {
-        const reps = Number(entry.reps);
+        // reps puede venir como "30s" en isométricos legados: cuenta igual.
+        const reps = Number.parseFloat(entry.reps);
         if (Number.isFinite(reps) && reps <= 0) continue;
         counted = addExercise(exerciseByName(entry.name), Number(entry.sets) || 0) || counted;
       }

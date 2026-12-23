@@ -1,11 +1,27 @@
 // UI de Entrenamiento: sesión de hoy sin saturar. Markup escapado con el
 // esc() de la app, igual que scientific-ui.mjs. El registro de series se
-// devuelve por callback; este módulo no toca almacenamiento ni perfiles.
+// devuelve por callback; este módulo no toca almacenamiento ni perfiles,
+// salvo el temporizador en vivo, que vive en sessionStorage con clave por
+// profileId (training-live.mjs) para sobrevivir a un bloqueo de pantalla
+// sin mezclarse entre perfiles.
+//
+// Flujo en vivo: al marcar una serie hecha arranca el descanso de la
+// prescripción (o avisa «sin descanso» dentro de una superserie) mostrando
+// el siguiente paso y su peso sugerido/objetivo. El temporizador se
+// recalcula desde su timestamp de fin, así que al volver de segundo plano
+// el restante es correcto; el aviso sonoro/vibración solo puede sonar con
+// la app abierta (se declara en la nota, no se promete pantalla bloqueada).
 
 import {
   EQUIPMENT, EQUIPMENT_PRESETS, SESSION_FOCUSES, TRAINING_PATTERNS,
   buildTrainingSession, getExercise, prescribeExercise, suggestLoad,
 } from "./training-catalog.mjs";
+import {
+  adjustTimer, buildLiveSequence, createLiveTimer, elapsedWorkSeconds,
+  formatClock, isTimerFinished, liveTimerStorageKey, nextPendingStep,
+  parseLiveTimer, pauseTimer, remainingSeconds, resumeTimer,
+  serializeLiveTimer, stepKey, supersetPartner, toggleSuperset,
+} from "./training-live.mjs";
 import { scientificWhyMarkup } from "./scientific-ui.mjs";
 import { buildDailyThread } from "./daily-thread.mjs";
 import { buildMuscleMap, muscleMapMarkup } from "./muscle-map.mjs";
@@ -25,6 +41,8 @@ const LEVELS = [
 const options = (items, selected, esc) => items.map(([value, label]) =>
   `<option value="${esc(value)}"${value === selected ? " selected" : ""}>${esc(label)}</option>`).join("");
 
+const isIsometric = (item) => item.exercise.measure === "seconds";
+
 export function trainingTodayMarkup(esc) {
   return `<article class="module-card training-today" id="trainingToday">
     <h3>Sesión de hoy</h3>
@@ -40,6 +58,8 @@ export function trainingTodayMarkup(esc) {
         <select id="trainingLevel">${options(LEVELS, "principiante", esc)}</select></div>
     </div>
     <p class="notice warn" id="trainingInjuryNotice" role="status" hidden></p>
+    <div id="trainingLiveHost" class="training-live-host" aria-live="polite"></div>
+    <p class="muted training-live-note">Temporizador en vivo: al marcar una serie hecha empieza tu descanso. En iPhone el aviso suena/vibra con la app abierta; si bloqueas el teléfono, al volver el tiempo restante estará correcto, pero no hay aviso en pantalla bloqueada.</p>
     <div id="trainingSessionHost" class="list-stack"><div class="empty-inline">Preparando tu sesión…</div></div>
     <div class="btn-row">
       <button class="btn btn-gold" id="trainingSaveSession" type="button">Guardar series hechas</button>
@@ -53,36 +73,64 @@ export function trainingTodayMarkup(esc) {
 
 function setRows(item, esc) {
   const { exercise, prescription, suggestion } = item;
-  return Array.from({ length: prescription.sets }, (_, index) => `
+  return Array.from({ length: prescription.sets }, (_, index) => {
+    const done = `<label class="training-set-done"><input type="checkbox" data-training-done aria-label="Serie ${index + 1} de ${esc(exercise.name)} hecha"> ${index + 1}</label>`;
+    const rir = `<label>RIR <input type="number" min="0" max="10" step="1" inputmode="numeric" data-training-rir
+        value="${prescription.rir[0]}" aria-label="Repeticiones en reserva serie ${index + 1} ${esc(exercise.name)}"></label>`;
+    if (isIsometric(item)) {
+      const target = suggestion.targetSeconds ?? prescription.seconds?.[0] ?? 20;
+      return `
+    <div class="training-set-row training-set-row-iso">
+      ${done}
+      <label>Segundos <input type="number" min="1" step="1" inputmode="numeric" data-training-seconds
+        value="${target}" aria-label="Segundos serie ${index + 1} ${esc(exercise.name)}"></label>
+      <button class="btn btn-outline training-live-start" type="button" data-training-live-start
+        aria-label="Iniciar serie ${index + 1} de ${esc(exercise.name)} por tiempo">Iniciar</button>
+      ${rir}
+    </div>`;
+    }
+    return `
     <div class="training-set-row">
-      <label class="training-set-done"><input type="checkbox" data-training-done aria-label="Serie ${index + 1} de ${esc(exercise.name)} hecha"> ${index + 1}</label>
+      ${done}
       <label>Peso <input type="number" min="0" step="any" inputmode="decimal" data-training-load
         value="${suggestion.loadKg ?? ""}" placeholder="${exercise.loadType === "peso_corporal" ? "—" : "kg"}"
         aria-label="Peso serie ${index + 1} ${esc(exercise.name)} (${esc(exercise.loadLabel)})"></label>
       <label>Reps <input type="number" min="1" step="1" inputmode="numeric" data-training-reps
         value="${suggestion.targetReps ?? prescription.reps[0]}" aria-label="Repeticiones serie ${index + 1} ${esc(exercise.name)}"></label>
-      <label>RIR <input type="number" min="0" max="10" step="1" inputmode="numeric" data-training-rir
-        value="${prescription.rir[0]}" aria-label="Repeticiones en reserva serie ${index + 1} ${esc(exercise.name)}"></label>
-    </div>`).join("");
+      ${rir}
+    </div>`;
+  }).join("");
 }
 
-function exerciseCard(item, index, esc) {
+function exerciseCard(item, index, esc, total = 0) {
   const { exercise, prescription, suggestion, substitutions } = item;
+  const iso = isIsometric(item);
   const loadLine = suggestion.loadKg != null
     ? `<b>${esc(suggestion.loadKg)} ${esc(exercise.loadLabel)}</b> sugeridos`
     : `<b>Sin peso inventado</b>`;
+  const dose = iso
+    ? `${prescription.sets} × ${prescription.seconds[0]}–${prescription.seconds[1]} s`
+    : `${prescription.sets} × ${prescription.reps[0]}–${prescription.reps[1]}`;
+  const objective = iso
+    ? `objetivo ${suggestion.targetSeconds ?? prescription.seconds[0]} segundos`
+    : `objetivo ${suggestion.targetReps ?? prescription.reps[0]} reps`;
   const subOptions = [exercise.id, ...substitutions].map((id) => {
     const other = getExercise(id);
     return other ? `<option value="${esc(id)}"${id === exercise.id ? " selected" : ""}>${esc(other.name)}</option>` : "";
   }).join("");
+  const hasNext = index < total - 1;
   return `<section class="training-exercise" data-training-slot="${index}" data-exercise-id="${esc(exercise.id)}">
     <div class="training-exercise-head">
-      <div><b>${esc(exercise.name)}</b>
+      <div><b>${esc(exercise.name)}</b> <span class="pill training-superset-badge" data-training-superset-badge hidden>Superserie</span>
       <small>${esc(TRAINING_PATTERNS[exercise.pattern])} · ${esc(exercise.primaryMuscles.join(", "))} · ${exercise.equipment.map((id) => esc(EQUIPMENT[id] || id)).join(" / ")}</small></div>
-      <span class="pill">${prescription.sets} × ${prescription.reps[0]}–${prescription.reps[1]}</span>
+      <span class="pill">${dose}</span>
     </div>
-    <p>${loadLine} · objetivo ${suggestion.targetReps ?? prescription.reps[0]} reps · esfuerzo RIR ${prescription.rir[0]}–${prescription.rir[1]} · descanso ${prescription.restSeconds} s</p>
+    <p>${loadLine} · ${objective} · esfuerzo RIR ${prescription.rir[0]}–${prescription.rir[1]} · descanso ${prescription.restSeconds} s</p>
     <p class="muted">${esc(suggestion.message)}</p>
+    <div class="btn-row training-superset-row">
+      <button class="btn btn-outline training-superset-btn" type="button" data-training-superset
+        aria-pressed="false"${hasNext ? "" : " hidden"}>Superserie con el siguiente</button>
+    </div>
     <label class="training-substitute">Cambiar por mismo patrón
       <select data-training-substitute aria-label="Sustituir ${esc(exercise.name)}">${subOptions}</select></label>
     <details class="scientific-why"><summary>Técnica y errores comunes</summary>
@@ -104,8 +152,23 @@ export function trainingSessionMarkup(session, esc, muscleMap = null) {
     ? `<p class="muted">Sesión ajustada por el hilo de hoy (${esc(adjustment.adjustmentReason || "fatiga registrada")}): una serie menos o esfuerzo más conservador. Es gestión de fatiga, heurística declarada; puedes hacer la sesión completa si te sientes bien.</p>`
     : "";
   const map = muscleMap || buildMuscleMap({ goal: session.goal, level: session.level });
-  return adjustmentNote + session.items.map((item, index) => exerciseCard(item, index, esc)).join("") +
+  return adjustmentNote + session.items.map((item, index) =>
+    exerciseCard(item, index, esc, session.items.length)).join("") +
     muscleMapMarkup(map, esc);
+}
+
+// Texto de objetivo/peso sugerido de un paso, para el descanso y el aviso
+// final («A por: X · peso sugerido/objetivo»).
+function suggestionTextFor(item) {
+  if (!item) return "";
+  const { exercise, prescription, suggestion } = item;
+  if (isIsometric(item)) {
+    return `objetivo ${suggestion.targetSeconds ?? prescription.seconds?.[0] ?? 20} segundos`;
+  }
+  const target = `objetivo ${suggestion.targetReps ?? prescription.reps[0]} reps`;
+  return suggestion.loadKg != null
+    ? `${suggestion.loadKg} ${exercise.loadLabel} sugeridos · ${target}`
+    : target;
 }
 
 // Enlaza la sesión de hoy. Callbacks de la app: getSetup/saveSetup guardan la
@@ -115,6 +178,7 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
   const host = document.querySelector("#trainingSessionHost");
   if (!host || host.dataset.bound) return;
   host.dataset.bound = "1";
+  const liveHost = document.querySelector("#trainingLiveHost");
   const presetEl = document.querySelector("#trainingPreset");
   const focusEl = document.querySelector("#trainingFocus");
   const goalEl = document.querySelector("#trainingGoal");
@@ -122,12 +186,328 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
   const statusEl = document.querySelector("#trainingSessionStatus");
   const saveButton = document.querySelector("#trainingSaveSession");
   let session = null;
+  // Estado en vivo de esta sesión enlazada: superseries en memoria y un
+  // único temporizador (descanso o trabajo isométrico) persistido por perfil.
+  let supersetPairs = [];
+  let liveTimer = null;
+  let tickId = null;
+  let audioCtx = null;
+
+  const storageKey = liveTimerStorageKey(profileId);
+  const persistTimer = () => {
+    try {
+      if (liveTimer) sessionStorage.setItem(storageKey, serializeLiveTimer(liveTimer));
+      else sessionStorage.removeItem(storageKey);
+    } catch { /* sessionStorage puede no estar disponible; el timer sigue en memoria */ }
+  };
 
   const currentSetup = () => ({
     preset: presetEl.value, focus: focusEl.value, goal: goalEl.value, level: levelEl.value,
   });
 
-  const render = async () => {
+  // --- Aviso al terminar: beep corto + vibración, solo con la app abierta.
+  // El AudioContext se crea/reanuda tras un gesto del usuario (marcar serie
+  // o tocar Iniciar), como exige iOS.
+  const ensureAudio = () => {
+    try {
+      const Ctor = window.AudioContext || window.webkitAudioContext;
+      if (!Ctor) return;
+      if (!audioCtx) audioCtx = new Ctor();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+    } catch { /* sin audio: el aviso visual sigue */ }
+  };
+  const announceFinish = () => {
+    try {
+      if (audioCtx) {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.frequency.value = 880;
+        gain.gain.setValueAtTime(0.001, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.25, audioCtx.currentTime + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.35);
+        osc.connect(gain).connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.4);
+      }
+    } catch { /* beep opcional */ }
+    try { navigator.vibrate?.([200, 100, 200]); } catch { /* vibración opcional */ }
+  };
+
+  // --- Render del temporizador / mensajes en vivo.
+  const stopTicking = () => {
+    if (tickId != null) { clearInterval(tickId); tickId = null; }
+  };
+  const showLiveMessage = (text) => {
+    stopTicking();
+    if (liveHost) {
+      liveHost.innerHTML = `<div class="training-live training-live-message" role="status"><p>${esc(text)}</p></div>`;
+    }
+  };
+  const clearLive = () => {
+    stopTicking();
+    liveTimer = null;
+    persistTimer();
+    if (liveHost) liveHost.innerHTML = "";
+  };
+
+  const renderLiveTimer = () => {
+    if (!liveHost || !liveTimer) return;
+    const remaining = remainingSeconds(liveTimer, Date.now());
+    const isRest = liveTimer.kind === "rest";
+    const kindLabel = isRest ? "Descanso" : "Trabajo";
+    const nextLine = liveTimer.nextLabel
+      ? `<p class="training-live-next">${isRest ? "Siguiente" : "Objetivo"}: ${esc(liveTimer.nextLabel)}${liveTimer.suggestionText ? ` · ${esc(liveTimer.suggestionText)}` : ""}</p>`
+      : "";
+    liveHost.innerHTML = `<div class="training-live training-live-${liveTimer.kind}">
+      <p class="training-live-label">${esc(liveTimer.label || kindLabel)}${liveTimer.paused ? " · Pausado" : ""}</p>
+      <p class="training-live-clock" role="timer" aria-live="off" data-live-clock
+        aria-label="Quedan ${remaining} segundos de ${kindLabel.toLowerCase()}">${formatClock(remaining)}</p>
+      ${nextLine}
+      <div class="training-live-actions">
+        <button class="btn btn-outline" type="button" data-live-action="minus" aria-label="Restar 15 segundos">−15 s</button>
+        <button class="btn btn-outline" type="button" data-live-action="plus" aria-label="Sumar 15 segundos">+15 s</button>
+        <button class="btn btn-outline" type="button" data-live-action="${liveTimer.paused ? "resume" : "pause"}">${liveTimer.paused ? "Reanudar" : "Pausar"}</button>
+        <button class="btn btn-outline" type="button" data-live-action="${isRest ? "skip" : "stop"}">${isRest ? "Saltar" : "Detener"}</button>
+      </div>
+    </div>`;
+  };
+
+  const tick = () => {
+    // Si la vista se re-renderizó (p. ej. cambio de perfil), este enlace ya
+    // no manda: su temporizador queda en sessionStorage bajo su perfil.
+    if (host.isConnected === false) { stopTicking(); return; }
+    if (!liveTimer || liveTimer.paused) return;
+    if (isTimerFinished(liveTimer, Date.now())) {
+      finishTimer({ natural: true });
+      return;
+    }
+    // Solo se actualiza el reloj: re-renderizar cada segundo robaría el foco.
+    const clock = liveHost?.querySelector("[data-live-clock]");
+    if (clock) {
+      const remaining = remainingSeconds(liveTimer, Date.now());
+      clock.textContent = formatClock(remaining);
+      clock.setAttribute("aria-label",
+        `Quedan ${remaining} segundos de ${liveTimer.kind === "rest" ? "descanso" : "trabajo"}`);
+    } else {
+      renderLiveTimer();
+    }
+  };
+  const startTicking = () => {
+    stopTicking();
+    tickId = setInterval(tick, 250);
+  };
+  const setTimer = (timer) => {
+    liveTimer = timer;
+    persistTimer();
+    renderLiveTimer();
+    startTicking();
+  };
+
+  // Al volver a primer plano se recalcula desde endsAt (sin contar ticks
+  // perdidos): si venció mientras tanto, termina ahora con aviso.
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && liveTimer && !liveTimer.paused) tick();
+  });
+
+  // --- Secuencia viva según superseries y series marcadas en el DOM.
+  const doneKeys = () => {
+    const keys = new Set();
+    host.querySelectorAll("[data-training-slot]").forEach((card) => {
+      const slot = Number(card.dataset.trainingSlot);
+      card.querySelectorAll(".training-set-row").forEach((row, setIndex) => {
+        if (row.querySelector("[data-training-done]")?.checked) keys.add(stepKey(slot, setIndex));
+      });
+    });
+    return keys;
+  };
+  const stepLabel = (step) => {
+    const item = session?.items[step.slot];
+    return item ? `${item.exercise.name} · serie ${step.setIndex + 1}` : `Serie ${step.setIndex + 1}`;
+  };
+
+  // Tras completar una serie: descanso, «sin descanso» en superserie, o fin.
+  const afterSetDone = (slot, setIndex) => {
+    if (!session) return;
+    const sequence = buildLiveSequence(session.items, supersetPairs);
+    const currentIndex = sequence.findIndex((step) => step.key === stepKey(slot, setIndex));
+    const current = sequence[currentIndex];
+    const done = doneKeys();
+    const after = currentIndex >= 0 ? sequence.slice(currentIndex + 1) : sequence;
+    const next = nextPendingStep(after, done) || nextPendingStep(sequence, done);
+    if (!next) {
+      clearLive();
+      showLiveMessage("Sesión completa: todas las series están marcadas. Guárdalas cuando quieras.");
+      return;
+    }
+    if (current && current.restAfterSeconds <= 0) {
+      clearLive();
+      showLiveMessage(`Sin descanso: sigue con ${stepLabel(next)} · ${suggestionTextFor(session.items[next.slot])}`);
+      return;
+    }
+    const duration = current?.restAfterSeconds
+      || session.items[slot]?.prescription.restSeconds || 90;
+    setTimer(createLiveTimer({
+      kind: "rest",
+      durationSeconds: duration,
+      now: Date.now(),
+      profileId,
+      label: "Descanso",
+      nextLabel: stepLabel(next),
+      suggestionText: suggestionTextFor(session.items[next.slot]),
+      sourceKey: stepKey(slot, setIndex),
+      slot, setIndex,
+    }));
+  };
+
+  function finishTimer({ natural = false, skipped = false } = {}) {
+    const timer = liveTimer;
+    if (!timer) return;
+    stopTicking();
+    liveTimer = null;
+    persistTimer();
+    if (natural) announceFinish();
+    if (timer.kind === "work") {
+      // Escribe los segundos reales, marca la serie hecha y sigue el flujo
+      // (descanso o sin descanso según la secuencia).
+      const actual = natural ? timer.durationSeconds : elapsedWorkSeconds(timer, Date.now());
+      const card = host.querySelector(`[data-training-slot="${timer.slot}"]`);
+      const row = card?.querySelectorAll(".training-set-row")[timer.setIndex];
+      if (row && timer.slot != null && timer.setIndex != null) {
+        const secondsInput = row.querySelector("[data-training-seconds]");
+        if (secondsInput) secondsInput.value = String(actual);
+        const doneBox = row.querySelector("[data-training-done]");
+        if (doneBox) doneBox.checked = true;
+        afterSetDone(timer.slot, timer.setIndex);
+      } else {
+        showLiveMessage(`Trabajo terminado: ${actual} segundos. Marca la serie hecha para registrarla.`);
+      }
+      return;
+    }
+    const nextText = timer.nextLabel
+      ? `A por: ${timer.nextLabel}${timer.suggestionText ? ` · ${timer.suggestionText}` : ""}`
+      : "A por la siguiente serie.";
+    showLiveMessage(skipped ? nextText : `Descanso terminado. ${nextText}`);
+  }
+
+  // Botones del temporizador (delegación: el host se re-renderiza).
+  liveHost?.addEventListener("click", (event) => {
+    const button = event.target.closest("[data-live-action]");
+    if (!button || !liveTimer) return;
+    const action = button.dataset.liveAction;
+    ensureAudio();
+    if (action === "minus" || action === "plus") {
+      liveTimer = adjustTimer(liveTimer, action === "minus" ? -15 : 15, Date.now());
+      persistTimer();
+      if (!liveTimer.paused && remainingSeconds(liveTimer, Date.now()) <= 0) {
+        finishTimer({ natural: true });
+      } else {
+        renderLiveTimer();
+      }
+    } else if (action === "pause") {
+      liveTimer = pauseTimer(liveTimer, Date.now());
+      persistTimer();
+      renderLiveTimer();
+    } else if (action === "resume") {
+      liveTimer = resumeTimer(liveTimer, Date.now());
+      persistTimer();
+      renderLiveTimer();
+      startTicking();
+    } else if (action === "skip") {
+      finishTimer({ skipped: true });
+    } else if (action === "stop") {
+      finishTimer({});
+    }
+  });
+
+  // --- Superseries: agrupar/desagrupar sin re-renderizar la sesión, para no
+  // perder series marcadas; solo se actualizan badges y botones en el DOM.
+  const updateSupersetDom = () => {
+    const total = session?.items.length || 0;
+    host.querySelectorAll("[data-training-slot]").forEach((card) => {
+      const slot = Number(card.dataset.trainingSlot);
+      const partner = supersetPartner(supersetPairs, slot);
+      const badge = card.querySelector("[data-training-superset-badge]");
+      if (badge) badge.hidden = partner == null;
+      const button = card.querySelector("[data-training-superset]");
+      if (!button) return;
+      if (partner != null) {
+        button.hidden = false;
+        button.textContent = "Desagrupar superserie";
+        button.setAttribute("aria-pressed", "true");
+      } else if (slot < total - 1) {
+        button.hidden = false;
+        button.textContent = "Superserie con el siguiente";
+        button.setAttribute("aria-pressed", "false");
+      } else {
+        button.hidden = true;
+        button.setAttribute("aria-pressed", "false");
+      }
+    });
+  };
+
+  host.addEventListener("click", (event) => {
+    const supersetButton = event.target.closest("[data-training-superset]");
+    if (supersetButton && session) {
+      const slot = Number(supersetButton.closest("[data-training-slot]")?.dataset.trainingSlot);
+      const partner = supersetPartner(supersetPairs, slot);
+      if (partner != null) {
+        supersetPairs = toggleSuperset(supersetPairs, slot, partner);
+      } else if (slot < session.items.length - 1) {
+        supersetPairs = toggleSuperset(supersetPairs, slot, slot + 1);
+      }
+      updateSupersetDom();
+      return;
+    }
+    const startButton = event.target.closest("[data-training-live-start]");
+    if (startButton && session) {
+      const card = startButton.closest("[data-training-slot]");
+      const slot = Number(card?.dataset.trainingSlot);
+      const rows = [...(card?.querySelectorAll(".training-set-row") || [])];
+      const row = startButton.closest(".training-set-row");
+      const setIndex = rows.indexOf(row);
+      const item = session.items[slot];
+      const seconds = Math.round(Number(row?.querySelector("[data-training-seconds]")?.value));
+      if (!item || setIndex < 0 || !Number.isFinite(seconds) || seconds <= 0) {
+        if (statusEl) statusEl.textContent = "Pon los segundos de la serie antes de iniciar.";
+        return;
+      }
+      ensureAudio();
+      setTimer(createLiveTimer({
+        kind: "work",
+        durationSeconds: seconds,
+        now: Date.now(),
+        profileId,
+        label: `Trabajo · ${item.exercise.name} · serie ${setIndex + 1}`,
+        nextLabel: `${seconds} segundos`,
+        suggestionText: "detén la serie cuando pierdas la posición",
+        sourceKey: stepKey(slot, setIndex),
+        slot, setIndex,
+      }));
+    }
+  });
+
+  // Marcar/desmarcar serie hecha dispara (o cancela) el descanso.
+  host.addEventListener("change", (event) => {
+    const box = event.target.closest?.("[data-training-done]");
+    if (!box || !session) return;
+    const card = box.closest("[data-training-slot]");
+    const slot = Number(card?.dataset.trainingSlot);
+    const rows = [...(card?.querySelectorAll(".training-set-row") || [])];
+    const setIndex = rows.indexOf(box.closest(".training-set-row"));
+    if (setIndex < 0) return;
+    if (!box.checked) {
+      if (liveTimer?.sourceKey === stepKey(slot, setIndex)) clearLive();
+      return;
+    }
+    ensureAudio();
+    afterSetDone(slot, setIndex);
+  });
+
+  const render = async ({ resetLive = false } = {}) => {
+    if (resetLive) {
+      supersetPairs = [];
+      clearLive();
+    }
     const setup = currentSetup();
     const records = await getRecords();
     const thread = buildDailyThread({ records, profileId, goal: setup.goal });
@@ -140,6 +520,7 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
       records, profileId, goal: setup.goal, level: setup.level,
     });
     host.innerHTML = trainingSessionMarkup(session, esc, muscleMap);
+    updateSupersetDom();
   };
   const bindSubstitutes = () => {
     host.querySelectorAll("[data-training-substitute]").forEach((select) => {
@@ -170,12 +551,13 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
       records, profileId, goal: setup.goal, level: setup.level,
     });
     host.innerHTML = trainingSessionMarkup(session, esc, muscleMap);
+    updateSupersetDom();
     bindSubstitutes();
   };
 
   const onSetupChange = async () => {
     await saveSetup(currentSetup());
-    await render();
+    await render({ resetLive: true });
     bindSubstitutes();
   };
   [presetEl, focusEl, goalEl, levelEl].forEach((el) => el?.addEventListener("change", onSetupChange));
@@ -190,20 +572,30 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
       const sets = [];
       card.querySelectorAll(".training-set-row").forEach((row) => {
         if (!row.querySelector("[data-training-done]")?.checked) return;
+        const rirRaw = row.querySelector("[data-training-rir]")?.value;
+        const rir = rirRaw === "" || rirRaw == null ? null : Number(rirRaw);
+        if (isIsometric(item)) {
+          const seconds = Number(row.querySelector("[data-training-seconds]")?.value);
+          if (!Number.isFinite(seconds) || seconds <= 0) return;
+          sets.push({ load: null, reps: null, seconds, rir });
+          return;
+        }
         const loadRaw = row.querySelector("[data-training-load]")?.value;
         const reps = Number(row.querySelector("[data-training-reps]")?.value);
-        const rirRaw = row.querySelector("[data-training-rir]")?.value;
         if (!Number.isFinite(reps) || reps <= 0) return;
         sets.push({
           load: loadRaw === "" || loadRaw == null ? null : Number(loadRaw),
           reps,
-          rir: rirRaw === "" || rirRaw == null ? null : Number(rirRaw),
+          rir,
         });
       });
       if (sets.length) {
+        const partner = supersetPartner(supersetPairs, slot);
         exerciseSets.push({
           exerciseId: item.exercise.id, name: item.exercise.name,
           pattern: item.exercise.pattern, sets,
+          ...(partner != null && session.items[partner]
+            ? { supersetWith: session.items[partner].exercise.name } : {}),
         });
       }
     });
@@ -216,7 +608,7 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
       await saveSession({ session, exerciseSets });
       if (statusEl) statusEl.textContent = "Sesión guardada. La próxima sugerencia saldrá de estas series.";
       toast?.("Sesión de entrenamiento guardada.");
-      await render();
+      await render({ resetLive: true });
       bindSubstitutes();
     } catch (error) {
       if (statusEl) statusEl.textContent = `No se pudo guardar: ${error.message}`;
@@ -224,6 +616,33 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
       saveButton.disabled = false;
     }
   });
+
+  // Restaura el temporizador de ESTE perfil si quedó uno en sessionStorage
+  // (p. ej. tras bloquear el teléfono y recargar). El de otro perfil se
+  // rechaza en parseLiveTimer y nunca se muestra. Si ya venció, se muestra
+  // el descanso terminado en vez de un reloj en cero.
+  const restoreTimer = () => {
+    let raw = null;
+    try { raw = sessionStorage.getItem(storageKey); } catch { raw = null; }
+    const restored = parseLiveTimer(raw, profileId);
+    if (!restored) return;
+    if (isTimerFinished(restored, Date.now())) {
+      if (restored.kind === "work") {
+        // Venció sin la app delante: no se marca la serie por el usuario,
+        // porque no sabemos si sostuvo la posición.
+        liveTimer = null;
+        persistTimer();
+        showLiveMessage("El temporizador de trabajo terminó mientras no estabas. Marca la serie hecha solo si la completaste, con los segundos reales.");
+        return;
+      }
+      liveTimer = restored;
+      finishTimer({});
+      return;
+    }
+    liveTimer = restored;
+    renderLiveTimer();
+    if (!restored.paused) startTicking();
+  };
 
   (async () => {
     const saved = await getSetup();
@@ -235,5 +654,6 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
     }
     await render();
     bindSubstitutes();
+    restoreTimer();
   })();
 }

@@ -1,0 +1,240 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import {
+  adjustTimer, buildLiveSequence, createLiveTimer, elapsedWorkSeconds,
+  formatClock, isTimerFinished, liveTimerStorageKey, nextPendingStep,
+  parseLiveTimer, pauseTimer, remainingSeconds, restSecondsForPrescription,
+  resumeTimer, serializeLiveTimer, supersetPartner, toggleSuperset,
+} from "../training-live.mjs";
+import {
+  getExercise, prescribeExercise, suggestLoad, weeklyMuscleVolume,
+  buildTrainingSession,
+} from "../training-catalog.mjs";
+import { buildMuscleMap } from "../muscle-map.mjs";
+import { trainingSessionMarkup, trainingTodayMarkup } from "../training-ui.mjs";
+
+const esc = (value) => String(value).replace(/[&<>"']/g, (ch) =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+const T0 = Date.parse("2026-12-23T12:00:00.000Z");
+
+// Duración por objetivo desde la prescripción, acotada a la regla citada
+// training-rest (61–180 s).
+const benchStrength = prescribeExercise(getExercise("press-banca-barra"),
+  { goal: "fuerza", level: "intermedio" });
+assert.equal(restSecondsForPrescription(benchStrength), 180,
+  "strength compound rests 180s");
+const curlHypertrophy = prescribeExercise(getExercise("curl-mancuernas"),
+  { goal: "hipertrofia", level: "intermedio" });
+assert.equal(restSecondsForPrescription(curlHypertrophy), 90,
+  "hypertrophy isolation rests 90s");
+assert.equal(restSecondsForPrescription({ restSeconds: 30 }), 61, "clamped to rule floor");
+assert.equal(restSecondsForPrescription({ restSeconds: 300 }), 180, "clamped to rule ceiling");
+assert.equal(restSecondsForPrescription({}), 90, "missing rest falls back to 90s");
+assert.equal(formatClock(90), "1:30");
+assert.equal(formatClock(5), "0:05");
+assert.equal(formatClock(180), "3:00");
+assert.equal(formatClock(0), "0:00");
+
+// Recálculo tras segundo plano: sin ticks intermedios, consultar en t+70 s
+// da el restante correcto porque se deriva de endsAt.
+const rest = createLiveTimer({
+  kind: "rest", durationSeconds: 90, now: T0, profileId: "owner",
+  label: "Descanso", nextLabel: "Press de banca con barra · serie 2",
+  suggestionText: "60 kg totales sugeridos · objetivo 10 reps",
+});
+assert.equal(remainingSeconds(rest, T0), 90);
+assert.equal(remainingSeconds(rest, T0 + 70_000), 20,
+  "background recalculation must not depend on ticks");
+assert.equal(isTimerFinished(rest, T0 + 89_000), false);
+assert.equal(isTimerFinished(rest, T0 + 90_000), true);
+assert.equal(remainingSeconds(rest, T0 + 600_000), 0, "never below zero");
+
+// Ajustar ±15 s, sin bajar de 0.
+assert.equal(remainingSeconds(adjustTimer(rest, 15, T0), T0), 105);
+assert.equal(remainingSeconds(adjustTimer(rest, -15, T0), T0), 75);
+assert.equal(remainingSeconds(adjustTimer(rest, -999, T0), T0), 0,
+  "adjusting down never goes below zero");
+
+// Pausa/reanuda: el tiempo en pausa no consume el descanso.
+const paused = pauseTimer(rest, T0 + 10_000);
+assert.equal(remainingSeconds(paused, T0 + 10_000), 80);
+assert.equal(remainingSeconds(paused, T0 + 3_600_000), 80,
+  "paused timer ignores wall-clock time");
+assert.equal(isTimerFinished(paused, T0 + 3_600_000), false);
+const resumed = resumeTimer(paused, T0 + 3_600_000);
+assert.equal(remainingSeconds(resumed, T0 + 3_600_000 + 30_000), 50);
+assert.equal(remainingSeconds(adjustTimer(paused, 15, T0), T0), 95,
+  "adjusting while paused moves the stored remainder");
+
+// Trabajo isométrico: segundos reales sin contar pausas, acotados a lo
+// planificado (bloquear el teléfono de más no inventa segundos).
+const work = createLiveTimer({
+  kind: "work", durationSeconds: 30, now: T0, profileId: "owner",
+  label: "Trabajo · Plancha · serie 1", sourceKey: "5:0", slot: 5, setIndex: 0,
+});
+assert.equal(elapsedWorkSeconds(work, T0 + 12_000), 12);
+assert.equal(elapsedWorkSeconds(work, T0 + 600_000), 30, "capped at planned seconds");
+const workPaused = resumeTimer(pauseTimer(work, T0 + 10_000), T0 + 70_000);
+assert.equal(elapsedWorkSeconds(workPaused, T0 + 80_000), 20,
+  "paused time does not count as held seconds");
+
+// Superseries: pares disjuntos, reasignación y desagrupar.
+assert.deepEqual(toggleSuperset([], 0, 1), [[0, 1]]);
+assert.deepEqual(toggleSuperset([[0, 1]], 0, 1), [], "toggling the same pair ungroups");
+assert.deepEqual(toggleSuperset([[0, 1]], 1, 2), [[1, 2]],
+  "a slot in another pair is reassigned, pairs stay disjoint");
+assert.deepEqual(toggleSuperset([[0, 1], [2, 3]], 1, 2), [[1, 2]],
+  "reassigning dissolves both previous pairs");
+assert.equal(supersetPartner([[0, 1]], 1), 0);
+assert.equal(supersetPartner([[0, 1]], 2), null);
+
+// Secuencia viva: A1, B1, descanso, A2, B2… con el descanso mayor del par
+// solo al completar la ronda; luego el resto secuencial; último paso sin
+// descanso.
+const items = [
+  { prescription: { sets: 3, restSeconds: 90 } },
+  { prescription: { sets: 3, restSeconds: 120 } },
+  { prescription: { sets: 2, restSeconds: 90 } },
+];
+const supersetSequence = buildLiveSequence(items, [[0, 1]]);
+assert.deepEqual(supersetSequence.map((step) => step.key),
+  ["0:0", "1:0", "0:1", "1:1", "0:2", "1:2", "2:0", "2:1"],
+  "superset alternates A/B per round");
+assert.deepEqual(supersetSequence.map((step) => step.restAfterSeconds),
+  [0, 120, 0, 120, 0, 120, 90, 0],
+  "rest only after each round (max of the pair); last step rests 0");
+const plainSequence = buildLiveSequence(items, toggleSuperset([[0, 1]], 0, 1));
+assert.deepEqual(plainSequence.map((step) => step.key),
+  ["0:0", "0:1", "0:2", "1:0", "1:1", "1:2", "2:0", "2:1"],
+  "ungrouped sequence is sequential per exercise");
+assert.deepEqual(plainSequence.map((step) => step.restAfterSeconds),
+  [90, 90, 90, 120, 120, 120, 90, 0]);
+assert.equal(nextPendingStep(supersetSequence, new Set(["0:0"])).key, "1:0",
+  "next pending inside a superset round is the partner set");
+assert.equal(nextPendingStep(supersetSequence,
+  supersetSequence.map((step) => step.key)), null, "all done means no next step");
+
+// Isométricos en el catálogo: medida, rangos por nivel y ejercicios nuevos.
+const plank = getExercise("plancha");
+assert.equal(plank.measure, "seconds");
+assert.equal(getExercise("press-banca-barra").measure, "reps");
+for (const id of ["plancha-lateral", "sentadilla-isometrica-pared"]) {
+  const exercise = getExercise(id);
+  assert.ok(exercise, `${id} must exist`);
+  assert.equal(exercise.measure, "seconds", `${id} is isometric`);
+  assert.equal(exercise.loadType, "peso_corporal", `${id} is bodyweight`);
+  assert.ok(exercise.technique.length >= 3 && exercise.commonMistakes.length >= 1,
+    `${id} carries technique and common mistakes`);
+}
+assert.deepEqual([...prescribeExercise(plank, { goal: "salud", level: "principiante" }).seconds],
+  [15, 30]);
+assert.deepEqual([...prescribeExercise(plank, { goal: "salud", level: "intermedio" }).seconds],
+  [20, 45]);
+assert.deepEqual([...prescribeExercise(plank, { goal: "salud", level: "avanzado" }).seconds],
+  [30, 60]);
+assert.ok(prescribeExercise(plank, { goal: "salud" }).ruleIds.includes("training-rest"));
+
+// Sugerencia isométrica: sin historial piso del rango sin inventar; con
+// historial +5 s declarados; en el techo, variante más difícil.
+const plankRx = prescribeExercise(plank, { goal: "salud", level: "intermedio" });
+const plankRecord = (seconds, profileId = "owner") => ({
+  id: `plank-${seconds}-${profileId}`, kind: "ejercicio", profileId,
+  createdAt: new Date().toISOString(),
+  data: {
+    exerciseSets: [{
+      exerciseId: "plancha", name: "Plancha",
+      sets: seconds.map((value) => ({ load: null, reps: null, seconds: value, rir: 2 })),
+    }],
+  },
+});
+const noHistory = suggestLoad(plank, { records: [], prescription: plankRx });
+assert.equal(noHistory.targetSeconds, 20, "no history starts at the range floor");
+assert.equal(noHistory.targetReps, null);
+assert.equal(noHistory.loadKg, null);
+const progressed = suggestLoad(plank, {
+  records: [plankRecord([30, 28])], prescription: plankRx,
+});
+assert.equal(progressed.targetSeconds, 35, "saved seconds progress by +5");
+assert.equal(progressed.targetReps, null);
+assert.match(progressed.message, /Heurística práctica declarada: suma 5 s/);
+const topped = suggestLoad(plank, {
+  records: [plankRecord([45])], prescription: plankRx,
+});
+assert.equal(topped.status, "progresar_variante");
+assert.equal(topped.targetSeconds, 45);
+assert.match(topped.message, /variante más difícil/);
+// Aislamiento: los segundos de otro perfil no sugieren nada.
+const foreign = suggestLoad(plank, {
+  records: [plankRecord([44], "otro-perfil")], prescription: plankRx, profileId: "owner",
+});
+assert.equal(foreign.status, "sin_historial", "another profile's seconds must not leak");
+assert.equal(foreign.targetSeconds, 20);
+
+// La serie isométrica cuenta en volumen semanal y en el mapa muscular.
+const volume = weeklyMuscleVolume({ records: [plankRecord([30, 30, 25])], profileId: "owner" });
+assert.equal(volume.recorded.core, 3, "isometric sets count in weekly volume");
+const map = buildMuscleMap({ records: [plankRecord([30, 30, 25])], profileId: "owner" });
+assert.equal(map.groups.find((group) => group.id === "core").sets, 3,
+  "isometric sets count in the muscle map");
+assert.equal(map.empty, false);
+
+// Persistencia por perfil: la clave lleva el perfil y parse rechaza el
+// temporizador de otra persona.
+assert.match(liveTimerStorageKey("owner"), /owner/);
+assert.notEqual(liveTimerStorageKey("owner"), liveTimerStorageKey("otro-perfil"));
+const serialized = serializeLiveTimer(rest);
+assert.equal(parseLiveTimer(serialized, "owner").endsAt, rest.endsAt);
+assert.equal(parseLiveTimer(serialized, "otro-perfil"), null,
+  "another profile's timer is rejected, never shown");
+assert.equal(parseLiveTimer("no-json", "owner"), null);
+assert.equal(parseLiveTimer(null, "owner"), null);
+
+// Markup accesible y nota honesta de iPhone, sin prometer pantalla bloqueada.
+const todayMarkup = trainingTodayMarkup(esc);
+assert.match(todayMarkup, /id="trainingLiveHost"[^>]*aria-live="polite"/,
+  "live host announces timer changes");
+assert.match(todayMarkup, /en iPhone el aviso suena\/vibra con la app abierta/i);
+assert.match(todayMarkup, /no hay aviso en pantalla bloqueada/,
+  "the note must not promise a lock-screen alert");
+assert.match(todayMarkup, /al volver el tiempo restante estará correcto/);
+
+const bodyweightSession = buildTrainingSession({
+  setup: { preset: "peso_corporal" }, focus: "cuerpo_completo",
+  goal: "salud", level: "intermedio",
+});
+assert.ok(bodyweightSession.items.some((item) => item.exercise.id === "plancha"),
+  "bodyweight full-body session includes the plank");
+const sessionMarkup = trainingSessionMarkup(bodyweightSession, esc);
+assert.match(sessionMarkup, /Segundos <input[^>]*data-training-seconds/,
+  "isometric rows ask for seconds, not reps");
+assert.match(sessionMarkup, /data-training-live-start[^>]*>Iniciar</,
+  "isometric rows can start the work timer");
+assert.match(sessionMarkup, /data-training-superset[^>]*>Superserie con el siguiente</,
+  "cards offer grouping with the next exercise");
+assert.match(sessionMarkup, /data-training-superset-badge[^>]*hidden>Superserie</,
+  "superset badge exists and starts hidden");
+
+// El temporizador visible lleva role=timer con segundos en el aria-label, y
+// el aviso usa AudioContext + vibración tras gesto; recalcula al volver.
+const uiSource = readFileSync(new URL("../training-ui.mjs", import.meta.url), "utf8");
+assert.match(uiSource, /role="timer"/);
+assert.match(uiSource, /aria-label="Quedan \$\{remaining\} segundos/);
+assert.match(uiSource, /visibilitychange/);
+assert.match(uiSource, /navigator\.vibrate/);
+assert.match(uiSource, /AudioContext/);
+assert.match(uiSource, /Sin descanso: sigue con/);
+assert.match(uiSource, /supersetWith/);
+assert.match(uiSource, /seconds, rir|seconds,rir|\{ load: null, reps: null, seconds, rir \}/,
+  "isometric sets save seconds with reps null");
+
+// app.js mapea las series isométricas a "30s" en el string de reps.
+const appSource = readFileSync(new URL("../app.js", import.meta.url), "utf8");
+assert.match(appSource, /set\.seconds!=null\?set\.seconds\+"s":set\.reps/,
+  "app.js writes isometric sets as seconds strings");
+
+// Precache offline incluye el módulo nuevo y la caché subió de versión.
+const sw = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
+assert.match(sw, /\/training-live\.mjs/, "service worker must precache training-live");
+assert.doesNotMatch(sw, /niumi-shell-v3\.3\.36-/, "cache version must be bumped");
+
+console.log("training-live ok");
