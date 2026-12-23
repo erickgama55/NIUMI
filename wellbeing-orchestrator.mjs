@@ -1,6 +1,7 @@
 import { buildDailySnapshot, chooseNextAction, buildConsistencySummary, buildRoutineDraft, isRecordFresh, summarizeWeeklyTraining } from "./daily-guidance.mjs";
 import { buildProgressSummary } from "./daily-guidance.mjs";
 import { scaleFood } from "./recipe-engine.mjs";
+import { bodyWeightKg } from "./body-weight.mjs";
 
 const finite = value => value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value));
 const number = value => finite(value) ? Number(value) : null;
@@ -94,8 +95,10 @@ export function buildIntegratedWellbeing({records=[], profileId="owner", nutriti
 /** A conservative trend: at least three comparable measurements over 14 days. */
 export function buildProgressTrend(records=[],{metric="Peso (kg)",windowDays=90,now=new Date()}={}) {
   const end=new Date(now).getTime(),start=end-windowDays*86400000,key=normalize(metric);
-  const rows=(records||[]).filter(r=>r.kind==="progreso"&&(key.includes("peso")?/peso/.test(normalize(r.data?.measure)):normalize(r.data?.measure)===key)&&finite(r.data?.value))
-    .map(r=>({date:r.data?.date||r.createdAt,value:Number(r.data.value),timestamp:dateValue(r.data?.date||r.createdAt)}))
+  const seenIds=new Set();
+  const rows=(records||[]).filter(r=>r.kind==="progreso"&&(key.includes("peso")?bodyWeightKg(r)!==null:normalize(r.data?.measure)===key&&finite(r.data?.value)&&typeof r.data?.value!=="boolean"&&Number(r.data.value)>0))
+    .filter(r=>{const id=String(r?.id??"").trim();if(!id)return true;if(seenIds.has(id))return false;seenIds.add(id);return true;})
+    .map(r=>({date:r.data?.date||r.createdAt,value:key.includes("peso")?Math.round(bodyWeightKg(r)*10)/10:Number(r.data.value),timestamp:dateValue(r.data?.date||r.createdAt)}))
     .filter(r=>r.timestamp!==null&&r.timestamp>=start&&r.timestamp<=end)
     .sort((a,b)=>a.timestamp-b.timestamp);
   if(rows.length<3 || rows[rows.length-1].timestamp-rows[0].timestamp<14*86400000) {
@@ -124,9 +127,10 @@ export function applyRecipeSubstitution({ingredients=[],index,replacement,origin
   const keys=["calories","protein","carbs","fat","cost"];
   const totals=Object.fromEntries(keys.map(key=>{
     const vals=next.map(item=>number(item[key]));
-    return [key,vals.length&&vals.every(v=>v!==null)?vals.reduce((a,b)=>a+b,0):null];
+    return [key,vals.length&&vals.every(v=>v!==null&&v>=0)?vals.reduce((a,b)=>a+b,0):null];
   }));
-  const portionCount=Math.max(1,number(servings)||1);
+  const rawServings=number(servings);
+  const portionCount=rawServings!==null&&rawServings>0?rawServings:1;
   return {ingredients:next,totals,perServing:Object.fromEntries(keys.map(key=>[key,totals[key]===null?null:totals[key]/portionCount])),inventoryChanged:false,source:"profile-food-catalog"};
 }
 

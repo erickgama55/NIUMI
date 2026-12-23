@@ -1,5 +1,8 @@
-const finite=value=>value!==null&&value!==undefined&&value!==""&&Number.isFinite(Number(value));
+const finite=value=>typeof value!=="boolean"&&value!==null&&value!==undefined&&value!==""&&!Array.isArray(value)&&Number.isFinite(Number(value));
 const number=value=>finite(value)?Number(value):null;
+// Series/carga imposibles (negativas) son dato inválido, no volumen negativo.
+const nonNegative=value=>{const parsed=number(value);return parsed!==null&&parsed>=0?parsed:null;};
+const positiveInt=value=>{const parsed=number(value);return parsed!==null&&Number.isInteger(parsed)&&parsed>0?parsed:null;};
 const profileOf=record=>record?.profileId||"owner";
 const timestamp=value=>{const parsed=Date.parse(value);return Number.isFinite(parsed)?parsed:null;};
 const normalizeExerciseName=value=>String(value??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("es-MX").replace(/[^a-z0-9]+/g," ").trim();
@@ -9,12 +12,14 @@ const normalizeReps=value=>String(value??"").trim().replace(/\s+/g,"").replace(/
 function parseRepetitions(value,sets){
  if(value===null||value===undefined||value==="")return {total:null,perSet:null,derivedSets:null};
  const raw=String(value).trim();
- if(/^\d+(?:\.\d+)?(?:\s*[,;]\s*\d+(?:\.\d+)?)+$/.test(raw)){
+ if(/^\d+(?:\s*[,;]\s*\d+)+$/.test(raw)){
   const values=raw.split(/[,;]/).map(part=>Number(part.trim()));
+  if(values.some(value=>value<=0))return {total:null,perSet:null,derivedSets:null};
   return {total:values.reduce((sum,item)=>sum+item,0),perSet:null,derivedSets:values.length};
  }
- if(/^\d+(?:\.\d+)?$/.test(raw)){
-  const perSet=Number(raw),count=number(sets);
+ if(/^\d+$/.test(raw)){
+  const perSet=Number(raw);if(perSet<=0)return {total:null,perSet:null,derivedSets:null};
+  const count=positiveInt(sets);
   return {total:count===null?null:perSet*count,perSet,derivedSets:null};
  }
  return {total:null,perSet:null,derivedSets:null};
@@ -23,12 +28,12 @@ function exerciseRows(record){
  const data=record?.data||{};
  if(Array.isArray(data.exercises)){
   return data.exercises.map(item=>({
-   name:String(item?.name||"").trim(),sets:number(item?.sets),reps:item?.reps??null,load:number(item?.load)
+   name:String(item?.name||"").trim(),sets:positiveInt(item?.sets),reps:item?.reps??null,load:nonNegative(item?.load)
   })).filter(item=>item.name);
  }
  const name=String(data.activity||data.exercise||"").trim();
  if(!name)return [];
- return [{name,sets:number(data.sets),reps:data.reps??null,load:number(data.load)}];
+ return [{name,sets:positiveInt(data.sets),reps:data.reps??null,load:nonNegative(data.load)}];
 }
 function normalizedStatus(value){return String(value??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("es-MX").trim();}
 
@@ -40,7 +45,11 @@ export function buildTrainingProgress({records=[],profileId="owner",now=new Date
  const end=now instanceof Date?now.getTime():Date.parse(now);
  const safeEnd=Number.isFinite(end)?end:Date.now();
  const start=safeEnd-Math.max(1,Number(windowDays)||90)*86400000;
- const scoped=(records||[]).filter(record=>profileOf(record)===profileId);
+ // Duplicados de sync (mismo id) cuentan una vez: sesiones, agenda y volumen.
+ const seenIds=new Set();
+ const scoped=(records||[]).filter(record=>profileOf(record)===profileId).filter(record=>{
+  const id=String(record?.id??"").trim();if(!id)return true;
+  if(seenIds.has(id))return false;seenIds.add(id);return true;});
  const sessions=scoped.filter(record=>record.kind==="ejercicio").map(record=>{
   const at=timestamp(record.createdAt);
   if(at===null||at>safeEnd)return null;
