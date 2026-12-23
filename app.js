@@ -1403,7 +1403,7 @@ function loadTrainingToday(){
    const exercises=exerciseSets.map(entry=>{
     const loads=[...new Set(entry.sets.map(set=>set.load).filter(load=>load!=null))];
     return {exerciseId:entry.exerciseId,name:entry.name,sets:entry.sets.length,
-     reps:entry.sets.map(set=>set.reps).join(","),load:loads.length===1?loads[0]:null};
+     reps:entry.sets.map(set=>set.seconds!=null?set.seconds+"s":set.reps).join(","),load:loads.length===1?loads[0]:null};
    });
    await saveRecord({id:crypto.randomUUID?crypto.randomUUID():String(Date.now()),kind:"ejercicio",profileId,
     createdAt:now,updatedAt:now,source:"training-today",

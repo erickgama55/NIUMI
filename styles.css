@@ -1077,3 +1077,23 @@ body.sidebar-open .quick-action-fab,body.account-open .quick-action-fab{display:
 .muscle-map-row.muscle-alto .muscle-map-bar i{background:#7b5ea7}
 .muscle-map-value{white-space:nowrap}
 @media(max-width:480px){.muscle-map-row{grid-template-columns:6.2rem 1fr auto;gap:.45rem;font-size:11px}}
+
+/* Entrenamiento en vivo: temporizador de descanso/trabajo y superseries.
+   Botones ≥44px y estados con texto (etiqueta, badge), no solo color. */
+.training-live-host:empty{display:none}
+.training-live{border:2px solid var(--border,#d8d8d8);border-radius:.9rem;padding:.8rem;margin:.7rem 0;text-align:center}
+.training-live-rest{border-style:solid}
+.training-live-work{border-style:dashed}
+.training-live-label{font-weight:700;margin:.1rem 0}
+.training-live-clock{font-size:3rem;font-weight:800;line-height:1.1;margin:.2rem 0;font-variant-numeric:tabular-nums}
+.training-live-next{margin:.3rem 0 .6rem}
+.training-live-actions{display:flex;flex-wrap:wrap;gap:.5rem;justify-content:center}
+.training-live-actions button{min-height:44px;min-width:44px;padding:10px 14px}
+.training-live-message p{font-weight:600;margin:.2rem 0}
+.training-live-note{margin:.4rem 0}
+.training-superset-row{margin:.4rem 0}
+.training-superset-btn{min-height:44px}
+.training-superset-badge{font-weight:700;text-transform:uppercase;letter-spacing:.04em}
+.training-set-row-iso{grid-template-columns:52px 1fr auto 1fr}
+.training-live-start{min-height:44px;align-self:end}
+@media(max-width:480px){.training-set-row-iso{grid-template-columns:44px 1fr auto 1fr}.training-live-clock{font-size:2.6rem}}

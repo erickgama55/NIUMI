@@ -111,6 +111,9 @@ const ex = (id, name, pattern, primary, secondary, equipment, cue, rom, opts = {
   loadType: opts.loadType || (equipment.includes("peso_corporal") && equipment.length === 1 ? "peso_corporal" : "externa"),
   loadLabel: opts.loadLabel || (equipment.includes("mancuernas") && !equipment.includes("barra") ? "kg por mancuerna" : "kg totales"),
   incrementKg: opts.incrementKg ?? 2.5,
+  // Medida de la serie: repeticiones o segundos (isométricos). La UI y el
+  // guardado dependen de esto; nunca se mezclan en una misma serie.
+  measure: opts.measure === "seconds" ? "seconds" : "reps",
   compound: opts.compound ?? ["empuje_horizontal", "empuje_vertical", "jalon_horizontal", "jalon_vertical", "sentadilla", "bisagra", "unilateral_pierna", "potencia"].includes(pattern),
   powerSuitable: opts.powerSuitable ?? pattern === "potencia",
 });
@@ -163,12 +166,14 @@ const RAW_CATALOG = [
   ex("curl-femoral-banda", "Curl femoral con banda", "flexion_rodilla", ["isquiosurales"], ["pantorrilla"], ["banda"], "Ancla baja y mantén la cadera quieta.", "Pausa en flexión máxima cómoda.", { compound: false, incrementKg: 0 }),
   ex("extension-cuadriceps", "Extensión de cuádriceps en máquina", "extension_rodilla", ["cuádriceps"], [], ["maquina"], "Rodillo sobre el tobillo y respaldo ajustado.", "Extiende completo sin golpear y baja lento.", { compound: false, incrementKg: 2.5 }),
   ex("sentadilla-espanola-banda", "Sentadilla española con banda", "extension_rodilla", ["cuádriceps"], ["glúteo"], ["banda"], "Banda detrás de las rodillas; tronco vertical.", "Rodillas viajan adelante con talones apoyados.", { compound: false, incrementKg: 0 }),
+  ex("sentadilla-isometrica-pared", "Sentadilla isométrica en pared", "extension_rodilla", ["cuádriceps"], ["glúteo", "core"], ["peso_corporal"], "Espalda apoyada en la pared y rodillas sobre los talones, sin despegar la espalda.", "Series por tiempo en la posición que controles sin dolor de rodilla.", { compound: false, loadType: "peso_corporal", measure: "seconds" }),
   // Pantorrilla
   ex("elevacion-talones-maquina", "Elevación de talones en máquina", "pantorrilla", ["pantorrilla"], [], ["maquina"], "Pausa abajo y arriba en cada repetición.", "Estiramiento completo sin rebotar.", { compound: false, incrementKg: 5 }),
   ex("elevacion-talones-mancuerna", "Elevación de talones con mancuerna", "pantorrilla", ["pantorrilla"], [], ["mancuernas"], "Apóyate ligero para equilibrarte, no para empujar.", "Sube a la punta y baja al estiramiento.", { compound: false, incrementKg: 2, loadLabel: "kg de la mancuerna" }),
   ex("elevacion-talones-peso-corporal", "Elevación de talones peso corporal", "pantorrilla", ["pantorrilla"], [], ["peso_corporal"], "Un pie a la vez para progresar.", "Pausa en estiramiento y en la punta.", { compound: false, loadType: "peso_corporal" }),
   // Core
-  ex("plancha", "Plancha", "core", ["core"], ["hombro", "glúteo"], ["peso_corporal"], "Aprieta glúteos y abdomen como si fueras a recibir un golpe.", "Series por tiempo manteniendo la línea del cuerpo.", { compound: false, loadType: "peso_corporal" }),
+  ex("plancha", "Plancha", "core", ["core"], ["hombro", "glúteo"], ["peso_corporal"], "Aprieta glúteos y abdomen como si fueras a recibir un golpe.", "Series por tiempo manteniendo la línea del cuerpo.", { compound: false, loadType: "peso_corporal", measure: "seconds" }),
+  ex("plancha-lateral", "Plancha lateral", "core", ["core"], ["hombro", "glúteo"], ["peso_corporal"], "Codo bajo el hombro y cadera alta, sin rodar el tronco.", "Series por tiempo por lado manteniendo la línea del cuerpo.", { compound: false, loadType: "peso_corporal", measure: "seconds" }),
   ex("dead-bug", "Dead bug", "core", ["core"], [], ["peso_corporal"], "Espalda baja pegada al suelo mientras mueves brazo y pierna contrarios.", "Solo hasta donde la espalda no se despegue.", { compound: false, loadType: "peso_corporal" }),
   ex("crunch-polea", "Crunch en polea", "core", ["core"], [], ["polea"], "Flexiona la columna, no solo la cadera.", "Redondea arriba y estira controlado.", { compound: false, incrementKg: 2.5 }),
   ex("elevacion-piernas", "Elevación de piernas colgado o en suelo", "core", ["core"], ["flexores de cadera"], ["peso_corporal"], "Pelvis se enrolla al final; sin balanceo.", "Sube hasta donde controles la pelvis.", { compound: false, loadType: "peso_corporal" }),
@@ -271,6 +276,19 @@ export function prescribeExercise(exercise, { goal = "salud", level = "principia
   if (exercise.pattern === "core" && exercise.loadType === "peso_corporal") {
     reps = [8, 15];
   }
+  // Isométricos: la dosis es tiempo, no repeticiones. El rango de segundos
+  // por nivel es una escala práctica declarada (heurística de progresión,
+  // ver suggestLoad), no un umbral validado. reps queda como rango espejo
+  // de seconds para no romper consumidores antiguos; la UI usa seconds.
+  const measure = exercise.measure === "seconds" ? "seconds" : "reps";
+  let seconds = null;
+  if (measure === "seconds") {
+    seconds = beginner ? [15, 30] : advanced ? [30, 60] : [20, 45];
+    reps = [...seconds];
+    for (const ruleId of ["training-progression", "training-rest", "training-rom"]) {
+      if (!ruleIds.includes(ruleId)) ruleIds = [...ruleIds, ruleId];
+    }
+  }
   // Ajuste del hilo diario (sueño/fatiga): heurística declarada de gestión de
   // fatiga, no causalidad demostrada. Nunca baja de 1 serie ni sube el RIR
   // por encima de 4; la técnica y el rango se mantienen.
@@ -283,8 +301,10 @@ export function prescribeExercise(exercise, { goal = "salud", level = "principia
     if (!ruleIds.includes("sleep-duration")) ruleIds = [...ruleIds, "sleep-duration"];
   }
   return Object.freeze({
-    exerciseId: exercise.id, goal, level, sets,
-    reps: Object.freeze(reps), rir: Object.freeze(rir), restSeconds,
+    exerciseId: exercise.id, goal, level, sets, measure,
+    reps: Object.freeze(reps),
+    seconds: seconds ? Object.freeze(seconds) : null,
+    rir: Object.freeze(rir), restSeconds,
     adjusted,
     adjustmentReason: adjusted ? (sessionAdjustment.reason || null) : null,
     ruleIds: Object.freeze(ruleIds),
@@ -342,15 +362,28 @@ function historySetsFor(exercise, records, profileId) {
     const detailed = Array.isArray(record.data?.exerciseSets) ? record.data.exerciseSets : [];
     for (const entry of detailed) {
       if (entry.exerciseId !== exercise.id && entry.name !== exercise.name) continue;
+      // Una serie cuenta si tiene repeticiones o segundos (isométrica).
       const sets = (entry.sets || []).filter((set) =>
-        Number.isFinite(Number(set.reps)) && Number(set.reps) > 0);
+        (Number.isFinite(Number(set.reps)) && Number(set.reps) > 0) ||
+        (Number.isFinite(Number(set.seconds)) && Number(set.seconds) > 0));
       if (sets.length) rows.push({ at, date: record.createdAt, sets });
     }
     if (!detailed.length && Array.isArray(record.data?.exercises)) {
       for (const entry of record.data.exercises) {
         if (entry.name !== exercise.name) continue;
-        const reps = Number(entry.reps);
         const count = Number(entry.sets) || 1;
+        // Formato legado isométrico: reps "30s" o "30s,35s" por serie.
+        if (exercise.measure === "seconds" && typeof entry.reps === "string" && /s\b/.test(entry.reps)) {
+          const parsed = entry.reps.split(",").map((part) => Number.parseFloat(part))
+            .filter((value) => Number.isFinite(value) && value > 0);
+          if (!parsed.length) continue;
+          rows.push({
+            at, date: record.createdAt,
+            sets: parsed.map((seconds) => ({ load: null, reps: null, seconds, rir: null })),
+          });
+          continue;
+        }
+        const reps = Number(entry.reps);
         if (!Number.isFinite(reps) || reps <= 0) continue;
         rows.push({
           at, date: record.createdAt,
@@ -373,9 +406,43 @@ export function suggestLoad(exercise, { records = [], profileId = "owner", presc
   const rx = prescription || prescribeExercise(exercise, {});
   const history = historySetsFor(exercise, records, profileId);
   const last = history.at(-1) || null;
+  // Isométricos: progresión por segundos. Sin historial se parte del piso
+  // del rango prescrito (no se inventa un tiempo); con historial se suman
+  // 5 s sobre la mejor serie registrada, heurística práctica declarada,
+  // hasta el techo del rango, donde toca variante más difícil.
+  if (exercise.measure === "seconds") {
+    const range = rx.seconds || (rx.level === "principiante" ? [15, 30]
+      : rx.level === "avanzado" ? [30, 60] : [20, 45]);
+    const held = (last?.sets || []).map((set) => Number(set.seconds))
+      .filter((value) => Number.isFinite(value) && value > 0);
+    if (!held.length) {
+      return Object.freeze({
+        status: "sin_historial", loadKg: null, targetReps: null,
+        targetSeconds: range[0],
+        message: `Primera vez: busca ${range[0]} segundos con la posición limpia y detén la serie cuando la pierdas. No inventamos un tiempo inicial fuera del rango prescrito.`,
+        ruleIds: Object.freeze(["training-progression", "training-rom"]),
+      });
+    }
+    const maxSeconds = Math.max(...held);
+    if (maxSeconds >= range[1]) {
+      return Object.freeze({
+        status: "progresar_variante", loadKg: null, targetReps: null,
+        targetSeconds: range[1], lastSeconds: maxSeconds, lastDate: last.date,
+        message: `Ya sostienes el techo del rango (${range[1]} s): pasa a una variante más difícil en vez de alargar el tiempo sin fin.`,
+        ruleIds: Object.freeze(["training-progression", "training-rom"]),
+      });
+    }
+    const targetSeconds = Math.min(range[1], maxSeconds + 5);
+    return Object.freeze({
+      status: "sumar_segundos", loadKg: null, targetReps: null,
+      targetSeconds, lastSeconds: maxSeconds, lastDate: last.date,
+      message: `Heurística práctica declarada: suma 5 s sobre tu mejor serie registrada (${maxSeconds} s) y busca ${targetSeconds} s con la posición limpia.`,
+      ruleIds: Object.freeze(["training-progression", "training-rom"]),
+    });
+  }
   if (!last) {
     return Object.freeze({
-      status: "sin_historial", loadKg: null, targetReps: rx.reps[0],
+      status: "sin_historial", loadKg: null, targetReps: rx.reps[0], targetSeconds: null,
       message: exercise.loadType === "peso_corporal"
         ? "Primera vez: busca el rango con la técnica limpia; si sobran repeticiones, usa una variante más difícil."
         : "Primera vez: haz una serie de prueba ligera y sube hasta que el rango objetivo te deje el esfuerzo buscado. No inventamos un peso inicial.",
@@ -391,7 +458,7 @@ export function suggestLoad(exercise, { records = [], profileId = "owner", presc
     const progress = minReps >= rx.reps[1];
     return Object.freeze({
       status: progress ? "progresar_variante" : "sumar_repeticiones",
-      loadKg: null,
+      loadKg: null, targetSeconds: null,
       targetReps: progress ? rx.reps[0] : Math.min(rx.reps[1], maxReps + 1),
       lastDate: last.date,
       message: progress
@@ -407,7 +474,7 @@ export function suggestLoad(exercise, { records = [], profileId = "owner", presc
     return Object.freeze({
       status: "subir_carga",
       loadKg: roundToIncrement(lastLoad + increment, increment),
-      targetReps: rx.reps[0], lastLoadKg: lastLoad, lastDate: last.date,
+      targetReps: rx.reps[0], targetSeconds: null, lastLoadKg: lastLoad, lastDate: last.date,
       message: `Doble progresión: completaste ${rx.reps[1]} repeticiones en todas las series; sube el incremento mínimo (${increment} kg) y vuelve al piso del rango.`,
       ruleIds: Object.freeze(["training-progression", "training-effort-rir"]),
     });
@@ -416,7 +483,7 @@ export function suggestLoad(exercise, { records = [], profileId = "owner", presc
     return Object.freeze({
       status: "bajar_carga",
       loadKg: roundToIncrement(lastLoad * 0.95, increment),
-      targetReps: rx.reps[0], lastLoadKg: lastLoad, lastDate: last.date,
+      targetReps: rx.reps[0], targetSeconds: null, lastLoadKg: lastLoad, lastDate: last.date,
       message: "La última sesión quedó bajo el rango o al fallo: baja ~5 % para recuperar repeticiones con técnica.",
       ruleIds: Object.freeze(["training-progression", "training-effort-rir"]),
     });
@@ -424,7 +491,7 @@ export function suggestLoad(exercise, { records = [], profileId = "owner", presc
   return Object.freeze({
     status: "mantener_carga",
     loadKg: lastLoad,
-    targetReps: Math.min(rx.reps[1], maxReps + 1),
+    targetReps: Math.min(rx.reps[1], maxReps + 1), targetSeconds: null,
     lastLoadKg: lastLoad, lastDate: last.date,
     message: "Mantén la carga y busca una repetición más por serie dentro del rango.",
     ruleIds: Object.freeze(["training-progression", "training-effort-rir"]),
@@ -450,7 +517,7 @@ export function weeklyMuscleVolume({ records = [], profileId = "owner", now = ne
     if (detailed.length) {
       for (const entry of detailed) {
         add(getExercise(entry.exerciseId) || EXERCISE_CATALOG.find((item) => item.name === entry.name),
-          (entry.sets || []).filter((set) => Number(set.reps) > 0).length);
+          (entry.sets || []).filter((set) => Number(set.reps) > 0 || Number(set.seconds) > 0).length);
       }
     } else if (Array.isArray(record.data?.exercises)) {
       for (const entry of record.data.exercises) {
