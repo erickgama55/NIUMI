@@ -114,7 +114,7 @@ export class ProfileEncryptedStorage {
     const active=this.activeProfileId();
     assertProfileId(active);
     if(!Array.isArray(records)||!Array.isArray(preferences)||!Array.isArray(outbox)) throw new TypeError("Lote de importación inválido.");
-    const recordIds=new Set(),preferenceKeys=new Set(),outboxIds=new Set(),puts=[];
+    const recordIds=new Set(),preferenceKeys=new Set(),outboxIds=new Set(),puts=[],localCausalUpdates=[];
     const key=await this.#key(active);
     const now=new Date().toISOString();
     for(const record of records) {
@@ -133,10 +133,13 @@ export class ProfileEncryptedStorage {
         data:{[PREF_MARKER]:packet},createdAt:value.createdAt||now,updatedAt,source:"profile-encrypted"};
       puts.push({kind:"records",item:stored});
       const causal=await this.#nextClock(active,"record",value.id);
+      const opId=newMutationId();
       puts.push({kind:"outbox",item:await this.#encodeOutbox({
-        opId:newMutationId(),entity:"record",action:"upsert",id:value.id,profileId:active,
+        opId,entity:"record",action:"upsert",id:value.id,profileId:active,
         payload:stored,updatedAt,createdAt:now,...causal
       },active)});
+      localCausalUpdates.push({profileId:active,entity:"record",id:value.id,opId,
+        action:"upsert",clock:causal.clock});
     }
     for(const pref of preferences) {
       if(!pref||typeof pref.key!=="string"||!pref.key.trim()||
@@ -151,10 +154,13 @@ export class ProfileEncryptedStorage {
       const row={key:pref.key,value:{[PREF_MARKER]:true,packet},updatedAt};
       puts.push({kind:"preferences",item:row});
       const causal=await this.#nextClock(active,"preference",pref.key);
+      const opId=newMutationId();
       puts.push({kind:"outbox",item:await this.#encodeOutbox({
-        opId:newMutationId(),entity:"preference",action:"upsert",id:pref.key,
+        opId,entity:"preference",action:"upsert",id:pref.key,
         profileId:active,payload:row,updatedAt,createdAt:now,...causal
       },active)});
+      localCausalUpdates.push({profileId:active,entity:"preference",id:pref.key,opId,
+        action:"upsert",clock:causal.clock});
     }
     for(const operation of outbox) {
       if(!operation||operation.profileId!==active||typeof operation.opId!=="string"||
@@ -183,9 +189,14 @@ export class ProfileEncryptedStorage {
       outboxIds.add(operation.opId);
       const causal=await this.#nextClock(active,operation.entity,operation.id,operation.clock||null);
       puts.push({kind:"outbox",item:await this.#encodeOutbox({...importedOperation,profileId:active,...causal},active)});
+      localCausalUpdates.push({profileId:active,entity:operation.entity,id:operation.id,
+        opId:importedOperation.opId,action:operation.action,clock:causal.clock});
     }
     if(!puts.length) return {records:0,preferences:0,outbox:0};
-    await this.base.applyProfileMutation({puts});
+    // Imported rows and pending operations are local mutations too: their
+    // causal identities join each entity frontier in the same transaction,
+    // or a concurrent remote edit would overwrite the import silently.
+    await this.base.applyProfileMutation({puts,localCausalUpdates});
     return {records:records.length,preferences:preferences.length,outbox:outbox.length};
   }
   async getRecord(id) {

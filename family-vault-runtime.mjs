@@ -127,8 +127,13 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
       tx.objectStore(store).clear(); await done;
     },
     supportsLocalCausalUpdate:true,
-    async applyBatch({puts=[],deletes=[],localCausalUpdate=null}={}) {
+    async applyBatch({puts=[],deletes=[],localCausalUpdate=null,localCausalUpdates=null}={}) {
       if(!Array.isArray(puts)||!Array.isArray(deletes)) throw new TypeError("Lote familiar inválido.");
+      const causalUpdates=[...(localCausalUpdate?[localCausalUpdate]:[]),
+        ...(localCausalUpdates||[])];
+      if(localCausalUpdates!==null&&!Array.isArray(localCausalUpdates)) {
+        throw new Error("Estado causal local inválido.");
+      }
       const mappedPuts=puts.map(entry=>{
         const store=physical(entry.store);
         if(entry.row?.encrypted!==true||!entry.row.envelope||typeof entry.row.id!=="string") throw new Error("El lote solo admite sobres cifrados.");
@@ -136,43 +141,50 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
       });
       const mappedDeletes=deletes.map(entry=>({store:physical(entry.store),id:entry.id}));
       if(mappedDeletes.some(entry=>typeof entry.id!=="string"||!entry.id)) throw new Error("ID de eliminación inválido.");
-      let causalKey=null;
-      if(localCausalUpdate) {
-        const operation=localCausalUpdate;
-        if(typeof operation.profileId!=="string"||!operation.profileId||
+      const causalEntries=[];
+      for(const operation of causalUpdates) {
+        if(!operation||typeof operation.profileId!=="string"||!operation.profileId||
            typeof operation.id!=="string"||!operation.id||operation.id.length>512||
            !["record","preference"].includes(operation.entity)||!["upsert","delete"].includes(operation.action)||
            typeof operation.opId!=="string"||!operation.opId||operation.opId.length>512) {
           throw new Error("Estado causal local inválido.");
         }
         assertCausalClock(operation.clock);
-        causalKey=await familyVaultClockKey(operation.profileId,operation.entity+":"+operation.id);
+        causalEntries.push({operation,
+          key:await familyVaultClockKey(operation.profileId,operation.entity+":"+operation.id)});
       }
       const names=[...new Set([...mappedPuts.map(x=>x.store),...mappedDeletes.map(x=>x.store),
-        ...(causalKey?["profileVaultClocks"]:[])])];
+        ...(causalEntries.length?["profileVaultClocks"]:[])])];
       if(!names.length) return;
       const tx=db.transaction(names,"readwrite"),done=transactionDone(tx);
       try {
-        if(causalKey) {
-          // The local edit joins the causal frontier in the same transaction
+        if(causalEntries.length) {
+          // Each local edit joins the causal frontier in the same transaction
           // as its domain row and outbox entry, so a remote operation that is
           // concurrent with it is later detected as a conflict instead of
           // silently overwriting it. Branches the local clock does not
           // dominate (e.g. a remote commit that landed after the local clock
-          // was reserved) stay in the frontier.
+          // was reserved) stay in the frontier. An unresolved conflict branch
+          // also stays even when the reserved local clock dominates it: the
+          // clock inherits the frontier union, but the user never saw that
+          // branch's value, so a plain local edit is not its resolution.
           const clocks=tx.objectStore("profileVaultClocks");
-          const causalRow=await requestValue(clocks.get(causalKey));
-          const frontier=persistedFrontier(causalRow);
-          const localEntry={opId:localCausalUpdate.opId,action:localCausalUpdate.action,
-            entity:localCausalUpdate.entity,clock:localCausalUpdate.clock,
-            appliedAt:new Date().toISOString()};
-          const retained=frontier.filter(entry=>
-            entry.opId!==localEntry.opId&&compareCausalClocks(localEntry.clock,entry.clock)!=="after");
-          retained.push(localEntry);
-          if(retained.length>256) throw new Error("La frontera causal excede el límite de operaciones.");
-          clocks.put({...causalRow,id:causalKey,version:1,
-            clock:mergeCausalClocks(causalRow?.clock,localEntry.clock),
-            lastApplied:localEntry,frontier:retained});
+          for(const {operation,key:causalKey} of causalEntries) {
+            const causalRow=await requestValue(clocks.get(causalKey));
+            const frontier=persistedFrontier(causalRow);
+            const localEntry={opId:operation.opId,action:operation.action,
+              entity:operation.entity,clock:operation.clock,
+              appliedAt:new Date().toISOString()};
+            const retained=frontier.filter(entry=>
+              entry.opId!==localEntry.opId&&
+              (compareCausalClocks(localEntry.clock,entry.clock)!=="after"||
+               entry.opId!==causalRow?.lastApplied?.opId));
+            retained.push(localEntry);
+            if(retained.length>256) throw new Error("La frontera causal excede el límite de operaciones.");
+            clocks.put({...causalRow,id:causalKey,version:1,
+              clock:mergeCausalClocks(causalRow?.clock,localEntry.clock),
+              lastApplied:localEntry,frontier:retained});
+          }
         }
         for(const entry of mappedPuts) tx.objectStore(entry.store).put(entry.row);
         for(const entry of mappedDeletes) tx.objectStore(entry.store).delete(entry.id);
@@ -236,14 +248,24 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
           const frontier=persistedFrontier(causalRow);
           const mergeClocks=(...clocks)=>mergeCausalClocks(causalRow?.clock,...clocks);
           const compare=compareCausalClocks;
-          if(finalStatus==="applied") {
-            if(frontier.some(entry=>entry.opId===incoming.opId)) finalStatus="ignored";
-            else if(frontier.length) {
-              const relations=frontier.map(entry=>compare(incoming.clock,entry.clock));
-              if(relations.includes("before")) finalStatus="ignored";
-              else if(relations.includes("concurrent")||relations.includes("equal")) finalStatus="conflict";
-            }
+          // The terminal status is derived from the frontier inside this
+          // transaction, never trusted from the caller: a caller-supplied
+          // "ignored" must not silently drop a dominating operation, and a
+          // caller-supplied "conflict" must not retain a stale branch.
+          let derivedStatus="applied";
+          if(frontier.some(entry=>entry.opId===incoming.opId)) derivedStatus="ignored";
+          else if(frontier.length) {
+            const relations=frontier.map(entry=>compare(incoming.clock,entry.clock));
+            if(relations.includes("before")) derivedStatus="ignored";
+            else if(relations.includes("concurrent")||relations.includes("equal")) derivedStatus="conflict";
           }
+          if(derivedStatus==="applied"&&finalStatus!=="applied") {
+            // The caller withheld the domain write for an operation that
+            // must apply; fail closed so the inbox row stays pending and
+            // retryable instead of becoming a terminal loss.
+            throw new Error("La operación domina la frontera causal y debe aplicarse; no puede marcarse ignorada ni en conflicto.");
+          }
+          finalStatus=derivedStatus;
           if(finalStatus==="applied") {
             clocks.put({...causalRow,id:causalStateUpdate.id,version:1,clock:mergeClocks(incoming.clock),
               lastApplied:appliedEntry,frontier:[appliedEntry]});

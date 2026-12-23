@@ -387,7 +387,7 @@ assert.equal((await deliverCausalPreference({
 // A local edit must join the causal frontier atomically with its domain row
 // and outbox entry: a remote operation concurrent with it is a conflict in
 // either arrival order, never a silent overwrite.
-async function deliverRemoteRecord({recordId,mutationId,clock,value,deviceId="device-peer-0001"}) {
+async function deliverRemoteRecord({recordId,mutationId,clock,value,deviceId="device-peer-0001",status="applied"}) {
   const opId="outbox:"+Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",
     new TextEncoder().encode("niumi-profile-outbox/v1/owner/"+mutationId))),
     byte=>byte.toString(16).padStart(2,"0")).join("");
@@ -403,8 +403,9 @@ async function deliverRemoteRecord({recordId,mutationId,clock,value,deviceId="de
     familyEncrypted:true,packet:inboxPacket}],"local-remote-"+mutationId,
     await inboxAdapter.getInboxCursor("owner"));
   await runtime.authenticateInboxRows(await inboxAdapter.listInbox("owner"));
-  return inboxAdapter.commitInboxMutation("owner",{
-    puts:[{kind:"records",item:stored}],opId,status:"applied"});
+  return inboxAdapter.commitInboxMutation("owner",status==="applied"
+    ? {puts:[{kind:"records",item:stored}],opId,status}
+    : {opId,status});
 }
 // Order 1: local edit first, then a concurrent remote edit.
 await runtime.getStorage().saveRecord({id:"local-first-record",profileId:"owner",kind:"nutrition",data:{value:1}});
@@ -436,6 +437,84 @@ assert.equal((await deliverRemoteRecord({recordId:"remote-first-record",
   mutationId:"mutation:50505050-5050-4505-8505-505050505050",
   clock:{"device-peer-0001":2,"device-owner-0001":1},value:13})).status,"applied");
 assert.equal((await runtime.getStorage().getRecord("remote-first-record")).data.value,13);
+
+// Imported rows are local mutations: they join the frontier atomically, so a
+// remote edit concurrent with the import conflicts instead of overwriting it.
+await runtime.getStorage().importBatch({
+  records:[{id:"imported-record",profileId:"owner",kind:"nutrition",data:{value:111}}],
+  preferences:[{key:"profile:owner:imported-theme",value:"imported"}],
+  outbox:[{opId:"record:imported-delete",entity:"record",action:"delete",
+    id:"imported-delete",profileId:"owner"}]
+});
+assert.equal((await deliverRemoteRecord({recordId:"imported-record",
+  mutationId:"mutation:60606060-6060-4606-8606-606060606060",
+  clock:{"device-peer-0001":1},value:222})).status,"conflict",
+  "A remote edit concurrent with an imported record must not overwrite it silently.");
+assert.equal((await runtime.getStorage().getRecord("imported-record")).data.value,111);
+assert.equal((await deliverRemoteRecord({recordId:"imported-delete",
+  mutationId:"mutation:70707070-7070-4707-8707-707070707070",
+  clock:{"device-peer-0001":1},value:5})).status,"conflict",
+  "A remote upsert concurrent with an imported pending delete must not resurrect it silently.");
+assert.equal(await runtime.getStorage().getRecord("imported-delete"),undefined);
+
+// The terminal inbox status is derived from the frontier, not trusted from
+// the caller: "ignored" cannot drop a dominating operation (it fails closed
+// and stays retryable), and "conflict" cannot retain a stale branch.
+await assert.rejects(()=>deliverRemoteRecord({recordId:"caller-status-record",
+  mutationId:"mutation:80808080-8080-4808-8808-808080808080",
+  clock:{"device-peer-0001":1},value:1,status:"ignored"}),/debe aplicarse/,
+  "A dominating operation marked ignored by the caller must not be lost terminally.");
+assert.equal((await deliverRemoteRecord({recordId:"caller-status-record",
+  mutationId:"mutation:90909090-9090-4909-8909-909090909090",
+  clock:{"device-peer-0001":2},value:2})).status,"applied");
+const staleAsConflict=await deliverRemoteRecord({recordId:"caller-status-record",
+  mutationId:"mutation:a0a0a0a0-a0a0-4a0a-8a0a-a0a0a0a0a0a0",
+  clock:{"device-peer-0001":1},value:99,status:"conflict"});
+assert.equal(staleAsConflict.status,"ignored",
+  "A stale operation marked conflict by the caller must be ignored, not retained.");
+const callerStatusKey=await familyVaultClockKey("owner","record:caller-status-record");
+assert.equal(db.stores.get("profileVaultClocks").get(callerStatusKey).frontier.length,1,
+  "A stale caller-marked conflict must not pollute the frontier.");
+assert.equal((await runtime.getStorage().getRecord("caller-status-record")).data.value,2);
+const concurrentAsIgnored=await deliverRemoteRecord({recordId:"caller-status-record",
+  mutationId:"mutation:b0b0b0b0-b0b0-4b0b-8b0b-b0b0b0b0b0b0",
+  clock:{"device-peer-0002":1},value:3,deviceId:"device-peer-0002",status:"ignored"});
+assert.equal(concurrentAsIgnored.status,"conflict",
+  "A concurrent operation marked ignored by the caller must be retained as conflict.");
+assert.equal((await runtime.getStorage().getRecord("caller-status-record")).data.value,2);
+
+// A plain local edit after a conflict is not a resolution: the user never
+// saw the conflict branch value, so both branches stay until an operation
+// that dominates the whole frontier resolves them.
+assert.equal((await deliverRemoteRecord({recordId:"local-after-conflict",
+  mutationId:"mutation:d0d0d0d0-d0d0-4d0d-8d0d-d0d0d0d0d0d0",
+  clock:{"device-peer-0001":1},value:1})).status,"applied");
+assert.equal((await deliverRemoteRecord({recordId:"local-after-conflict",
+  mutationId:"mutation:e0e0e0e0-e0e0-4e0e-8e0e-e0e0e0e0e0e0",
+  clock:{"device-peer-0002":1},value:2,deviceId:"device-peer-0002"})).status,"conflict");
+await runtime.getStorage().saveRecord({id:"local-after-conflict",profileId:"owner",kind:"nutrition",data:{value:3}});
+const localAfterConflictKey=await familyVaultClockKey("owner","record:local-after-conflict");
+const frontierAfterLocalEdit=db.stores.get("profileVaultClocks").get(localAfterConflictKey).frontier;
+assert.equal(frontierAfterLocalEdit.length,2,
+  "A local edit must retain the unresolved conflict branch alongside its own.");
+assert.ok(frontierAfterLocalEdit.some(entry=>entry.clock["device-peer-0002"]===1),
+  "The retained branch must be the unseen concurrent remote edit.");
+assert.equal((await deliverRemoteRecord({recordId:"local-after-conflict",
+  mutationId:"mutation:c0c0c0c0-c0c0-4c0c-8c0c-c0c0c0c0c0c0",
+  clock:{"device-peer-0001":3,"device-peer-0002":1,"device-owner-0001":1},value:9})).status,"applied",
+  "An operation dominating both retained branches resolves the conflict.");
+assert.equal((await runtime.getStorage().getRecord("local-after-conflict")).data.value,9);
+assert.equal(db.stores.get("profileVaultClocks").get(localAfterConflictKey).frontier.length,1);
+// Remove these fixture rows physically (not as synchronized deletes) so the
+// backup/restore counts below keep their original meaning.
+for(const fixtureId of ["imported-record","caller-status-record","local-after-conflict"]) {
+  await runtime.base.deleteRecord("owner::"+encodeURIComponent(fixtureId),undefined,"owner",{enqueue:false});
+}
+for(const operation of await runtime.getStorage().allOutbox()) {
+  if(["imported-record","imported-delete","caller-status-record","local-after-conflict"].includes(operation.id)) {
+    await runtime.getStorage().removeOutbox(operation.opId);
+  }
+}
 
 
 const missingMutationId="mutation:22222222-2222-4222-8222-222222222222";
