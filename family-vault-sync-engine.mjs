@@ -24,7 +24,8 @@ function assertRemote(remote){for(const method of ["createIfAbsent","listPage"])
  */
 export async function syncFamilyVaultOnce({profileId,local,remote,limit=50,activeEpoch=null}){
  const epochId=activeEpoch?.manifest?.epochId??null;
- if(activeEpoch&&(!/^[0-9a-f]{64}$/.test(epochId||"")||!activeEpoch.manifest.profileIds?.includes(profileId)))throw new Error("La época activa no incluye este perfil; sincronización bloqueada.");
+ const epochSequence=activeEpoch?.manifest?.epochSequence??null;
+ if(activeEpoch&&(!/^[0-9a-f]{64}$/.test(epochId||"")||!Number.isSafeInteger(epochSequence)||epochSequence<1||!activeEpoch.manifest.profileIds?.includes(profileId)))throw new Error("La época activa no incluye una secuencia válida para este perfil; sincronización bloqueada.");
  assertProfileId(profileId);assertLimit(limit);assertLocal(local);assertRemote(remote);
  const pending=await local.listPending(profileId,limit);
  if(!Array.isArray(pending)||pending.length>limit)throw new Error("La cola local devolvió un lote inválido.");
@@ -34,7 +35,7 @@ export async function syncFamilyVaultOnce({profileId,local,remote,limit=50,activ
   // Stale-device fence: pre-restore operations are never uploaded under
   // the active epoch; they stay local in quarantine for audit.
   if(epochId&&row.epochId!==epochId){quarantinedUploads++;continue;}
-  const envelope=await createFamilyVaultRemoteEnvelope(row,{epochId});
+  const envelope=await createFamilyVaultRemoteEnvelope(row,{epochId,epochSequence});
   const stored=await remote.createIfAbsent(profileId,envelope.documentId,envelope.data);
   if(!stored||stable(stored)!==stable(envelope.data))throw new Error("El documento remoto existente no coincide; se detuvo la sincronización para evitar sobrescritura.");
   await local.markUploaded(profileId,row.opId,envelope.documentId);uploaded++;
@@ -49,7 +50,7 @@ export async function syncFamilyVaultOnce({profileId,local,remote,limit=50,activ
   if(typeof page.nextCursor!=="string"||page.nextCursor===remoteCursor)throw new Error("La página remota no avanzó su cursor; se detuvo el escaneo.");
   const rows=[];
   for(const document of page.documents){
-   try{rows.push(await validateFamilyVaultRemoteEnvelope(document?.documentId,document?.data,profileId,{epochId}));}
+   try{rows.push(await validateFamilyVaultRemoteEnvelope(document?.documentId,document?.data,profileId,{epochId,epochSequence}));}
    catch(error){
     // With an active epoch, legacy v1 and stale-epoch documents are
     // quarantined (cursor still advances) instead of entering the inbox.
