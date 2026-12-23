@@ -45,13 +45,26 @@ function assertDb(db) {
   }
 }
 
-/** Stable vault identity bound into every epoch manifest. */
+/**
+ * Stable vault identity bound into every epoch manifest.
+ *
+ * Derived only from `createdAt`, the one descriptor field that survives
+ * credential re-wrapping: changeVaultPassword() regenerates the password
+ * salt and rotateVaultRecoveryKey() replaces the recovery wrap, while the
+ * root DEK (and therefore the epoch MAC key) stays the same. Binding the
+ * identity to the salt made a password change orphan the persisted epoch
+ * manifest (expectedVaultId mismatch, vault locked). The vaultId is only a
+ * binding label; authentication comes from the DEK-derived manifest MAC,
+ * so a same-millisecond createdAt collision across vaults cannot forge it.
+ */
 export async function familyVaultEpochVaultId(vault) {
-  if (!vault || typeof vault.createdAt !== "string" || typeof vault.passwordWrap?.salt !== "string") {
+  if (!vault || typeof vault.createdAt !== "string" ||
+      !Number.isFinite(Date.parse(vault.createdAt)) ||
+      new Date(vault.createdAt).toISOString() !== vault.createdAt) {
     throw new Error("Descriptor de bóveda inválido para identidad de época.");
   }
   const bytes = new TextEncoder().encode(
-    `NIUMI-FAMILY-EPOCH-VAULT-ID:V1:${vault.createdAt}:${vault.passwordWrap.salt}`
+    `NIUMI-FAMILY-EPOCH-VAULT-ID:V1:${vault.createdAt}`
   );
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
   return `vault-${Array.from(digest, b => b.toString(16).padStart(2, "0")).join("").slice(0, 32)}`;

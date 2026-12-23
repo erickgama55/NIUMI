@@ -3,7 +3,8 @@ import { webcrypto } from "node:crypto";
 globalThis.crypto ||= webcrypto;
 import {
   createVaultSession, unlockVaultSessionWithPassword, unlockVaultSessionWithRecovery,
-  createDeviceUnlock, unlockVaultSessionWithDeviceRecord
+  createDeviceUnlock, unlockVaultSessionWithDeviceRecord,
+  changeVaultPassword, rotateVaultRecoveryKey
 } from "../vault-crypto.mjs";
 import {
   verifyFamilyVaultEpochManifest,
@@ -132,6 +133,22 @@ for (const session of [byPassword, byRecovery, byDevice]) {
   assert.equal(read.manifest.epochId, genesis.manifest.epochId);
   assert.equal(read.fingerprint, genesis.fingerprint);
 }
+// Credential re-wrapping must not orphan the epoch: a password change
+// regenerates the salt and recovery rotation replaces the wrap, but the
+// DEK and the epoch vault identity stay the same.
+const rewrapped = await changeVaultPassword(
+  created.vault, "epoch-protocol-long-passphrase", "epoch-protocol-new-passphrase");
+assert.notEqual(rewrapped.passwordWrap.salt, created.vault.passwordWrap.salt);
+assert.equal(await familyVaultEpochVaultId(rewrapped), vaultId);
+const byNewPassword = await unlockVaultSessionWithPassword(rewrapped, "epoch-protocol-new-passphrase");
+const afterRewrap = await readAuthenticatedFamilyVaultEpoch(db, {
+  epochKeyMaterial: byNewPassword.epochKeyMaterial,
+  expectedVaultId: await familyVaultEpochVaultId(rewrapped),
+  expectedProfileIds: ["owner", "paty"]
+});
+assert.equal(afterRewrap.manifest.epochId, genesis.manifest.epochId);
+const rotatedRecovery = await rotateVaultRecoveryKey(rewrapped, "epoch-protocol-new-passphrase");
+assert.equal(await familyVaultEpochVaultId(rotatedRecovery.vault), vaultId);
 // Forged / unauthenticated epochs are rejected.
 await assert.rejects(() => verifyFamilyVaultEpochManifest(
   { ...genesis.manifest, epochSequence: 99 }, { epochKeyMaterial: byPassword.epochKeyMaterial }
