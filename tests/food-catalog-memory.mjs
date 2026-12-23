@@ -15,6 +15,7 @@ assert.equal(createFoodCatalogMemory({ profileId:"profile-a", foodIdentity:{food
 
 const edited = { ...egg, data:{ ...egg.data, calories:999 } };
 assert.equal(resolveFoodCatalogMemory({ profileId:"profile-a", foodIdentity:identity, memories:[memory], catalog:[edited] }).status,"invalidated", "Editar nutrientes invalida el snapshot anterior.");
+assert.equal(resolveFoodCatalogMemory({ profileId:"profile-a", foodIdentity:identity, memories:[memory], catalog:[{ ...egg, data:{ ...egg.data, notes:"Ficha editada" } }] }).status,"invalidated", "Cualquier edición de la ficha invalida la memoria.");
 assert.equal(resolveFoodCatalogMemory({ profileId:"profile-a", foodIdentity:identity, memories:[memory], catalog:[] }).status,"invalidated", "Borrar la ficha invalida la memoria.");
 const changedPreparation = { ...egg, data:{ ...egg.data, state:"Crudo" } };
 assert.equal(resolveFoodCatalogMemory({ profileId:"profile-a", foodIdentity:identity, memories:[memory], catalog:[changedPreparation] }).status,"invalidated");
