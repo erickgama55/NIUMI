@@ -221,9 +221,21 @@ const sdk = {
   startAfter: (...args) => ({ startAfter: args }),
   limit: n => ({ limit: n }),
   documentId: () => "__name__",
-  getDocs: async () => ({
-    docs: [...remoteDocs].map(([id, data]) => ({ id, data: () => structuredClone(data) }))
-  })
+  // Honor startAfter(createdAt, documentId) + limit like Firestore would:
+  // the sync engine rescans from null and requires the cursor to advance
+  // until an empty page, so returning every doc on each call loops forever.
+  getDocs: async q => {
+    const start = q.constraints.find(c => c.startAfter)?.startAfter;
+    const max = q.constraints.find(c => c.limit)?.limit ?? Infinity;
+    const sorted = [...remoteDocs].sort((a, b) =>
+      a[1].createdAt - b[1].createdAt || (a[0] < b[0] ? -1 : 1));
+    const page = sorted
+      .filter(([id, data]) => !start ||
+        data.createdAt > start[0] ||
+        (data.createdAt === start[0] && id > start[1]))
+      .slice(0, max);
+    return { docs: page.map(([id, data]) => ({ id, data: () => structuredClone(data) })) };
+  }
 };
 const runtime = { state: "ready", activeProfileId: "owner", base, db: fakeIndexedDb() };
 const coordinator = createFamilyVaultSyncCoordinator({
