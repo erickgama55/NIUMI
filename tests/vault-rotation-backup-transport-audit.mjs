@@ -175,7 +175,7 @@ const physicalOpId = await (async () => {
 })();
 const outboxPacket = await encryptFamilyProfileValue("owner", "outbox", physicalOpId, operation, keys.get("owner"));
 const outboxRow = {
-  opId: physicalOpId, profileId: "owner", kind: "family-outbox-v1",
+  opId: physicalOpId, profileId: "owner", kind: "family-outbox-v1", epoch: 1,
   familyEncrypted: true, packet: outboxPacket, createdAt: operation.createdAt
 };
 const pending = [structuredClone(outboxRow)];
