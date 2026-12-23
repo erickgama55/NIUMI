@@ -1036,3 +1036,8 @@ body.sidebar-open .quick-action-fab,body.account-open .quick-action-fab{display:
 }
 @media(max-width:360px){.quick-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(hover:none){.btn:hover,.stat-card:hover,.tile:hover{transform:none}}
+
+/* Motor científico: línea «Por qué» desplegable, un objetivo táctil cómodo. */
+.scientific-why{margin:.6rem 0;border:1px solid var(--border,#d8d8d8);border-radius:.75rem;padding:.25rem .8rem}
+.scientific-why>summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600}
+.scientific-why-rule{padding:.4rem 0}
