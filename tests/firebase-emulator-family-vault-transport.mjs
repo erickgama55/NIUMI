@@ -1,57 +1,280 @@
+// Firestore Emulator rules suite: Family Vault epoch transport v2.
+//
+// Runs ONLY against the local emulator with a demo-* project (CI:
+// nium-validation.yml / rank-emulator.yml). It never connects to production,
+// deploys rules, or enables sync/billing. See docs/FIRESTORE-EPOCH-RULES-V2.md
+// for what rules can and cannot verify (manifest/operation HMACs and
+// ciphertext authenticity are client-side checks, not rules checks).
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { initializeTestEnvironment, assertSucceeds, assertFails } from "@firebase/rules-unit-testing";
-import { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc } from "firebase/firestore";
+import {
+  doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, writeBatch
+} from "firebase/firestore";
 
 const projectId = "demo-niumi-family-vault";
 const rules = await readFile(new URL("../firebase/firestore.rules", import.meta.url), "utf8");
 const env = await initializeTestEnvironment({ projectId, firestore: { rules } });
-const ownerUid = "vault-owner";
-const strangerUid = "vault-stranger";
-const profileId = "owner";
-const documentId = "op_" + "a".repeat(64);
-const operationId = "outbox:" + "b".repeat(64);
-const operation = {
-  application: "NIUMI-FAMILY-SYNC", schemaVersion: 1, profileId, operationId,
-  familyEncrypted: true,
-  packet: {
-    application: "NIUMI-FAMILY-DATA", version: 1, profileId,
-    store: "outbox", recordId: operationId,
-    envelope: { application: "NIUMI-VAULT-DATA", version: 1,
-      cipher: "AES-256-GCM", iv: "AAECAwQFBgcICQoL", data: "AQIDBAUGBwgJCgsMDQ4PEA==" }
-  },
-  createdAt: "2026-12-20T12:00:00.000Z"
+
+let checks = 0;
+const ok = async promise => { checks += 1; return assertSucceeds(promise); };
+const denied = async promise => { checks += 1; return assertFails(promise); };
+
+const hex = char => char.repeat(64);
+const EPOCH_1 = hex("1"), EPOCH_2 = hex("2"), EPOCH_3 = hex("3"), EPOCH_FORGED = hex("f");
+const FP = { g1: hex("a"), g1Grow: hex("b"), shrink: hex("c"), substitute: hex("d"),
+  g2: hex("e"), skip: hex("9"), fork: hex("8"), otherVault: hex("7"), g3: hex("6"),
+  stranger: hex("5") };
+const VAULT_ID = "vault-epoch-test-1";
+const NOW = "2026-12-23T12:00:00.000Z";
+const AUTHENTICATOR = "A".repeat(43) + "=";
+
+const manifest = (overrides = {}) => ({
+  application: "NIUMI-FAMILY-EPOCH", version: 1,
+  algorithm: "HKDF-SHA256-HMAC-SHA256", vaultId: VAULT_ID,
+  epochId: EPOCH_1, epochSequence: 1, previousEpochId: null,
+  restoreFingerprint: hex("0"), profileIds: ["owner"],
+  createdAt: NOW, authenticator: AUTHENTICATOR, ...overrides
+});
+const head = (overrides = {}) => ({
+  application: "NIUMI-FAMILY-EPOCH-HEAD", version: 1, vaultId: VAULT_ID,
+  epochId: EPOCH_1, epochSequence: 1, previousEpochId: null,
+  manifestFingerprint: FP.g1, updatedAt: NOW, ...overrides
+});
+let opCounter = 0;
+const operation = (overrides = {}) => {
+  opCounter += 1;
+  const operationId = "outbox:" + opCounter.toString(16).padStart(64, "0");
+  const base = {
+    application: "NIUMI-FAMILY-SYNC", schemaVersion: 1, profileId: "owner",
+    operationId, familyEncrypted: true,
+    packet: {
+      application: "NIUMI-FAMILY-DATA", version: 1, profileId: "owner",
+      store: "outbox", recordId: operationId,
+      envelope: { application: "NIUMI-VAULT-DATA", version: 1,
+        cipher: "AES-256-GCM", iv: "AAECAwQFBgcICQoL", data: "AQIDBAUGBwgJCgsMDQ4PEA==" }
+    },
+    createdAt: NOW
+  };
+  const merged = { ...base, ...overrides };
+  if (overrides.packet) merged.packet = { ...base.packet, ...overrides.packet };
+  if (overrides.packet?.envelope) {
+    merged.packet.envelope = { ...base.packet.envelope, ...overrides.packet.envelope };
+  }
+  return merged;
 };
+const v2 = (epochId, overrides = {}) =>
+  operation({ schemaVersion: 2, epochId, ...overrides });
+const opPath = (uid, profileId = "owner") =>
+  `users/${uid}/familyVaultProfiles/${profileId}/operations/op_${(++opCounter).toString(16).padStart(64, "0")}`;
 
 try {
   await env.clearFirestore();
+  const members = {
+    "vault-owner": "member", "vault-admin": "admin", "vault-stranger": "member",
+    "vault-revoked": "member", "vault-unverified": "member"
+  };
   await env.withSecurityRulesDisabled(async context => {
     const db = context.firestore();
-    for (const uid of [ownerUid, strangerUid]) {
-      const { setDoc: seed } = await import("firebase/firestore");
-      await seed(doc(db, "groups/niumioax-main/members/" + uid),
-        { uid, role: "member", status: "active" });
+    for (const [uid, role] of Object.entries(members)) {
+      await setDoc(doc(db, `groups/niumioax-main/members/${uid}`),
+        { uid, role, status: uid === "vault-revoked" ? "revoked" : "active" });
     }
   });
-  const owner = env.authenticatedContext(ownerUid,
-    { email: "owner@example.test", email_verified: true }).firestore();
-  const stranger = env.authenticatedContext(strangerUid,
-    { email: "stranger@example.test", email_verified: true }).firestore();
-  const anonymous = env.unauthenticatedContext().firestore();
-  const path = "users/" + ownerUid + "/familyVaultProfiles/" + profileId + "/operations/" + documentId;
-  const ownerRef = doc(owner, path);
-  await assertSucceeds(setDoc(ownerRef, operation));
-  await assertSucceeds(getDoc(ownerRef));
-  await assertSucceeds(getDocs(collection(owner, "users/" + ownerUid + "/familyVaultProfiles/" + profileId + "/operations")));
-  await assertFails(getDoc(doc(stranger, path)));
-  await assertFails(getDocs(collection(stranger, "users/" + ownerUid + "/familyVaultProfiles/" + profileId + "/operations")));
-  await assertFails(setDoc(doc(stranger, "users/" + ownerUid + "/familyVaultProfiles/" + profileId + "/operations/op_" + "d".repeat(64)), { ...operation, operationId: "outbox:" + "e".repeat(64), packet: { ...operation.packet, recordId: "outbox:" + "e".repeat(64) } }));
-  await assertFails(getDoc(doc(anonymous, path)));
-  await assertFails(updateDoc(ownerRef, { "packet.envelope.data": "plaintext" }));
-  await assertFails(deleteDoc(ownerRef));
-  await assertFails(setDoc(doc(owner, "users/" + ownerUid + "/familyVaultProfiles/" + profileId + "/operations/op_" + "c".repeat(64)),
-    { ...operation, plaintext: "must be rejected" }));
-  console.log("NIÚMI Family Vault Firestore ownership, opaque payload and immutability rules: PASS");
+  const ctx = (uid, verified = true) => env.authenticatedContext(uid,
+    { email: `${uid}@example.test`, email_verified: verified }).firestore();
+  const owner = ctx("vault-owner"), admin = ctx("vault-admin"),
+    stranger = ctx("vault-stranger"), revoked = ctx("vault-revoked"),
+    unverified = ctx("vault-unverified", false),
+    nonmember = ctx("vault-nonmember"),
+    anonymous = env.unauthenticatedContext().firestore();
+
+  // ---- Phase A: legacy v1 before any epoch head exists ----
+  const v1Path = opPath("vault-owner");
+  await ok(setDoc(doc(owner, v1Path), operation()));
+  const snapshot = await ok(getDoc(doc(owner, v1Path)));
+  assert.equal(snapshot.data().familyEncrypted, true);
+  await ok(getDocs(collection(owner, "users/vault-owner/familyVaultProfiles/owner/operations")));
+  // Nobody else reads or writes another account's operations, admin included.
+  await denied(getDoc(doc(stranger, v1Path)));
+  await denied(getDoc(doc(admin, v1Path)));
+  await denied(getDocs(collection(stranger, "users/vault-owner/familyVaultProfiles/owner/operations")));
+  await denied(setDoc(doc(stranger, opPath("vault-owner")), operation()));
+  await denied(setDoc(doc(admin, opPath("vault-owner")), operation()));
+  // Membership gate: non-member, unverified, revoked and anonymous all fail
+  // even under their own UID.
+  await denied(setDoc(doc(nonmember, opPath("vault-nonmember")), operation()));
+  await denied(setDoc(doc(unverified, opPath("vault-unverified")), operation()));
+  await denied(setDoc(doc(revoked, opPath("vault-revoked")), operation()));
+  await denied(getDoc(doc(anonymous, v1Path)));
+  await denied(setDoc(doc(anonymous, opPath("vault-owner")), operation()));
+  // v2 is meaningless before a head is published.
+  await denied(setDoc(doc(owner, opPath("vault-owner")), v2(EPOCH_1)));
+  // Malformed / plaintext / oversize envelopes are denied for the owner too.
+  const malformed = [
+    operation({ plaintext: "must be rejected" }),
+    operation({ packet: { extra: true } }),
+    operation({ packet: { envelope: { extra: true } } }),
+    operation({ schemaVersion: 3 }),
+    operation({ familyEncrypted: false }),
+    operation({ profileId: "paty" }),
+    operation({ packet: { profileId: "paty" } }),
+    operation({ packet: { recordId: "outbox:" + hex("0") } }),
+    operation({ packet: { store: "records" } }),
+    operation({ packet: { envelope: { cipher: "AES-128-GCM" } } }),
+    operation({ packet: { envelope: { iv: "short" } } }),
+    operation({ packet: { envelope: { iv: "!!!!AwQFBgcICQoL" } } }),
+    operation({ packet: { envelope: { data: "not base64!!" } } }),
+    operation({ packet: { envelope: { data: "AQID" } } }),
+    operation({ packet: { envelope: { data: "A".repeat(700_004) } } }),
+    operation({ createdAt: "2026-12-23" }),
+    operation({ operationId: "outbox:not-hex" })
+  ];
+  delete malformed[0].createdAt; malformed[0].createdAt = NOW; // keep extra-field case pure
+  const missingField = operation(); delete missingField.createdAt;
+  malformed.push(missingField);
+  for (const bad of malformed) {
+    await denied(setDoc(doc(owner, opPath("vault-owner")), bad));
+  }
+  await denied(setDoc(doc(owner,
+    "users/vault-owner/familyVaultProfiles/owner/operations/not-an-op-id"), operation()));
+  await denied(setDoc(doc(owner, opPath("vault-owner", "paty")), operation()));
+  // Immutability and deny-by-default.
+  await denied(updateDoc(doc(owner, v1Path), { "packet.envelope.data": "plaintext" }));
+  await denied(deleteDoc(doc(owner, v1Path)));
+  await denied(getDoc(doc(owner, "users/vault-owner/unknownCollection/doc1")));
+  await denied(setDoc(doc(owner, "users/vault-owner/unknownCollection/doc1"), { x: 1 }));
+  await denied(getDocs(collection(owner, "groups/niumioax-main/members")));
+
+  // ---- Phase B: manifest + epoch head (genesis) ----
+  const manifestPath = fp => `users/vault-owner/familyVaultEpochManifests/${fp}`;
+  const headPath = "users/vault-owner/familyVaultEpochHead/current";
+  await denied(setDoc(doc(nonmember,
+    `users/vault-nonmember/familyVaultEpochManifests/${FP.g1}`), manifest()));
+  await denied(setDoc(doc(owner, manifestPath(FP.g1)), manifest({ extra: true })));
+  await denied(setDoc(doc(owner, manifestPath(FP.g1)), manifest({ authenticator: "short" })));
+  await denied(setDoc(doc(owner, manifestPath(FP.g1)), manifest({ previousEpochId: EPOCH_2 })));
+  await denied(setDoc(doc(owner, manifestPath(FP.g1)), manifest({ profileIds: ["paty"] })));
+  await denied(setDoc(doc(owner, manifestPath(FP.g1)),
+    manifest({ profileIds: ["owner", ...Array.from({ length: 129 }, (_, i) => `p${i}`)] })));
+  await denied(setDoc(doc(owner, manifestPath("not-a-fingerprint")), manifest()));
+  await denied(setDoc(doc(stranger, manifestPath(FP.g1)), manifest()));
+  await ok(setDoc(doc(owner, manifestPath(FP.g1)), manifest()));
+  await denied(updateDoc(doc(owner, manifestPath(FP.g1)), { epochSequence: 99 }));
+  await denied(deleteDoc(doc(owner, manifestPath(FP.g1))));
+  await denied(getDoc(doc(stranger, manifestPath(FP.g1))));
+  await ok(getDoc(doc(owner, manifestPath(FP.g1))));
+  await ok(getDocs(collection(owner, "users/vault-owner/familyVaultEpochManifests")));
+
+  // Head cannot skip genesis, point at a missing manifest, or be listed.
+  await denied(setDoc(doc(owner, headPath),
+    head({ epochId: EPOCH_2, epochSequence: 2, previousEpochId: EPOCH_1 })));
+  await denied(setDoc(doc(owner, headPath), head({ manifestFingerprint: FP.shrink })));
+  await denied(setDoc(doc(stranger, headPath), head()));
+  await ok(setDoc(doc(owner, headPath), head()));
+  await denied(getDoc(doc(stranger, headPath)));
+  await denied(getDocs(collection(owner, "users/vault-owner/familyVaultEpochHead")));
+  await denied(deleteDoc(doc(owner, headPath)));
+  await denied(setDoc(doc(owner, headPath), head())); // no-op rewrite is not a transition
+
+  // Another account publishes its own genesis atomically (manifest + head
+  // in one batch) and stays fully isolated from the owner.
+  const strangerBatch = writeBatch(stranger);
+  strangerBatch.set(doc(stranger, `users/vault-stranger/familyVaultEpochManifests/${FP.stranger}`),
+    manifest());
+  strangerBatch.set(doc(stranger, "users/vault-stranger/familyVaultEpochHead/current"),
+    head({ manifestFingerprint: FP.stranger }));
+  await ok(strangerBatch.commit());
+  await ok(setDoc(doc(stranger, opPath("vault-stranger")), v2(EPOCH_1)));
+  await denied(getDoc(doc(owner, "users/vault-stranger/familyVaultEpochHead/current")));
+
+  // ---- Phase C: v2 fencing once the head exists ----
+  await denied(setDoc(doc(owner, opPath("vault-owner")), operation())); // v1 downgrade
+  const v2Path = opPath("vault-owner");
+  await ok(setDoc(doc(owner, v2Path), v2(EPOCH_1)));
+  await ok(getDoc(doc(owner, v2Path)));
+  await denied(setDoc(doc(owner, opPath("vault-owner")), v2(EPOCH_FORGED)));
+  await denied(setDoc(doc(owner, opPath("vault-owner")), v2(EPOCH_2)));
+  const noEpoch = v2(EPOCH_1); delete noEpoch.epochId;
+  await denied(setDoc(doc(owner, opPath("vault-owner")), noEpoch));
+  await denied(setDoc(doc(owner, opPath("vault-owner")), v2(EPOCH_1, { extra: true })));
+  // Profile outside the head manifest cannot upload, even well-formed.
+  await denied(setDoc(doc(owner, opPath("vault-owner", "ghost")),
+    v2(EPOCH_1, { profileId: "ghost", packet: { profileId: "ghost" } })));
+  await denied(updateDoc(doc(owner, v2Path), { epochId: EPOCH_2 }));
+  await denied(deleteDoc(doc(owner, v2Path)));
+
+  // ---- Phase D: same-epoch profile growth, never shrink/substitute ----
+  await ok(setDoc(doc(owner, manifestPath(FP.g1Grow)),
+    manifest({ profileIds: ["owner", "paty"] })));
+  await ok(setDoc(doc(owner, headPath), head({ manifestFingerprint: FP.g1Grow })));
+  await ok(setDoc(doc(owner, opPath("vault-owner", "paty")),
+    v2(EPOCH_1, { profileId: "paty", packet: { profileId: "paty" } })));
+  await ok(setDoc(doc(owner, manifestPath(FP.shrink)), manifest({ profileIds: ["owner"] })));
+  await denied(setDoc(doc(owner, headPath), head({ manifestFingerprint: FP.shrink })));
+  await ok(setDoc(doc(owner, manifestPath(FP.substitute)),
+    manifest({ profileIds: ["owner", "otro"] })));
+  await denied(setDoc(doc(owner, headPath), head({ manifestFingerprint: FP.substitute })));
+
+  // ---- Phase E: advance, downgrade, skip, fork, vault swap ----
+  await ok(setDoc(doc(owner, manifestPath(FP.g2)),
+    manifest({ epochId: EPOCH_2, epochSequence: 2, previousEpochId: EPOCH_1 })));
+  await ok(setDoc(doc(owner, headPath),
+    head({ epochId: EPOCH_2, epochSequence: 2, previousEpochId: EPOCH_1,
+      manifestFingerprint: FP.g2 })));
+  await denied(setDoc(doc(owner, opPath("vault-owner")), v2(EPOCH_1))); // old epoch fenced
+  await ok(setDoc(doc(owner, opPath("vault-owner")), v2(EPOCH_2)));
+  // Downgrade back to genesis.
+  await denied(setDoc(doc(owner, headPath), head()));
+  // Skip a sequence.
+  await ok(setDoc(doc(owner, manifestPath(FP.skip)),
+    manifest({ epochId: EPOCH_3, epochSequence: 4, previousEpochId: EPOCH_2 })));
+  await denied(setDoc(doc(owner, headPath),
+    head({ epochId: EPOCH_3, epochSequence: 4, previousEpochId: EPOCH_2,
+      manifestFingerprint: FP.skip })));
+  // Fork: right sequence, wrong predecessor.
+  await ok(setDoc(doc(owner, manifestPath(FP.fork)),
+    manifest({ epochId: EPOCH_3, epochSequence: 3, previousEpochId: EPOCH_1 })));
+  await denied(setDoc(doc(owner, headPath),
+    head({ epochId: EPOCH_3, epochSequence: 3, previousEpochId: EPOCH_1,
+      manifestFingerprint: FP.fork })));
+  // Vault identity cannot change mid-chain.
+  await ok(setDoc(doc(owner, manifestPath(FP.otherVault)),
+    manifest({ vaultId: "vault-other-9999", epochId: EPOCH_3, epochSequence: 3,
+      previousEpochId: EPOCH_2 })));
+  await denied(setDoc(doc(owner, headPath),
+    head({ vaultId: "vault-other-9999", epochId: EPOCH_3, epochSequence: 3,
+      previousEpochId: EPOCH_2, manifestFingerprint: FP.otherVault })));
+  // Malformed manifest lineage never publishes.
+  await denied(setDoc(doc(owner, manifestPath(FP.g3)),
+    manifest({ epochId: EPOCH_3, epochSequence: 3, previousEpochId: null })));
+  await denied(setDoc(doc(owner, manifestPath(FP.g3)),
+    manifest({ epochId: EPOCH_3, epochSequence: 3, previousEpochId: EPOCH_3 })));
+  // The one legal advance wins.
+  await ok(setDoc(doc(owner, manifestPath(FP.g3)),
+    manifest({ epochId: EPOCH_3, epochSequence: 3, previousEpochId: EPOCH_2 })));
+  await ok(setDoc(doc(owner, headPath),
+    head({ epochId: EPOCH_3, epochSequence: 3, previousEpochId: EPOCH_2,
+      manifestFingerprint: FP.g3 })));
+  await denied(setDoc(doc(owner, opPath("vault-owner")), v2(EPOCH_2)));
+  await ok(setDoc(doc(owner, opPath("vault-owner")), v2(EPOCH_3)));
+
+  // ---- Phase F: membership revocation takes effect immediately ----
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), "groups/niumioax-main/members/vault-owner"),
+      { uid: "vault-owner", role: "member", status: "revoked" });
+  });
+  await denied(getDoc(doc(owner, v2Path)));
+  await denied(getDoc(doc(owner, headPath)));
+  await denied(getDoc(doc(owner, manifestPath(FP.g3))));
+  await denied(setDoc(doc(owner, opPath("vault-owner")), v2(EPOCH_3)));
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), "groups/niumioax-main/members/vault-owner"),
+      { uid: "vault-owner", role: "member", status: "active" });
+  });
+  await ok(getDoc(doc(owner, headPath)));
+
+  console.log(`NIÚMI Family Vault epoch v2 Firestore rules: PASS (${checks} allow/deny checks)`);
 } finally {
   await env.cleanup();
 }
