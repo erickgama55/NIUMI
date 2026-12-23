@@ -48,6 +48,7 @@ export function createFamilyVaultSyncCoordinator({
   firestoreDb = null,
   uid = null,
   sdk = null,
+  epoch = 1,
   limit = 50
 } = {}) {
   const isEnabled = enabled === true;
@@ -71,7 +72,7 @@ export function createFamilyVaultSyncCoordinator({
       const profileId = runtime.activeProfileId;
       const local = createFamilyVaultSyncLocalAdapter({ base: runtime.base, db: runtime.db });
       const remote = createFirestoreFamilyVaultRemoteAdapter({ db: firestoreDb, uid, sdk });
-      const result = await syncFamilyVaultOnce({ profileId, local, remote, limit });
+      const result = await syncFamilyVaultOnce({ profileId, local, remote, epoch, limit });
       if (runtime.state !== "ready" || runtime.activeProfileId !== profileId) {
         throw new Error("El perfil activo cambió durante la sincronización.");
       }
