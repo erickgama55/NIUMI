@@ -221,9 +221,11 @@ export class ProfileEncryptedStorage {
     return result;
   }
   async deleteRecord(id) {
+    const active=this.activeProfileId();
     const visible=await this.getRecord(id);
     if(!visible) throw new Error("No puedes eliminar un registro que no pertenece al perfil activo.");
-    const active=this.activeProfileId(),updatedAt=new Date().toISOString();
+    if(this.activeProfileId()!==active) throw new Error("El perfil cambió durante la eliminación; no se borró nada.");
+    const updatedAt=new Date().toISOString();
     const causal=await this.#nextClock(active,"record",id);
     const opId=newMutationId();
     const outbox=await this.#encodeOutbox({opId,entity:"record",action:"delete",id,
