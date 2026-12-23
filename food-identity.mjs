@@ -55,3 +55,12 @@ export function describeFoodIdentity(foodId, description = "") {
   const preparation = inferFoodPreparation(foodId, description);
   return { foodId, preparation, brand: null, identityStatus: preparation === "unspecified" ? "needs_confirmation" : "partially_resolved" };
 }
+
+export function findCompatibleFoodCatalogEntries({ foodId, foodName, preparation = "unspecified" } = {}, catalog = []) {
+  if (!Array.isArray(catalog)) return [];
+  return catalog.filter(entry => {
+    const candidate = entry?.data && typeof entry.data === "object" ? entry.data : entry;
+    const brand = foodId === "sausage" ? String(candidate?.brand || "").trim() : "";
+    return foodIdentityMatches({ foodId, foodName, brand, preparation }, candidate);
+  });
+}
