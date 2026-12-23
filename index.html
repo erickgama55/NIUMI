@@ -22,6 +22,11 @@
     <div class="side-scroll">
       <label class="module-search"><span class="sr-only">Buscar módulo</span><input id="moduleSearch" type="search" placeholder="Buscar módulo…" autocomplete="off" aria-controls="hubNav"></label>
       <p class="module-search-status" id="moduleSearchStatus" role="status" aria-live="polite"></p>
+      <!-- Módulos ocultos de la navegación (decisión 2026-12-23): profesionales,
+           recuperacion, deportivo y lesiones conservan pantalla, código y datos,
+           pero no se exponen en hubs ni buscador. Para reactivar uno, vuelve a
+           añadir su botón .nav-item[data-page] en el hub correspondiente y
+           actualiza tests/poda-hubs-inicio.mjs (HIDDEN_MODULES). -->
       <div id="hubNav">
       <details class="nav-hub" data-hub="hoy" open><summary class="nav-item nav-hub-summary"><svg class="nav-icon" aria-hidden="true"><use href="#i-home"/></svg>Hoy</summary>
         <button class="nav-item" data-page="inicio" data-search="hoy panel principal"><svg class="nav-icon" aria-hidden="true"><use href="#i-home"/></svg>Inicio</button>
@@ -44,9 +49,6 @@
       <details class="nav-hub" data-hub="actividad"><summary class="nav-item nav-hub-summary"><svg class="nav-icon" aria-hidden="true"><use href="#i-dumbbell"/></svg>Actividad</summary>
         <button class="nav-item" data-page="ejercicio" data-search="entrenamiento sesiones"><svg class="nav-icon" aria-hidden="true"><use href="#i-dumbbell"/></svg>Ejercicio</button>
         <button class="nav-item" data-page="rutinas" data-search="rutinas"><svg class="nav-icon" aria-hidden="true"><use href="#i-dumbbell"/></svg>Biblioteca de rutinas</button>
-        <button class="nav-item" data-page="recuperacion" data-search="fatiga descanso"><svg class="nav-icon" aria-hidden="true"><use href="#i-heart"/></svg>Recuperación</button>
-        <button class="nav-item" data-page="deportivo" data-search="pruebas"><svg class="nav-icon" aria-hidden="true"><use href="#i-trophy"/></svg>Rendimiento deportivo</button>
-        <button class="nav-item" data-page="lesiones" data-search="dolor movilidad"><svg class="nav-icon" aria-hidden="true"><use href="#i-bone"/></svg>Lesiones y movilidad</button>
       </details>
       <details class="nav-hub" data-hub="salud"><summary class="nav-item nav-hub-summary"><svg class="nav-icon" aria-hidden="true"><use href="#i-heart"/></svg>Salud</summary>
         <button class="nav-item" data-page="hidratacion" data-search="agua bebidas azucar"><svg class="nav-icon" aria-hidden="true"><use href="#i-drop"/></svg>Hidratación</button>
@@ -63,7 +65,6 @@
       <details class="nav-hub" data-hub="mas"><summary class="nav-item nav-hub-summary"><svg class="nav-icon" aria-hidden="true"><use href="#i-grid"/></svg>Más</summary>
         <button class="nav-item" data-page="reportes" data-search="exportar historial tendencias"><svg class="nav-icon" aria-hidden="true"><use href="#i-chart"/></svg>Reportes</button>
         <button class="nav-item" data-page="familia" data-search="perfiles"><svg class="nav-icon" aria-hidden="true"><use href="#i-users"/></svg>Familia</button>
-        <button class="nav-item" data-page="profesionales" data-search="citas consultas"><svg class="nav-icon" aria-hidden="true"><use href="#i-usercheck"/></svg>Profesionales</button>
         <button class="nav-item" data-page="dispositivos" data-search="apple health"><svg class="nav-icon" aria-hidden="true"><use href="#i-phone"/></svg>Dispositivos</button>
         <button class="nav-item" data-page="perfil" data-search="cuenta evaluacion"><svg class="nav-icon" aria-hidden="true"><use href="#i-user"/></svg>Perfil y evaluación</button>
         <button class="nav-item" data-page="privacidad" data-search="boveda pin"><svg class="nav-icon" aria-hidden="true"><use href="#i-shield"/></svg>Privacidad y seguridad</button>

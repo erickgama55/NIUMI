@@ -1,3 +1,9 @@
+## Módulos ocultos de la navegación
+
+Desde el 2026-12-23, **Profesionales**, **Recuperación**, **Rendimiento deportivo** y **Lesiones y movilidad** no aparecen en los hubs (Hoy · Comida · Actividad · Salud · Más), la barra móvil ni el buscador de módulos. No se borró nada: sus pantallas, código y registros siguen en la app y los datos históricos se siguen usando donde ya aportaban (la recuperación alimenta el hilo en Hoy y la sesión; una molestia reciente avisa en Entrenamiento; el rendimiento vive en Mi evolución y RANK).
+
+Para reactivar uno en el futuro: vuelve a añadir su botón `.nav-item[data-page]` en el hub correspondiente de `index.html`, quítalo de `HIDDEN_MODULES` en `app.js` y actualiza `tests/poda-hubs-inicio.mjs`.
+
 # NIÚMI 3.2.5 — Nutrición adaptativa y Fito por perfil
 
 La calculadora nutricional utiliza la evaluación personal confirmada para proponer energía y macronutrientes con criterios explícitos. Las metas anteriores se conservan por perfil. Fito IA remoto exige un `profileId` explícito y en esta versión solo autoriza `owner`; los perfiles familiares no se convierten automáticamente en perfiles Firebase y permanecen en modo local.

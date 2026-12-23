@@ -38,6 +38,7 @@ export function trainingTodayMarkup(esc) {
       <div class="field"><label for="trainingLevel">Nivel</label>
         <select id="trainingLevel">${options(LEVELS, "principiante", esc)}</select></div>
     </div>
+    <p class="notice warn" id="trainingInjuryNotice" role="status" hidden></p>
     <div id="trainingSessionHost" class="list-stack"><div class="empty-inline">Preparando tu sesión…</div></div>
     <div class="btn-row">
       <button class="btn btn-gold" id="trainingSaveSession" type="button">Guardar series hechas</button>

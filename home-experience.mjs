@@ -7,7 +7,7 @@ export const HOME_FOCUS_OPTIONS=[
  {id:"activity",label:"Actividad",category:"Actividad",page:"ejercicio"},
  {id:"sleep",label:"Sueño",category:"Sueño",page:"sueno"},
  {id:"weight",label:"Peso",category:"Cuerpo",page:"progreso"},
- {id:"recovery",label:"Recuperación",category:"Actividad",page:"recuperacion"}
+ {id:"recovery",label:"Recuperación",category:"Actividad",page:"ejercicio"}
 ];
 // Último registro válido y no futuro; predicate acota el tipo de medición.
 const latest=(rows,kind,nowMs,predicate=()=>true)=>rows.filter(r=>{const t=Date.parse(r.createdAt||"");return r.kind===kind&&Number.isFinite(t)&&t<=nowMs&&predicate(r);}).sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt))[0]||null;
