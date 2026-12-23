@@ -42,6 +42,18 @@ function assertOperation(operation,profileId) {
       throw new Error("La preferencia remota no pertenece al perfil autenticado o es interna.");
     }
   }
+  if(operation.entity==="preference") {
+    // The preference namespace must be the authenticated profile's own:
+    // accepting any profile: prefix would let one profile's device write or
+    // delete another profile's preferences with its own valid key. Internal
+    // suffixes mirror the backup validator and never sync.
+    const prefix=`profile:${profileId}:`;
+    const suffix=operation.id.startsWith(prefix)?operation.id.slice(prefix.length):"";
+    if(!suffix||suffix.startsWith("_")||suffix==="pendingDeletes"||
+       suffix==="fitoCloudConsent"||suffix.endsWith(":fitoCloudConsent")) {
+      throw new Error("La preferencia remota no pertenece al perfil autenticado o es interna.");
+    }
+  }
   if(operation.action==="upsert") {
     const payload=operation.payload;
     if(!payload||typeof payload!=="object"||Array.isArray(payload)) {
