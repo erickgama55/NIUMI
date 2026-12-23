@@ -1108,3 +1108,25 @@ body.sidebar-open .quick-action-fab,body.account-open .quick-action-fab{display:
 .four-week-values{font-size:1.05rem}
 .four-week-empty{border-style:dashed}
 @media(max-width:480px){.four-week-list{grid-template-columns:1fr}}
+
+/* Hábitos y suplementos de un toque */
+.one-tap-today{margin-top:16px;border-top:1px solid var(--line);padding-top:14px}
+.one-tap-title{font-size:14px;margin:0 0 10px}
+.one-tap-chips{display:flex;flex-wrap:wrap;gap:8px}
+.one-tap-chip{min-height:44px;display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);background:#fbfaf6;border-radius:999px;padding:8px 14px;font-size:13px;color:inherit;cursor:pointer;text-align:left}
+.one-tap-chip small{opacity:.7;font-size:11px}
+.one-tap-chip.is-done{background:#eef6ec;border-color:#b9d6b2}
+.one-tap-check{font-weight:700}
+.one-tap-note,.one-tap-empty{font-size:12px;opacity:.75;line-height:1.5}
+.one-tap-editor{margin-top:10px}
+.one-tap-editor summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-size:13px;font-weight:600}
+.one-tap-form{display:grid;gap:10px;margin-top:8px}
+.one-tap-form label{display:grid;gap:4px;font-size:12px}
+.one-tap-form input,.one-tap-form select{min-height:44px;font-size:16px}
+.one-tap-days{display:flex;flex-wrap:wrap;gap:10px;border:0;padding:0;margin:0}
+.one-tap-days label{display:inline-flex;align-items:center;gap:4px;min-height:44px}
+.one-tap-suggestions{display:flex;flex-wrap:wrap;gap:8px}
+.one-tap-suggest{min-height:44px;border:1px dashed var(--line);background:none;border-radius:999px;padding:8px 14px;cursor:pointer;color:inherit}
+.one-tap-defs{list-style:none;padding:0;margin:10px 0;display:grid;gap:6px}
+.one-tap-defs li{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px}
+.one-tap-defs .link-btn{min-height:44px}
