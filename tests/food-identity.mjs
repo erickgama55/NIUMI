@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { describeFoodIdentity, foodIdentityMatches } from "../food-identity.mjs";
+import { describeFoodIdentity, foodIdentityMatches, findCompatibleFoodCatalogEntries } from "../food-identity.mjs";
 
 assert.equal(describeFoodIdentity("egg","omelette de dos huevos").preparation,"cooked");
 assert.equal(describeFoodIdentity("tomato","jitomate crudo").preparation,"raw");
