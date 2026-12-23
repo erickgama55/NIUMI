@@ -14,6 +14,7 @@ export function prepareShoppingReceipt({
   quantity,
   unit,
   storage,
+  expiry = "",
   now = new Date().toISOString()
 } = {}) {
   if (!shoppingRecord || shoppingRecord.kind !== "listaCompras" || !shoppingRecord.id) {
@@ -49,6 +50,9 @@ export function prepareShoppingReceipt({
   const normalizedUnit = normalizeInventoryUnit(unit);
   if (!normalizedUnit) return { ok: false, error: "RECEIVED_UNIT_INVALID" };
   if (!RECEIPT_STORAGE.has(storage)) return { ok: false, error: "RECEIVED_STORAGE_INVALID" };
+  // Caducidad opcional, solo la que la persona confirma al recibir.
+  const expiryText = String(expiry || "").trim();
+  if (expiryText && !/^\d{4}-\d{2}-\d{2}$/.test(expiryText)) return { ok: false, error: "RECEIVED_EXPIRY_INVALID" };
 
   const inventoryRecord = {
     id: receiptId,
@@ -60,6 +64,7 @@ export function prepareShoppingReceipt({
       unit: normalizedUnit,
       status: "Disponible",
       storage,
+      ...(expiryText ? { expiry: expiryText } : {}),
       receivedAt: now,
       receiptShoppingId: shoppingRecord.id,
       purchaseOriginKey: data.originKey || null,
