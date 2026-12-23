@@ -571,11 +571,6 @@ assert.deepEqual(await runtime.getStorage().allOutbox(), []);
 const ownerRecords = await runtime.getStorage().allRecords();
 assert.ok(ownerRecords.every(record => record.profileId === "owner"));
 assert.ok(ownerRecords.some(record => record.id === "pre-restore"));
-// New mutations are stamped with the new epoch and authenticated.
-await runtime.getStorage().saveRecord({ id: "post-restore", profileId: "owner", kind: "nutrition", data: { value: 8 } });
-const [postOp] = await runtime.getStorage().allOutbox();
-assert.equal(postOp.epochId, restored.epochId);
-await verifyFamilyVaultEpochOperation(postOp, { epochKeyMaterial: family.epochKeyMaterial });
 // Persistence across restart: a fresh runtime verifies the same epoch.
 runtime.lock();
 const restarted = new FamilyVaultRuntime({
@@ -591,5 +586,10 @@ await assert.rejects(
   () => blind.unlockProfile({ familyVaultKey: family.key, profileId: "owner", pin: "135790" }),
   /no puede verificarla/
 );
+// New mutations are stamped with the new epoch and authenticated.
+await restarted.getStorage().saveRecord({ id: "post-restore", profileId: "owner", kind: "nutrition", data: { value: 8 } });
+const [postOp] = await restarted.getStorage().allOutbox();
+assert.equal(postOp.epochId, restored.epochId);
+await verifyFamilyVaultEpochOperation(postOp, { epochKeyMaterial: family.epochKeyMaterial });
 
 console.log("NIÚMI family vault restore epoch protocol (points 7-10): PASS");
