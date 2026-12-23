@@ -142,7 +142,7 @@ export async function verifyFamilyVaultEpochManifest(manifest, {
       !Object.prototype.hasOwnProperty.call(manifest, "authenticator")) {
     throw new Error("Manifiesto de época o autenticador ausente.");
   }
-  const { authenticator, ...fields } = manifest;
+  const { authenticator, authenticated: _authenticated, ...fields } = manifest;
   validateFields(fields);
   if (expectedVaultId !== undefined && fields.vaultId !== expectedVaultId) throw new Error("La época pertenece a otra bóveda.");
   if (expectedPreviousEpochId !== undefined && fields.previousEpochId !== expectedPreviousEpochId) {
