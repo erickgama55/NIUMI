@@ -1,4 +1,4 @@
-import { buildDailySnapshot, chooseNextAction, buildConsistencySummary, buildRoutineDraft, isRecordFresh } from "./daily-guidance.mjs";
+import { buildDailySnapshot, chooseNextAction, buildConsistencySummary, buildRoutineDraft, isRecordFresh, summarizeWeeklyTraining } from "./daily-guidance.mjs";
 import { buildProgressSummary } from "./daily-guidance.mjs";
 import { scaleFood } from "./recipe-engine.mjs";
 
@@ -17,46 +17,15 @@ export function buildWeeklyTrainingPlan({records=[],profileId="owner",assessment
   const scoped=(records||[]).filter(record=>(record.profileId||"owner")===profileId);
   const exerciseStatus=assessment?.exercise?.status;
   if(assessment?.flags?.includes("exercise_symptoms")||exerciseStatus==="review_required"||exerciseStatus==="restricted")
-    return {status:"review_required",targetDays:null,completedDays:0,plannedDays:0,remainingDays:null,availableDays:null,nextAvailableDays:[],message:"La evaluación requiere revisión antes de planificar actividad."};
-  const current=new Date(now);
-  const dayKey=value=>{
-    if(typeof value==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(value))return value;
-    const date=new Date(value);
-    return Number.isNaN(date.getTime())?null:String(date.getFullYear()).padStart(4,"0")+"-"+String(date.getMonth()+1).padStart(2,"0")+"-"+String(date.getDate()).padStart(2,"0");
-  };
-  const today=dayKey(current);
-  const parts=today.split("-").map(Number);
-  const monday=new Date(parts[0],parts[1]-1,parts[2]);
-  monday.setDate(monday.getDate()-(monday.getDay()+6)%7);
-  const weekStart=dayKey(monday);
-  const weekEndDate=new Date(monday);weekEndDate.setDate(weekEndDate.getDate()+7);
-  const weekEnd=dayKey(weekEndDate);
-  const inWeek=value=>{const key=dayKey(value);return key!==null&&key>=weekStart&&key<weekEnd;};
-  const completed=new Set();
-  const planned=new Set();
-  for(const record of scoped){
-    if(record.kind==="ejercicio"){
-      const timestamp=dateValue(record.createdAt);
-      const key=dayKey(record.createdAt);
-      if(timestamp!==null&&timestamp<=current.getTime()&&key&&inWeek(key))completed.add(key);
-    }
-    if(record.kind==="agenda"&&/entrenamiento/i.test(String(record.data?.type||""))){
-      const key=dayKey(record.data?.date);
-      if(!key||!inWeek(key)||key<today)continue;
-      const status=normalize(record.data?.status);
-      if(status==="realizado")completed.add(key);
-      else if(status!=="cancelado"&&!completed.has(key))planned.add(key);
-    }
-  }
-  for(const key of completed)planned.delete(key);
-  const latestRoutine=scoped.filter(record=>record.kind==="rutinas"&&number(record.data?.frequency)>0)
-    .sort((a,b)=>dateValue(b.updatedAt||b.createdAt)-dateValue(a.updatedAt||a.createdAt))[0];
-  const objectiveTarget=scoped.filter(record=>record.kind==="objetivos"&&/^(actividad|fuerza)$/i.test(String(record.data?.area||""))&&normalize(record.data?.status)==="en curso"&&/(sesiones|dias)\s*(por|a la)\s*semana/i.test(normalize(record.data?.metric||"")))
-    .map(record=>Number(String(record.data?.target||"").match(/\d+(?:[.,]\d+)?/)?.[0]?.replace(",",".")))
-    .find(value=>Number.isFinite(value)&&value>0);
-  const rawTarget=assessment?.exercise?.weeklyTargetDays??preferences.exerciseDays??objectiveTarget??latestRoutine?.data?.frequency;
-  const targetDays=number(rawTarget);
-  const target=targetDays!==null&&targetDays>0?Math.min(7,Math.max(1,Math.round(targetDays))):null;
+    return {status:"review_required",targetDays:null,targetSource:null,completedDays:0,plannedDays:0,remainingDays:null,availableDays:null,nextAvailableDays:[],scheduledToday:false,message:"La evaluación requiere revisión antes de planificar actividad."};
+  // Conteo y fuente de meta idénticos a los de chooseNextAction (día local):
+  // completados = unión ejercicio/agenda «Realizado» <= hoy; programados =
+  // agenda >= hoy no cancelada/realizada y aún no completada ese día.
+  const weekly=summarizeWeeklyTraining({records:scoped,assessment,preferences,now});
+  const {today,weekStart,weekEnd,targetDays:target,targetSource}=weekly;
+  const completed=new Set(weekly.completedDates),planned=new Set(weekly.plannedDates);
+  const [y,m,d]=weekStart.split("-").map(Number);
+  const monday=new Date(y,m-1,d);
   const rawAvailable=assessment?.exercise?.availableDays??preferences.availableDays;
   const dayNames=["domingo","lunes","martes","miercoles","jueves","viernes","sabado"];
   const availableDays=Array.isArray(rawAvailable)?[...new Set(rawAvailable.map(value=>normalize(value)).filter(value=>dayNames.includes(value)))]:null;
@@ -64,14 +33,14 @@ export function buildWeeklyTrainingPlan({records=[],profileId="owner",assessment
   const dayDates=[];
   for(let offset=0;offset<7;offset++){
     const date=new Date(monday);date.setDate(date.getDate()+offset);
-    const key=dayKey(date);
+    const key=String(date.getFullYear()).padStart(4,"0")+"-"+String(date.getMonth()+1).padStart(2,"0")+"-"+String(date.getDate()).padStart(2,"0");
     if(key<today)continue;
     const weekday=dayNames[date.getDay()];
     if(availabilityKnown&&!availableDays.includes(weekday))continue;
     if(completed.has(key)||planned.has(key))continue;
     dayDates.push({date:key,day:weekday});
   }
-  const completedDays=completed.size,plannedDays=planned.size;
+  const completedDays=weekly.completedDays,plannedDays=weekly.plannedDays;
   const remainingDays=target===null?null:Math.max(0,target-completedDays-plannedDays);
   let status="target_unknown";
   if(target!==null&&remainingDays===0)status="target_met";
@@ -87,7 +56,7 @@ export function buildWeeklyTrainingPlan({records=[],profileId="owner",assessment
         :status==="needs_scheduling"
           ?"Quedan "+remainingDays+" sesión(es) por planificar esta semana."
           :"El objetivo está definido; falta confirmar tus días habituales para sugerir cuándo entrenar.";
-  return {status,weekStart,weekEnd,targetDays:target,completedDays,plannedDays,remainingDays,availableDays:availabilityKnown?availableDays:null,nextAvailableDays:dayDates,message};
+  return {status,weekStart,weekEnd,targetDays:target,targetSource,completedDays,plannedDays,completedDates:weekly.completedDates,plannedDates:weekly.plannedDates,scheduledToday:weekly.scheduledToday.length>0,remainingDays,availableDays:availabilityKnown?availableDays:null,nextAvailableDays:dayDates,message};
 }
 
 /**

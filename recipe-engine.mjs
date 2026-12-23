@@ -53,8 +53,14 @@ export function buildEmergencyMeals({foods=[],availableIds=[],limit=5}={}){
  return groups.map(g=>{const matched=g.terms.map(term=>stock.find(f=>term.split("|").some(alias=>normalized(f.data?.food).includes(alias)))).filter(Boolean);return {...g,matched,missing:g.terms.filter(term=>!stock.some(f=>term.split("|").some(alias=>normalized(f.data?.food).includes(alias))))}}).filter(g=>g.matched.length>=2&&g.missing.length===0).slice(0,limit).map(g=>({name:g.name,ingredients:g.matched.map(f=>f.data.food),ingredientIds:g.matched.map(f=>f.id),message:"Sugerencia basada únicamente en ingredientes marcados como disponibles."}));
 }
 export function calculateRecipeTotals(ingredients=[],servings=1){
- const valid=ingredients.filter(x=>Number(x.grams)>0),totals={};for(const k of [...nutrientKeys,"cost"]){const vals=valid.map(x=>num(x[k]));totals[k]=vals.length&&vals.every(v=>v!==null)?vals.reduce((a,b)=>a+b,0):null;}
- return {totals,perServing:Object.fromEntries(Object.entries(totals).map(([k,v])=>[k,v===null?null:v/Math.max(1,Number(servings)||1)])),ingredientCount:valid.length};
+ const list=Array.isArray(ingredients)?ingredients:[];
+ const valid=list.filter(x=>Number(x?.grams)>0),totals={};
+ // A partial sum must never be presented as a complete total: ingredients
+ // without verifiable grams, or missing/negative nutrient values, mark the
+ // result incomplete (and null out that nutrient) instead of being dropped.
+ let incomplete=valid.length!==list.length;
+ for(const k of [...nutrientKeys,"cost"]){const vals=valid.map(x=>num(x[k]));const usable=vals.length&&vals.every(v=>v!==null&&v>=0);if(!usable)incomplete=true;totals[k]=usable?vals.reduce((a,b)=>a+b,0):null;}
+ return {totals,perServing:Object.fromEntries(Object.entries(totals).map(([k,v])=>[k,v===null?null:v/Math.max(1,Number(servings)||1)])),ingredientCount:valid.length,incomplete,complete:!incomplete};
 }
 
 const normalizeName=s=>String(s||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase().replace(/\s+/g," ");
@@ -72,27 +78,43 @@ function gramsFromStock(row){
 export function auditWeeklyInventory({plans=[],recipes=[],inventory=[]}={}){
  const recipeMap=new Map(recipes.map(r=>[r.id,r])),needs=new Map();
  for(const plan of plans){
-  const recipe=recipeMap.get(plan.data?.recipeId);if(!recipe||!Array.isArray(recipe.data?.ingredients))continue;
+  const recipe=recipeMap.get(plan.data?.recipeId);if(!recipe)continue;
   const factor=(num(plan.data?.servings)||1)/(num(recipe.data?.servings)||1);
-  for(const ing of recipe.data.ingredients){
-   const name=String(ing.name||"").trim(),key=normalizeName(name),grams=num(ing.grams);
-   if(!key||grams===null||grams<=0)continue;
-   const item=needs.get(key)||{name,needed:0};item.needed+=grams*factor;needs.set(key,item);
+  const raw=recipe.data?.ingredients;
+  // Text-form ingredients and ingredients without verifiable grams are flagged
+  // incomplete instead of being silently dropped from the audit.
+  const entries=typeof raw==="string"?raw.split(/[\n;,]+/).map(name=>({name:name.trim(),grams:null}))
+   :Array.isArray(raw)?raw.map(ing=>typeof ing==="string"?{name:ing.trim(),grams:null}:ing):[];
+  for(const ing of entries){
+   const name=String(ing?.name||"").trim(),key=normalizeName(name),grams=num(ing?.grams);
+   if(!key)continue;
+   const item=needs.get(key)||{name,needed:0,incomplete:false};
+   if(grams===null||grams<=0)item.incomplete=true;else item.needed+=grams*factor;
+   needs.set(key,item);
   }
  }
  const stockMap=new Map();
- for(const row of inventory.filter(r=>r.data?.status==="Disponible")){
-  const key=normalizeName(row.data?.product),grams=gramsFromStock(row);if(!key||grams===null)continue;
-  const item=stockMap.get(key)||{available:0,costTotal:0,costQuantity:0};
-  item.available+=grams;
-  const quantity=grams,cost=num(row.data?.cost);
-  if(cost!==null&&quantity>0){item.costTotal+=cost;item.costQuantity+=quantity;}
+ for(const row of inventory){
+  // Expired or unavailable stock never counts as available; unknown expiry or
+  // unmeasurable quantities mark the row incomplete instead of counting grams.
+  const availability=inventoryAvailability(row);
+  if(availability==="unavailable"||availability==="expired")continue;
+  const key=normalizeName(row.data?.product);if(!key)continue;
+  const item=stockMap.get(key)||{available:0,costTotal:0,costQuantity:0,hasUnknownQuantity:false};
+  const grams=availability==="unknown"?null:gramsFromStock(row);
+  if(grams===null)item.hasUnknownQuantity=true;
+  else{
+   item.available+=grams;
+   const cost=num(row.data?.cost);
+   if(cost!==null&&grams>0){item.costTotal+=cost;item.costQuantity+=grams;}
+  }
   stockMap.set(key,item);
  }
  return [...needs.entries()].map(([key,need])=>{
-  const stock=stockMap.get(key)||{available:0,costTotal:0,costQuantity:0},missing=Math.max(0,need.needed-stock.available),costPerGram=stock.costQuantity>0?stock.costTotal/stock.costQuantity:null;
-  return {name:need.name,needed:need.needed,available:stock.available,missing,costEstimate:costPerGram===null?null:missing*costPerGram};
- }).filter(x=>x.missing>0);
+  const stock=stockMap.get(key)||{available:0,costTotal:0,costQuantity:0,hasUnknownQuantity:false},missing=Math.max(0,need.needed-stock.available),costPerGram=stock.costQuantity>0?stock.costTotal/stock.costQuantity:null;
+  const incomplete=Boolean(need.incomplete||stock.hasUnknownQuantity);
+  return {name:need.name,needed:need.needed,available:stock.available,missing,costEstimate:costPerGram===null?null:missing*costPerGram,incomplete,hasUnknownQuantity:Boolean(stock.hasUnknownQuantity),needsRecipeQuantity:Boolean(need.incomplete)};
+ }).filter(x=>x.missing>0||x.incomplete);
 }
 
 const inventoryMassForProduct=(inventory,productName)=>{
@@ -112,9 +134,24 @@ export function analyzeRecipeAvailability({recipe,inventory=[],servings=null}={}
  const requestedServings=num(servings)||baseServings;
  const validServings=requestedServings>0?requestedServings:baseServings;
  const factor=validServings/baseServings;
- const ingredients=Array.isArray(recipe?.data?.ingredients)?recipe.data.ingredients:[];
- const details=ingredients.map(ingredient=>{
-  const name=String(ingredient?.name||"").trim(),perRecipe=num(ingredient?.grams);
+ const rawIngredients=recipe?.data?.ingredients;
+ const ingredients=typeof rawIngredients==="string"
+  ?rawIngredients.split(/[\n;,]+/).map(name=>({name:name.trim(),grams:null})).filter(x=>x.name)
+  :Array.isArray(rawIngredients)?rawIngredients.map(ing=>typeof ing==="string"?{name:ing.trim(),grams:null}:ing):[];
+ // Duplicate ingredients are aggregated by normalized name before comparing
+ // stock: Pollo 100 g + Pollo 100 g against 150 g stock is not preparable
+ // (maxServings 0.75 for a 1-serving base), not two separate 100 g checks.
+ // A duplicate without verifiable grams makes the aggregated amount unknown.
+ const aggregated=new Map();
+ for(const ingredient of ingredients){
+  const name=String(ingredient?.name||"").trim(),key=normalizeName(name)||"__sin_nombre__",grams=num(ingredient?.grams);
+  const entry=aggregated.get(key)||{name,grams:0,unknown:false};
+  if(!name||grams===null||grams<=0)entry.unknown=true;else entry.grams+=grams;
+  aggregated.set(key,entry);
+ }
+ const grouped=[...aggregated.values()];
+ const details=grouped.map(ingredient=>{
+  const name=ingredient.name,perRecipe=ingredient.unknown?null:ingredient.grams;
   if(!name||perRecipe===null||perRecipe<=0)return {name:name||"Ingrediente sin nombre",required:null,available:null,missing:null,status:"unknown",reason:"recipe_quantity_missing"};
   const required=perRecipe*factor,stock=inventoryMassForProduct(inventory,name);
   const missing=Math.max(0,required-stock.grams);
@@ -123,8 +160,8 @@ export function analyzeRecipeAvailability({recipe,inventory=[],servings=null}={}
  });
  const hasUnknown=details.some(item=>item.status==="unknown");
  const hasMissing=details.some(item=>item.status==="insufficient");
- const perServing=ingredients.map(ingredient=>({name:String(ingredient?.name||"").trim(),grams:num(ingredient?.grams)})).filter(x=>x.name&&x.grams>0);
- let maxServings=perServing.length===ingredients.length&&perServing.length?Infinity:null;
+ const perServing=grouped.filter(x=>x.name&&!x.unknown&&x.grams>0);
+ let maxServings=perServing.length===grouped.length&&perServing.length?Infinity:null;
  if(maxServings!==null)for(const ingredient of perServing){
   const stock=inventoryMassForProduct(inventory,ingredient.name);
   if(stock.hasUnmeasurable){maxServings=null;break;}

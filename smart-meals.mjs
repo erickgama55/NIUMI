@@ -1,3 +1,4 @@
+import { inventoryAvailability } from "./inventory-units.mjs";
 // NIÚMI · Biblioteca inicial de comidas cotidianas mexicanas.
 // Nutrientes y costos son estimaciones orientativas por porción; varían con marcas,
 // tamaño real, preparación y precios locales. No sustituye una base analítica validada.
@@ -28,7 +29,14 @@ export function rankMealOptions(mealType, remaining={}, budgetPerMeal=Infinity, 
   const excluded=String(excludedText||"").toLocaleLowerCase("es-MX").split(",").map(x=>x.trim()).filter(Boolean);
   const known=MACROS.some(k=>remaining[k]!==null&&remaining[k]!==undefined&&remaining[k]!==""&&Number.isFinite(Number(remaining[k]))&&Number(remaining[k])>=0);
   const normalize=s=>String(s??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("es-MX");
-  const matches=(haystack,term)=>{const h=normalize(haystack),t=normalize(term).trim();return !!t&&h.includes(t)};
+  // Word-boundary matching (optional plural s/es), same criterion as
+  // weekly-menu-engine: alias «pan» must not match inside «panela».
+  const matches=(haystack,term)=>{
+    const h=normalize(haystack),t=normalize(term).trim().replace(/\s+/g," ");
+    if(!t)return false;
+    const escaped=t.replace(/[.*+?^${}()|[\]\\]/g,"\\$&").replace(/\s+/g,"\\s+");
+    return new RegExp("(?:^|[^a-z0-9])"+escaped+"(?:e?s)?(?:$|[^a-z0-9])").test(h);
+  };
   const allergenAliases=[
     [["leche","lacteos","lactosa","milk","dairy"],["leche","lactosa","yogur","queso","panela","oaxaca","mantequilla","crema"]],
     [["huevo","huevos","egg"],["huevo","huevos"]],
@@ -68,10 +76,30 @@ export function rankMealOptions(mealType, remaining={}, budgetPerMeal=Infinity, 
   return scored.slice(0,5);
 }
 export function matchMealInventory(meal, availableIngredients=[]) {
-  const normalize=s=>String(s??"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLocaleLowerCase("es-MX");
-  const ignored=new Set(["taza","cucharada","cucharadita","pieza","piezas","gramos","agua","del","con","opcional","chico","chica"]);
+  // Single-escaped combining-mark range: the previous double escape stripped
+  // uppercase letters and f/u, so stock «Limón»/«Huevo» never matched.
+  const normalize=s=>String(s??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("es-MX");
+  // Preparation adjectives and optional markers are not ingredients: «pollo
+  // cocido» must not match «arroz cocido», and «opcional»/«al gusto» tokens
+  // never make an ingredient count as present or missing by themselves.
+  const ignored=new Set(["taza","cucharada","cucharadita","pieza","piezas","gramos","agua","del","con","opcional","gusto","chico","chica","mediano","mediana","grande",
+    "cocido","cocida","asado","asada","hervido","hervida","frito","frita","horneado","horneada","picado","picada","rebanado","rebanada",
+    "deshebrado","deshebrada","escurrido","escurrida","estrellado","estrellada","revuelto","revuelta","molido","molida","rallado","rallada",
+    "pelado","pelada","lavado","lavada","crudo","cruda","fresco","fresca","natural","caliente","tibio","tibia"]);
   const tokens=s=>normalize(s).split(/[^a-z0-9]+/).map(x=>x.replace(/es$/,"").replace(/s$/,"")).filter(x=>x.length>=4&&!ignored.has(x));
-  const stock=(Array.isArray(availableIngredients)?availableIngredients:[]).map(x=>typeof x==="string"?x:x?.product||x?.name||"").filter(Boolean);
+  const stock=(Array.isArray(availableIngredients)?availableIngredients:[]).flatMap(x=>{
+    if(typeof x==="string")return x?[x]:[];
+    if(!x||typeof x!=="object")return [];
+    // Inventory records (or plain product rows) with status/expiry: expired,
+    // unavailable or unknown-expiry stock never counts as available.
+    const data=x.data&&typeof x.data==="object"?x.data:x;
+    if(data.status!==undefined||data.expiry!==undefined){
+      const availability=inventoryAvailability({data:{status:data.status||"Disponible",expiry:data.expiry}});
+      if(availability!=="available")return [];
+    }
+    const name=data.product||data.name||x.product||x.name||"";
+    return name?[name]:[];
+  });
   const matchedIngredients=[],missingIngredients=[];
   for(const ingredient of meal?.ingredients||[]){
     const needed=tokens(ingredient);
