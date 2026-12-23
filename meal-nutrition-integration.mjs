@@ -26,11 +26,21 @@ export function createMealNutritionCalculation({ profileId, description, nutriti
     description,
     calculatedAt,
     totals,
+    // Aproximado si algún ingrediente entró por medida casera estándar;
+    // el snapshot lo conserva para que el historial no lo presente exacto.
+    approximate: nutrition.approximate === true || nutrition.items.some(item => item.approximate === true),
     items: nutrition.items.map(item => ({
       catalogFoodId: String(item.foodId),
       foodName: String(item.foodName || ""),
       grams: round(Number(item.grams)),
       quantityMethod: item.quantityMethod || null,
+      quantity: number(item.quantity),
+      unit: item.unit || null,
+      gramsPerUnit: number(item.gramsPerUnit),
+      gramsRange: Array.isArray(item.gramsRange) ? item.gramsRange.map(value => round(Number(value))) : null,
+      approximate: item.approximate === true,
+      quantityLabel: item.quantityLabel || null,
+      quantitySource: item.quantitySource || null,
       nutrients: Object.fromEntries(MACROS.map(key => [key, round(Number(item.nutrients[key]))])),
       source: item.source || null,
       sourceReference: item.sourceReference || null

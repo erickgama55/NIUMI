@@ -5,7 +5,10 @@ import { describeFoodIdentity } from "./food-identity.mjs";
 // siempre dentro del segmento del propio ingrediente: una cantidad de otro
 // ingrediente nunca se reutiliza, los ingredientes negados («sin… ni…») se
 // excluyen y lo no reconocido se devuelve visible en `unrecognized` en vez de
-// omitirse en silencio. No estima gramos, piezas, volúmenes ni nutrientes.
+// omitirse en silencio. No estima gramos ni nutrientes; la cantidad en
+// medida casera («2 rebanadas de jitomate», «una salchicha») se conserva
+// como cantidad+unidad para que household-measures la convierta a gramos
+// aproximados declarados, sin pedir gramos cuando ya hay cantidad.
 const normalize = value => String(value ?? "")
   .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
   .toLocaleLowerCase("es-MX")
@@ -97,6 +100,26 @@ function explicitQuantity(text, occurrence, occurrences) {
     grams = round(/^(kg|kilo)/.test(gramsAfter[2]) ? Number(gramsAfter[1]) * 1000 : Number(gramsAfter[1]));
   }
 
+  // Medida casera explícita pegada al ingrediente: «2 rebanadas de
+  // jitomate», «media cucharada de aceite», «1 pieza de salchicha»,
+  // «jitomate: 2 rebanadas». Los gramos explícitos siguen mandando: si ya
+  // hay gramos, la medida casera no los sustituye.
+  if (grams === null) {
+    const householdBefore = before.match(new RegExp(String.raw`(?:\b(${NUMBER_TOKEN})|(\d+)\s*/\s*(\d+)|\b(medio|media|cuarto))\s+(piezas?|rebanadas?|cucharadas?|cucharaditas?|tazas?)\s+(?:de\s+)?$`));
+    const householdAfter = after.match(new RegExp(String.raw`^\s*(?::|=|x|por)\s*(?:\b(${NUMBER_TOKEN})|(\d+)\s*/\s*(\d+)|\b(medio|media|cuarto))\s+(piezas?|rebanadas?|cucharadas?|cucharaditas?|tazas?)\b`));
+    const household = householdBefore || householdAfter;
+    if (household) {
+      const value = household[1] ? tokenValue(household[1])
+        : household[2] ? (Number(household[3]) === 0 ? null : round(Number(household[2]) / Number(household[3])))
+        : household[4] === "cuarto" ? 0.25 : 0.5;
+      if (value !== null && value > 0) {
+        quantity = value;
+        unit = household[5].replace(/s$/, "");
+        return { quantity, unit, grams, ambiguous };
+      }
+    }
+  }
+
   if (grams === null || occurrence.ingredient.unit === "pieza") {
     const fraction = before.match(/(?:(\d+)\s+)?(\d+)\s*\/\s*(\d+)\s+(?:de\s+)?$/);
     const half = before.match(/\b(medio|media|cuarto)\s+(?:de\s+)?$/);
@@ -142,7 +165,7 @@ function explicitQuantity(text, occurrence, occurrences) {
   return { quantity, unit, grams, ambiguous };
 }
 
-const STOPWORDS = new Set(("hoy ayer comi come comimos tome tomo bebi bebe desayune cene almorzamos prepare hice tambien un una uno unos unas el la los las de del con y e en a al mi mis su por para sin ni pero que es estaba estan muy poco mucha mucho vaso taza plato porcion pieza piezas gramos gramo g kg kilo kilos ml mililitros litro litros l x relleno rellena acompanado acompanada endulzado endulzada azucar miel stevia sucralosa edulcorante sabor natural mineral agua refresco jugo omelette omelet media medio cuarto revuelto revuelta revueltos revueltas frito frita fritos fritas cocido cocida cocidos cocidas hervido hervida hervidos hervidas asado asada asados asadas dorado dorada dorados doradas derretido derretida derretidos derretidas fundido fundida fundidos fundidas crudo cruda crudos crudas fresco fresca frescos frescas picado picada picados picadas estrellado estrellados pochado pochados").split(/\s+/));
+const STOPWORDS = new Set(("hoy ayer comi come comimos tome tomo bebi bebe desayune cene almorzamos prepare hice tambien un una uno unos unas el la los las de del con y e en a al mi mis su por para sin ni pero que es estaba estan muy poco mucha mucho vaso taza tazas plato porcion pieza piezas rebanada rebanadas cucharada cucharadas cucharadita cucharaditas gramos gramo g kg kilo kilos ml mililitros litro litros l x relleno rellena acompanado acompanada endulzado endulzada azucar miel stevia sucralosa edulcorante sabor natural mineral agua refresco jugo omelette omelet media medio cuarto revuelto revuelta revueltos revueltas frito frita fritos fritas cocido cocida cocidos cocidas hervido hervida hervidos hervidas asado asada asados asadas dorado dorada dorados doradas derretido derretida derretidos derretidas fundido fundida fundidos fundidas crudo cruda crudos crudas fresco fresca frescos frescas picado picada picados picadas estrellado estrellados pochado pochados").split(/\s+/));
 
 function findUnrecognized(text, occurrences) {
   const segments = text.split(/[,;.]+|\s+(?:y|con|ni|pero|tambien)\s+/);
@@ -327,6 +350,6 @@ export function parseNaturalFoodDescription(description = "") {
     completeness: unrecognized.length ? "partial" : "recognized_only",
     excluded,
     nutrition: { status: "not_calculated", reason: "Faltan cantidades y/o datos nutricionales verificados. No se asignaron valores por defecto." },
-    safeguards: { inventedQuantities: false, inventedIngredients: false, assumedServingSizes: false }
+    safeguards: { inventedQuantities: false, inventedIngredients: false, assumedServingSizes: false, householdMeasuresApproximate: true }
   };
 }
