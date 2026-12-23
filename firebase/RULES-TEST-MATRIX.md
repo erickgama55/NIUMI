@@ -84,6 +84,7 @@ Cubierto por `tests/firebase-emulator-family-vault-transport.mjs` (permitir/dene
 | Miembro | Head génesis secuencia 1 con manifiesto coincidente (o lote atómico manifiesto+head) | Permitido |
 | Miembro | Head que salta el génesis, apunta a manifiesto ausente, reescritura sin cambio, listar heads | Denegado |
 | Miembro con head publicado | Subir sobre v1 (downgrade), v2 de época vieja/forjada/futura, v2 sin `epochId`, v2 de perfil fuera del manifiesto | Denegado |
+| Sobre v2 con secuencia incoherente | `epoch` distinto de `epochSequence`, o ambos distintos de `head.epochSequence` aunque `epochId` coincida | Denegado |
 | Miembro con head publicado | Subir v2 de la época actual y perfil del manifiesto | Permitido |
 | Miembro | Crecer perfiles en la misma época (superconjunto estricto, identidad de época inmutable) | Permitido |
 | Miembro | Encoger, sustituir o re-publicar el mismo conjunto de perfiles; crecer cambiando `restoreFingerprint`/`createdAt` | Denegado |
