@@ -82,8 +82,11 @@ export async function createFamilyVaultRemoteEnvelope(outboxRow, { epochId = nul
     if (outboxRow.epochId !== epochId) {
       throw new Error("La operación local no pertenece a la época activa; no se subirá.");
     }
-  } else if (epochSequence !== null || outboxRow.epochId !== undefined) {
-    throw new Error("Una operación con época no puede degradarse al transporte heredado v1.");
+  } else if (epochSequence !== null || outboxRow.epochId !== undefined || outboxRow.epoch !== undefined) {
+    // The numeric-only schema v1 used by the previous mainline cannot be
+    // downgraded to the epoch-less legacy v1 envelope. Its generation identity
+    // is missing, so keep it quarantined until an authenticated v2 reissue.
+    throw new Error("Una operación con época numérica heredada no puede degradarse al transporte v1 sin identidad criptográfica.");
   }
   const documentId = await digestDocumentId(profileId, operationId, epochId, epochSequence);
   const data = Object.freeze(epochId ? {
