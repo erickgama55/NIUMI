@@ -215,7 +215,7 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
                entry.opId!==causalRow?.lastApplied?.opId));
             retained.push(localEntry);
             if(retained.length>256) throw new Error("La frontera causal excede el límite de operaciones.");
-            clocks.put({...causalRow,id:causalKey,version:1,
+            clocks.put({...causalRow,id:causalKey,profileId:operation.profileId,version:1,
               clock:mergeCausalClocks(causalRow?.clock,localEntry.clock),
               lastApplied:localEntry,frontier:retained});
           }
@@ -303,13 +303,13 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
           }
           finalStatus=derivedStatus;
           if(finalStatus==="applied") {
-            clocks.put({...causalRow,id:causalStateUpdate.id,version:1,clock:mergeClocks(incoming.clock),
+            clocks.put({...causalRow,id:causalStateUpdate.id,profileId:causalStateUpdate.profileId,version:1,clock:mergeClocks(incoming.clock),
               lastApplied:appliedEntry,frontier:[appliedEntry]});
           } else if(finalStatus==="conflict") {
             const retained=frontier.filter(entry=>compare(incoming.clock,entry.clock)!=="after");
             if(!retained.some(entry=>entry.opId===incoming.opId)) retained.push(appliedEntry);
             if(retained.length>256) throw new Error("La frontera causal excede el límite de operaciones.");
-            clocks.put({...causalRow,id:causalStateUpdate.id,version:1,
+            clocks.put({...causalRow,id:causalStateUpdate.id,profileId:causalStateUpdate.profileId,version:1,
               clock:mergeClocks(...retained.map(entry=>entry.clock)),frontier:retained});
           }
         }
@@ -327,7 +327,7 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
         throw (error&&error.message!=="Transaction aborted")?error:((doneError&&doneError.message!=="Transaction aborted")?doneError:(tx.error||error));
       }
     },
-    async applyBatchWithMeta({puts=[],deletes=[],metaPuts=[],purgeProfileId=null}={}) {
+    async applyBatchWithMeta({puts=[],deletes=[],metaPuts=[],purgeProfileId=null,purgeClockKeys=[]}={}) {
       if(!Array.isArray(metaPuts)||metaPuts.some(entry=>!["familyVaultCutover","familyVaultActive"].includes(entry?.id)||!entry.value)) {
         throw new Error("Metadatos familiares no permitidos.");
       }
@@ -339,6 +339,10 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
       const mappedDeletes=deletes.map(entry=>({store:physical(entry.store),id:entry.id}));
       if(mappedDeletes.some(entry=>typeof entry.id!=="string"||!entry.id)) throw new Error("ID de eliminación inválido.");
       if(purgeProfileId!==null&&!/^[A-Za-z0-9_-]{1,128}$/.test(purgeProfileId)) throw new Error("Perfil a purgar inválido.");
+      if(!Array.isArray(purgeClockKeys)||purgeClockKeys.length>40000||
+         purgeClockKeys.some(key=>typeof key!=="string"||!/^clock:[0-9a-f]{64}$/.test(key))) {
+        throw new Error("Claves de reloj a purgar inválidas.");
+      }
       const names=[...new Set([...mappedPuts.map(x=>x.store),...mappedDeletes.map(x=>x.store),"vaultMeta",
         ...(purgeProfileId?["profileVaultInbox","profileVaultClocks"]:[])])];
       const tx=db.transaction(names,"readwrite"),done=transactionDone(tx);
@@ -356,6 +360,10 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
               if(row?.profileId===purgeProfileId||String(row?.id||"").startsWith(purgeProfileId+"::")) store.delete(row.id);
             }
           }
+          // Legacy clock rows predate the profileId stamp and their ids are
+          // hashes; delete the ones the caller could attribute by entity.
+          const clockStore=tx.objectStore("profileVaultClocks");
+          for(const key of purgeClockKeys) clockStore.delete(key);
         }
         await done;
       } catch(error) {
@@ -712,10 +720,17 @@ export class FamilyVaultRuntime {
       outbox:outbox.length-deletes.filter(d=>d.kind==="outbox").length};
     const profileIds=["owner",...result.state.profiles.map(profile=>profile.id)].sort();
     const updatedAt=new Date().toISOString();
+    const purgeClockKeys=await Promise.all([
+      ...records.filter(row=>row?.profileId===profileId&&typeof row.logicalId==="string")
+        .map(row=>familyVaultClockKey(profileId,"record:"+row.logicalId)),
+      ...preferences.filter(row=>String(row?.key||"").startsWith("profile:"+profileId+":"))
+        .map(row=>familyVaultClockKey(profileId,"preference:"+row.key))
+    ]);
     await this.repository.applyBatch({
       puts:[{kind:"preferences",item:{key:"_familyAccessState",value:result.state,updatedAt}}],
       deletes,
       purgeProfileId:profileId,
+      purgeClockKeys,
       metaPuts:[
         {id:META_CUTOVER,value:{...cutover,profileIds,counts,updatedAt}},
         {id:META_ACTIVE,value:{...active,profileIds,counts,updatedAt}}

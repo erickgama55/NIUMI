@@ -30,8 +30,17 @@ function assertOperation(operation,profileId) {
      Object.entries(operation.clock).some(([id,count])=>!/^[A-Za-z0-9_-]{8,128}$/.test(id)||!Number.isSafeInteger(count)||count<1)) {
     throw new Error("La operación descifrada no cumple el esquema familiar permitido.");
   }
-  if(operation.entity==="preference"&&!/^profile:[A-Za-z0-9_-]{1,128}:.+$/.test(operation.id)) {
-    throw new Error("La preferencia remota no pertenece a un espacio de perfil válido.");
+  if(operation.entity==="preference") {
+    // The preference namespace must be the authenticated profile's own:
+    // accepting any profile: prefix would let one profile's device write or
+    // delete another profile's preferences with its own valid key. Internal
+    // suffixes mirror the backup validator and never sync.
+    const prefix=`profile:${profileId}:`;
+    const suffix=operation.id.startsWith(prefix)?operation.id.slice(prefix.length):"";
+    if(!suffix||suffix.startsWith("_")||suffix==="pendingDeletes"||
+       suffix==="fitoCloudConsent"||suffix.endsWith(":fitoCloudConsent")) {
+      throw new Error("La preferencia remota no pertenece al perfil autenticado o es interna.");
+    }
   }
   if(operation.action==="upsert") {
     const payload=operation.payload;
@@ -75,6 +84,21 @@ export async function authenticateFamilyVaultInboxRows({profileId,rows,profileKe
     seen.add(row.opId);
     const operation=await decryptFamilyProfileValue(profileId,"outbox",row.opId,row.packet,profileKey);
     assertOperation(operation,profileId);
+    if(operation.action==="upsert") {
+      // Authenticate the inner domain packet too, not only the outbox
+      // envelope: a garbage or foreign inner packet would otherwise be
+      // applied and poison the profile store (every later read fails).
+      if(operation.entity==="record") {
+        const value=await decryptFamilyProfileValue(profileId,"records",operation.id,
+          operation.payload.data.__niumiFamilyEncryptedV1,profileKey);
+        if(!value||value.id!==operation.id||value.profileId!==profileId) {
+          throw new Error("El registro remoto no coincide con su identidad cifrada interna.");
+        }
+      } else {
+        await decryptFamilyProfileValue(profileId,"preferences",operation.id,
+          operation.payload.value.packet,profileKey);
+      }
+    }
     if(await physicalOperationId(profileId,operation.opId)!==row.opId) {
       throw new Error("La identidad de la operación no coincide con el sobre cifrado.");
     }
@@ -86,6 +110,8 @@ export async function authenticateFamilyVaultInboxRows({profileId,rows,profileKe
 export const FAMILY_VAULT_INBOX_AUTHENTICATION=Object.freeze({
   version:1,
   authenticatesProfileEnvelope:true,
+  authenticatesInnerDomainPacket:true,
+  preferenceNamespaceBoundToProfile:true,
   validatesOperationIdentity:true,
   validatesCausalMetadata:true,
   persistsPlaintext:false,

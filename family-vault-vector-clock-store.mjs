@@ -48,7 +48,9 @@ export async function reserveFamilyVaultVectorClock(db,{profileId,entityId,devic
     if(!clock.has(deviceId)&&clock.size>=MAX_DEVICES) throw new Error("Se alcanzó el máximo de dispositivos causales.");
     clock.set(deviceId,(clock.get(deviceId)||0)+1);
     const result=Object.freeze(Object.fromEntries([...clock.entries()].sort(([a],[b])=>a.localeCompare(b))));
-    store.put({...current,id,clock:result,version:1});
+    // Stamp the owning profile: clock ids are hashes, so without this a
+    // removed profile's causal metadata cannot be purged or attributed.
+    store.put({...current,id,profileId,clock:result,version:1});
     await done;
     return result;
   } catch(error) {

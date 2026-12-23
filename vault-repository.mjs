@@ -26,7 +26,7 @@ export class EncryptedVaultRepository {
     return id;
   }
 
-  async applyBatch({puts=[],deletes=[],metaPuts=[],localCausalUpdate=null,localCausalUpdates=null,purgeProfileId=null}={}) {
+  async applyBatch({puts=[],deletes=[],metaPuts=[],localCausalUpdate=null,localCausalUpdates=null,purgeProfileId=null,purgeClockKeys=[]}={}) {
     this.#assert();
     if(!Array.isArray(puts)||!Array.isArray(deletes)||!Array.isArray(metaPuts)||
        (localCausalUpdates!==null&&!Array.isArray(localCausalUpdates))||
@@ -49,7 +49,7 @@ export class EncryptedVaultRepository {
        (metaPuts.length || this.adapter.supportsLocalCausalUpdate!==true)) {
       throw new Error("El adaptador no admite registrar la mutación local en la frontera causal.");
     }
-    if(metaPuts.length) await this.adapter.applyBatchWithMeta({puts:encryptedPuts,deletes:safeDeletes,metaPuts,purgeProfileId});
+    if(metaPuts.length) await this.adapter.applyBatchWithMeta({puts:encryptedPuts,deletes:safeDeletes,metaPuts,purgeProfileId,purgeClockKeys});
     else await this.adapter.applyBatch({puts:encryptedPuts,deletes:safeDeletes,localCausalUpdate,localCausalUpdates});
     return {puts:encryptedPuts.length,deletes:safeDeletes.length};
   }
