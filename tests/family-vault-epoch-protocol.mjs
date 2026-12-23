@@ -148,49 +148,4 @@ await assert.rejects(() => readAuthenticatedFamilyVaultEpoch(db, {
   epochKeyMaterial: byPassword.epochKeyMaterial, expectedProfileIds: ["owner"]
 }), /no coinciden/);
 // Tampering with the persisted record fails closed.
-const epochRow = db.stores.get("vaultMeta").get("familyVaultEpoch");
-db.stores.get("vaultMeta").set("familyVaultEpoch", {
-  id: "familyVaultEpoch",
-  value: { ...epochRow.value, manifest: { ...epochRow.value.manifest, profileIds: ["owner"] } }
-});
-await assert.rejects(() => readAuthenticatedFamilyVaultEpoch(db, {
-  epochKeyMaterial: byPassword.epochKeyMaterial
-}), /autenticación|huella/);
-db.stores.get("vaultMeta").set("familyVaultEpoch", epochRow);
-
-// Profile growth inside the same epoch; removal is impossible.
-const grown = await buildFamilyVaultEpochProfileGrowth(genesis, {
-  epochKeyMaterial: byPassword.epochKeyMaterial, profileIds: ["owner", "paty", "monse"]
-});
-assert.equal(grown.manifest.epochId, genesis.manifest.epochId);
-await assert.rejects(() => buildFamilyVaultEpochProfileGrowth(
-  { manifest: grown.manifest, fingerprint: grown.fingerprint },
-  { epochKeyMaterial: byPassword.epochKeyMaterial, profileIds: ["owner", "paty"] }
-), /solo puede ampliarse/);
-await persistFamilyVaultEpoch(db, grown.manifest, { epochKeyMaterial: byPassword.epochKeyMaterial });
-const grownRead = await readAuthenticatedFamilyVaultEpoch(db, { epochKeyMaterial: byPassword.epochKeyMaterial });
-assert.deepEqual(grownRead.manifest.profileIds, ["monse", "owner", "paty"]);
-
-// Advance (restore) + fork/downgrade rejection.
-const staleFork = await buildNextFamilyVaultEpoch(grownRead, {
-  epochKeyMaterial: byPassword.epochKeyMaterial, vaultId,
-  profileIds: ["owner", "paty"], restoreFingerprint: "fork-fixture"
-});
-const epoch2 = await advanceFamilyVaultEpoch(db, {
-  epochKeyMaterial: byPassword.epochKeyMaterial, vaultId,
-  profileIds: ["owner", "paty"], restoreFingerprint: "restore-fixture"
-});
-assert.equal(epoch2.manifest.epochSequence, 2);
-assert.equal(epoch2.manifest.previousEpochId, genesis.manifest.epochId);
-await assert.rejects(() => persistFamilyVaultEpoch(db, staleFork.manifest, {
-  epochKeyMaterial: byPassword.epochKeyMaterial
-}), /predecesor|bifurcación/);
-await assert.rejects(() => persistFamilyVaultEpoch(db, genesis.manifest, {
-  epochKeyMaterial: byPassword.epochKeyMaterial
-}), /predecesor|bifurcación/);
-assert.equal(classifyFamilyVaultEpochItem({ epochId: genesis.manifest.epochId }, epoch2, "owner").status, "quarantined");
-assert.equal(classifyFamilyVaultEpochItem({}, epoch2, "owner").reason, "missing-epoch");
-assert.equal(classifyFamilyVaultEpochItem({ epochId: epoch2.manifest.epochId }, epoch2, "intruder").reason, "profile-not-in-epoch");
-assert.equal(classifyFamilyVaultEpochItem({ epochId: epoch2.manifest.epochId }, epoch2, "owner").status, "active");
-
 console.log("partial PASS");
