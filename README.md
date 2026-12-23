@@ -4,6 +4,12 @@ La calculadora nutricional utiliza la evaluación personal confirmada para propo
 
 NIÚMI ofrece 15 ideas cotidianas (cinco desayunos, cinco comidas y cinco cenas) que se ordenan según los objetivos nutricionales y el consumo registrado del día. El panel de Recetas muestra energía, proteína, carbohidratos, hidratación, presupuesto disponible y costos por porción editables. Puedes registrar una comida, guardarla en el plan semanal o mandar sus ingredientes a la lista de compras. Los valores de nutrientes y precios son estimaciones orientativas, no análisis de laboratorio ni cotizaciones en tiempo real.
 
+## Catálogo semilla genérico y alias
+
+Un perfil sin catálogo personal puede confirmar ingredientes frecuentes del registro en lenguaje natural (huevo, salchicha, quesillo/queso Oaxaca, jitomate/tomate rojo, aceite, mantequilla) con el catálogo semilla de `seed-food-catalog.mjs`: 28 alimentos comunes en México con valores **genéricos aproximados por 100 g**, redondeados de referencias tipo USDA FoodData Central (SR Legacy) y declarados como tales en cada ficha. No están cotejados contra un registro FDC concreto como la semilla USDA verificada, no representan ninguna marca y son editables.
+
+La ficha personal del perfil siempre manda: la semilla solo se ofrece como respaldo etiquetado cuando no hay ficha personal compatible, nunca se preselecciona y los gramos siempre los confirma la persona. Al pedir recordar una ficha semilla, se materializa como ficha personal editable de ese perfil; la salchicha semilla no tiene marca y no puede recordarse como identidad confirmada hasta indicar la marca en la ficha personal.
+
 # NIÚMI 3.2.3 — Registro rápido universal
 
 NIÚMI incorpora un botón flotante «Registrar» disponible desde todos los módulos. Permite crear registros de comida, hidratación, ejercicio, sueño, hábitos, mediciones, suplementos y medicamentos sin abandonar la pantalla actual. Incluye favoritos por perfil y reutilización de los cinco registros recientes. Los formularios reutilizan los campos, validaciones y almacenamiento existentes.
