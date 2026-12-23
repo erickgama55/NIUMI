@@ -15,6 +15,12 @@ import { authenticateFamilyVaultInboxRows } from "./family-vault-inbox-authentic
 import { reserveFamilyVaultVectorClock, familyVaultClockKey } from "./family-vault-vector-clock-store.mjs";
 import { FamilyProfileKeyring, familyProfileDescriptorsFromState, addFamilyProfileWithDataKey } from "./family-profile-keyring.mjs";
 import { authenticateFamilyAdmin, authenticateFamilyProfile } from "./family-profiles.mjs";
+import {
+  readAuthenticatedFamilyVaultEpoch, createGenesisFamilyVaultEpoch,
+  buildNextFamilyVaultEpoch, buildFamilyVaultEpochProfileGrowth,
+  FAMILY_VAULT_EPOCH_META_ID
+} from "./family-vault-epoch-store.mjs";
+import { signFamilyVaultEpochOperation, verifyFamilyVaultEpochOperation } from "./family-vault-epoch-crypto.mjs";
 
 const META_CUTOVER = "familyVaultCutover";
 const META_ACTIVE = "familyVaultActive";
@@ -108,7 +114,7 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
       for(const entry of mappedDeletes) tx.objectStore(entry.store).delete(entry.id);
       await done;
     },
-    async applyBatchWithInbox({puts=[],deletes=[],inboxUpdate,causalStateUpdate}={}) {
+    async applyBatchWithInbox({puts=[],deletes=[],inboxUpdate,causalStateUpdate,expectedEpoch=null}={}) {
       if(!Array.isArray(puts)||!Array.isArray(deletes)||!inboxUpdate||
          typeof inboxUpdate.id!=="string"||typeof inboxUpdate.expectedOpId!=="string"||typeof inboxUpdate.expectedPacketFingerprint!=="string"||
          !["applied","ignored","conflict"].includes(inboxUpdate.status)) {
@@ -134,13 +140,28 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
         }
         assertCausalClock(operation.clock);
       }
+      if(expectedEpoch!==null&&(!/^[0-9a-f]{64}$/.test(expectedEpoch.epochId||"")||
+         !/^[0-9a-f]{64}$/.test(expectedEpoch.fingerprint||""))) {
+        throw new Error("Época esperada inválida para la aplicación atómica.");
+      }
       const stores=[...new Set([...mappedPuts.map(x=>x.store),...mappedDeletes.map(x=>x.store),"profileVaultInbox",
-        ...(causalStateUpdate?["profileVaultClocks"]:[])])];
+        ...(causalStateUpdate?["profileVaultClocks"]:[]),...(expectedEpoch?["vaultMeta"]:[])])];
       const tx=db.transaction(stores,"readwrite");
       const done=transactionDone(tx),inbox=tx.objectStore("profileVaultInbox");
       try {
+        if(expectedEpoch) {
+          // Re-check the authenticated epoch inside the same transaction
+          // that mutates domain rows: closes the auth-to-apply race where
+          // a restore advances the epoch between the two steps.
+          const epochRecord=await requestValue(tx.objectStore("vaultMeta").get(FAMILY_VAULT_EPOCH_META_ID));
+          if(epochRecord?.value?.manifest?.epochId!==expectedEpoch.epochId||
+             epochRecord?.value?.fingerprint!==expectedEpoch.fingerprint) {
+            throw new Error("La época activa cambió antes de aplicar; operación antigua rechazada.");
+          }
+        }
         const row=await requestValue(inbox.get(inboxUpdate.id));
         if(!row||row.opId!==inboxUpdate.expectedOpId||row.id!==inboxUpdate.id||row.profileId!==inboxUpdate.expectedProfileId||row.kind!=="family-outbox-v1"||row.familyEncrypted!==true||stable(row.packet)!==inboxUpdate.expectedPacketFingerprint) throw new Error("La fila de inbox no existe o cambió de identidad, perfil o contenido.");
+        if(expectedEpoch&&row.epochId!==expectedEpoch.epochId) throw new Error("La fila de inbox pertenece a una época antigua; rechazada.");
         if(row.status&&row.status!=="pending") {
           if(["applied","ignored","conflict"].includes(row.status)) {
             await done;
@@ -153,6 +174,9 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
         if(causalStateUpdate) {
           const clocks=tx.objectStore("profileVaultClocks");
           causalRow=await requestValue(clocks.get(causalStateUpdate.id));
+          if(causalRow&&(causalRow.epochId??null)!==(expectedEpoch?.epochId??null)) {
+            throw new Error("La frontera causal persistida pertenece a otra época.");
+          }
           const incoming=causalStateUpdate.operation;
           const appliedEntry={
             opId:incoming.opId,action:incoming.action,entity:incoming.entity,
@@ -194,13 +218,15 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
             }
           }
           if(finalStatus==="applied") {
-            clocks.put({...causalRow,id:causalStateUpdate.id,version:1,clock:mergeClocks(incoming.clock),
+            clocks.put({...causalRow,id:causalStateUpdate.id,version:expectedEpoch?2:1,
+              ...(expectedEpoch?{epochId:expectedEpoch.epochId}:{}),clock:mergeClocks(incoming.clock),
               lastApplied:appliedEntry,frontier:[appliedEntry]});
           } else if(finalStatus==="conflict") {
             const retained=frontier.filter(entry=>compare(incoming.clock,entry.clock)!=="after");
             if(!retained.some(entry=>entry.opId===incoming.opId)) retained.push(appliedEntry);
             if(retained.length>256) throw new Error("La frontera causal excede el límite de operaciones.");
-            clocks.put({...causalRow,id:causalStateUpdate.id,version:1,
+            clocks.put({...causalRow,id:causalStateUpdate.id,version:expectedEpoch?2:1,
+              ...(expectedEpoch?{epochId:expectedEpoch.epochId}:{}),
               clock:mergeClocks(...retained.map(entry=>entry.clock)),frontier:retained});
           }
         }
@@ -218,7 +244,7 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
       }
     },
     async applyBatchWithMeta({puts=[],deletes=[],metaPuts=[]}={}) {
-      if(!Array.isArray(metaPuts)||metaPuts.some(entry=>!["familyVaultCutover","familyVaultActive"].includes(entry?.id)||!entry.value)) {
+      if(!Array.isArray(metaPuts)||metaPuts.some(entry=>!["familyVaultCutover","familyVaultActive",FAMILY_VAULT_EPOCH_META_ID].includes(entry?.id)||!entry.value)) {
         throw new Error("Metadatos familiares no permitidos.");
       }
       const mappedPuts=puts.map(entry=>{
@@ -302,7 +328,7 @@ async function commitRollback(db,expectedFingerprint) {
 }
 
 export class FamilyVaultRuntime {
-  constructor({db,deviceId}) {
+  constructor({db,deviceId,epochKeyMaterial=null,vaultId=null}) {
     if(!db||typeof db.transaction!=="function") throw new TypeError("Se requiere IndexedDB abierta.");
     if(typeof deviceId!=="string"||!/^[A-Za-z0-9_-]{8,128}$/.test(deviceId)) throw new TypeError("Se requiere un identificador estable del dispositivo.");
     this.db=db;
@@ -314,6 +340,9 @@ export class FamilyVaultRuntime {
     this.storage=null;
     this.activeProfileId=null;
     this.familyVaultKey=null;
+    this.epochKeyMaterial=epochKeyMaterial;
+    this.vaultId=vaultId;
+    this.epoch=null;
     this.state="locked";
   }
   async #prepare(familyVaultKey, storeMap=STORE_MAP) {
@@ -333,6 +362,26 @@ export class FamilyVaultRuntime {
     }
     return {repository,base,records,preferences,outbox,familyAccessState,descriptors,profileIds,
       keyring:new FamilyProfileKeyring({familyVaultKey,descriptors})};
+  }
+  /**
+   * Authenticate the persisted epoch, or run the genesis migration for a
+   * legacy vault once the caller has authenticated. A persisted manifest
+   * that cannot be verified (or a session without epoch material) fails
+   * closed. Legacy sessions without material keep the pre-epoch behavior
+   * only while no manifest exists; sync remains disabled either way.
+   */
+  async #resolveEpoch(profileIds,sourceFingerprint) {
+    const existing=await readAuthenticatedFamilyVaultEpoch(this.db,{
+      epochKeyMaterial:this.epochKeyMaterial||undefined,
+      expectedVaultId:this.vaultId||undefined,
+      expectedProfileIds:profileIds
+    });
+    if(existing) return existing;
+    if(!this.epochKeyMaterial||!this.vaultId) return null;
+    return createGenesisFamilyVaultEpoch(this.db,{
+      epochKeyMaterial:this.epochKeyMaterial,vaultId:this.vaultId,
+      profileIds,restoreFingerprint:sourceFingerprint
+    });
   }
   async activate({familyVaultKey,masterPin,profileId="owner",pin}) {
     this.lock();
@@ -366,10 +415,11 @@ export class FamilyVaultRuntime {
       if(!access.authenticated) throw new Error(access.reason==="locked"?"Acceso temporalmente bloqueado.":"PIN del perfil incorrecto; la bóveda familiar no fue activada.");
       prepared.familyAccessState=access.state;
       await prepared.keyring.unlockProfile(profileId);
+      const epoch=await this.#resolveEpoch(prepared.profileIds,status.sourceFingerprint);
       const marker=await commitActivation(this.db,status);
       if(marker?.status!=="active"||marker.sourceFingerprint!==status.sourceFingerprint) throw new Error("No se pudo confirmar el marcador de activación.");
-      this.#install(prepared,profileId);
-      return {state:this.state,profileId,counts};
+      this.#install(prepared,profileId,epoch);
+      return {state:this.state,profileId,counts,epochId:epoch?.manifest.epochId??null,epochSequence:epoch?.manifest.epochSequence??null};
     } catch(error) { prepared.keyring.lock(); prepared.repository.lock(); throw error; }
   }
   async unlockProfile({familyVaultKey,profileId,pin}) {
@@ -394,18 +444,22 @@ export class FamilyVaultRuntime {
       if(!access.authenticated) throw new Error(access.reason==="locked"?"Acceso temporalmente bloqueado.":"PIN incorrecto.");
       prepared.familyAccessState=access.state;
       await prepared.keyring.unlockProfile(profileId);
+      const epoch=await this.#resolveEpoch(prepared.profileIds,marker.sourceFingerprint);
       this.lock();
-      this.#install(prepared,profileId);
-      return {state:this.state,profileId};
+      this.#install(prepared,profileId,epoch);
+      return {state:this.state,profileId,epochId:epoch?.manifest.epochId??null,epochSequence:epoch?.manifest.epochSequence??null};
     } catch(error) { prepared.keyring.lock(); prepared.repository.lock(); throw error; }
   }
-  #install(prepared,profileId) {
+  #install(prepared,profileId,epoch=this.epoch) {
     this.repository=prepared.repository; this.base=prepared.base; this.keyring=prepared.keyring;
     this.familyVaultKey=prepared.keyring.familyVaultKey; this.activeProfileId=profileId;
     this.profiles=[{id:"owner",name:"Perfil principal"},...prepared.familyAccessState.profiles.map(profile=>({id:profile.id,name:profile.name}))];
+    this.epoch=epoch;
     this.storage=new ProfileEncryptedStorage({base:this.base,activeProfileId:()=>this.activeProfileId,
       keyResolver:id=>this.keyring.getKey(id),canReadInternalPreference:()=>this.activeProfileId==="owner",
-      deviceId:this.deviceId,clockResolver:(profileId,entityId,deviceId,observedClock)=>this.reserveMutationClock(profileId,entityId,deviceId,observedClock)});
+      deviceId:this.deviceId,clockResolver:(profileId,entityId,deviceId,observedClock)=>this.reserveMutationClock(profileId,entityId,deviceId,observedClock),
+      epochId:epoch?.manifest.epochId??null,
+      epochOperationSigner:epoch?operation=>signFamilyVaultEpochOperation(operation,{epochKeyMaterial:this.epochKeyMaterial}):null});
     this.state="ready";
   }
   /**
@@ -458,10 +512,28 @@ export class FamilyVaultRuntime {
       if(!access.authenticated) throw new Error(access.reason==="locked"?"Acceso temporalmente bloqueado.":"PIN del perfil restaurado incorrecto; no se reemplazó la bóveda activa.");
       prepared.familyAccessState=access.state;
       await prepared.keyring.unlockProfile(profileId);
-      // Portable backups do not carry the local inbox/frontier history. Replacing
-      // domain rows while retaining that history (or clearing it) can make later
-      // remote replays stale, resurrect deletes, or reuse causal history. Until
-      // restore has an explicit causal-epoch handoff protocol, fail closed.
+      // Epoch handoff: with session epoch material, the restore advances
+      // to a fresh authenticated epoch bound to exactly the staged
+      // profile set. Prior inbox/clock rows are retained in quarantine:
+      // epoch fencing rejects them at inbox/auth/apply and causal clocks
+      // are epoch-namespaced, so they cannot overwrite or resurrect data.
+      // Without epoch material the legacy fail-closed rule still applies.
+      let nextEpoch=null;
+      if(this.epochKeyMaterial&&this.vaultId) {
+        const currentEpoch=await readAuthenticatedFamilyVaultEpoch(this.db,{
+          epochKeyMaterial:this.epochKeyMaterial,expectedVaultId:this.vaultId
+        });
+        if(this.epoch&&currentEpoch?.fingerprint!==this.epoch.fingerprint) {
+          throw new Error("La época activa cambió durante la restauración; se canceló.");
+        }
+        nextEpoch=await buildNextFamilyVaultEpoch(currentEpoch,{
+          epochKeyMaterial:this.epochKeyMaterial,vaultId:this.vaultId,
+          profileIds:prepared.profileIds,restoreFingerprint:staged.sourceFingerprint
+        });
+      } else {
+        // A persisted epoch without session material must fail closed.
+        await readAuthenticatedFamilyVaultEpoch(this.db,{});
+      }
       const causalTx=this.db.transaction(["profileVaultInbox","profileVaultClocks"],"readonly");
       const causalDone=transactionDone(causalTx);
       const [causalInbox,causalClocks]=await Promise.all([
@@ -469,7 +541,7 @@ export class FamilyVaultRuntime {
         requestValue(causalTx.objectStore("profileVaultClocks").getAll())
       ]);
       await causalDone;
-      if(causalInbox.length||causalClocks.length) {
+      if(!nextEpoch&&(causalInbox.length||causalClocks.length)) {
         throw new Error("Restauración bloqueada: existe historial causal local. Se requiere un protocolo de época causal antes de reemplazar la bóveda.");
       }
       const names=[...Object.values(STORE_MAP),"vaultMeta"];
@@ -494,10 +566,21 @@ export class FamilyVaultRuntime {
         activatedAt:active.activatedAt,restored:true}});
       writeTx.objectStore("vaultMeta").put({id:"familyVaultRestore",value:{...staged,status:"active",
         activatedAt:active.activatedAt,activeStoresReplaced:true}});
+      if(nextEpoch) {
+        // Same transaction as the domain-store replacement: the new
+        // epoch and the restored data become visible atomically.
+        const {authenticated,...epochManifest}=nextEpoch.manifest;
+        writeTx.objectStore("vaultMeta").put({id:FAMILY_VAULT_EPOCH_META_ID,
+          value:{manifest:epochManifest,fingerprint:nextEpoch.fingerprint}});
+      }
       await writeFinished;
+      const installedEpoch=nextEpoch?{manifest:{...nextEpoch.manifest,authenticated:true},fingerprint:nextEpoch.fingerprint}:this.epoch;
       this.lock();
-      this.#install(prepared,profileId);
-      return {state:this.state,profileId,counts,restored:true};
+      this.#install(prepared,profileId,installedEpoch);
+      return {state:this.state,profileId,counts,restored:true,
+        epochId:installedEpoch?.manifest.epochId??null,
+        epochSequence:installedEpoch?.manifest.epochSequence??null,
+        quarantinedCausalRows:nextEpoch?causalInbox.length+causalClocks.length:0};
     } catch(error) { prepared.keyring.lock(); prepared.repository.lock(); throw error; }
   }
   async addProfile({name,pin,masterPin}) {
@@ -514,19 +597,31 @@ export class FamilyVaultRuntime {
       throw new Error("La bóveda activa no tiene metadatos íntegros; no se puede ampliar el grupo.");
     }
     const updatedAt=new Date().toISOString();
+    let grownEpoch=null;
+    if(this.epoch) {
+      if(!this.epochKeyMaterial) throw new Error("La época activa requiere material de sesión para ampliar perfiles.");
+      grownEpoch=await buildFamilyVaultEpochProfileGrowth(this.epoch,{
+        epochKeyMaterial:this.epochKeyMaterial,profileIds
+      });
+    }
     await this.repository.applyBatch({
       puts:[{kind:"preferences",item:{key:"_familyAccessState",value:next,updatedAt}}],
       metaPuts:[
         {id:META_CUTOVER,value:{...cutover,profileIds,updatedAt}},
-        {id:META_ACTIVE,value:{...active,profileIds,updatedAt}}
+        {id:META_ACTIVE,value:{...active,profileIds,updatedAt}},
+        ...(grownEpoch?[{id:FAMILY_VAULT_EPOCH_META_ID,value:{
+          manifest:(({authenticated,...manifest})=>manifest)(grownEpoch.manifest),
+          fingerprint:grownEpoch.fingerprint}}]:[])
       ]
     });
     const familyVaultKey=this.familyVaultKey;
+    const installedEpoch=grownEpoch?{manifest:{...grownEpoch.manifest,authenticated:true},fingerprint:grownEpoch.fingerprint}:this.epoch;
     this.lock();
     const prepared=await this.#prepare(familyVaultKey);
     await prepared.keyring.unlockProfile("owner");
-    this.#install(prepared,"owner");
-    return {id:next.profiles[next.profiles.length-1].id,name:String(name).trim(),profileIds};
+    this.#install(prepared,"owner",installedEpoch);
+    return {id:next.profiles[next.profiles.length-1].id,name:String(name).trim(),profileIds,
+      epochId:installedEpoch?.manifest.epochId??null};
   }
   async rollbackActivation() {
     const marker=await readMeta(this.db,META_ACTIVE);
@@ -539,7 +634,7 @@ export class FamilyVaultRuntime {
     this.keyring?.lock(); this.repository?.lock();
     this.authenticatedInboxOps.clear();
     this.repository=null; this.base=null; this.keyring=null; this.storage=null;
-    this.familyVaultKey=null; this.activeProfileId=null; this.profiles=[]; this.state="locked";
+    this.familyVaultKey=null; this.activeProfileId=null; this.profiles=[]; this.epoch=null; this.state="locked";
   }
   listProfiles() {
     if(this.state!=="ready") throw new Error("La bóveda familiar está bloqueada.");
@@ -558,7 +653,7 @@ export class FamilyVaultRuntime {
     };
     return Object.freeze({
       getInboxCursor:async requestedProfileId=>{assertActive();if(requestedProfileId!==profileId)throw new Error("Acceso al inbox de otro perfil bloqueado.");return adapter.getInboxCursor(profileId);},
-      acceptInboxAndCursor:async(requestedProfileId,rows,cursor,expectedCursor)=>{assertActive();if(requestedProfileId!==profileId)throw new Error("Acceso al inbox de otro perfil bloqueado.");return adapter.acceptInboxAndCursor(profileId,rows,cursor,expectedCursor);},
+      acceptInboxAndCursor:async(requestedProfileId,rows,cursor,expectedCursor)=>{assertActive();if(requestedProfileId!==profileId)throw new Error("Acceso al inbox de otro perfil bloqueado.");return adapter.acceptInboxAndCursor(profileId,rows,cursor,expectedCursor,this.epoch?.manifest.epochId??null);},
       listInbox:async(requestedProfileId,limit)=>{assertActive();if(requestedProfileId!==profileId)throw new Error("Acceso al inbox de otro perfil bloqueado.");return adapter.listInbox(profileId,limit);},
       commitInboxMutation:async(requestedProfileId,{puts=[],deletes=[],opId,status}={})=>{
         assertActive();
@@ -578,8 +673,12 @@ export class FamilyVaultRuntime {
             throw new Error("La eliminación no coincide exactamente con la operación autenticada.");
           }
         }
-        const causalStateUpdate={id:await familyVaultClockKey(profileId,operation.entity+":"+operation.id),profileId,operation};
-        const result=await this.base.applyProfileMutationWithInbox({puts,deletes,inboxUpdate:{id:profileId+"::"+opId,expectedOpId:opId,expectedProfileId:profileId,expectedPacketFingerprint:capability.fingerprint,status},causalStateUpdate});
+        if(this.epoch&&(capability.epochId!==this.epoch.manifest.epochId||capability.epochFingerprint!==this.epoch.fingerprint)) {
+          throw new Error("La operación fue autenticada bajo otra época; rechazada.");
+        }
+        const causalStateUpdate={id:await familyVaultClockKey(profileId,operation.entity+":"+operation.id,this.epoch?.manifest.epochId??null),profileId,operation};
+        const result=await this.base.applyProfileMutationWithInbox({puts,deletes,inboxUpdate:{id:profileId+"::"+opId,expectedOpId:opId,expectedProfileId:profileId,expectedPacketFingerprint:capability.fingerprint,status},causalStateUpdate,
+          expectedEpoch:this.epoch?{epochId:this.epoch.manifest.epochId,fingerprint:this.epoch.fingerprint}:null});
         return result;
       }
     });
@@ -588,7 +687,7 @@ export class FamilyVaultRuntime {
     if(this.state!=="ready"||!this.activeProfileId) throw new Error("Desbloquea primero la bóveda familiar.");
     if(requestedProfileId!==this.activeProfileId||deviceId!==this.deviceId) throw new Error("No se puede reservar un reloj para otro perfil o dispositivo.");
     const profileId=this.activeProfileId;
-    const clock=await reserveFamilyVaultVectorClock(this.db,{profileId,entityId,deviceId,observedClock});
+    const clock=await reserveFamilyVaultVectorClock(this.db,{profileId,entityId,deviceId,observedClock,epochId:this.epoch?.manifest.epochId??null});
     if(this.state!=="ready"||this.activeProfileId!==profileId) throw new Error("El perfil activo cambió durante la reserva del reloj.");
     return clock;
   }
@@ -600,10 +699,14 @@ export class FamilyVaultRuntime {
     if(this.state!=="ready"||!this.activeProfileId||!this.keyring) throw new Error("Desbloquea primero la bóveda familiar.");
     const profileId=this.activeProfileId;
     const profileKey=this.keyring.getKey(profileId);
-    const result=await authenticateFamilyVaultInboxRows({profileId,rows,profileKey});
-    if(this.state!=="ready"||this.activeProfileId!==profileId) throw new Error("El perfil activo cambió durante la autenticación.");
+    const epoch=this.epoch;
+    const result=await authenticateFamilyVaultInboxRows({profileId,rows,profileKey,
+      activeEpoch:epoch,
+      epochOperationVerifier:epoch?operation=>verifyFamilyVaultEpochOperation(operation,{epochKeyMaterial:this.epochKeyMaterial}):null});
+    if(this.state!=="ready"||this.activeProfileId!==profileId||this.epoch?.fingerprint!==epoch?.fingerprint) throw new Error("El perfil o la época activa cambió durante la autenticación.");
     const byId=new Map(rows.map(row=>[row.opId,row]));
-    for(const item of result)this.authenticatedInboxOps.set(profileId+"::"+item.inboxOpId,{fingerprint:stable(byId.get(item.inboxOpId)?.packet),operation:item.operation});
+    for(const item of result)this.authenticatedInboxOps.set(profileId+"::"+item.inboxOpId,{fingerprint:stable(byId.get(item.inboxOpId)?.packet),operation:item.operation,
+      epochId:epoch?.manifest.epochId??null,epochFingerprint:epoch?.fingerprint??null});
     return result;
   }
   getStorage() {

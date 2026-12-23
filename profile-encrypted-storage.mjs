@@ -55,7 +55,7 @@ function assertBase(base) {
   }
 }
 export class ProfileEncryptedStorage {
-  constructor({ base, activeProfileId = () => "owner", keyResolver, canReadInternalPreference = () => false, deviceId, clockResolver }) {
+  constructor({ base, activeProfileId = () => "owner", keyResolver, canReadInternalPreference = () => false, deviceId, clockResolver, epochId = null, epochOperationSigner = null }) {
     assertBase(base);
     if (typeof activeProfileId !== "function" || typeof keyResolver !== "function" || typeof canReadInternalPreference !== "function") {
       throw new TypeError("Se requiere perfil activo, resolvedor de claves y política de preferencias internas.");
@@ -67,6 +67,10 @@ export class ProfileEncryptedStorage {
     this.canReadInternalPreference = canReadInternalPreference;
     this.deviceId=deviceId;
     this.clockResolver=clockResolver;
+    if(epochId!==null&&!/^[0-9a-f]{64}$/.test(epochId)) throw new TypeError("Identidad de época inválida.");
+    if(epochId!==null&&typeof epochOperationSigner!=="function") throw new TypeError("La época activa requiere firmante de operaciones.");
+    this.epochId=epochId;
+    this.epochOperationSigner=epochOperationSigner;
   }
   async #nextClock(profileId,entity,id,observedClock=null) {
     const clock=await this.clockResolver(profileId,`${entity}:${id}`,this.deviceId,observedClock);
@@ -167,7 +171,11 @@ export class ProfileEncryptedStorage {
         throw new Error("El respaldo contiene operaciones pendientes duplicadas o con identidad incorrecta.");
       }
       // Legacy backup IDs are upgraded to fresh immutable mutation IDs on import.
-      const importedOperation={...operation,opId:operation.opId===legacyId?newMutationId():operation.opId};
+      // Under an active epoch every imported operation also gets a fresh ID:
+      // pre-restore operation identities must never be resurrected.
+      const importedOperation={...operation,opId:(operation.opId===legacyId||this.epochId)?newMutationId():operation.opId};
+      delete importedOperation.epochId;
+      delete importedOperation.epochAuthenticator;
       if(operation.entity==="preference"&&(parseProfilePreferenceKey(operation.id)!==active||
          operation.id.startsWith("_")||operation.id==="pendingDeletes"||
          operation.id==="fitoCloudConsent"||operation.id.endsWith(":fitoCloudConsent"))) {
@@ -179,7 +187,8 @@ export class ProfileEncryptedStorage {
         throw new Error("El respaldo contiene una operación pendiente sin payload válido.");
       }
       outboxIds.add(operation.opId);
-      const causal=await this.#nextClock(active,operation.entity,operation.id,operation.clock||null);
+      // Old-generation clocks are never merged into the active epoch frontier.
+      const causal=await this.#nextClock(active,operation.entity,operation.id,this.epochId?null:(operation.clock||null));
       puts.push({kind:"outbox",item:await this.#encodeOutbox({...importedOperation,profileId:active,...causal},active)});
     }
     if(!puts.length) return {records:0,preferences:0,outbox:0};
@@ -275,10 +284,18 @@ export class ProfileEncryptedStorage {
   }
   async #encodeOutbox(operation,profileId) {
     const key=await this.#key(profileId);
-    const opId=await outboxPhysicalId(profileId,operation.opId);
-    const packet=await encryptFamilyProfileValue(profileId,"outbox",opId,operation,key);
-    return {opId,profileId,
-      kind:"family-outbox-v1",familyEncrypted:true,packet,createdAt:operation.createdAt||new Date().toISOString()};
+    let stamped=operation;
+    if(this.epochId) {
+      stamped={...operation,epochId:this.epochId};
+      stamped.epochAuthenticator=await this.epochOperationSigner(stamped);
+      if(typeof stamped.epochAuthenticator!=="string"||!stamped.epochAuthenticator) {
+        throw new Error("No se pudo autenticar la operación bajo la época activa.");
+      }
+    }
+    const opId=await outboxPhysicalId(profileId,stamped.opId);
+    const packet=await encryptFamilyProfileValue(profileId,"outbox",opId,stamped,key);
+    return {opId,profileId,...(this.epochId?{epochId:this.epochId}:{}),
+      kind:"family-outbox-v1",familyEncrypted:true,packet,createdAt:stamped.createdAt||new Date().toISOString()};
   }
   async allOutbox() {
     const active=this.activeProfileId();
@@ -294,6 +311,9 @@ export class ProfileEncryptedStorage {
       if(!operation||operation.profileId!==active||await outboxPhysicalId(active,operation.opId)!==row.opId) {
         throw new Error("La operación descifrada no coincide con su identidad de perfil.");
       }
+      // Quarantine: pre-restore / epoch-less operations stay stored for
+      // audit but are never offered for upload under the active epoch.
+      if(this.epochId&&(row.epochId!==this.epochId||operation.epochId!==this.epochId)) continue;
       if(operation.entity==="record"&&operation.action==="upsert") {
         if(operation.payload?.profileId!==active||operation.payload?.familyEncrypted!==true||
            operation.payload?.id!==physicalId(active,operation.payload?.logicalId)) {

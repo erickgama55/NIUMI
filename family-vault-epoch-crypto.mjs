@@ -70,9 +70,36 @@ function validateFields(fields) {
   if (typeof fields.createdAt !== "string" || !Number.isFinite(Date.parse(fields.createdAt)) ||
       new Date(fields.createdAt).toISOString() !== fields.createdAt) throw new Error("Fecha del manifiesto inválida.");
 }
-export async function deriveFamilyVaultEpochAuthenticationKey(rootSecret, epochId) {
+/**
+ * Import the transient raw root DEK as a non-extractable HKDF capability.
+ * The session may derive per-epoch HMAC keys on demand; the raw bytes are
+ * never returned and the caller must zeroize its buffer immediately after.
+ * This capability is never persisted.
+ */
+export async function importFamilyVaultEpochKeyMaterial(rootSecret) {
   assertRootSecret(rootSecret);
-  const material = await subtle().importKey("raw", rootSecret, "HKDF", false, ["deriveKey"]);
+  return subtle().importKey("raw", rootSecret, "HKDF", false, ["deriveKey"]);
+}
+function assertEpochKeyMaterial(material) {
+  if (!material || material.type !== "secret" || material.extractable !== false ||
+      material.algorithm?.name !== "HKDF" || !material.usages?.includes("deriveKey")) {
+    throw new Error("Material de autenticación de época inválido o extraíble.");
+  }
+  return material;
+}
+async function resolveEpochKeyMaterial({ rootSecret, epochKeyMaterial }) {
+  if (epochKeyMaterial !== undefined && rootSecret !== undefined) {
+    throw new Error("Suministra solo una fuente de clave raíz de época.");
+  }
+  if (epochKeyMaterial !== undefined) return assertEpochKeyMaterial(epochKeyMaterial);
+  return importFamilyVaultEpochKeyMaterial(rootSecret);
+}
+export async function deriveFamilyVaultEpochAuthenticationKey(rootSecret, epochId) {
+  const material = await importFamilyVaultEpochKeyMaterial(rootSecret);
+  return deriveFamilyVaultEpochAuthenticationKeyFromMaterial(material, epochId);
+}
+export async function deriveFamilyVaultEpochAuthenticationKeyFromMaterial(epochKeyMaterial, epochId) {
+  const material = assertEpochKeyMaterial(epochKeyMaterial);
   return subtle().deriveKey({
     name: "HKDF",
     hash: "SHA-256",
@@ -83,10 +110,10 @@ export async function deriveFamilyVaultEpochAuthenticationKey(rootSecret, epochI
 
 /** Create a MAC-authenticated epoch manifest. Raw key material is never returned. */
 export async function createFamilyVaultEpochManifest({
-  rootSecret, vaultId, epochSequence, previousEpochId = null,
+  rootSecret, epochKeyMaterial, vaultId, epochSequence, previousEpochId = null,
   restoreFingerprint, profileIds, createdAt = new Date().toISOString()
 }) {
-  assertRootSecret(rootSecret);
+  const material = await resolveEpochKeyMaterial({ rootSecret, epochKeyMaterial });
   const epochId = bytesToHex(crypto.getRandomValues(new Uint8Array(32)));
   const fields = {
     application: APPLICATION,
@@ -101,16 +128,16 @@ export async function createFamilyVaultEpochManifest({
     createdAt
   };
   validateFields(fields);
-  const key = await deriveFamilyVaultEpochAuthenticationKey(rootSecret, epochId);
+  const key = await deriveFamilyVaultEpochAuthenticationKeyFromMaterial(material, epochId);
   const signature = await subtle().sign("HMAC", key, encoder.encode(canonical(fields)));
   return Object.freeze({ ...fields, authenticator: bytesToBase64(new Uint8Array(signature)) });
 }
 
 /** Verify the manifest MAC and optional expected lineage before trusting its fields. */
 export async function verifyFamilyVaultEpochManifest(manifest, {
-  rootSecret, expectedVaultId, expectedPreviousEpochId, minimumSequence = 1
+  rootSecret, epochKeyMaterial, expectedVaultId, expectedPreviousEpochId, minimumSequence = 1
 }) {
-  assertRootSecret(rootSecret);
+  const material = await resolveEpochKeyMaterial({ rootSecret, epochKeyMaterial });
   if (!manifest || typeof manifest !== "object" || Array.isArray(manifest) ||
       !Object.prototype.hasOwnProperty.call(manifest, "authenticator")) {
     throw new Error("Manifiesto de época o autenticador ausente.");
@@ -124,10 +151,97 @@ export async function verifyFamilyVaultEpochManifest(manifest, {
   if (!Number.isSafeInteger(minimumSequence) || fields.epochSequence < minimumSequence) {
     throw new Error("La época representa una degradación de secuencia.");
   }
-  const key = await deriveFamilyVaultEpochAuthenticationKey(rootSecret, fields.epochId);
+  const key = await deriveFamilyVaultEpochAuthenticationKeyFromMaterial(material, fields.epochId);
   const valid = await subtle().verify("HMAC", key, base64ToBytes(authenticator), encoder.encode(canonical(fields)));
   if (!valid) throw new Error("La autenticación criptográfica del manifiesto falló.");
-  return Object.freeze({ ...fields, authenticated: true });
+  return Object.freeze({ ...fields, authenticator, authenticated: true });
+}
+
+
+/** SHA-256 fingerprint of the exact authenticated manifest bytes. */
+export async function familyVaultEpochManifestFingerprint(manifest) {
+  if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) {
+    throw new Error("Manifiesto de época inválido.");
+  }
+  const { authenticated, ...rest } = manifest;
+  const digest = new Uint8Array(await subtle().digest("SHA-256", encoder.encode(canonical(rest))));
+  return bytesToHex(digest);
+}
+
+/**
+ * Re-authenticate the same epoch after profile membership grows. Epoch ID,
+ * sequence, predecessor and restore fingerprint are immutable; profiles may
+ * only be added, never removed or substituted, within one epoch.
+ */
+export async function reauthenticateFamilyVaultEpochProfileSet(manifest, {
+  rootSecret, epochKeyMaterial, profileIds
+}) {
+  const verified = await verifyFamilyVaultEpochManifest(manifest, { rootSecret, epochKeyMaterial });
+  const next = [...profileIds].sort();
+  if (next.length < verified.profileIds.length ||
+      verified.profileIds.some(id => !next.includes(id))) {
+    throw new Error("La membresía de época solo puede ampliarse; retirar perfiles exige una época nueva.");
+  }
+  const material = await resolveEpochKeyMaterial({ rootSecret, epochKeyMaterial });
+  const { authenticated, authenticator: _previousAuthenticator, ...fields } = verified;
+  const updated = { ...fields, profileIds: next };
+  validateFields(updated);
+  const key = await deriveFamilyVaultEpochAuthenticationKeyFromMaterial(material, updated.epochId);
+  const signature = await subtle().sign("HMAC", key, encoder.encode(canonical(updated)));
+  return Object.freeze({ ...updated, authenticator: bytesToBase64(new Uint8Array(signature)) });
+}
+
+function operationEpochContext(operation) {
+  if (!operation || typeof operation !== "object" || Array.isArray(operation)) {
+    throw new Error("Operación de época inválida.");
+  }
+  const context = {
+    application: "NIUMI-FAMILY-EPOCH-OPERATION",
+    version: VERSION,
+    epochId: operation.epochId,
+    profileId: operation.profileId,
+    opId: operation.opId,
+    entity: operation.entity,
+    action: operation.action,
+    id: operation.id,
+    deviceId: operation.deviceId,
+    clock: operation.clock
+  };
+  hexToBytes(context.epochId);
+  if (typeof context.profileId !== "string" || !PROFILE_ID.test(context.profileId) ||
+      typeof context.opId !== "string" || !context.opId || context.opId.length > 512 ||
+      !["record", "preference"].includes(context.entity) ||
+      !["upsert", "delete"].includes(context.action) ||
+      typeof context.id !== "string" || !context.id || context.id.length > 512 ||
+      typeof context.deviceId !== "string" || !/^[A-Za-z0-9_-]{8,128}$/.test(context.deviceId) ||
+      !context.clock || typeof context.clock !== "object" || Array.isArray(context.clock)) {
+    throw new Error("Contexto de operación de época inválido.");
+  }
+  return context;
+}
+
+/**
+ * Authenticate one operation under the active epoch. A device holding only
+ * an old profile key (or an old root generation) cannot forge this MAC for
+ * the new epoch, even if it learns the public epoch ID.
+ */
+export async function signFamilyVaultEpochOperation(operation, { rootSecret, epochKeyMaterial }) {
+  const context = operationEpochContext(operation);
+  const material = await resolveEpochKeyMaterial({ rootSecret, epochKeyMaterial });
+  const key = await deriveFamilyVaultEpochAuthenticationKeyFromMaterial(material, context.epochId);
+  const signature = await subtle().sign("HMAC", key, encoder.encode(canonical(context)));
+  return bytesToBase64(new Uint8Array(signature));
+}
+
+export async function verifyFamilyVaultEpochOperation(operation, { rootSecret, epochKeyMaterial }) {
+  const context = operationEpochContext(operation);
+  const material = await resolveEpochKeyMaterial({ rootSecret, epochKeyMaterial });
+  const key = await deriveFamilyVaultEpochAuthenticationKeyFromMaterial(material, context.epochId);
+  const valid = await subtle().verify(
+    "HMAC", key, base64ToBytes(operation.epochAuthenticator), encoder.encode(canonical(context))
+  );
+  if (!valid) throw new Error("La autenticación de época de la operación falló.");
+  return true;
 }
 
 export const FAMILY_VAULT_EPOCH_PROTOCOL = Object.freeze({

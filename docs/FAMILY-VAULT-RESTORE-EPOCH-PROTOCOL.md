@@ -231,3 +231,55 @@ Verified lifecycle paths:
 ### Newly identified implementation gate
 
 Before modifying `vault-crypto.mjs` or app unlock handlers, implement and test a versioned vault-session contract plus profile-membership manifest update semantics. This avoids a half-migration in which a valid manifest becomes stale as soon as a second family profile is created. No active vault descriptor or runtime behavior was changed by this audit.
+
+
+## 15. Implementation status — epoch enforcement slice (2026-12-22)
+
+Implemented on this branch, without enabling production sync, Firestore
+rules/deployment, billing or paid services:
+
+- Vault session APIs (`createVaultSession`, `unlockVaultSessionWithPassword`,
+  `unlockVaultSessionWithRecovery`, `unlockVaultSessionWithDeviceRecord`)
+  derive a non-extractable HKDF epoch-key material from the transient raw
+  DEK before zeroization. Raw DEK bytes are never returned or persisted;
+  legacy unlock APIs keep their exact return contract.
+- The authenticated epoch manifest is persisted in `vaultMeta`
+  (`familyVaultEpoch`) with its SHA-256 fingerprint and compare-and-swap
+  transitions: genesis (sequence 1), advance (sequence +1, predecessor
+  must match) and profile-set growth within the same epoch. Forks,
+  downgrades, stale predecessors, profile removal and tampered records
+  fail closed. Legacy vaults migrate to a genesis epoch only after an
+  authenticated family activation/unlock with session material; a
+  persisted epoch that the session cannot verify blocks access.
+- Profile membership growth (`addProfile`) re-authenticates the manifest
+  profile set in the same IndexedDB transaction as `_familyAccessState`.
+- Restore activation with session material advances to a fresh epoch
+  bound to exactly the staged profile set, atomically with the domain
+  store replacement. Prior inbox/clock rows are retained in quarantine,
+  never silently cleared. Without epoch material the previous
+  fail-closed refusal with causal history remains.
+- Operations created under an active epoch carry `epochId` plus an
+  HMAC authenticator (epoch key derived from the root) over profile,
+  operation, entity, action, device and clock. Inbox authentication
+  rejects legacy, stale-epoch, forged and out-of-manifest-profile
+  operations before the apply queue. The atomic apply transaction
+  re-checks the persisted epoch ID and fingerprint inside the same
+  transaction, closing the authentication-to-apply race.
+- Remote transport v2 binds the epoch ID into the envelope and document
+  identity. The sync coordinator quarantines stale/legacy uploads and
+  downloads when an active epoch is supplied; `appIntegrationEnabled`
+  remains `false` and no Firestore rules were changed or deployed.
+- Causal clocks are epoch-namespaced (v2 keys); old-epoch counters are
+  never merged into the new frontier. Imported pending operations under
+  an active epoch receive fresh mutation IDs and drop old clocks.
+- Restore staging rejects records, preferences or outbox rows belonging
+  to profiles not declared in the plan; the epoch manifest binds the
+  exact staged profile set.
+
+Still pending before any production sync activation (unchanged gates):
+root/profile key rotation and full re-encryption during restore (a
+device holding the current root DEK can still derive epoch MACs until
+the root generation rotates), remote manifest publication/handoff,
+Firestore rules for v2 envelopes in the emulator, stale-device
+re-enrollment UX, and the full test matrix in section 8 on the exact
+final commit. Production sync must stay disabled until those land.
