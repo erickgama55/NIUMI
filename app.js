@@ -190,10 +190,13 @@ function askSecret(message,{numeric=false}={}){
     document.body.append(dialog);dialog.showModal();input.focus();
   });
 }
+// Plantilla inicial de Hoy (sin datos personales): limpiar la vista la
+// restaura en vez de vaciarla, porque refreshDashboard solo rellena hosts
+// existentes; con innerHTML="" los 3 bloques desaparecían para siempre.
+const homeInitialMarkup=$("#page-inicio")?.innerHTML||"";
 function clearRenderedProfileData(){
-  for(const selector of ["#page-inicio","#dynamicPage"]){
-    const host=$(selector);if(host)host.innerHTML="";
-  }
+  const home=$("#page-inicio");if(home)home.innerHTML=homeInitialMarkup;
+  const dynamic=$("#dynamicPage");if(dynamic)dynamic.innerHTML="";
   const password=$("#authPassword");if(password)password.value="";
 }
 async function signOutClean(){
@@ -2165,6 +2168,20 @@ async function toggleOneTap(id){
 
 let dashboardRefreshSequence=0;
 async function refreshDashboard(){
+ try{await refreshDashboardInner();}
+ catch(error){
+  console.warn("NIÚMI dashboard:",error);
+  const home=$("#page-inicio");
+  if(home&&!home.innerHTML.trim())home.innerHTML=homeInitialMarkup;
+  const actionHost=$("#dailyNextAction");
+  if(actionHost&&actionHost.textContent.includes("Preparando tu siguiente paso")){
+   actionHost.innerHTML='<span class="daily-action-type">Registra lo que falta para conectar tu día</span><p>Aún no hay registros suficientes. Sin esos datos NIÚMI no inventa valores: registra una comida, agua o tu descanso y el hilo se arma solo.</p><button class="btn btn-primary-action" type="button" data-open="nutricion">Registrar comida →</button>';
+  }
+ }
+}
+async function refreshDashboardInner(){
+ const homeHost=$("#page-inicio");
+ if(homeHost&&!homeHost.innerHTML.trim())homeHost.innerHTML=homeInitialMarkup;
  if(!db)return;
  const refreshId=++dashboardRefreshSequence,profileId=activeProfileId,now=new Date();
  const [all,rawWaterGoal,targets,assessment,assessmentResponses,experienceMode,smartMealCostOverrides,homeFocuses,oneTapDefinitions]=await Promise.all([
@@ -2429,7 +2446,7 @@ async function rotateVaultRecoveryCredential(){if(localDataBlocked)throw new Err
 function ensureVaultShield(){if(vaultShield)return vaultShield;vaultShield=document.createElement("div");vaultShield.id="vaultPrivacyShield";vaultShield.className="vault-privacy-shield hidden";vaultShield.setAttribute("role","dialog");vaultShield.setAttribute("aria-modal","true");vaultShield.setAttribute("aria-labelledby","vaultShieldTitle");vaultShield.innerHTML=`<div class="vault-shield-card"><span class="vault-shield-mark"><img src="/assets/niumi-icon.svg?v=brand-2" alt="NIÚMI"></span><p class="eyebrow">PRIVACIDAD NIÚMI</p><h2 id="vaultShieldTitle">Tu bóveda está bloqueada</h2><p>El contenido privado permanece oculto. Desbloquea la bóveda para continuar.</p><button type="button" id="vaultShieldUnlock" class="primary-btn">Desbloquear bóveda</button></div>`;document.body.appendChild(vaultShield);vaultShield.querySelector("#vaultShieldUnlock").addEventListener("click",()=>unlockVaultCredential().catch(e=>toast(e.message)));return vaultShield;}
 function showVaultShield(){if(!vaultDescriptor)return;ensureVaultShield().classList.remove("hidden");document.body.classList.add("vault-locked");}
 function hideVaultShield(){vaultShield?.classList.add("hidden");document.body.classList.remove("vault-locked");}
-function lockVaultCredential(options={}){purgeTransientProfileState();clearRenderedProfileData();if(!options.keepRemembered){vaultDeviceUnlockDelete().catch(console.warn);vaultRememberDeviceUntil=null;}vaultRestorePlan=null;vaultRuntime?.lock();vaultRuntime=null;vaultSessionKey=null;familyProfiles=[];legacyProfilesArchive=[];activeProfileId="owner";updateVaultUI();if(vaultDescriptor&&options.shield!==false)showVaultShield();if(!options.quiet)toast("Bóveda bloqueada. El acceso a los datos cifrados queda cerrado.");}
+function lockVaultCredential(options={}){if(!vaultDescriptor&&!vaultSessionKey&&!vaultRuntime)return;purgeTransientProfileState();clearRenderedProfileData();if(!options.keepRemembered){vaultDeviceUnlockDelete().catch(console.warn);vaultRememberDeviceUntil=null;}vaultRestorePlan=null;vaultRuntime?.lock();vaultRuntime=null;vaultSessionKey=null;familyProfiles=[];legacyProfilesArchive=[];activeProfileId="owner";updateVaultUI();if(vaultDescriptor&&options.shield!==false)showVaultShield();if(!options.quiet)toast("Bóveda bloqueada. El acceso a los datos cifrados queda cerrado.");}
 function installVaultLifecycle(){if(vaultVisibilityHandler)document.removeEventListener("visibilitychange",vaultVisibilityHandler);if(vaultPageHideHandler)window.removeEventListener("pagehide",vaultPageHideHandler);vaultLifecycle?.dispose();vaultLifecycle=createVaultLifecycle({lock:()=>lockVaultCredential({quiet:true,shield:false}),onLock:reason=>{if(reason==="signout")hideVaultShield();else showVaultShield();},isRemembered:()=>!!vaultRememberDeviceUntil&&Date.parse(vaultRememberDeviceUntil)>Date.now()});vaultVisibilityHandler=()=>vaultLifecycle?.visibilityChange(document.visibilityState);vaultPageHideHandler=()=>vaultLifecycle?.pageHide();document.addEventListener("visibilitychange",vaultVisibilityHandler);window.addEventListener("pagehide",vaultPageHideHandler);}
 
 async function getVaultMigrationStatus(){const req=db.transaction(VAULT,"readonly").objectStore(VAULT).get("vaultMigration");return new Promise((resolve,reject)=>{req.onsuccess=()=>resolve(req.result?.value||null);req.onerror=()=>reject(req.error)})}
@@ -3091,7 +3108,7 @@ async function mergeCloudData(user) {
         await Promise.allSettled([...rankProfilesToInvalidate].map(invalidateRankCache));
         if (changed) {
           refreshDashboard();
-          const key = $('[data-page].active')[0]?.dataset.page;
+          const key = $('[data-page].active')?.dataset.page;
           if (key && key !== "inicio") loadHistory(key);
         }
       })().catch(error => console.warn("NIÚMI remote record:", error));
