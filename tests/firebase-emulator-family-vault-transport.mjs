@@ -65,8 +65,11 @@ const operation = (overrides = {}) => {
   }
   return merged;
 };
-const v2 = (epochId, overrides = {}) =>
-  operation({ schemaVersion: 2, epochId, ...overrides });
+const epochSequenceFor = epochId => epochId === EPOCH_1 ? 1 : epochId === EPOCH_2 ? 2 : epochId === EPOCH_3 ? 3 : 99;
+const v2 = (epochId, overrides = {}) => {
+  const epochSequence = epochSequenceFor(epochId);
+  return operation({ schemaVersion: 2, epoch: epochSequence, epochSequence, epochId, ...overrides });
+};
 const opPath = (uid, profileId = "owner") =>
   `users/${uid}/familyVaultProfiles/${profileId}/operations/op_${(++opCounter).toString(16).padStart(64, "0")}`;
 
@@ -239,6 +242,11 @@ try {
   const noEpoch = v2(EPOCH_1); delete noEpoch.epochId;
   await denied(setDoc(doc(owner, opPath("vault-owner")), noEpoch));
   await denied(setDoc(doc(owner, opPath("vault-owner")), v2(EPOCH_1, { extra: true })));
+  // Numeric epoch and cryptographic epoch identity must agree exactly.
+  await denied(setDoc(doc(owner, opPath("vault-owner")), v2(EPOCH_1, { epoch: 2 })));
+  await denied(setDoc(doc(owner, opPath("vault-owner")), v2(EPOCH_1, { epochSequence: 2 })));
+  await denied(setDoc(doc(owner, opPath("vault-owner")), v2(EPOCH_1, { epoch: 2, epochSequence: 2 })));
+
   // Profile outside the head manifest cannot upload, even well-formed.
   await denied(setDoc(doc(owner, opPath("vault-owner", "ghost")),
     v2(EPOCH_1, { profileId: "ghost", packet: { profileId: "ghost" } })));
