@@ -106,7 +106,8 @@ export async function createVault(password) {
 export async function unlockVaultWithPassword(vault,password) {
   validateVault(vault);
   const key = await passwordKey(password,unb64(vault.passwordWrap.salt));
-  const rawDek = await unwrap(vault.passwordWrap,key,"password");\n  try { return await importDekSession(rawDek); } finally { rawDek.fill(0); }
+  const rawDek = await unwrap(vault.passwordWrap,key,"password");
+  try { return await importDekSession(rawDek); } finally { rawDek.fill(0); }
 }
 export async function rotateVaultRecoveryKey(vault,password) {
   validateVault(vault);
@@ -123,7 +124,8 @@ export async function unlockVaultWithRecovery(vault,recoveryKey) {
   const raw = unhex(recoveryKey);
   const key = await subtle().importKey("raw",raw,{name:"AES-GCM"},false,["encrypt","decrypt"]);
   raw.fill(0);
-  const rawDek = await unwrap(vault.recoveryWrap,key,"recovery");\n  try { return await importDekSession(rawDek); } finally { rawDek.fill(0); }
+  const rawDek = await unwrap(vault.recoveryWrap,key,"recovery");
+  try { return await importDekSession(rawDek); } finally { rawDek.fill(0); }
 }
 export async function changeVaultPassword(vault, currentPassword, newPassword) {
   validateVault(vault); assertPassword(newPassword);
