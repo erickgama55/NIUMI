@@ -13,6 +13,7 @@ const normalize = value => String(value ?? "")
   .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
   .toLocaleLowerCase("es-MX")
   .replace(/([0-9]),([0-9])/g, "$1.$2")
+  .replace(/-(\d)/g, " menos $1")
   .replace(/[^a-z0-9./:;,\s]/g, " ")
   .trim().replace(/\s+/g, " ");
 
@@ -87,6 +88,10 @@ function explicitQuantity(text, occurrence, occurrences) {
   const before = text.slice(start, occurrence.start);
   const after = text.slice(occurrence.end, end);
   let quantity = null, unit = null, grams = null, ambiguous = null;
+  if (/\bmenos\s+[\d.]+\s*(?:kg|kilos?|g|gramos|piezas?|rebanadas?|cucharadas?|cucharaditas?|tazas?)?\s+(?:de\s+)?$/.test(before)
+    || /^\s*(?::|=|x|por)?\s*menos\s+[\d.]+\b/.test(after)) {
+    return { quantity: null, unit: null, grams: null, ambiguous: "cantidad negativa" };
+  }
 
   const gramsBefore = before.match(/(\d+(?:\.\d+)?)\s*(kg|kilos?|g|gramos)\s+(?:de\s+)?$/)
     || before.match(/\b(medio|media|cuarto)\s+(kilo|kg)\s+(?:de\s+)?$/);
@@ -105,28 +110,34 @@ function explicitQuantity(text, occurrence, occurrences) {
   // «jitomate: 2 rebanadas». Los gramos explícitos siguen mandando: si ya
   // hay gramos, la medida casera no los sustituye.
   if (grams === null) {
-    const householdBefore = before.match(new RegExp(String.raw`(?:\b(${NUMBER_TOKEN})|(\d+)\s*/\s*(\d+)|\b(medio|media|cuarto))\s+(piezas?|rebanadas?|cucharadas?|cucharaditas?|tazas?)\s+(?:de\s+)?$`));
-    const householdAfter = after.match(new RegExp(String.raw`^\s*(?::|=|x|por)\s*(?:\b(${NUMBER_TOKEN})|(\d+)\s*/\s*(\d+)|\b(medio|media|cuarto))\s+(piezas?|rebanadas?|cucharadas?|cucharaditas?|tazas?)\b`));
+    const householdPattern = String.raw`(?:\b(\d+)\s+(\d+)\s*/\s*(\d+)|\b(${NUMBER_TOKEN})\s+y\s+(?:media|medio)|\b(${NUMBER_TOKEN})|(\d+)\s*/\s*(\d+)|\b(medio|media|cuarto))\s+(piezas?|rebanadas?|cucharadas?|cucharaditas?|tazas?)`;
+    const householdBefore = before.match(new RegExp(householdPattern + String.raw`\s+(?:de\s+)?$`));
+    const householdAfter = after.match(new RegExp(String.raw`^\s*(?::|=|x|por)\s*` + householdPattern + String.raw`\b`));
     const household = householdBefore || householdAfter;
     if (household) {
-      const value = household[1] ? tokenValue(household[1])
-        : household[2] ? (Number(household[3]) === 0 ? null : round(Number(household[2]) / Number(household[3])))
-        : household[4] === "cuarto" ? 0.25 : 0.5;
+      const value = household[1] ? (Number(household[3]) === 0 ? null : round(Number(household[1]) + Number(household[2]) / Number(household[3])))
+        : household[4] ? round(tokenValue(household[4]) + 0.5)
+        : household[5] ? tokenValue(household[5])
+        : household[6] ? (Number(household[7]) === 0 ? null : round(Number(household[6]) / Number(household[7])))
+        : household[8] === "cuarto" ? 0.25 : 0.5;
       if (value !== null && value > 0) {
         quantity = value;
-        unit = household[5].replace(/s$/, "");
+        unit = household[9].replace(/s$/, "");
         return { quantity, unit, grams, ambiguous };
       }
     }
   }
 
   if (grams === null || occurrence.ingredient.unit === "pieza") {
+    const andHalf = before.match(new RegExp(String.raw`\b(${NUMBER_TOKEN})\s+y\s+(?:media|medio)\s+(?:de\s+)?$`));
     const fraction = before.match(/(?:(\d+)\s+)?(\d+)\s*\/\s*(\d+)\s+(?:de\s+)?$/);
     const half = before.match(/\b(medio|media|cuarto)\s+(?:de\s+)?$/);
     const plain = before.match(new RegExp(String.raw`\b(${NUMBER_TOKEN})\s+(?:de\s+)?$`));
     const afterFraction = after.match(/^\s*(?::|=|x|por)\s*(?:(\d+)\s+)?(\d+)\s*\/\s*(\d+)\b/);
     const afterCount = after.match(new RegExp(String.raw`^\s*(?::|=|x|por)\s*(${NUMBER_TOKEN})\b`));
-    if (fraction && Number(fraction[3]) !== 0) {
+    if (andHalf) {
+      quantity = round(tokenValue(andHalf[1]) + 0.5);
+    } else if (fraction && Number(fraction[3]) !== 0) {
       quantity = round((fraction[1] ? Number(fraction[1]) : 0) + Number(fraction[2]) / Number(fraction[3]));
     } else if (half) {
       quantity = half[1] === "cuarto" ? 0.25 : 0.5;
@@ -187,14 +198,26 @@ function findUnrecognized(text, occurrences) {
 }
 
 function parseBeverage(text) {
-  const plainWater = /\bagua\s+natural\b/.test(text);
-  const mineralWater = /\bagua\s+mineral\b/.test(text);
-  const soda = /\brefresco\b/.test(text);
-  const juice = /\bjugo\b/.test(text);
-  const flavoredWater = /\bagua\s+de\s+(maracuya|jamaica|horchata|limon|sabor)\b/.test(text)
-    || (/\bagua\b/.test(text) && /(sabor|bebida|endulzad)/.test(text) && !plainWater && !mineralWater);
-  const anyWater = /\bagua\b/.test(text);
+  // Una bebida negada no se registra: «sin refresco, agua natural» es agua,
+  // y «no tomé refresco» no crea un refresco. Cada tipo se evalúa en su
+  // propia mención, igual que los ingredientes sólidos.
+  const mentioned = pattern => {
+    const regex = new RegExp(pattern, "g");
+    let match;
+    while ((match = regex.exec(text)) !== null) {
+      if (!isNegated(text, match.index)) return true;
+    }
+    return false;
+  };
+  const plainWater = mentioned(String.raw`\bagua\s+natural\b`);
+  const mineralWater = mentioned(String.raw`\bagua\s+mineral\b`);
+  const soda = mentioned(String.raw`\brefresco\b`);
+  const juice = mentioned(String.raw`\bjugo\b`);
+  const flavoredWater = mentioned(String.raw`\bagua\s+de\s+(?:maracuya|jamaica|horchata|limon|sabor)\b`)
+    || (mentioned(String.raw`\bagua\b`) && /(sabor|bebida|endulzad)/.test(text) && !plainWater && !mineralWater);
+  const anyWater = mentioned(String.raw`\bagua\b`);
   if (!plainWater && !mineralWater && !soda && !juice && !flavoredWater && !anyWater) return null;
+  const beverageKinds = [soda, juice, plainWater, mineralWater, flavoredWater].filter(Boolean).length;
 
   const sugarMatch = text.match(/\b(\d+(?:\.\d+)?)\s*(g|gramos)\s*(?:de\s*)?azucar\b/);
   const sugarGramsRaw = sugarMatch ? Number(sugarMatch[1]) : null;
@@ -211,9 +234,22 @@ function parseBeverage(text) {
   const conflict = ((/\bsin\s+azucar\b/.test(text) && !noAddedSugar && (explicitSugar || explicitHoney))
     || ((/\bsin\s+endulzar\b|\bno\s+endulzad/.test(text)) && explicitSweetener));
 
-  const volumeMatch = text.match(/\b(\d+(?:\.\d+)?)\s*(ml|mililitros|l|litros)\b/);
-  const volumeValue = volumeMatch ? Number(volumeMatch[1]) : null;
-  const volumeMl = volumeValue === null ? null : /^(l|litros)$/.test(volumeMatch[2]) ? volumeValue * 1000 : volumeValue;
+  // Volumen: «medio litro» = 500, «1 litro y medio» = 1500. Varios
+  // volúmenes o varios tipos de bebida no se atribuyen a una sola: el
+  // volumen queda por confirmar en vez de asignar el del agua al refresco.
+  const volumeMatches = [...text.matchAll(/\b(menos\s+)?(\d+(?:\.\d+)?)\s*(ml|mililitros|litros?|l)\b(\s+y\s+(?:medio|media))?/g)];
+  const halfLitre = /\bmedio\s+litro\b/.test(text) && !volumeMatches.length;
+  const multipleBeverages = beverageKinds > 1 || volumeMatches.length > 1;
+  let volumeMl = null, volumeInvalid = false;
+  if (!multipleBeverages && volumeMatches.length === 1) {
+    const [, negative, rawValue, unit, andHalf] = volumeMatches[0];
+    const value = Number(rawValue);
+    const ml = /^(l|litros?)$/.test(unit) ? value * 1000 + (andHalf ? 500 : 0) : value;
+    if (negative || !(ml > 0) || ml > 20000) volumeInvalid = true;
+    else volumeMl = ml;
+  } else if (!multipleBeverages && halfLitre) {
+    volumeMl = 500;
+  }
 
   let type, name;
   if (soda) {
@@ -247,7 +283,9 @@ function parseBeverage(text) {
   const sweetenerAmount = sugarGramsValid ? sugarGramsRaw : null;
 
   let nutrition;
-  if (sweetenerType === "sugar" && sweetenerAmount !== null) {
+  if (multipleBeverages) {
+    nutrition = { status: "needs_confirmation", reason: "Se mencionaron varias bebidas; regístralas por separado para no atribuir el volumen o el azúcar de una a otra." };
+  } else if (sweetenerType === "sugar" && sweetenerAmount !== null) {
     nutrition = { status: "calculated", calories: Number((sweetenerAmount * 4).toFixed(2)), carbs: sweetenerAmount, protein: 0, fat: 0, basis: "azúcar explícita · 4 kcal/g" };
   } else if (sweetening === "unsweetened" && type !== "juice" && type !== "water-unspecified") {
     nutrition = { status: "not_applicable", reason: "No se declaró azúcar ni otro aporte energético." };
@@ -263,8 +301,10 @@ function parseBeverage(text) {
     sweetenerAmountUnit: sweetenerAmount === null ? null : "g",
     sweetenerAmountStatus: sweetenerAmount === null ? "unknown" : "explicit",
     sweetenerAmountInvalid: sugarGramsRaw !== null && !sugarGramsValid,
-    needsConfirmation: conflict || type === "water-unspecified" || sweetening === "unknown",
+    needsConfirmation: conflict || multipleBeverages || volumeInvalid || type === "water-unspecified" || sweetening === "unknown",
     conflict,
+    multipleBeverages,
+    volumeInvalid,
     nutrition
   };
 }
@@ -286,7 +326,29 @@ export function parseNaturalFoodDescription(description = "") {
       continue;
     }
     const evaluated = positive.map(occurrence => ({ occurrence, ...explicitQuantity(text, occurrence, occurrences) }));
-    const chosen = evaluated.find(item => item.quantity !== null) || evaluated[0];
+    // Menciones repetidas con cantidad: «2 huevos y 3 huevos» son 5, no 2.
+    // Misma unidad se suma; unidades distintas no se mezclan en silencio.
+    const explicit = evaluated.filter(item => item.quantity !== null);
+    let chosen;
+    if (explicit.length > 1 && explicit.every(item => item.unit === explicit[0].unit)) {
+      chosen = {
+        ...explicit[0],
+        quantity: round(explicit.reduce((sum, item) => sum + item.quantity, 0)),
+        grams: explicit.every(item => item.grams !== null)
+          ? round(explicit.reduce((sum, item) => sum + item.grams, 0)) : null
+      };
+    } else if (explicit.length > 1) {
+      chosen = { ...explicit[0], quantity: null, unit: null, grams: null, ambiguous: "varias cantidades" };
+    } else {
+      chosen = explicit[0] || evaluated[0];
+    }
+    if ((chosen.quantity !== null && chosen.quantity > 10000) || (chosen.grams !== null && chosen.grams > 100000)) {
+      chosen = { ...chosen, quantity: null, unit: null, grams: null, ambiguous: "cantidad imposible" };
+    }
+    if (chosen.quantity === 0) {
+      excluded.push({ id: ingredient.id, name: ingredient.name, reason: "Cantidad cero indicada; no se incluyó." });
+      continue;
+    }
     const { start, end } = segmentBounds(text, chosen.occurrence, occurrences);
     const identityText = (ingredient.id === "egg" && /\bomelette|omelet\b/.test(text) ? "omelette " : "")
       + text.slice(Math.max(0, start - 30), Math.min(text.length, end + 30));
@@ -313,7 +375,13 @@ export function parseNaturalFoodDescription(description = "") {
   const questions = [];
   for (const item of items) {
     if (item.id === "beverage") continue;
-    if (item.ambiguousQuantity) {
+    if (item.ambiguousQuantity === "cantidad negativa") {
+      questions.push({ item: item.name, field: "quantity", reason: "Se indicó una cantidad negativa; confirma cuánto fue en realidad." });
+    } else if (item.ambiguousQuantity === "cantidad imposible") {
+      questions.push({ item: item.name, field: "quantity", reason: "La cantidad indicada supera lo razonable para un registro; revísala." });
+    } else if (item.ambiguousQuantity === "varias cantidades") {
+      questions.push({ item: item.name, field: "quantityUnit", reason: "Se indicaron cantidades en unidades distintas para el mismo alimento; confirma el total en una sola unidad." });
+    } else if (item.ambiguousQuantity) {
       questions.push({ item: item.name, field: "quantityUnit", reason: `Se indicó «${item.ambiguousQuantity}» sin unidad: ¿son gramos, piezas u otra unidad?` });
     } else if (item.quantityStatus === "unknown") {
       questions.push({ item: item.name, field: "quantity", reason: "No se indicó cantidad." });
@@ -334,7 +402,9 @@ export function parseNaturalFoodDescription(description = "") {
   if (beverage) {
     if (beverage.type === "water-unspecified") questions.push({ item: beverage.name, field: "beverageType", reason: "Solo se dijo «agua»: confirma si es natural, mineral o de sabor y si está endulzada." });
     if (beverage.conflict) questions.push({ item: beverage.name, field: "sweeteningConflict", reason: "La descripción dice «sin azúcar/sin endulzar» pero también menciona un endulzante; confirma cuál manda." });
-    if (beverage.volumeMl === null) questions.push({ item: beverage.name, field: "volume", reason: "No se indicó el volumen del vaso o recipiente." });
+    if (beverage.multipleBeverages) questions.push({ item: beverage.name, field: "multipleBeverages", reason: "Se mencionaron varias bebidas; regístralas por separado con su volumen y endulzado." });
+    else if (beverage.volumeInvalid) questions.push({ item: beverage.name, field: "volume", reason: "El volumen indicado no es válido (negativo, cero o mayor de 20 litros); revísalo." });
+    else if (beverage.volumeMl === null) questions.push({ item: beverage.name, field: "volume", reason: "No se indicó el volumen del vaso o recipiente." });
     if (beverage.sweetenerAmountInvalid) questions.push({ item: beverage.name, field: "sweetenerAmount", reason: "La cantidad de azúcar indicada supera el máximo razonable de 1000 g; revísala." });
     else if (beverage.sweetening === "sweetened" && beverage.sweetenerAmount === null) questions.push({ item: beverage.name, field: "sweetenerAmount", reason: "Se indicó que está endulzada, pero no cuánto azúcar o endulzante contiene." });
     else if (beverage.sweetening === "unknown" && beverage.type !== "water-unspecified") questions.push({ item: beverage.name, field: "sweetening", reason: "No se indicó si está endulzada ni con cuánto azúcar; no se supuso ninguna cantidad." });

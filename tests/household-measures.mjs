@@ -75,15 +75,23 @@ assert.equal(personal.ok, true);
 const personalRecord = { id: "eq-1", kind: "equivalenciasAlimentos", profileId: "perfil-a", data: personal.value };
 const own = resolveHouseholdQuantity({
   foodId: "sausage", foodName: "Salchicha", quantity: 2, unit: "pieza",
-  equivalences: [personalRecord], profileId: "perfil-a"
+  equivalences: [personalRecord], profileId: "perfil-a", brand: "Marca X"
 });
 assert.equal(own.grams, 110);
 assert.equal(own.method, "user-confirmed");
 assert.equal(own.approximate, false);
 const otherProfile = resolveHouseholdQuantity({
   foodId: "sausage", foodName: "Salchicha", quantity: 2, unit: "pieza",
-  equivalences: [personalRecord], profileId: "perfil-b"
+  equivalences: [personalRecord], profileId: "perfil-b", brand: "Marca X"
 });
+// La equivalencia de una marca no se aplica a otra marca ni sin marca.
+for (const brand of ["Otra marca", ""]) {
+  const wrongBrand = resolveHouseholdQuantity({
+    foodId: "sausage", foodName: "Salchicha", quantity: 2, unit: "pieza",
+    equivalences: [personalRecord], profileId: "perfil-a", brand
+  });
+  assert.equal(wrongBrand.grams, 90, `marca «${brand}» usa la estándar, no la de Marca X`);
+}
 assert.equal(otherProfile.grams, 90); // estándar 45 g, no la ajena de 55 g
 assert.equal(otherProfile.approximate, true);
 

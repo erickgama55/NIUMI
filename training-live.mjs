@@ -47,10 +47,12 @@ export function createLiveTimer({
   setIndex = null,
 } = {}) {
   const startMs = toMs(now);
-  const duration = Math.max(0, Math.round(Number(durationSeconds) || 0));
+  const rawDuration = Number(durationSeconds);
+  const duration = Number.isFinite(rawDuration)
+    ? Math.min(86400, Math.max(0, Math.round(rawDuration))) : 0;
   return Object.freeze({
     kind: kind === "work" ? "work" : "rest",
-    profileId: profileId || "owner",
+    profileId: String(profileId || "owner"),
     label: String(label || ""),
     nextLabel: String(nextLabel || ""),
     suggestionText: String(suggestionText || ""),
@@ -96,6 +98,7 @@ export function timerProgressFraction(timer, now = Date.now()) {
 export function adjustTimer(timer, deltaSeconds, now = Date.now()) {
   if (!timer) return timer;
   const nowMs = toMs(now);
+  if (!timer.paused && remainingSeconds(timer, nowMs) <= 0) return timer;
   const delta = Math.round(Number(deltaSeconds) || 0);
   const remaining = Math.max(0, remainingSeconds(timer, nowMs) + delta);
   const durationSeconds = Math.max(remaining, (Number(timer.durationSeconds) || 0) + delta, 0);
@@ -108,6 +111,7 @@ export function adjustTimer(timer, deltaSeconds, now = Date.now()) {
 export function pauseTimer(timer, now = Date.now()) {
   if (!timer || timer.paused) return timer;
   const nowMs = toMs(now);
+  if (remainingSeconds(timer, nowMs) <= 0) return timer;
   return Object.freeze({
     ...timer,
     paused: true,
@@ -162,7 +166,7 @@ const normalizePairs = (pairs) => {
   for (const pair of pairs || []) {
     const a = Number(Array.isArray(pair) ? pair[0] : pair?.a);
     const b = Number(Array.isArray(pair) ? pair[1] : pair?.b);
-    if (!Number.isInteger(a) || !Number.isInteger(b) || a === b) continue;
+    if (!Number.isInteger(a) || !Number.isInteger(b) || a < 0 || b < 0 || a === b) continue;
     if (seen.has(a) || seen.has(b)) continue;
     seen.add(a); seen.add(b);
     clean.push([Math.min(a, b), Math.max(a, b)]);
@@ -185,7 +189,7 @@ export function toggleSuperset(pairs, slotA, slotB) {
   const a = Number(slotA);
   const b = Number(slotB);
   const current = normalizePairs(pairs);
-  if (!Number.isInteger(a) || !Number.isInteger(b) || a === b) return current;
+  if (!Number.isInteger(a) || !Number.isInteger(b) || a < 0 || b < 0 || a === b) return current;
   const pair = [Math.min(a, b), Math.max(a, b)];
   if (current.some(([x, y]) => x === pair[0] && y === pair[1])) {
     return current.filter(([x, y]) => !(x === pair[0] && y === pair[1]));
@@ -201,7 +205,7 @@ const itemSlot = (item, index) => {
 };
 const itemSets = (item) => {
   const sets = Number(item?.prescription?.sets ?? item?.sets);
-  return Number.isInteger(sets) && sets > 0 ? sets : 1;
+  return Number.isFinite(sets) && sets > 0 ? Math.min(100, Math.max(1, Math.floor(sets))) : 1;
 };
 const itemRest = (item) => restSecondsForPrescription(
   item?.prescription?.restSeconds != null ? item.prescription : item,
@@ -213,11 +217,17 @@ const itemRest = (item) => restSecondsForPrescription(
 // restAfter=0 y el descanso al completar la ronda es el mayor del par.
 // El último paso global siempre lleva restAfterSeconds=0.
 export function buildLiveSequence(items, pairs = []) {
+  const seenSlots = new Set();
   const list = (items || []).map((item, index) => ({
     slot: itemSlot(item, index),
     sets: itemSets(item),
     restSeconds: itemRest(item),
-  }));
+  })).filter((item) => {
+    // Un slot duplicado no genera claves repetidas ni pisa al primero.
+    if (seenSlots.has(item.slot)) return false;
+    seenSlots.add(item.slot);
+    return true;
+  });
   const bySlot = new Map(list.map((item) => [item.slot, item]));
   const cleanPairs = normalizePairs(pairs)
     .filter(([a, b]) => bySlot.has(a) && bySlot.has(b));
@@ -278,7 +288,11 @@ export function currentLiveStep(items, pairs = [], doneKeys = []) {
     position: sequence.indexOf(step) + 1,
     totalSteps: sequence.length,
     totalSets: item ? itemSets(item) : step.setIndex + 1,
-    partnerSlot: supersetPartner(pairs, step.slot),
+    partnerSlot: (() => {
+      const partner = supersetPartner(pairs, step.slot);
+      return partner != null && (items || []).some((candidate, index) => itemSlot(candidate, index) === partner)
+        ? partner : null;
+    })(),
   });
 }
 
@@ -303,26 +317,31 @@ export function parseLiveTimer(json, profileId) {
     return null;
   }
   if (!raw || typeof raw !== "object") return null;
-  if ((raw.profileId || "owner") !== (profileId || "owner")) return null;
+  if (String(raw.profileId || "owner") !== String(profileId || "owner")) return null;
   if (!["rest", "work"].includes(raw.kind)) return null;
   if (!Number.isFinite(Number(raw.endsAt)) || !Number.isFinite(Number(raw.startedAt))) return null;
   if (!Number.isFinite(Number(raw.durationSeconds)) || Number(raw.durationSeconds) < 0) return null;
   return Object.freeze({
     kind: raw.kind,
-    profileId: raw.profileId || "owner",
+    profileId: String(raw.profileId || "owner"),
     label: String(raw.label || ""),
     nextLabel: String(raw.nextLabel || ""),
     suggestionText: String(raw.suggestionText || ""),
     sourceKey: raw.sourceKey ?? null,
     slot: raw.slot ?? null,
     setIndex: raw.setIndex ?? null,
-    durationSeconds: Math.round(Number(raw.durationSeconds)),
+    durationSeconds: Math.min(86400, Math.round(Number(raw.durationSeconds))),
     startedAt: Number(raw.startedAt),
-    endsAt: Number(raw.endsAt),
+    // Un endsAt corrupto no crea un descanso más largo que su duración
+    // (más las pausas acumuladas).
+    endsAt: Math.min(Number(raw.endsAt),
+      Number(raw.startedAt) + Math.min(86400, Math.round(Number(raw.durationSeconds))) * 1000
+        + Math.max(0, Number(raw.pausedTotalMs) || 0)),
     paused: Boolean(raw.paused),
     pausedAt: Number.isFinite(Number(raw.pausedAt)) && raw.pausedAt != null ? Number(raw.pausedAt) : null,
     pausedTotalMs: Math.max(0, Number(raw.pausedTotalMs) || 0),
     remainingWhenPaused: raw.remainingWhenPaused == null
-      ? null : Math.max(0, Math.round(Number(raw.remainingWhenPaused) || 0)),
+      ? null : Math.min(Math.min(86400, Math.round(Number(raw.durationSeconds))),
+          Math.max(0, Math.round(Number(raw.remainingWhenPaused) || 0))),
   });
 }

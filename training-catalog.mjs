@@ -245,6 +245,10 @@ export function substitutionsFor(exerciseId, setup) {
 
 // Prescripción por objetivo y nivel, traducida de las reglas citadas.
 export function prescribeExercise(exercise, { goal = "salud", level = "principiante", sessionAdjustment = null } = {}) {
+  // Objetivo/nivel desconocidos caen a lo conservador (salud/principiante),
+  // nunca a intermedio con RIR 1–2 por un valor corrupto o mal escrito.
+  if (!["salud", "hipertrofia", "fuerza", "potencia"].includes(goal)) goal = "salud";
+  if (!["principiante", "intermedio", "avanzado"].includes(level)) level = "principiante";
   const beginner = level === "principiante";
   const advanced = level === "avanzado";
   let sets, reps, rir, restSeconds, ruleIds;
@@ -292,12 +296,18 @@ export function prescribeExercise(exercise, { goal = "salud", level = "principia
   // Ajuste del hilo diario (sueño/fatiga): heurística declarada de gestión de
   // fatiga, no causalidad demostrada. Nunca baja de 1 serie ni sube el RIR
   // por encima de 4; la técnica y el rango se mantienen.
-  const setDelta = Number(sessionAdjustment?.setDelta) || 0;
-  const rirDelta = Number(sessionAdjustment?.rirDelta) || 0;
+  // El ajuste del hilo solo gestiona fatiga: quita series y sube el RIR,
+  // en enteros y acotado. Nunca 102 series ni RIR negativo.
+  const clampDelta = (value, min, max) => {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? Math.min(max, Math.max(min, Math.round(parsed))) : 0;
+  };
+  const setDelta = clampDelta(sessionAdjustment?.setDelta, -2, 0);
+  const rirDelta = clampDelta(sessionAdjustment?.rirDelta, 0, 2);
   const adjusted = setDelta !== 0 || rirDelta !== 0;
   if (adjusted) {
     sets = Math.max(1, sets + setDelta);
-    rir = rir.map((value) => Math.min(4, value + rirDelta));
+    rir = rir.map((value) => Math.min(4, Math.max(0, value + rirDelta)));
     if (!ruleIds.includes("sleep-duration")) ruleIds = [...ruleIds, "sleep-duration"];
   }
   return Object.freeze({
@@ -352,30 +362,58 @@ export function buildTrainingSession({ setup = {}, focus = "cuerpo_completo", go
   });
 }
 
-function historySetsFor(exercise, records, profileId) {
+// Serie histórica utilizable según la medida del ejercicio: reps enteras
+// para ejercicios de repeticiones, segundos para isométricos. Una serie
+// solo-segundos en un ejercicio de reps (o RIR/carga imposibles) no debe
+// producir objetivos NaN ni progresiones inventadas.
+const validHistorySet = (exercise, set) => {
+  if (!set || typeof set !== "object") return null;
+  const loadRaw = set.load == null || set.load === "" ? null : Number(set.load);
+  const load = loadRaw !== null && Number.isFinite(loadRaw) && loadRaw > 0 && loadRaw <= 1000 ? loadRaw : null;
+  const rirRaw = set.rir == null || set.rir === "" ? null : Number(set.rir);
+  const rir = rirRaw !== null && Number.isInteger(rirRaw) && rirRaw >= 0 && rirRaw <= 10 ? rirRaw : null;
+  if (exercise.measure === "seconds") {
+    const seconds = Number(set.seconds);
+    return Number.isFinite(seconds) && seconds > 0 && seconds <= 3600
+      ? { load, reps: null, seconds, rir } : null;
+  }
+  const reps = Number(set.reps);
+  return Number.isInteger(reps) && reps > 0 && reps <= 1000
+    ? { load, reps, seconds: null, rir } : null;
+};
+
+function historySetsFor(exercise, records, profileId, nowMs = Date.now()) {
   const rows = [];
+  const seenIds = new Set();
   for (const record of records || []) {
     if (record?.kind !== "ejercicio") continue;
-    if ((record.profileId || "owner") !== profileId) continue;
+    if (String(record.profileId || "owner") !== String(profileId || "owner")) continue;
+    if (record.id) {
+      if (seenIds.has(record.id)) continue;
+      seenIds.add(record.id);
+    }
     const at = Date.parse(record.createdAt);
-    if (!Number.isFinite(at)) continue;
+    // Una sesión futura (reloj/importación) no sugiere el peso de hoy.
+    if (!Number.isFinite(at) || at > nowMs) continue;
     const detailed = Array.isArray(record.data?.exerciseSets) ? record.data.exerciseSets : [];
     for (const entry of detailed) {
-      if (entry.exerciseId !== exercise.id && entry.name !== exercise.name) continue;
-      // Una serie cuenta si tiene repeticiones o segundos (isométrica).
-      const sets = (entry.sets || []).filter((set) =>
-        (Number.isFinite(Number(set.reps)) && Number(set.reps) > 0) ||
-        (Number.isFinite(Number(set.seconds)) && Number(set.seconds) > 0));
+      if (!entry || typeof entry !== "object") continue;
+      // Con exerciseId manda el id: otro ejercicio con el mismo nombre no
+      // presta su historial. El nombre solo identifica registros legados.
+      if (entry.exerciseId ? entry.exerciseId !== exercise.id : entry.name !== exercise.name) continue;
+      const sets = (Array.isArray(entry.sets) ? entry.sets : [])
+        .map((set) => validHistorySet(exercise, set)).filter(Boolean);
       if (sets.length) rows.push({ at, date: record.createdAt, sets });
     }
     if (!detailed.length && Array.isArray(record.data?.exercises)) {
       for (const entry of record.data.exercises) {
-        if (entry.name !== exercise.name) continue;
-        const count = Number(entry.sets) || 1;
+        if (!entry || typeof entry !== "object" || entry.name !== exercise.name) continue;
+        const count = Number(entry.sets);
+        if (!Number.isInteger(count) || count < 1 || count > 100) continue;
         // Formato legado isométrico: reps "30s" o "30s,35s" por serie.
         if (exercise.measure === "seconds" && typeof entry.reps === "string" && /s\b/.test(entry.reps)) {
           const parsed = entry.reps.split(",").map((part) => Number.parseFloat(part))
-            .filter((value) => Number.isFinite(value) && value > 0);
+            .filter((value) => Number.isFinite(value) && value > 0 && value <= 3600);
           if (!parsed.length) continue;
           rows.push({
             at, date: record.createdAt,
@@ -384,12 +422,12 @@ function historySetsFor(exercise, records, profileId) {
           continue;
         }
         const reps = Number(entry.reps);
-        if (!Number.isFinite(reps) || reps <= 0) continue;
+        if (!Number.isInteger(reps) || reps <= 0 || reps > 1000) continue;
+        const loadRaw = entry.load == null || entry.load === "" ? null : Number(entry.load);
+        const load = loadRaw !== null && Number.isFinite(loadRaw) && loadRaw > 0 && loadRaw <= 1000 ? loadRaw : null;
         rows.push({
           at, date: record.createdAt,
-          sets: Array.from({ length: count }, () => ({
-            load: entry.load == null ? null : Number(entry.load), reps, rir: null,
-          })),
+          sets: Array.from({ length: count }, () => ({ load, reps, seconds: null, rir: null })),
         });
       }
     }
@@ -449,11 +487,19 @@ export function suggestLoad(exercise, { records = [], profileId = "owner", presc
       ruleIds: Object.freeze(["training-effort-rir", "training-progression"]),
     });
   }
-  const loads = last.sets.map((set) => Number(set.load)).filter((value) => Number.isFinite(value) && value > 0);
-  const reps = last.sets.map((set) => Number(set.reps));
-  const rirs = last.sets.map((set) => Number(set.rir)).filter((value) => Number.isFinite(value));
+  const loads = last.sets.map((set) => set.load).filter((value) => value !== null);
+  const reps = last.sets.map((set) => set.reps);
+  const rirs = last.sets.map((set) => set.rir).filter((value) => value !== null);
   const minReps = Math.min(...reps);
   const maxReps = Math.max(...reps);
+  if (exercise.loadType !== "peso_corporal" && loads.length > 0 && loads.length < last.sets.length) {
+    return Object.freeze({
+      status: "sin_carga_completa", loadKg: null, targetSeconds: null,
+      targetReps: Math.min(rx.reps[1], maxReps + 1), lastDate: last.date,
+      message: "Falta la carga de alguna serie registrada; no se sugiere un peso desde un historial parcial. Registra la carga de todas las series.",
+      ruleIds: Object.freeze(["training-progression", "training-effort-rir"]),
+    });
+  }
   if (exercise.loadType === "peso_corporal" || !loads.length) {
     const progress = minReps >= rx.reps[1];
     return Object.freeze({
@@ -480,9 +526,10 @@ export function suggestLoad(exercise, { records = [], profileId = "owner", presc
     });
   }
   if (maxReps < rx.reps[0] || hardestRir === 0) {
+    const reduced = roundToIncrement(lastLoad * 0.95, increment);
     return Object.freeze({
       status: "bajar_carga",
-      loadKg: roundToIncrement(lastLoad * 0.95, increment),
+      loadKg: reduced < lastLoad ? reduced : Math.max(0.5, Math.round(lastLoad * 50) / 100),
       targetReps: rx.reps[0], targetSeconds: null, lastLoadKg: lastLoad, lastDate: last.date,
       message: "La última sesión quedó bajo el rango o al fallo: baja ~5 % para recuperar repeticiones con técnica.",
       ruleIds: Object.freeze(["training-progression", "training-effort-rir"]),
@@ -501,37 +548,48 @@ export function suggestLoad(exercise, { records = [], profileId = "owner", presc
 // Volumen semanal efectivo por músculo: directo 1, indirecto 0.5
 // (cuantificación fraccionaria de Pelland 2025).
 export function weeklyMuscleVolume({ records = [], profileId = "owner", now = new Date(), plannedItems = [] } = {}) {
-  const end = now instanceof Date ? now.getTime() : Date.parse(now);
-  const start = (Number.isFinite(end) ? end : Date.now()) - 7 * 86400000;
+  const parsedEnd = now instanceof Date ? now.getTime() : Date.parse(now);
+  const end = Number.isFinite(parsedEnd) ? parsedEnd : Date.now();
+  const start = end - 7 * 86400000;
   const volume = {};
-  const add = (exercise, setCount) => {
-    if (!exercise || !(setCount > 0)) return;
-    for (const muscle of exercise.primaryMuscles) volume[muscle] = (volume[muscle] || 0) + setCount;
-    for (const muscle of exercise.secondaryMuscles) volume[muscle] = (volume[muscle] || 0) + setCount * 0.5;
+  const add = (target, exercise, setCount) => {
+    if (!exercise || !Number.isInteger(setCount) || setCount < 1 || setCount > 100) return;
+    for (const muscle of exercise.primaryMuscles) target[muscle] = (target[muscle] || 0) + setCount;
+    for (const muscle of exercise.secondaryMuscles) {
+      if (!exercise.primaryMuscles.includes(muscle)) target[muscle] = (target[muscle] || 0) + setCount * 0.5;
+    }
   };
+  const seenIds = new Set();
   for (const record of records || []) {
-    if (record?.kind !== "ejercicio" || (record.profileId || "owner") !== profileId) continue;
+    if (record?.kind !== "ejercicio" || String(record.profileId || "owner") !== String(profileId || "owner")) continue;
+    if (record.id) {
+      if (seenIds.has(record.id)) continue;
+      seenIds.add(record.id);
+    }
     const at = Date.parse(record.createdAt);
     if (!Number.isFinite(at) || at < start || at > end) continue;
     const detailed = Array.isArray(record.data?.exerciseSets) ? record.data.exerciseSets : [];
     if (detailed.length) {
       for (const entry of detailed) {
-        add(getExercise(entry.exerciseId) || EXERCISE_CATALOG.find((item) => item.name === entry.name),
-          (entry.sets || []).filter((set) => Number(set.reps) > 0 || Number(set.seconds) > 0).length);
+        if (!entry || typeof entry !== "object") continue;
+        const exercise = entry.exerciseId
+          ? getExercise(entry.exerciseId)
+          : EXERCISE_CATALOG.find((item) => item.name === entry.name);
+        if (!exercise) continue;
+        add(volume, exercise, (Array.isArray(entry.sets) ? entry.sets : [])
+          .filter((set) => validHistorySet(exercise, set)).length);
       }
     } else if (Array.isArray(record.data?.exercises)) {
       for (const entry of record.data.exercises) {
-        add(EXERCISE_CATALOG.find((item) => item.name === entry.name), Number(entry.sets) || 0);
+        if (!entry || typeof entry !== "object") continue;
+        add(volume, EXERCISE_CATALOG.find((item) => item.name === entry.name), Number(entry.sets));
       }
     }
   }
   const planned = {};
-  for (const item of plannedItems) {
-    const exercise = item.exercise || getExercise(item.exerciseId);
-    const sets = item.prescription?.sets ?? item.sets ?? 0;
-    if (!exercise || !(sets > 0)) continue;
-    for (const muscle of exercise.primaryMuscles) planned[muscle] = (planned[muscle] || 0) + sets;
-    for (const muscle of exercise.secondaryMuscles) planned[muscle] = (planned[muscle] || 0) + sets * 0.5;
+  for (const item of plannedItems || []) {
+    const exercise = item?.exercise || getExercise(item?.exerciseId);
+    add(planned, exercise, Number(item?.prescription?.sets ?? item?.sets ?? 0));
   }
   return Object.freeze({
     recorded: Object.freeze(volume),
