@@ -26,9 +26,11 @@ export class EncryptedVaultRepository {
     return id;
   }
 
-  async applyBatch({puts=[],deletes=[],metaPuts=[]}={}) {
+  async applyBatch({puts=[],deletes=[],metaPuts=[],localCausalUpdate=null,localCausalUpdates=null}={}) {
     this.#assert();
-    if(!Array.isArray(puts)||!Array.isArray(deletes)||!Array.isArray(metaPuts)||typeof this.adapter.applyBatch!=="function") {
+    if(!Array.isArray(puts)||!Array.isArray(deletes)||!Array.isArray(metaPuts)||
+       (localCausalUpdates!==null&&!Array.isArray(localCausalUpdates))||
+       typeof this.adapter.applyBatch!=="function") {
       throw new Error("El adaptador no admite transacciones atómicas; se rechaza la mutación.");
     }
     const encryptedPuts=[];
@@ -43,8 +45,12 @@ export class EncryptedVaultRepository {
       return {store:STORE[kind],id};
     });
     if(metaPuts.length && typeof this.adapter.applyBatchWithMeta!=="function") throw new Error("El adaptador no admite una actualización atómica de metadatos.");
+    if((localCausalUpdate||localCausalUpdates?.length) &&
+       (metaPuts.length || this.adapter.supportsLocalCausalUpdate!==true)) {
+      throw new Error("El adaptador no admite registrar la mutación local en la frontera causal.");
+    }
     if(metaPuts.length) await this.adapter.applyBatchWithMeta({puts:encryptedPuts,deletes:safeDeletes,metaPuts});
-    else await this.adapter.applyBatch({puts:encryptedPuts,deletes:safeDeletes});
+    else await this.adapter.applyBatch({puts:encryptedPuts,deletes:safeDeletes,localCausalUpdate,localCausalUpdates});
     return {puts:encryptedPuts.length,deletes:safeDeletes.length};
   }
   /**
