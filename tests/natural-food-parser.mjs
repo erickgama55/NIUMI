@@ -1,0 +1,103 @@
+import assert from "node:assert/strict";
+import { parseNaturalFoodDescription } from "../natural-food-parser.mjs";
+
+const result = parseNaturalFoodDescription("Hoy comí un omelette de dos huevos relleno de salchicha quesillo y jitomate. También un vaso de agua de maracuyá endulzada.");
+assert.equal(result.status,"needs_review");
+const byId = Object.fromEntries(result.items.map(item=>[item.id,item]));
+assert.equal(byId.egg.quantity,2);
+assert.equal(byId.egg.unit,"pieza");
+assert.equal(byId.sausage.quantity,null);
+assert.equal(byId.sausage.quantityStatus,"unknown");
+assert.equal(byId.quesillo.quantity,null);
+assert.equal(byId.tomato.quantity,null);
+assert.equal(byId.oil,undefined);
+assert.equal(byId.butter,undefined);
+assert.equal(byId.beverage.details.volumeMl,null);
+assert.equal(byId.beverage.details.sweetening,"sweetened");
+assert.equal(byId.beverage.details.sweetenerAmount,null);
+assert.equal(byId.beverage.details.nutrition.status,"needs_confirmation");
+assert.equal(result.nutrition.status,"not_calculated");
+assert.equal(result.safeguards.inventedQuantities,false);
+assert.ok(result.questions.some(question=>question.item==="Salchicha"&&question.field==="quantity"));
+assert.ok(result.questions.some(question=>question.field==="volume"));
+assert.ok(result.questions.some(question=>question.field==="sweetenerAmount"));
+
+const sweetenedWater = parseNaturalFoodDescription("Tomé 350 ml de agua de jamaica con 18 g de azúcar.");
+const waterDetails = sweetenedWater.items.find(item=>item.id==="beverage").details;
+assert.equal(waterDetails.volumeMl,350);
+assert.equal(waterDetails.sweetenerType,"sugar");
+assert.equal(waterDetails.sweetenerAmount,18);
+assert.equal(waterDetails.nutrition.calories,72);
+assert.equal(waterDetails.nutrition.carbs,18);
+assert.equal(sweetenedWater.questions.length,0);
+
+const honeyWater = parseNaturalFoodDescription("Tomé 500 ml de agua de maracuyá con miel.");
+const honeyDetails = honeyWater.items.find(item=>item.id==="beverage").details;
+assert.equal(honeyDetails.volumeMl,500);
+assert.equal(honeyDetails.sweetenerType,"honey");
+assert.equal(honeyDetails.nutrition.status,"needs_confirmation");
+
+const literWater = parseNaturalFoodDescription("Bebí 1.5 litros de agua de limón sin azúcar.");
+const literDetails = literWater.items.find(item=>item.id==="beverage").details;
+assert.equal(literDetails.volumeMl,1500);
+assert.equal(literDetails.sweetening,"unsweetened");
+assert.equal(literDetails.nutrition.status,"not_applicable");
+
+const explicit = parseNaturalFoodDescription("Comí 2 huevos y 1 salchicha.");
+const explicitById = Object.fromEntries(explicit.items.map(item=>[item.id,item]));
+assert.equal(explicitById.egg.quantity,2);
+assert.equal(explicitById.sausage.quantity,1);
+
+const omeletteWithFat = parseNaturalFoodDescription("Omelette de dos huevos con mantequilla y aceite.");
+const omeletteIds = new Set(omeletteWithFat.items.map(item=>item.id));
+assert.ok(omeletteIds.has("egg"));
+assert.ok(omeletteIds.has("butter"));
+assert.ok(omeletteIds.has("oil"));
+
+const unknown = parseNaturalFoodDescription("Omelette con quesillo.");
+assert.equal(unknown.items[0].quantity,null);
+assert.equal(unknown.nutrition.status,"not_calculated");
+
+assert.equal(parseNaturalFoodDescription("").status,"empty");
+console.log("NIÚMI conservative natural food parser: PASS");
+
+const commaLiterWater = parseNaturalFoodDescription("Tomé 1,5 litros de agua de limón sin azúcar.");
+assert.equal(commaLiterWater.items.find(item=>item.id==="beverage").details.volumeMl,1500);
+
+const explicitPieces = parseNaturalFoodDescription("Preparé un omelette con dos huevos y una salchicha.");
+const explicitPiecesById = Object.fromEntries(explicitPieces.items.map(item=>[item.id,item]));
+assert.equal(explicitPiecesById.egg.quantity,2);
+assert.equal(explicitPiecesById.sausage.quantity,1);
+assert.equal(explicitPiecesById.egg.quantityStatus,"explicit");
+
+const plainWater = parseNaturalFoodDescription("Tomé 500 ml de agua natural.");
+const plainWaterDetails = plainWater.items.find(item=>item.id==="beverage").details;
+assert.equal(plainWaterDetails.type,"plain-water");
+assert.equal(plainWaterDetails.volumeMl,500);
+assert.equal(plainWaterDetails.sweetening,"unsweetened");
+assert.equal(plainWaterDetails.nutrition.status,"not_applicable");
+
+const unsweetenedFlavor = parseNaturalFoodDescription("Tomé 400 ml de agua de sabor sin azúcar.");
+const unsweetenedFlavorDetails = unsweetenedFlavor.items.find(item=>item.id==="beverage").details;
+assert.equal(unsweetenedFlavorDetails.type,"flavored-water");
+assert.equal(unsweetenedFlavorDetails.sweetening,"unsweetened");
+assert.equal(unsweetenedFlavorDetails.sweetenerType,"none");
+assert.equal(unsweetenedFlavorDetails.nutrition.status,"not_applicable");
+
+const steviaWater = parseNaturalFoodDescription("Tomé 400 ml de agua de jamaica con stevia.");
+const steviaDetails = steviaWater.items.find(item=>item.id==="beverage").details;
+assert.equal(steviaDetails.sweetening,"sweetened");
+assert.equal(steviaDetails.sweetenerType,"non_sugar_sweetener");
+assert.equal(steviaDetails.nutrition.status,"needs_confirmation");
+
+const sugarUnknownAmount = parseNaturalFoodDescription("Tomé 350 ml de agua de jamaica endulzada con azúcar.");
+const sugarUnknownDetails = sugarUnknownAmount.items.find(item=>item.id==="beverage").details;
+assert.equal(sugarUnknownDetails.sweetening,"sweetened");
+assert.equal(sugarUnknownDetails.sweetenerType,"sugar");
+assert.ok(sugarUnknownAmount.questions.some(question=>question.field==="sweetenerAmount"));
+
+const mineralWater = parseNaturalFoodDescription("Bebí 600 ml de agua mineral.");
+const mineralDetails = mineralWater.items.find(item=>item.id==="beverage").details;
+assert.equal(mineralDetails.type,"mineral-water");
+assert.equal(mineralDetails.sweetening,"unsweetened");
+assert.equal(mineralDetails.nutrition.status,"not_applicable");
