@@ -39,9 +39,16 @@ function assertCreatedAt(value) {
     throw new Error("Fecha de operación inválida.");
   }
 }
-async function digestDocumentId(profileId, operationId) {
+function assertEpochId(value) {
+  if (typeof value !== "string" || !/^[0-9a-f]{64}$/.test(value)) {
+    throw new Error("Identidad de época remota inválida.");
+  }
+}
+async function digestDocumentId(profileId, operationId, epochId = null) {
   if (!globalThis.crypto?.subtle) throw new Error("WebCrypto no está disponible.");
-  const bytes = encoder.encode(`NIUMI-FAMILY-SYNC:${VERSION}:${profileId}:${operationId}`);
+  const bytes = encoder.encode(epochId
+    ? `NIUMI-FAMILY-SYNC:2:${epochId}:${profileId}:${operationId}`
+    : `NIUMI-FAMILY-SYNC:${VERSION}:${profileId}:${operationId}`);
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
   return `op_${Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("")}`;
 }
@@ -57,7 +64,7 @@ function assertExactKeys(value, expected) {
  * Converts one already encrypted local outbox row into a remote document.
  * The operation's action, logical record ID and payload remain encrypted.
  */
-export async function createFamilyVaultRemoteEnvelope(outboxRow) {
+export async function createFamilyVaultRemoteEnvelope(outboxRow, { epochId = null } = {}) {
   const profileId = outboxRow?.profileId;
   const operationId = outboxRow?.opId;
   assertProfileId(profileId);
@@ -67,8 +74,25 @@ export async function createFamilyVaultRemoteEnvelope(outboxRow) {
   }
   assertPacket(outboxRow.packet, profileId, operationId);
   assertCreatedAt(outboxRow.createdAt);
-  const documentId = await digestDocumentId(profileId, operationId);
-  const data = Object.freeze({
+  if (epochId !== null) {
+    assertEpochId(epochId);
+    if (outboxRow.epochId !== epochId) {
+      throw new Error("La operación local no pertenece a la época activa; no se subirá.");
+    }
+  } else if (outboxRow.epochId !== undefined) {
+    throw new Error("Una operación con época no puede degradarse al transporte heredado v1.");
+  }
+  const documentId = await digestDocumentId(profileId, operationId, epochId);
+  const data = Object.freeze(epochId ? {
+    application: APPLICATION,
+    schemaVersion: 2,
+    profileId,
+    operationId,
+    epochId,
+    familyEncrypted: true,
+    packet: outboxRow.packet,
+    createdAt: outboxRow.createdAt
+  } : {
     application: APPLICATION,
     schemaVersion: VERSION,
     profileId,
@@ -84,17 +108,23 @@ export async function createFamilyVaultRemoteEnvelope(outboxRow) {
 }
 
 /** Validates a remote document before handing its packet to profile crypto. */
-export async function validateFamilyVaultRemoteEnvelope(documentId, data, expectedProfileId) {
+export async function validateFamilyVaultRemoteEnvelope(documentId, data, expectedProfileId, { epochId = null } = {}) {
   assertProfileId(expectedProfileId);
   if (typeof documentId !== "string" || !/^op_[0-9a-f]{64}$/.test(documentId) ||
       !data || typeof data !== "object" || Array.isArray(data)) {
     throw new Error("Documento remoto inválido.");
   }
-  assertExactKeys(data, ["application", "schemaVersion", "profileId", "operationId",
-    "familyEncrypted", "packet", "createdAt"]);
-  if (data.application !== APPLICATION || data.schemaVersion !== VERSION ||
-      data.profileId !== expectedProfileId || data.familyEncrypted !== true) {
-    throw new Error("El documento remoto no pertenece al perfil o protocolo activo.");
+  if (epochId !== null) assertEpochId(epochId);
+  assertExactKeys(data, epochId
+    ? ["application", "schemaVersion", "profileId", "operationId", "epochId",
+       "familyEncrypted", "packet", "createdAt"]
+    : ["application", "schemaVersion", "profileId", "operationId",
+       "familyEncrypted", "packet", "createdAt"]);
+  if (data.application !== APPLICATION ||
+      data.schemaVersion !== (epochId ? 2 : VERSION) ||
+      data.profileId !== expectedProfileId || data.familyEncrypted !== true ||
+      (epochId !== null && data.epochId !== epochId)) {
+    throw new Error("El documento remoto no pertenece al perfil, protocolo o época activa.");
   }
   assertOperationId(data.operationId);
   assertPacket(data.packet, expectedProfileId, data.operationId);
@@ -102,11 +132,12 @@ export async function validateFamilyVaultRemoteEnvelope(documentId, data, expect
   if (encoder.encode(JSON.stringify(data)).byteLength > MAX_DOCUMENT_BYTES) {
     throw new Error("El documento remoto excede el límite conservador de tamaño.");
   }
-  const expectedId = await digestDocumentId(expectedProfileId, data.operationId);
+  const expectedId = await digestDocumentId(expectedProfileId, data.operationId, epochId);
   if (documentId !== expectedId) throw new Error("La identidad del documento remoto no coincide.");
   return Object.freeze({
     profileId: expectedProfileId,
     opId: data.operationId,
+    ...(epochId ? { epochId } : {}),
     kind: "family-outbox-v1",
     familyEncrypted: true,
     packet: data.packet,
@@ -121,5 +152,7 @@ export const FAMILY_VAULT_REMOTE_PROTOCOL = Object.freeze({
   maxDocumentBytes: MAX_DOCUMENT_BYTES,
   networkEnabled: false,
   firestoreRulesRequired: true,
-  conflictResolutionIncluded: false
+  conflictResolutionIncluded: false,
+  epochEnvelopeVersion: 2,
+  legacyV1QuarantinedWhenEpochActive: true
 });

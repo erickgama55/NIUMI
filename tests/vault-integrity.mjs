@@ -15,6 +15,9 @@ import { EncryptedVaultRepository } from '../vault-repository.mjs';
 
 const created = await createVault('contraseña-segura-123');
 const unlocked = await unlockVaultWithPassword(created.vault, 'contraseña-segura-123');
+assert.equal(unlocked.extractable, false, 'The unlocked vault DEK must remain non-extractable.');
+const recoveryUnlocked = await unlockVaultWithRecovery(created.vault, created.recoveryKey);
+assert.equal(recoveryUnlocked.extractable, false, 'Recovery unlock must also return a non-extractable DEK.');
 const value = { id: 'record-1', data: { weight: 92.4, note: 'personal' } };
 const envelope = await encryptVaultValue(unlocked, value, 'test/record-1');
 assert.deepEqual(await decryptVaultValue(unlocked, envelope, 'test/record-1'), value);

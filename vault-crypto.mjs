@@ -10,6 +10,7 @@
  * every row, profile-key descriptor and device-unlock record) does not
  * exist yet; do not present re-wrapping as revocation of a leaked DEK.
  */
+import { importFamilyVaultEpochKeyMaterial } from "./family-vault-epoch-crypto.mjs";
 const VERSION = 1;
 const ITERATIONS = 310000;
 const encoder = new TextEncoder();
@@ -75,21 +76,44 @@ function validateVault(vault) {
   if (salt.length !== 16) throw new Error("Salt de bóveda inválido.");
 }
 export async function createVault(password) {
+  const { epochKeyMaterial, ...created } = await createVaultSession(password);
+  return created;
+}
+/**
+ * Session variant: also returns the non-extractable HKDF epoch-key
+ * material derived from the transient raw DEK before zeroization.
+ * Raw DEK bytes never leave this module; the material is never persisted.
+ */
+export async function createVaultSession(password) {
   assertPassword(password);
   const rawDek = random(32), recoveryBytes = random(32);
-  const vault = {application:"NIUMI-VAULT",version:VERSION,cipher:"AES-256-GCM",
-    passwordWrap:await passwordWrapper(rawDek,password), recoveryWrap:await recoveryWrapper(rawDek,recoveryBytes),
-    createdAt:new Date().toISOString()};
-  const key = await importDek(rawDek);
-  const recoveryKey = hex(recoveryBytes);
-  rawDek.fill(0);
-  recoveryBytes.fill(0);
-  return {vault,key,recoveryKey};
+  try {
+    const vault = {application:"NIUMI-VAULT",version:VERSION,cipher:"AES-256-GCM",
+      passwordWrap:await passwordWrapper(rawDek,password), recoveryWrap:await recoveryWrapper(rawDek,recoveryBytes),
+      createdAt:new Date().toISOString()};
+    const key = await importDek(rawDek);
+    const epochKeyMaterial = await importFamilyVaultEpochKeyMaterial(rawDek);
+    return {vault,key,epochKeyMaterial,recoveryKey:hex(recoveryBytes)};
+  } finally {
+    rawDek.fill(0);
+    recoveryBytes.fill(0);
+  }
+}
+async function importSessionAndZeroizeDek(rawDek) {
+  try {
+    const key = await importDek(rawDek);
+    const epochKeyMaterial = await importFamilyVaultEpochKeyMaterial(rawDek);
+    return { key, epochKeyMaterial };
+  } finally { rawDek.fill(0); }
 }
 export async function unlockVaultWithPassword(vault,password) {
+  return (await unlockVaultSessionWithPassword(vault,password)).key;
+}
+export async function unlockVaultSessionWithPassword(vault,password) {
   validateVault(vault);
   const key = await passwordKey(password,unb64(vault.passwordWrap.salt));
-  return importDek(await unwrap(vault.passwordWrap,key,"password"));
+  const rawDek = await unwrap(vault.passwordWrap,key,"password");
+  return importSessionAndZeroizeDek(rawDek);
 }
 export async function rotateVaultRecoveryKey(vault,password) {
   validateVault(vault);
@@ -102,11 +126,19 @@ export async function rotateVaultRecoveryKey(vault,password) {
   } finally { rawDek.fill(0); recoveryBytes.fill(0); }
 }
 export async function unlockVaultWithRecovery(vault,recoveryKey) {
+  return (await unlockVaultSessionWithRecovery(vault,recoveryKey)).key;
+}
+export async function unlockVaultSessionWithRecovery(vault,recoveryKey) {
   validateVault(vault);
   const raw = unhex(recoveryKey);
-  const key = await subtle().importKey("raw",raw,{name:"AES-GCM"},false,["encrypt","decrypt"]);
-  raw.fill(0);
-  return importDek(await unwrap(vault.recoveryWrap,key,"recovery"));
+  let key;
+  try {
+    key = await subtle().importKey("raw",raw,{name:"AES-GCM"},false,["encrypt","decrypt"]);
+  } finally {
+    raw.fill(0);
+  }
+  const rawDek = await unwrap(vault.recoveryWrap,key,"recovery");
+  return importSessionAndZeroizeDek(rawDek);
 }
 export async function changeVaultPassword(vault, currentPassword, newPassword) {
   validateVault(vault); assertPassword(newPassword);
@@ -149,6 +181,9 @@ export async function createDeviceUnlock(vault,password,days=30) {
   } finally { rawDek.fill(0); }
 }
 export async function unlockVaultWithDeviceRecord(vault,record) {
+  return (await unlockVaultSessionWithDeviceRecord(vault,record)).key;
+}
+export async function unlockVaultSessionWithDeviceRecord(vault,record) {
   validateVault(vault);
   if(!record||record.id!=="deviceUnlock"||record.version!==VERSION||
      record.vaultCreatedAt!==vault.createdAt||!record.deviceKey||
@@ -160,6 +195,6 @@ export async function unlockVaultWithDeviceRecord(vault,record) {
       record.deviceKey,unb64(record.data));
     if(raw.byteLength!==32)throw new Error("Clave local inválida.");
     const bytes=new Uint8Array(raw);
-    try{return await importDek(bytes)}finally{bytes.fill(0)}
+    try{return await importSessionAndZeroizeDek(bytes)}finally{bytes.fill(0)}
   } catch { throw new Error("No se pudo recuperar el desbloqueo de este dispositivo."); }
 }
