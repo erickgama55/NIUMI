@@ -54,6 +54,8 @@ The inbox authentication boundary must reject an envelope whose epoch differs fr
 
 The active epoch and its authenticated manifest must be persisted with the active vault metadata. The epoch must not be inferred from `createdAt`, Firestore order, local wall-clock time, or a cursor.
 
+For remote envelope v2, the numeric transport field `epoch` is an alias of manifest `epochSequence`: both are positive integers and must be equal to each other and to the active head sequence. The random `epochId` remains the generation identity. The document identity binds both the sequence and `epochId`; v1 envelopes are never upgraded or reinterpreted as v2.
+
 ## 5. Epoch manifest and trust model
 
 A manifest must bind at least:
