@@ -239,7 +239,7 @@ export function substitutionsFor(exerciseId, setup) {
 }
 
 // Prescripción por objetivo y nivel, traducida de las reglas citadas.
-export function prescribeExercise(exercise, { goal = "salud", level = "principiante" } = {}) {
+export function prescribeExercise(exercise, { goal = "salud", level = "principiante", sessionAdjustment = null } = {}) {
   const beginner = level === "principiante";
   const advanced = level === "avanzado";
   let sets, reps, rir, restSeconds, ruleIds;
@@ -271,9 +271,22 @@ export function prescribeExercise(exercise, { goal = "salud", level = "principia
   if (exercise.pattern === "core" && exercise.loadType === "peso_corporal") {
     reps = [8, 15];
   }
+  // Ajuste del hilo diario (sueño/fatiga): heurística declarada de gestión de
+  // fatiga, no causalidad demostrada. Nunca baja de 1 serie ni sube el RIR
+  // por encima de 4; la técnica y el rango se mantienen.
+  const setDelta = Number(sessionAdjustment?.setDelta) || 0;
+  const rirDelta = Number(sessionAdjustment?.rirDelta) || 0;
+  const adjusted = setDelta !== 0 || rirDelta !== 0;
+  if (adjusted) {
+    sets = Math.max(1, sets + setDelta);
+    rir = rir.map((value) => Math.min(4, value + rirDelta));
+    if (!ruleIds.includes("sleep-duration")) ruleIds = [...ruleIds, "sleep-duration"];
+  }
   return Object.freeze({
     exerciseId: exercise.id, goal, level, sets,
     reps: Object.freeze(reps), rir: Object.freeze(rir), restSeconds,
+    adjusted,
+    adjustmentReason: adjusted ? (sessionAdjustment.reason || null) : null,
     ruleIds: Object.freeze(ruleIds),
     rules: Object.freeze(ruleIds.map(explainRule).filter(Boolean)),
   });
@@ -290,7 +303,7 @@ const SESSION_TEMPLATES = Object.freeze({
 });
 export const SESSION_FOCUSES = SESSION_TEMPLATES;
 
-export function buildTrainingSession({ setup = {}, focus = "cuerpo_completo", goal = "salud", level = "principiante", records = [], profileId = "owner" } = {}) {
+export function buildTrainingSession({ setup = {}, focus = "cuerpo_completo", goal = "salud", level = "principiante", records = [], profileId = "owner", sessionAdjustment = null } = {}) {
   const template = SESSION_TEMPLATES[focus] || SESSION_TEMPLATES.cuerpo_completo;
   const available = equipmentForSetup(setup);
   const used = new Set();
@@ -304,7 +317,7 @@ export function buildTrainingSession({ setup = {}, focus = "cuerpo_completo", go
     const exercise = candidates.find((item) => item.loadType === "externa") || candidates[0];
     if (!exercise) continue;
     used.add(exercise.id);
-    const prescription = prescribeExercise(exercise, { goal, level });
+    const prescription = prescribeExercise(exercise, { goal, level, sessionAdjustment });
     items.push(Object.freeze({
       exercise, prescription,
       suggestion: suggestLoad(exercise, { records, profileId, prescription }),
