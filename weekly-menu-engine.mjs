@@ -99,30 +99,44 @@ export function buildSmartMealCandidates(meals = []) {
 const textOfRecipe = recipe => [
   recipe?.data?.name || "",
   ...(recipeIngredients(recipe).map(item => item.name)),
+  // Text-form ingredients (personal recipes) must still be visible to allergy checks.
+  ...(typeof recipe?.data?.ingredients === "string" ? [recipe.data.ingredients]
+    : Array.isArray(recipe?.data?.ingredients) ? recipe.data.ingredients.filter(item => typeof item === "string") : []),
   ...(recipe?.data?.tags || [])
 ].join(" ").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("es-MX");
+
+// Word-boundary matching (optional plural s/es): alias «pan» must not match
+// inside «panela», and «mani» must not match inside «manzana».
+const escapeRegExp = value => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const containsWord = (text, term) => {
+  const t = normalizeMenuIngredient(term);
+  if (!t) return false;
+  return new RegExp("(?:^|[^a-z0-9])" + escapeRegExp(t).replace(/\s+/g, "\\s+") + "(?:e?s)?(?:$|[^a-z0-9])").test(text);
+};
 
 const allergenMatches = (text, term) => {
   const t = normalizeMenuIngredient(term), aliases = {
     leche: ["leche","lactosa","yogur","queso","panela","oaxaca","mantequilla","crema"], milk: ["leche","lactosa","yogur","queso","panela","oaxaca","mantequilla","crema"], dairy: ["leche","lactosa","yogur","queso","panela","oaxaca","mantequilla","crema"],
     lactosa: ["leche","lactosa","yogur","queso","panela","oaxaca","mantequilla","crema"],
+    lacteos: ["leche","lactosa","yogur","queso","panela","oaxaca","mantequilla","crema"],
     huevo: ["huevo","huevos"], egg: ["huevo","huevos"],
     cacahuate: ["cacahuate","cacahuates","mani"],
     mani: ["cacahuate","cacahuates","mani"],
     pescado: ["atun","pescado"], fish: ["atun","pescado"],
     mariscos: ["camaron","mariscos","crustaceos"],
-    gluten: ["trigo","harina de trigo","pan","bolillo","tostada"]
+    gluten: ["trigo","harina de trigo","pan","bolillo","tostada"],
+    trigo: ["trigo","harina de trigo","pan","bolillo","tostada"]
   };
-  const key = Object.keys(aliases).find(k => t.includes(k));
-  return key ? aliases[key].some(alias => text.includes(normalizeMenuIngredient(alias))) : text.includes(t);
+  const key = Object.keys(aliases).find(k => containsWord(t, k) || t === k);
+  return key ? aliases[key].some(alias => containsWord(text, alias)) : containsWord(text, t);
 };
 
 const recipeAllowed = (recipe, preferences) => {
   const text = textOfRecipe(recipe), tags = (recipe?.data?.tags || []).map(tag => normalizeMenuIngredient(tag));
   const blocked = [...(preferences.allergies || []), ...(preferences.intolerances || [])];
   if (blocked.some(term => allergenMatches(text, term))) return false;
-  if ((preferences.dislikedFoods || []).some(term => text.includes(normalizeMenuIngredient(term)))) return false;
-  if ((preferences.avoidIngredients || []).some(term => text.includes(normalizeMenuIngredient(term)))) return false;
+  if ((preferences.dislikedFoods || []).some(term => containsWord(text, term))) return false;
+  if ((preferences.avoidIngredients || []).some(term => containsWord(text, term))) return false;
   const minutes = n(recipe?.data?.prepMinutes);
   if (n(preferences.maxCookingMinutes) !== null && minutes !== null && minutes > Number(preferences.maxCookingMinutes)) return false;
   if (preferences.foodPattern === "vegan" && !tags.includes("vegano")) return false;
@@ -132,7 +146,7 @@ const recipeAllowed = (recipe, preferences) => {
 
 const mainProtein = recipe => {
   const text = textOfRecipe(recipe);
-  return ["pollo","res","cerdo","atun","pescado","huevo","legumbres","queso"].find(term => text.includes(term)) || "otro";
+  return ["pollo","res","cerdo","atun","pescado","huevo","legumbres","queso"].find(term => containsWord(text, term)) || "otro";
 };
 
 const recipeServings = recipe => Math.max(1, n(recipe?.data?.servings) || 1);
@@ -173,6 +187,20 @@ export function analyzeWeeklyMenuNeeds({ plans = [], recipes = [], inventory = [
     if (!recipe) continue;
     const servings = Math.max(1, n(plan.data?.servings) || 1);
     const factor = servings / recipeServings(recipe);
+    // Ingredients stored as free text (personal-recipe textarea snapshots) have
+    // no verifiable quantities: flag them instead of returning a reassuring [].
+    const rawIngredients = recipe.data?.ingredients;
+    const textFragments = typeof rawIngredients === "string"
+      ? rawIngredients.split(/[\n;,]+/)
+      : Array.isArray(rawIngredients) ? rawIngredients.filter(item => typeof item === "string") : [];
+    for (const fragment of textFragments) {
+      const name = cleanIngredientLabel(fragment) || String(fragment).trim();
+      if (!name) continue;
+      const key = normalizeMenuIngredient(name);
+      const item = needs.get(key) || { name, neededGrams: 0, plannedMeals: 0, needsRecipeQuantity: true };
+      item.needsRecipeQuantity = true;
+      needs.set(key, item);
+    }
     for (const ingredient of recipeIngredients(recipe, equivalences)) {
       const key = normalizeMenuIngredient(ingredient.name);
       if (!(ingredient.grams > 0)) { const item = needs.get(key) || { name: ingredient.name, neededGrams: 0, plannedMeals: 0, needsRecipeQuantity: true }; item.needsRecipeQuantity = true; needs.set(key, item); continue; }
@@ -189,7 +217,10 @@ export function analyzeWeeklyMenuNeeds({ plans = [], recipes = [], inventory = [
     return {
       ...need, availableGrams: available.grams, missingGrams,
       hasUnknownQuantity: available.hasUnknownQuantity,
-      status: need.needsRecipeQuantity ? "needs_recipe_quantity" : available.hasUnknownQuantity ? "needs_verification" : missingGrams > 0 ? "missing" : "covered"
+      // A known shortfall wins over needs_recipe_quantity (the flag stays set
+      // separately) so the missing grams reach the shopping list as "missing".
+      // Unknown stock quantity still wins, since the shortfall is not verified.
+      status: available.hasUnknownQuantity ? "needs_verification" : missingGrams > 0 ? "missing" : need.needsRecipeQuantity ? "needs_recipe_quantity" : "covered"
     };
   }).sort((a, b) => b.missingGrams - a.missingGrams || a.name.localeCompare(b.name, "es"));
 }
@@ -221,12 +252,18 @@ const candidateMetrics = (recipe, stock, servings = 1, equivalences = []) => {
   const ingredients = recipeIngredients(recipe, equivalences);
   const measurable = ingredients.filter(item => item.grams > 0);
   const unknownQuantityCount = ingredients.filter(item => !(item.grams > 0)).length;
-  const coverage = measurable.length ? measurable.filter(item => {
-    const row = stock.get(normalizeMenuIngredient(item.name));
-    return row && !row.hasUnknownQuantity && row.grams >= item.grams * servings / recipeServings(recipe);
-  }).length / measurable.length : 0;
-  const names = measurable.map(item => normalizeMenuIngredient(item.name));
-  return { coverage, ingredientNames: names, unknownQuantityCount };
+  // Duplicate ingredients are aggregated by normalized name before comparing
+  // stock: Pollo 100 g + Pollo 100 g needs 200 g, not two separate 100 g checks.
+  const requiredByKey = new Map();
+  for (const item of measurable) {
+    const key = normalizeMenuIngredient(item.name);
+    requiredByKey.set(key, (requiredByKey.get(key) || 0) + item.grams);
+  }
+  const coverage = requiredByKey.size ? [...requiredByKey.entries()].filter(([key, grams]) => {
+    const row = stock.get(key);
+    return row && !row.hasUnknownQuantity && row.grams >= grams * servings / recipeServings(recipe);
+  }).length / requiredByKey.size : 0;
+  return { coverage, ingredientNames: [...requiredByKey.keys()], unknownQuantityCount };
 };
 
 
@@ -311,8 +348,16 @@ export function buildEmergencyWeeklyMeals({ recipes = [], inventory = [], servin
     const ingredients = recipeIngredients(recipe, equivalences);
     if (!ingredients.length || ingredients.some(item => !(item.grams > 0))) return null;
     const factor = count / recipeServings(recipe);
-    const checks = ingredients.map(item => {
-      const available = stock.get(normalizeMenuIngredient(item.name));
+    // Aggregate duplicates by normalized name before comparing stock.
+    const requiredByKey = new Map();
+    for (const item of ingredients) {
+      const key = normalizeMenuIngredient(item.name);
+      const entry = requiredByKey.get(key) || { name: item.name, grams: 0 };
+      entry.grams += item.grams;
+      requiredByKey.set(key, entry);
+    }
+    const checks = [...requiredByKey.entries()].map(([key, item]) => {
+      const available = stock.get(key);
       const required = item.grams * factor;
       return { name: item.name, requiredGrams: required, availableGrams: available?.grams || 0, sufficient: !!available && !available.hasUnknownQuantity && available.grams >= required };
     });

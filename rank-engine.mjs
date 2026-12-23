@@ -35,10 +35,18 @@ const mondayStart = value => {
   return day - ((weekday + 6) % 7) * DAY_MS;
 };
 
+// Alias reservados: nadie puede presentarse como administración/soporte.
+// La comparación es normalizada (minúsculas, sin acentos ni separadores y
+// sin sufijo numérico): "Admin", "a_d_m_i_n" y "soporte-1" se rechazan.
+// OJO: esto es solo el cliente; las reglas de Firestore y el rank-worker
+// deben aplicar la misma lista en servidor (pendiente fuera de este módulo).
+const RESERVED_ALIASES = new Set(["admin", "niumi", "soporte", "moderador"]);
 export function sanitizeRankAlias(value) {
   const alias = String(value ?? "").trim().normalize("NFKC");
   if (alias.length < 3 || alias.length > 20) return { valid: false, alias: "", reason: "length" };
   if (!/^[a-zA-Z0-9_-]+$/.test(alias)) return { valid: false, alias: "", reason: "characters" };
+  const core = alias.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("es-MX").replace(/[^a-z0-9]/g, "").replace(/\d+$/, "");
+  if (RESERVED_ALIASES.has(core)) return { valid: false, alias: "", reason: "reserved" };
   return { valid: true, alias };
 }
 
@@ -65,7 +73,9 @@ export function getRankTier(xp = 0) {
 export function getRankSeason(value = new Date()) {
   const day = utcDay(value);
   if (day === null) throw new TypeError("RANK requires a valid date.");
-  const seasonIndex = Math.floor((day - SEASON_EPOCH) / (SEASON_LENGTH_DAYS * DAY_MS));
+  // Clamp documentado: una fecha anterior a la época se trata como temporada
+  // 1 (nunca season-0 ni season--1); daysRemaining no supera la temporada.
+  const seasonIndex = Math.max(0, Math.floor((day - SEASON_EPOCH) / (SEASON_LENGTH_DAYS * DAY_MS)));
   const startMs = SEASON_EPOCH + seasonIndex * SEASON_LENGTH_DAYS * DAY_MS;
   const endMs = startMs + (SEASON_LENGTH_DAYS - 1) * DAY_MS;
   return {
@@ -73,7 +83,7 @@ export function getRankSeason(value = new Date()) {
     number: seasonIndex + 1,
     startsAt: new Date(startMs).toISOString().slice(0, 10),
     endsAt: new Date(endMs).toISOString().slice(0, 10),
-    daysRemaining: Math.max(0, Math.floor((endMs - day) / DAY_MS) + 1)
+    daysRemaining: Math.min(SEASON_LENGTH_DAYS, Math.max(0, Math.floor((endMs - day) / DAY_MS) + 1))
   };
 }
 
@@ -165,7 +175,11 @@ export function buildRankLeaderboard(entries, { limit = 100, visibility = "all",
     const alias = sanitizeRankAlias(entry.alias);
     const score = Number(entry[scoreField] ?? (period === "global" ? entry.xp : 0));
     if (!alias.valid || !Number.isSafeInteger(score) || score < 0) continue;
-    unique.set(entry.uid, { alias: alias.alias, xp: score, tier: getRankTier(score).name });
+    // El tier es del XP global de la entrada, no del XP del periodo: en la
+    // tabla semanal/temporada un Legend no baja a Rookie por una semana floja.
+    const globalXp = Number(entry.xp);
+    const tierXp = Number.isSafeInteger(globalXp) && globalXp >= 0 ? globalXp : score;
+    unique.set(entry.uid, { alias: alias.alias, xp: score, tier: getRankTier(tierXp).name });
   }
   return [...unique.values()]
     .sort((a, b) => b.xp - a.xp || a.alias.localeCompare(b.alias, "en"))

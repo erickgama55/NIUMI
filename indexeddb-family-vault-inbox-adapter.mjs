@@ -6,6 +6,7 @@
  * decrypted and no application data is exposed by this adapter.
  */
 const PROFILE_ID = /^[A-Za-z0-9_-]{1,128}$/;
+const OPERATION_ID = /^outbox:[a-f0-9]{64}$/;
 const STORE = "profileVaultInbox";
 const META = "vaultMeta";
 const stable = value => {
@@ -30,7 +31,7 @@ function cursorId(profileId) { return `familyVaultInboxCursor:${profileId}`; }
 function assertInboxRow(profileId,row) {
   if (!row || row.profileId !== profileId || row.kind !== "family-outbox-v1" ||
       row.familyEncrypted !== true || !row.packet || typeof row.opId !== "string" ||
-      !row.opId || typeof row.packet !== "object") {
+      !OPERATION_ID.test(row.opId) || typeof row.packet !== "object" || Array.isArray(row.packet)) {
     throw new Error("El inbox solo admite sobres cifrados del perfil activo.");
   }
 }
@@ -47,7 +48,7 @@ export function createIndexedDbFamilyVaultInboxAdapter(db) {
       await done;
       return row?.value ?? null;
     },
-    async acceptInboxAndCursor(profileId,rows,cursor) {
+    async acceptInboxAndCursor(profileId,rows,cursor,expectedCursor) {
       assertProfile(profileId);
       if (!Array.isArray(rows) || rows.length > 100) throw new Error("Lote de inbox inválido.");
       if (cursor !== null && cursor !== undefined &&
@@ -56,11 +57,24 @@ export function createIndexedDbFamilyVaultInboxAdapter(db) {
       const tx=db.transaction([STORE,META],"readwrite"),done=transactionDone(tx);
       const inbox=tx.objectStore(STORE),meta=tx.objectStore(META);
       try {
+        if (arguments.length < 4) {
+          throw new Error("El cursor esperado es obligatorio para aceptar una página de inbox.");
+        }
+        {
+          const current=await requestValue(meta.get(cursorId(profileId)));
+          if ((current?.value ?? null) !== (expectedCursor ?? null)) {
+            throw new Error("Cursor de inbox obsoleto; se rechazó la página remota.");
+          }
+        }
         for (const row of rows) {
           const id=inboxId(profileId,row.opId);
           const existing=await requestValue(inbox.get(id));
           const stored={...row,id};
-          if (existing && stable(existing)!==stable(stored)) {
+          // Ignore local processing metadata when comparing immutable remote identity.
+          // Re-delivery after processing must preserve the terminal inbox status.
+          const remoteIdentity=row=>({opId:row?.opId,profileId:row?.profileId,kind:row?.kind,
+            familyEncrypted:row?.familyEncrypted,packet:row?.packet,createdAt:row?.createdAt});
+          if (existing && stable(remoteIdentity(existing))!==stable(remoteIdentity(stored))) {
             try { tx.abort(); } catch {}
             throw new Error("Colisión de identidad de operación en el inbox.");
           }
