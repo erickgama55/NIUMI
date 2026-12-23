@@ -16,9 +16,37 @@ function subtle() {
   if (!globalThis.crypto?.subtle) throw new Error("WebCrypto seguro no está disponible.");
   return globalThis.crypto.subtle;
 }
+const WEAK_PINS = new Set(["000000","111111","222222","333333","444444","555555","666666","777777","888888","999999","123456","654321","012345","543210","121212","123123","111222","000111","123321"]);
 function validatePin(pin) {
   if (typeof pin !== "string" || !/^\d{6}$/.test(pin)) {
     throw new Error("El PIN debe contener exactamente seis dígitos.");
+  }
+}
+function validateNewPin(pin) {
+  validatePin(pin);
+  if (WEAK_PINS.has(pin)) throw new Error("Ese PIN es demasiado fácil de adivinar. Elige otro de seis dígitos.");
+}
+async function assertPinNotReused(state, pin, exceptProfileId = null) {
+  if (await verifyPinCredential(pin, state.masterPin)) {
+    throw new Error("El PIN individual no puede ser igual al PIN maestro.");
+  }
+  for (const profile of state.profiles) {
+    if (profile.id === exceptProfileId) continue;
+    if (await verifyPinCredential(pin, profile.pin)) {
+      throw new Error("Ese PIN ya lo usa otro perfil. Cada integrante debe tener un PIN distinto.");
+    }
+  }
+}
+function cleanProfileName(name) {
+  const cleanName = String(name || "").trim();
+  if (!cleanName || cleanName.length > 50) throw new Error("El nombre debe tener entre 1 y 50 caracteres.");
+  return cleanName;
+}
+function assertNameAvailable(state, cleanName, exceptProfileId = null) {
+  const folded = cleanName.toLocaleLowerCase("es");
+  if (folded === "perfil principal" || state.profiles.some(profile =>
+      profile.id !== exceptProfileId && String(profile.name || "").trim().toLocaleLowerCase("es") === folded)) {
+    throw new Error("Ya existe un perfil con ese nombre. Usa un nombre distinto para no confundirlos.");
   }
 }
 function bytesToBase64(bytes) {
@@ -76,7 +104,7 @@ function validateState(state) {
   }
 }
 export async function createPinCredential(pin) {
-  validatePin(pin);
+  validateNewPin(pin);
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const hash = await derive(pin, salt);
   return { version: VERSION, algorithm: "PBKDF2-SHA256", iterations: ITERATIONS,
@@ -101,8 +129,10 @@ export async function createFamilyAccessState(masterPin) {
 }
 export async function addFamilyProfile(state, { name, pin }) {
   validateState(state);
-  const cleanName = String(name || "").trim();
-  if (!cleanName || cleanName.length > 50) throw new Error("El nombre debe tener entre 1 y 50 caracteres.");
+  const cleanName = cleanProfileName(name);
+  assertNameAvailable(state, cleanName);
+  validateNewPin(pin);
+  await assertPinNotReused(state, pin);
   const id = `profile_${crypto.randomUUID()}`;
   const profile = { id, name: cleanName, pin: await createPinCredential(pin), pinGuard: resetGuard(), createdAt: new Date().toISOString() };
   return { ...state, profiles: [...state.profiles, profile] };
@@ -137,9 +167,48 @@ export async function resetFamilyProfilePin(state, profileId, masterPin, newPin,
   if (!admin.authenticated) return { reset: false, reason: admin.reason, state: admin.state, retryAt: admin.retryAt || null };
   const index = admin.state.profiles.findIndex(profile => profile.id === profileId);
   if (index < 0) throw new Error("El perfil solicitado no existe.");
+  validateNewPin(newPin);
+  await assertPinNotReused(admin.state, newPin, profileId);
   const profiles = [...admin.state.profiles];
   profiles[index] = { ...profiles[index], pin: await createPinCredential(newPin), pinGuard: resetGuard(), pinUpdatedAt: new Date(now).toISOString() };
   return { reset: true, state: { ...admin.state, profiles } };
+}
+export async function renameFamilyProfile(state, profileId, masterPin, newName, now = Date.now()) {
+  const admin = await authenticateFamilyAdmin(state, masterPin, now);
+  if (!admin.authenticated) return { renamed: false, reason: admin.reason, state: admin.state, retryAt: admin.retryAt || null };
+  const index = admin.state.profiles.findIndex(profile => profile.id === profileId);
+  if (index < 0) throw new Error("El perfil solicitado no existe.");
+  const cleanName = cleanProfileName(newName);
+  assertNameAvailable(admin.state, cleanName, profileId);
+  const profiles = admin.state.profiles.map((profile, i) =>
+    i === index ? { ...profile, name: cleanName, renamedAt: new Date(now).toISOString() } : profile);
+  return { renamed: true, state: { ...admin.state, profiles } };
+}
+export async function rotateFamilyMasterPin(state, currentMasterPin, newMasterPin, now = Date.now()) {
+  const admin = await authenticateFamilyAdmin(state, currentMasterPin, now);
+  if (!admin.authenticated) return { rotated: false, reason: admin.reason, state: admin.state, retryAt: admin.retryAt || null };
+  validateNewPin(newMasterPin);
+  if (await verifyPinCredential(newMasterPin, admin.state.masterPin)) {
+    throw new Error("El PIN maestro nuevo debe ser distinto del actual.");
+  }
+  for (const profile of admin.state.profiles) {
+    if (await verifyPinCredential(newMasterPin, profile.pin)) {
+      throw new Error("El PIN maestro no puede coincidir con el PIN de un integrante.");
+    }
+  }
+  return { rotated: true, state: { ...admin.state,
+    masterPin: await createPinCredential(newMasterPin), masterGuard: resetGuard(),
+    masterPinUpdatedAt: new Date(now).toISOString() } };
+}
+export async function removeFamilyProfileFromState(state, profileId, masterPin, now = Date.now()) {
+  const admin = await authenticateFamilyAdmin(state, masterPin, now);
+  if (!admin.authenticated) return { removed: false, reason: admin.reason, state: admin.state, retryAt: admin.retryAt || null };
+  if (profileId === "owner") throw new Error("El perfil principal no se puede eliminar.");
+  if (!admin.state.profiles.some(profile => profile.id === profileId)) {
+    throw new Error("El perfil solicitado no existe.");
+  }
+  return { removed: true, state: { ...admin.state,
+    profiles: admin.state.profiles.filter(profile => profile.id !== profileId) } };
 }
 export const FAMILY_PIN_POLICY = Object.freeze({
   version: VERSION, iterations: ITERATIONS, digits: 6, maxFailedAttempts: 5,
