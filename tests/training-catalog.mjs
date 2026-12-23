@@ -1,0 +1,147 @@
+import assert from "node:assert/strict";
+import {
+  EXERCISE_CATALOG, EQUIPMENT, EQUIPMENT_PRESETS, TRAINING_PATTERNS,
+  getExercise, filterCatalog, substitutionsFor, prescribeExercise,
+  buildTrainingSession, suggestLoad, weeklyMuscleVolume,
+} from "../training-catalog.mjs";
+import { trainingTodayMarkup, trainingSessionMarkup } from "../training-ui.mjs";
+
+// Integridad del catálogo: decenas de ejercicios, todos completos.
+assert.ok(EXERCISE_CATALOG.length >= 40 && EXERCISE_CATALOG.length <= 80,
+  "catalog must be dozens of exercises, not hundreds");
+const ids = EXERCISE_CATALOG.map((item) => item.id);
+assert.equal(new Set(ids).size, ids.length, "exercise ids must be unique");
+for (const item of EXERCISE_CATALOG) {
+  assert.ok(item.name && TRAINING_PATTERNS[item.pattern], `${item.id} needs name and valid pattern`);
+  assert.ok(item.primaryMuscles.length >= 1, `${item.id} needs primary muscles`);
+  assert.ok(item.equipment.length >= 1 && item.equipment.every((eq) => EQUIPMENT[eq]),
+    `${item.id} equipment must be declared and known`);
+  assert.ok(["gimnasio", "casa_o_gimnasio"].includes(item.environment), `${item.id} environment`);
+  assert.ok(item.technique.length >= 3, `${item.id} needs biomechanical cues`);
+  assert.ok(item.commonMistakes.length >= 1, `${item.id} needs common mistakes`);
+  assert.ok(item.rangeOfMotion.length > 10, `${item.id} needs range of motion`);
+  assert.ok(item.substitutions.length >= 1, `${item.id} needs substitutions`);
+  for (const subId of item.substitutions) {
+    const sub = getExercise(subId);
+    assert.ok(sub && sub.pattern === item.pattern, `${item.id} substitution ${subId} must share pattern`);
+  }
+}
+for (const pattern of Object.keys(TRAINING_PATTERNS)) {
+  assert.ok(EXERCISE_CATALOG.some((item) => item.pattern === pattern), `pattern ${pattern} must be covered`);
+}
+
+// Filtro por aparatos: casa sin equipo no ve barra/máquina/polea.
+const bodyweight = filterCatalog({ setup: { preset: "peso_corporal" } });
+assert.ok(bodyweight.length >= 10, "bodyweight preset must still offer a real catalog");
+assert.ok(bodyweight.every((item) => item.equipment.includes("peso_corporal")),
+  "bodyweight filter must not leak gym equipment");
+const dumbbells = filterCatalog({ setup: { preset: "casa_mancuernas" } });
+assert.ok(dumbbells.some((item) => item.id === "press-pecho-mancuernas"));
+assert.ok(!dumbbells.some((item) => item.id === "press-banca-barra"));
+const gym = filterCatalog({ setup: { preset: "gimnasio" } });
+assert.equal(gym.length, EXERCISE_CATALOG.length, "full gym sees the whole catalog");
+for (const preset of Object.values(EQUIPMENT_PRESETS)) {
+  const session = buildTrainingSession({ setup: { preset: preset.id }, focus: "cuerpo_completo" });
+  assert.ok(session.items.length >= 5, `${preset.id} full-body session must be buildable`);
+  for (const item of session.items) {
+    assert.ok(item.exercise.equipment.some((eq) => preset.equipment.includes(eq)),
+      `${preset.id} session leaked ${item.exercise.id}`);
+    assert.ok(item.substitutions.every((id) => getExercise(id).pattern === item.exercise.pattern));
+  }
+}
+assert.ok(substitutionsFor("press-banca-barra", { preset: "peso_corporal" })
+  .every((item) => item.equipment.includes("peso_corporal")));
+
+// Prescripción por objetivo coherente con las reglas citadas.
+const bench = getExercise("press-banca-barra");
+const strength = prescribeExercise(bench, { goal: "fuerza", level: "intermedio" });
+assert.ok(strength.sets >= 2 && strength.sets <= 3 && strength.reps[1] <= 6, "strength: 2-3 heavy sets");
+assert.ok(strength.ruleIds.includes("training-strength-load"));
+const hypertrophy = prescribeExercise(bench, { goal: "hipertrofia", level: "intermedio" });
+assert.equal(hypertrophy.sets, 3);
+assert.deepEqual([...hypertrophy.reps], [6, 12]);
+assert.ok(hypertrophy.rir[0] >= 1 && hypertrophy.rir[1] <= 3);
+const beginner = prescribeExercise(bench, { goal: "hipertrofia", level: "principiante" });
+assert.equal(beginner.sets, 2, "beginners start with less volume");
+const power = prescribeExercise(getExercise("salto-vertical"), { goal: "potencia" });
+assert.ok(power.reps[1] <= 5 && power.restSeconds >= 120, "power: few fast reps, full rest");
+for (const rx of [strength, hypertrophy, beginner, power]) {
+  assert.ok(rx.rules.length === rx.ruleIds.length && rx.rules.every((item) => item.sources.length >= 1),
+    "every prescription must carry cited rules");
+}
+
+// Peso sugerido: sin historial no se inventa; con historial, doble progresión.
+const noHistory = suggestLoad(bench, { records: [], prescription: hypertrophy });
+assert.equal(noHistory.loadKg, null);
+assert.match(noHistory.message, /No inventamos un peso inicial/);
+const record = (sets, profileId = "owner", daysAgo = 2) => ({
+  id: `r-${Math.random()}`, kind: "ejercicio", profileId,
+  createdAt: new Date(Date.now() - daysAgo * 86400000).toISOString(),
+  data: { exerciseSets: [{ exerciseId: bench.id, name: bench.name, sets }] },
+});
+const topped = suggestLoad(bench, {
+  records: [record([{ load: 60, reps: 12, rir: 1 }, { load: 60, reps: 12, rir: 2 }, { load: 60, reps: 12, rir: 1 }])],
+  prescription: hypertrophy,
+});
+assert.equal(topped.status, "subir_carga");
+assert.equal(topped.loadKg, 62.5, "minimum increment after topping the rep range");
+assert.equal(topped.targetReps, 6);
+const mid = suggestLoad(bench, {
+  records: [record([{ load: 60, reps: 9, rir: 2 }, { load: 60, reps: 8, rir: 1 }])],
+  prescription: hypertrophy,
+});
+assert.equal(mid.status, "mantener_carga");
+assert.equal(mid.loadKg, 60);
+assert.equal(mid.targetReps, 10);
+const failed = suggestLoad(bench, {
+  records: [record([{ load: 60, reps: 4, rir: 0 }])],
+  prescription: hypertrophy,
+});
+assert.equal(failed.status, "bajar_carga");
+assert.ok(failed.loadKg < 60);
+// Aislamiento: el historial de otro perfil no sugiere peso.
+const foreign = suggestLoad(bench, {
+  records: [record([{ load: 100, reps: 12, rir: 2 }], "otro-perfil")],
+  prescription: hypertrophy, profileId: "owner",
+});
+assert.equal(foreign.loadKg, null, "another profile's history must not leak");
+// Peso corporal: progresa por repeticiones o variante, sin kg inventados.
+const pushups = getExercise("flexiones");
+const bw = suggestLoad(pushups, {
+  records: [{
+    id: "bw", kind: "ejercicio", profileId: "owner", createdAt: new Date().toISOString(),
+    data: { exerciseSets: [{ exerciseId: "flexiones", name: "Flexiones", sets: [{ load: null, reps: 15, rir: 2 }] }] },
+  }],
+  prescription: prescribeExercise(pushups, { goal: "salud" }),
+});
+assert.equal(bw.loadKg, null);
+assert.equal(bw.status, "progresar_variante");
+
+// Volumen semanal: directo 1, indirecto 0.5, solo perfil activo y 7 días.
+const volume = weeklyMuscleVolume({
+  records: [
+    record([{ load: 60, reps: 10, rir: 2 }, { load: 60, reps: 10, rir: 2 }, { load: 60, reps: 9, rir: 1 }]),
+    record([{ load: 60, reps: 10, rir: 2 }], "otro-perfil"),
+    record([{ load: 60, reps: 10, rir: 2 }], "owner", 30),
+  ],
+  profileId: "owner",
+});
+assert.equal(volume.recorded.pectoral, 3, "primary muscle counts full sets");
+assert.equal(volume.recorded["tríceps"], 1.5, "secondary muscle counts half sets");
+assert.ok(volume.ruleIds.includes("training-hypertrophy-volume"));
+
+// UI: sesión clara, técnica plegada, por qué con fuente, sin saturar.
+const esc = (value) => String(value).replace(/[&<>"']/g, (ch) =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+assert.match(trainingTodayMarkup(esc), /Sesión de hoy/);
+const session = buildTrainingSession({
+  setup: { preset: "casa_mancuernas" }, focus: "pierna", goal: "hipertrofia", level: "intermedio",
+});
+const markup = trainingSessionMarkup(session, esc);
+assert.match(markup, /Técnica y errores comunes/);
+assert.match(markup, /Por qué/);
+assert.match(markup, /data-training-done/);
+assert.ok(session.items.every((item) => item.exercise.equipment.some((eq) =>
+  EQUIPMENT_PRESETS.casa_mancuernas.equipment.includes(eq))));
+
+console.log(`training-catalog ok: ${EXERCISE_CATALOG.length} ejercicios`);
