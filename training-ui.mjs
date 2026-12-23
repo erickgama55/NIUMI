@@ -44,10 +44,30 @@ const options = (items, selected, esc) => items.map(([value, label]) =>
 
 const isIsometric = (item) => item.exercise.measure === "seconds";
 
+// RIR explicado en lenguaje llano: un principiante no tiene por qué saber
+// la sigla. Visible al inicio de la sección; escala y fuente plegadas.
+export function rirExplainerMarkup(esc) {
+  return `<div class="training-rir-explainer">
+    <p><b>RIR = repeticiones que te quedaban en reserva</b> al terminar la serie. RIR 3 = podías hacer 3 más con buena técnica; RIR 0 = no salía ni una más. No necesitas llegar al fallo.</p>
+    <details class="scientific-why"><summary>¿Qué es RIR?</summary>
+      <ul class="training-rir-scale">
+        <li><b>RIR 0</b> — al fallo: no salía ni una repetición más.</li>
+        <li><b>RIR 1</b> — muy duro: te quedaba 1.</li>
+        <li><b>RIR 2</b> — duro: te quedaban 2.</li>
+        <li><b>RIR 3</b> — moderado: te quedaban 3.</li>
+        <li><b>RIR 4 o más</b> — fácil: te sobraban repeticiones.</li>
+      </ul>
+      <p>Se usa para ajustar el esfuerzo sin obligarte a fallar: terminar la serie sabiendo que aún podías unas pocas más, con buena técnica.</p>
+      ${scientificWhyMarkup(["training-effort-rir"], esc)}
+    </details>
+  </div>`;
+}
+
 export function trainingTodayMarkup(esc) {
   return `<article class="module-card training-today" id="trainingToday">
     <h3>Sesión de hoy</h3>
     <p>Ejercicios según tu equipo y objetivo, con técnica plegada y peso sugerido desde tu historial. Nada se registra hasta que marques series hechas y guardes.</p>
+    ${rirExplainerMarkup(esc)}
     <div class="form-grid">
       <div class="field"><label for="trainingPreset">Equipo disponible</label>
         <select id="trainingPreset">${options(Object.values(EQUIPMENT_PRESETS).map((item) => [item.id, item.label]), "gimnasio", esc)}</select></div>
@@ -77,8 +97,8 @@ function setRows(item, esc) {
   const { exercise, prescription, suggestion } = item;
   return Array.from({ length: prescription.sets }, (_, index) => {
     const done = `<label class="training-set-done"><input type="checkbox" data-training-done aria-label="Serie ${index + 1} de ${esc(exercise.name)} hecha"> ${index + 1}</label>`;
-    const rir = `<label>RIR <input type="number" min="0" max="10" step="1" inputmode="numeric" data-training-rir
-        value="${prescription.rir[0]}" aria-label="Repeticiones en reserva serie ${index + 1} ${esc(exercise.name)}"></label>`;
+    const rir = `<label>Te quedaban (RIR) <input type="number" min="0" max="10" step="1" inputmode="numeric" data-training-rir
+        value="${prescription.rir[0]}" aria-label="Repeticiones que te quedaban en reserva (RIR), serie ${index + 1} ${esc(exercise.name)}"></label>`;
     if (isIsometric(item)) {
       const target = suggestion.targetSeconds ?? prescription.seconds?.[0] ?? 20;
       return `
@@ -127,7 +147,7 @@ function exerciseCard(item, index, esc, total = 0) {
       <small>${esc(TRAINING_PATTERNS[exercise.pattern])} · ${esc(exercise.primaryMuscles.join(", "))} · ${exercise.equipment.map((id) => esc(EQUIPMENT[id] || id)).join(" / ")}</small></div>
       <span class="pill">${dose}</span>
     </div>
-    <p>${loadLine} · ${objective} · esfuerzo RIR ${prescription.rir[0]}–${prescription.rir[1]} · descanso ${prescription.restSeconds} s</p>
+    <p>${loadLine} · ${objective} · deja ${prescription.rir[0]}–${prescription.rir[1]} en reserva (RIR ${prescription.rir[0]}–${prescription.rir[1]}) · descanso ${prescription.restSeconds} s</p>
     <p class="muted">${esc(suggestion.message)}</p>
     <div class="btn-row training-superset-row">
       <button class="btn btn-outline training-superset-btn" type="button" data-training-superset
@@ -386,11 +406,11 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
       <p class="training-current-eyebrow">${resting ? "Siguiente serie" : "Serie actual"} · ${step.position} de ${step.totalSteps} pasos</p>
       <p class="training-current-name">${esc(item.exercise.name)}</p>
       <p class="training-current-set">Serie ${step.setIndex + 1} de ${step.totalSets}</p>
-      <p class="training-current-target">${target}${rirValue !== "" && rirValue != null ? ` · RIR ${esc(rirValue)}` : ""}</p>
+      <p class="training-current-target">${target}${rirValue !== "" && rirValue != null ? ` · deja ${esc(rirValue)} en reserva (RIR ${esc(rirValue)})` : ""}</p>
       ${supersetLine}
       <div class="training-current-steppers">
         ${iso ? stepper("seconds", "Segundos", 5) : `${item.exercise.loadType === "peso_corporal" && !loadValue ? "" : stepper("load", "Peso", 2.5)}${stepper("reps", "Reps", 1)}`}
-        ${stepper("rir", "RIR", 1)}
+        ${stepper("rir", "Te quedaban (RIR)", 1)}
       </div>
       ${iso
         ? `<button class="btn btn-gold training-current-done" type="button" data-current-start>Iniciar serie por tiempo</button>`
