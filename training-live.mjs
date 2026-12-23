@@ -81,6 +81,16 @@ export function isTimerFinished(timer, now = Date.now()) {
   return Boolean(timer) && !timer.paused && remainingSeconds(timer, now) <= 0;
 }
 
+// Fracción restante para el anillo de descanso/trabajo: 1 al inicio y 0 al
+// terminar. Se deriva del mismo remainingSeconds() basado en endsAt, así el
+// anillo también es correcto al volver de segundo plano sin contar ticks.
+// Si la duración total es 0 o inválida devuelve 0 (anillo vacío), nunca NaN.
+export function timerProgressFraction(timer, now = Date.now()) {
+  const total = Number(timer?.durationSeconds) || 0;
+  if (!timer || total <= 0) return 0;
+  return clamp(remainingSeconds(timer, now) / total, 0, 1);
+}
+
 // Ajuste ±15 s (o cualquier delta): mueve endsAt, nunca baja de 0.
 // En pausa ajusta el restante guardado.
 export function adjustTimer(timer, deltaSeconds, now = Date.now()) {
@@ -252,6 +262,24 @@ export function buildLiveSequence(items, pairs = []) {
 export function nextPendingStep(sequence, doneKeys) {
   const done = doneKeys instanceof Set ? doneKeys : new Set(doneKeys || []);
   return (sequence || []).find((step) => !done.has(step.key || stepKey(step.slot, step.setIndex))) || null;
+}
+
+// Serie actual de la sesión en vivo grande: el primer paso pendiente de la
+// secuencia (en superserie alterna A1, B1, A2, B2…), con su posición en la
+// secuencia y el total de series del ejercicio. Devuelve null si no queda
+// ninguna serie por hacer.
+export function currentLiveStep(items, pairs = [], doneKeys = []) {
+  const sequence = buildLiveSequence(items, pairs);
+  const step = nextPendingStep(sequence, doneKeys);
+  if (!step) return null;
+  const item = (items || []).find((candidate, index) => itemSlot(candidate, index) === step.slot);
+  return Object.freeze({
+    ...step,
+    position: sequence.indexOf(step) + 1,
+    totalSteps: sequence.length,
+    totalSets: item ? itemSets(item) : step.setIndex + 1,
+    partnerSlot: supersetPartner(pairs, step.slot),
+  });
 }
 
 // --- Persistencia por perfil ----------------------------------------------

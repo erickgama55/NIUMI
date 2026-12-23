@@ -17,10 +17,11 @@ import {
   buildTrainingSession, getExercise, prescribeExercise, suggestLoad,
 } from "./training-catalog.mjs";
 import {
-  adjustTimer, buildLiveSequence, createLiveTimer, elapsedWorkSeconds,
-  formatClock, isTimerFinished, liveTimerStorageKey, nextPendingStep,
-  parseLiveTimer, pauseTimer, remainingSeconds, resumeTimer,
-  serializeLiveTimer, stepKey, supersetPartner, toggleSuperset,
+  adjustTimer, buildLiveSequence, createLiveTimer, currentLiveStep,
+  elapsedWorkSeconds, formatClock, isTimerFinished, liveTimerStorageKey,
+  nextPendingStep, parseLiveTimer, pauseTimer, remainingSeconds,
+  resumeTimer, serializeLiveTimer, stepKey, supersetPartner,
+  timerProgressFraction, toggleSuperset,
 } from "./training-live.mjs";
 import { scientificWhyMarkup } from "./scientific-ui.mjs";
 import { buildDailyThread } from "./daily-thread.mjs";
@@ -58,6 +59,7 @@ export function trainingTodayMarkup(esc) {
         <select id="trainingLevel">${options(LEVELS, "principiante", esc)}</select></div>
     </div>
     <p class="notice warn" id="trainingInjuryNotice" role="status" hidden></p>
+    <div id="trainingCurrentHost" class="training-current-host"></div>
     <div id="trainingLiveHost" class="training-live-host" aria-live="polite"></div>
     <p class="muted training-live-note">Temporizador en vivo: al marcar una serie hecha empieza tu descanso. En iPhone el aviso suena/vibra con la app abierta; si bloqueas el teléfono, al volver el tiempo restante estará correcto, pero no hay aviso en pantalla bloqueada.</p>
     <div id="trainingSessionHost" class="list-stack"><div class="empty-inline">Preparando tu sesión…</div></div>
@@ -179,6 +181,7 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
   if (!host || host.dataset.bound) return;
   host.dataset.bound = "1";
   const liveHost = document.querySelector("#trainingLiveHost");
+  const currentHost = document.querySelector("#trainingCurrentHost");
   const presetEl = document.querySelector("#trainingPreset");
   const focusEl = document.querySelector("#trainingFocus");
   const goalEl = document.querySelector("#trainingGoal");
@@ -237,10 +240,10 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
   const stopTicking = () => {
     if (tickId != null) { clearInterval(tickId); tickId = null; }
   };
-  const showLiveMessage = (text) => {
+  const showLiveMessage = (text, { finished = false } = {}) => {
     stopTicking();
     if (liveHost) {
-      liveHost.innerHTML = `<div class="training-live training-live-message" role="status"><p>${esc(text)}</p></div>`;
+      liveHost.innerHTML = `<div class="training-live training-live-message${finished ? " training-live-finished" : ""}" role="status">${finished ? `<p class="training-live-finished-mark" aria-hidden="true">✓</p>` : ""}<p>${esc(text)}</p></div>`;
     }
   };
   const clearLive = () => {
@@ -258,10 +261,21 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
     const nextLine = liveTimer.nextLabel
       ? `<p class="training-live-next">${isRest ? "Siguiente" : "Objetivo"}: ${esc(liveTimer.nextLabel)}${liveTimer.suggestionText ? ` · ${esc(liveTimer.suggestionText)}` : ""}</p>`
       : "";
-    liveHost.innerHTML = `<div class="training-live training-live-${liveTimer.kind}">
+    const fraction = timerProgressFraction(liveTimer, Date.now());
+    const circumference = 2 * Math.PI * 84;
+    liveHost.innerHTML = `<div class="training-live training-live-big training-live-${liveTimer.kind}">
       <p class="training-live-label">${esc(liveTimer.label || kindLabel)}${liveTimer.paused ? " · Pausado" : ""}</p>
-      <p class="training-live-clock" role="timer" aria-live="off" data-live-clock
-        aria-label="Quedan ${remaining} segundos de ${kindLabel.toLowerCase()}">${formatClock(remaining)}</p>
+      <div class="training-live-ring-wrap">
+        <svg class="training-live-ring" viewBox="0 0 200 200" aria-hidden="true" focusable="false">
+          <circle class="training-live-ring-track" cx="100" cy="100" r="84"></circle>
+          <circle class="training-live-ring-progress" cx="100" cy="100" r="84"
+            data-live-ring data-circumference="${circumference.toFixed(2)}"
+            stroke-dasharray="${circumference.toFixed(2)}"
+            stroke-dashoffset="${(circumference * (1 - fraction)).toFixed(2)}"></circle>
+        </svg>
+        <p class="training-live-clock" role="timer" aria-live="off" data-live-clock
+          aria-label="Quedan ${remaining} segundos de ${kindLabel.toLowerCase()}">${formatClock(remaining)}</p>
+      </div>
       ${nextLine}
       <div class="training-live-actions">
         <button class="btn btn-outline" type="button" data-live-action="minus" aria-label="Restar 15 segundos">−15 s</button>
@@ -288,6 +302,12 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
       clock.textContent = formatClock(remaining);
       clock.setAttribute("aria-label",
         `Quedan ${remaining} segundos de ${liveTimer.kind === "rest" ? "descanso" : "trabajo"}`);
+      const ring = liveHost?.querySelector("[data-live-ring]");
+      if (ring) {
+        const circumference = Number(ring.dataset.circumference) || 0;
+        ring.style.strokeDashoffset =
+          String(circumference * (1 - timerProgressFraction(liveTimer, Date.now())));
+      }
     } else {
       renderLiveTimer();
     }
@@ -325,6 +345,59 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
     return item ? `${item.exercise.name} · serie ${step.setIndex + 1}` : `Serie ${step.setIndex + 1}`;
   };
 
+  // Serie actual grande: se deriva de la secuencia viva (en superserie
+  // alterna) y de las series marcadas en el DOM. Sus controles de pulgar
+  // escriben en los mismos inputs de la fila, así guardar no cambia.
+  const currentRow = (step) => host
+    .querySelector(`[data-training-slot="${step.slot}"]`)
+    ?.querySelectorAll(".training-set-row")[step.setIndex] || null;
+  const renderCurrentSet = () => {
+    if (!currentHost || !session) return;
+    const step = currentLiveStep(session.items, supersetPairs, doneKeys());
+    if (!step) {
+      currentHost.innerHTML = `<div class="training-current training-current-complete">
+        <p class="training-current-eyebrow">Sesión</p>
+        <p class="training-current-name">Todas las series están marcadas</p>
+        <p class="training-current-target">Guárdalas cuando quieras con el botón de abajo.</p>
+      </div>`;
+      return;
+    }
+    const item = session.items[step.slot];
+    const row = currentRow(step);
+    const iso = isIsometric(item);
+    const resting = liveTimer?.kind === "rest";
+    const loadValue = row?.querySelector("[data-training-load]")?.value;
+    const repsValue = row?.querySelector("[data-training-reps]")?.value;
+    const secondsValue = row?.querySelector("[data-training-seconds]")?.value;
+    const rirValue = row?.querySelector("[data-training-rir]")?.value;
+    const target = iso
+      ? `${esc(secondsValue || item.suggestion.targetSeconds || item.prescription.seconds[0])} segundos`
+      : `${loadValue ? `${esc(loadValue)} ${esc(item.exercise.loadLabel)} · ` : ""}${esc(repsValue || item.suggestion.targetReps || item.prescription.reps[0])} reps`;
+    const partner = step.partnerSlot != null ? session.items[step.partnerSlot] : null;
+    const supersetLine = partner
+      ? `<p class="training-current-superset">Superserie con ${esc(partner.exercise.name)}: sin descanso entre ejercicios, descanso al completar la ronda.</p>`
+      : "";
+    const stepper = (field, label, stepSize) => `<div class="training-current-stepper">
+        <span>${label}</span>
+        <button type="button" data-current-adjust="${field}" data-current-delta="${-stepSize}" aria-label="Bajar ${label.toLowerCase()}">−</button>
+        <button type="button" data-current-adjust="${field}" data-current-delta="${stepSize}" aria-label="Subir ${label.toLowerCase()}">+</button>
+      </div>`;
+    currentHost.innerHTML = `<div class="training-current" data-current-slot="${step.slot}" data-current-set="${step.setIndex}">
+      <p class="training-current-eyebrow">${resting ? "Siguiente serie" : "Serie actual"} · ${step.position} de ${step.totalSteps} pasos</p>
+      <p class="training-current-name">${esc(item.exercise.name)}</p>
+      <p class="training-current-set">Serie ${step.setIndex + 1} de ${step.totalSets}</p>
+      <p class="training-current-target">${target}${rirValue !== "" && rirValue != null ? ` · RIR ${esc(rirValue)}` : ""}</p>
+      ${supersetLine}
+      <div class="training-current-steppers">
+        ${iso ? stepper("seconds", "Segundos", 5) : `${item.exercise.loadType === "peso_corporal" && !loadValue ? "" : stepper("load", "Peso", 2.5)}${stepper("reps", "Reps", 1)}`}
+        ${stepper("rir", "RIR", 1)}
+      </div>
+      ${iso
+        ? `<button class="btn btn-gold training-current-done" type="button" data-current-start>Iniciar serie por tiempo</button>`
+        : `<button class="btn btn-gold training-current-done" type="button" data-current-done>Marcar serie hecha</button>`}
+    </div>`;
+  };
+
   // Tras completar una serie: descanso, «sin descanso» en superserie, o fin.
   const afterSetDone = (slot, setIndex) => {
     if (!session) return;
@@ -336,7 +409,7 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
     const next = nextPendingStep(after, done) || nextPendingStep(sequence, done);
     if (!next) {
       clearLive();
-      showLiveMessage("Sesión completa: todas las series están marcadas. Guárdalas cuando quieras.");
+      showLiveMessage("Sesión completa: todas las series están marcadas. Guárdalas cuando quieras.", { finished: true });
       return;
     }
     if (current && current.restAfterSeconds <= 0) {
@@ -378,15 +451,17 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
         const doneBox = row.querySelector("[data-training-done]");
         if (doneBox) doneBox.checked = true;
         afterSetDone(timer.slot, timer.setIndex);
+        renderCurrentSet();
       } else {
-        showLiveMessage(`Trabajo terminado: ${actual} segundos. Marca la serie hecha para registrarla.`);
+        showLiveMessage(`Trabajo terminado: ${actual} segundos. Marca la serie hecha para registrarla.`, { finished: true });
       }
       return;
     }
     const nextText = timer.nextLabel
       ? `A por: ${timer.nextLabel}${timer.suggestionText ? ` · ${timer.suggestionText}` : ""}`
       : "A por la siguiente serie.";
-    showLiveMessage(skipped ? nextText : `Descanso terminado. ${nextText}`);
+    showLiveMessage(skipped ? nextText : `Descanso terminado. ${nextText}`, { finished: !skipped });
+    renderCurrentSet();
   }
 
   // Botones del temporizador (delegación: el host se re-renderiza).
@@ -417,6 +492,7 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
     } else if (action === "stop") {
       finishTimer({});
     }
+    renderCurrentSet();
   });
 
   // --- Superseries: agrupar/desagrupar sin re-renderizar la sesión, para no
@@ -445,6 +521,42 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
     });
   };
 
+  // Controles de pulgar de la serie actual grande.
+  currentHost?.addEventListener("click", (event) => {
+    if (!session) return;
+    const step = currentLiveStep(session.items, supersetPairs, doneKeys());
+    if (!step) return;
+    const row = currentRow(step);
+    if (!row) return;
+    const adjust = event.target.closest("[data-current-adjust]");
+    if (adjust) {
+      const field = adjust.dataset.currentAdjust;
+      const input = row.querySelector(`[data-training-${field}]`);
+      if (!input) return;
+      const delta = Number(adjust.dataset.currentDelta) || 0;
+      const current = Number(input.value);
+      const base = Number.isFinite(current) ? current : 0;
+      const min = field === "rir" || field === "load" ? 0 : 1;
+      const max = field === "rir" ? 10 : Infinity;
+      input.value = String(Math.min(max, Math.max(min, Math.round((base + delta) * 10) / 10)));
+      renderCurrentSet();
+      return;
+    }
+    if (event.target.closest("[data-current-start]")) {
+      row.querySelector("[data-training-live-start]")?.click();
+      return;
+    }
+    if (event.target.closest("[data-current-done]")) {
+      const box = row.querySelector("[data-training-done]");
+      if (box && !box.checked) {
+        box.checked = true;
+        ensureAudio();
+        afterSetDone(step.slot, step.setIndex);
+        renderCurrentSet();
+      }
+    }
+  });
+
   host.addEventListener("click", (event) => {
     const supersetButton = event.target.closest("[data-training-superset]");
     if (supersetButton && session) {
@@ -456,6 +568,7 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
         supersetPairs = toggleSuperset(supersetPairs, slot, slot + 1);
       }
       updateSupersetDom();
+      renderCurrentSet();
       return;
     }
     const startButton = event.target.closest("[data-training-live-start]");
@@ -497,10 +610,12 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
     if (setIndex < 0) return;
     if (!box.checked) {
       if (liveTimer?.sourceKey === stepKey(slot, setIndex)) clearLive();
+      renderCurrentSet();
       return;
     }
     ensureAudio();
     afterSetDone(slot, setIndex);
+    renderCurrentSet();
   });
 
   const render = async ({ resetLive = false } = {}) => {
@@ -521,6 +636,7 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
     });
     host.innerHTML = trainingSessionMarkup(session, esc, muscleMap);
     updateSupersetDom();
+    renderCurrentSet();
   };
   const bindSubstitutes = () => {
     host.querySelectorAll("[data-training-substitute]").forEach((select) => {
@@ -552,6 +668,7 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
     });
     host.innerHTML = trainingSessionMarkup(session, esc, muscleMap);
     updateSupersetDom();
+    renderCurrentSet();
     bindSubstitutes();
   };
 
@@ -641,6 +758,7 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
     }
     liveTimer = restored;
     renderLiveTimer();
+    renderCurrentSet();
     if (!restored.paused) startTicking();
   };
 

@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import {
-  adjustTimer, buildLiveSequence, createLiveTimer, elapsedWorkSeconds,
-  formatClock, isTimerFinished, liveTimerStorageKey, nextPendingStep,
-  parseLiveTimer, pauseTimer, remainingSeconds, restSecondsForPrescription,
-  resumeTimer, serializeLiveTimer, supersetPartner, toggleSuperset,
+  adjustTimer, buildLiveSequence, createLiveTimer, currentLiveStep,
+  elapsedWorkSeconds, formatClock, isTimerFinished, liveTimerStorageKey,
+  nextPendingStep, parseLiveTimer, pauseTimer, remainingSeconds,
+  restSecondsForPrescription, resumeTimer, serializeLiveTimer,
+  supersetPartner, timerProgressFraction, toggleSuperset,
 } from "../training-live.mjs";
 import {
   getExercise, prescribeExercise, suggestLoad, weeklyMuscleVolume,
@@ -114,6 +115,31 @@ assert.equal(nextPendingStep(supersetSequence, new Set(["0:0"])).key, "1:0",
 assert.equal(nextPendingStep(supersetSequence,
   supersetSequence.map((step) => step.key)), null, "all done means no next step");
 
+// Serie actual grande: se deriva de la secuencia y en superserie alterna.
+const current0 = currentLiveStep(items, [[0, 1]], []);
+assert.equal(current0.key, "0:0");
+assert.equal(current0.position, 1);
+assert.equal(current0.totalSteps, 8);
+assert.equal(current0.totalSets, 3);
+assert.equal(current0.partnerSlot, 1);
+assert.equal(currentLiveStep(items, [[0, 1]], ["0:0"]).key, "1:0",
+  "current set inside a superset round is the partner exercise");
+assert.equal(currentLiveStep(items, [[0, 1]], ["0:0", "1:0"]).key, "0:1",
+  "after the round, current set returns to A set 2");
+assert.equal(currentLiveStep(items, [], plainSequence.map((step) => step.key)), null,
+  "no pending set means no current set");
+
+// Anillo de descanso: fracción restante desde endsAt, sin ticks.
+assert.equal(timerProgressFraction(rest, T0), 1, "ring starts full");
+assert.equal(timerProgressFraction(rest, T0 + 45_000), 0.5, "ring is half at half time");
+assert.equal(timerProgressFraction(rest, T0 + 90_000), 0, "ring empties at the end");
+assert.equal(timerProgressFraction(rest, T0 + 600_000), 0, "ring never goes negative");
+assert.equal(timerProgressFraction(paused, T0 + 3_600_000), 80 / 90,
+  "paused ring keeps the stored remainder");
+assert.equal(timerProgressFraction(null, T0), 0);
+assert.equal(timerProgressFraction(createLiveTimer({ durationSeconds: 0, now: T0 }), T0), 0,
+  "zero duration ring is empty, never NaN");
+
 // Isométricos en el catálogo: medida, rangos por nivel y ejercicios nuevos.
 const plank = getExercise("plancha");
 assert.equal(plank.measure, "seconds");
@@ -193,6 +219,8 @@ assert.equal(parseLiveTimer(null, "owner"), null);
 const todayMarkup = trainingTodayMarkup(esc);
 assert.match(todayMarkup, /id="trainingLiveHost"[^>]*aria-live="polite"/,
   "live host announces timer changes");
+assert.match(todayMarkup, /id="trainingCurrentHost"/,
+  "big current set has its own host above the timer");
 assert.match(todayMarkup, /en iPhone el aviso suena\/vibra con la app abierta/i);
 assert.match(todayMarkup, /no hay aviso en pantalla bloqueada/,
   "the note must not promise a lock-screen alert");
@@ -218,6 +246,18 @@ assert.match(sessionMarkup, /data-training-superset-badge[^>]*hidden>Superserie<
 // el aviso usa AudioContext + vibración tras gesto; recalcula al volver.
 const uiSource = readFileSync(new URL("../training-ui.mjs", import.meta.url), "utf8");
 assert.match(uiSource, /role="timer"/);
+assert.match(uiSource, /aria-live="off" data-live-clock/,
+  "clock does not announce every second");
+assert.match(uiSource, /training-live-ring-progress/);
+assert.match(uiSource, /data-live-ring/);
+assert.match(uiSource, /timerProgressFraction\(liveTimer, Date\.now\(\)\)/,
+  "ring fraction derives from the timer, not ticks");
+assert.match(uiSource, /Serie actual/);
+assert.match(uiSource, /Siguiente serie/);
+assert.match(uiSource, /Marcar serie hecha/);
+assert.match(uiSource, /data-current-adjust/);
+assert.match(uiSource, /training-live-finished/,
+  "finished state is distinct beyond color");
 assert.match(uiSource, /aria-label="Quedan \$\{remaining\} segundos/);
 assert.match(uiSource, /visibilitychange/);
 assert.match(uiSource, /navigator\.vibrate/);
@@ -235,6 +275,15 @@ assert.match(appSource, /set\.seconds!=null\?set\.seconds\+"s":set\.reps/,
 // Precache offline incluye el módulo nuevo y la caché subió de versión.
 const sw = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
 assert.match(sw, /\/training-live\.mjs/, "service worker must precache training-live");
-assert.doesNotMatch(sw, /niumi-shell-v3\.3\.36-/, "cache version must be bumped");
+assert.doesNotMatch(sw, /niumi-shell-v3\.3\.41-/, "cache version must be bumped");
+const polishCss = readFileSync(new URL("../ui-polish.css", import.meta.url), "utf8");
+assert.match(polishCss, /\.training-current-name\{[^}]*clamp\(28px/,
+  "current exercise name is arm-length readable");
+assert.match(polishCss, /\.training-current-done\{[^}]*min-height:64px/,
+  "done control is thumb sized");
+assert.match(polishCss, /\.training-live-big \.training-live-actions button\{min-height:60px/,
+  "timer controls are thumb sized");
+assert.match(polishCss, /@media\(prefers-reduced-motion:reduce\)\{[\s\S]*\.training-live-ring-progress\{transition:none\}/,
+  "ring respects reduced motion");
 
 console.log("training-live ok");

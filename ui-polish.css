@@ -232,3 +232,43 @@ input[type="number"],.data-table td{font-variant-numeric:tabular-nums}
   .page{animation:none}
   .toast,.btn,.quick-grid button,.one-tap-chip{transition:none}
 }
+
+/* Sesión en vivo grande: serie actual a un brazo, controles de pulgar y
+   anillo de descanso. Estados con texto e icono, no solo color. */
+.training-current-host:empty{display:none}
+.training-current{border:2px solid var(--color-action);border-radius:var(--card-radius);padding:20px;margin:.7rem 0;background:linear-gradient(180deg,var(--color-action-bg),transparent 145%);text-align:center}
+.training-current-eyebrow{margin:0;font-size:var(--fs-caption);font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--color-muted-strong)}
+.training-current-name{margin:.35rem 0 0;font-size:clamp(28px,7vw,40px);line-height:1.08;font-weight:850;color:var(--ui-text)}
+.training-current-set{margin:.45rem 0 0;font-size:var(--fs-lead);font-weight:750}
+.training-current-target{margin:.25rem 0 0;font-size:clamp(24px,6vw,34px);line-height:1.15;font-weight:850;font-variant-numeric:tabular-nums}
+.training-current-superset{margin:.7rem auto 0;max-width:34rem;font-size:var(--fs-small);font-weight:700}
+.training-current-steppers{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:10px;margin:16px 0}
+.training-current-stepper{display:grid;grid-template-columns:1fr 56px 56px;align-items:center;gap:8px;border:1px solid var(--card-border);border-radius:14px;padding:8px;background:var(--ui-card)}
+.training-current-stepper span{font-weight:800;text-align:left;padding-left:6px}
+.training-current-stepper button{width:56px;height:56px;border:1px solid var(--card-border);border-radius:14px;background:var(--ui-bg);color:var(--ui-text);font-size:28px;font-weight:800;cursor:pointer}
+.training-current-done{width:100%;min-height:64px;font-size:19px;font-weight:850;border-radius:16px}
+.training-current-complete{border-color:var(--color-done);background:var(--color-done-bg)}
+.training-live-big{padding:20px}
+.training-live-ring-wrap{position:relative;width:min(240px,78vw);aspect-ratio:1;margin:.4rem auto}
+.training-live-ring{width:100%;height:100%;transform:rotate(-90deg)}
+.training-live-ring circle{fill:none;stroke-width:13;stroke-linecap:round}
+.training-live-ring-track{stroke:color-mix(in srgb,var(--ui-line) 72%,transparent)}
+.training-live-ring-progress{stroke:var(--color-action);transition:stroke-dashoffset .25s linear}
+.training-live-work .training-live-ring-progress{stroke:var(--color-done)}
+.training-live-big .training-live-clock{position:absolute;inset:0;display:grid;place-items:center;margin:0;font-size:clamp(52px,15vw,76px);font-variant-numeric:tabular-nums}
+.training-live-big .training-live-label{font-size:var(--fs-lead);font-weight:850}
+.training-live-big .training-live-next{font-size:var(--fs-lead);font-weight:750;line-height:1.45}
+.training-live-big .training-live-actions{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.training-live-big .training-live-actions button{min-height:60px;font-size:17px;font-weight:800;border-radius:14px}
+.training-live-finished{border:3px solid var(--color-done);background:var(--color-done-bg);padding:20px}
+.training-live-finished-mark{margin:0;font-size:44px;line-height:1;font-weight:900;color:var(--color-done)}
+.training-live-finished p:last-child{font-size:var(--fs-lead);font-weight:800}
+@media(max-width:560px){
+  .training-current{padding:16px}
+  .training-current-steppers{grid-template-columns:1fr}
+  .training-live-big .training-live-actions{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(prefers-reduced-motion:reduce){
+  .training-live-ring-progress{transition:none}
+  .training-current,.training-live-big{animation:none}
+}
