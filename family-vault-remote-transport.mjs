@@ -3,7 +3,8 @@
  *
  * This module prepares and validates opaque Firestore documents. It does not
  * perform network I/O, resolve conflicts, authorize members, or enable sync.
- * Callers must authenticate and enforce active membership in Firestore rules.
+ * Callers must authenticate, enforce active membership, and verify epoch anchor
+ * monotonicity in Firestore rules.
  */
 const VERSION = 1;
 const APPLICATION = "NIUMI-FAMILY-SYNC";
@@ -18,6 +19,11 @@ function assertProfileId(value) {
 function assertOperationId(value) {
   if (typeof value !== "string" || !/^outbox:[0-9a-f]{64}$/.test(value)) {
     throw new Error("Identificador de operación remota inválido.");
+  }
+}
+function assertEpoch(value) {
+  if (!Number.isInteger(value) || value < 1) {
+    throw new Error("Época de bóveda remota inválida.");
   }
 }
 function assertPacket(packet, profileId, operationId) {
@@ -57,11 +63,13 @@ function assertExactKeys(value, expected) {
  * Converts one already encrypted local outbox row into a remote document.
  * The operation's action, logical record ID and payload remain encrypted.
  */
-export async function createFamilyVaultRemoteEnvelope(outboxRow) {
+export async function createFamilyVaultRemoteEnvelope(outboxRow, options = {}) {
   const profileId = outboxRow?.profileId;
   const operationId = outboxRow?.opId;
+  const epoch = options?.epoch ?? outboxRow?.epoch;
   assertProfileId(profileId);
   assertOperationId(operationId);
+  assertEpoch(epoch);
   if (outboxRow.kind !== "family-outbox-v1" || outboxRow.familyEncrypted !== true) {
     throw new Error("Solo se pueden transportar operaciones familiares cifradas.");
   }
@@ -73,6 +81,7 @@ export async function createFamilyVaultRemoteEnvelope(outboxRow) {
     schemaVersion: VERSION,
     profileId,
     operationId,
+    epoch,
     familyEncrypted: true,
     packet: outboxRow.packet,
     createdAt: outboxRow.createdAt
@@ -84,17 +93,24 @@ export async function createFamilyVaultRemoteEnvelope(outboxRow) {
 }
 
 /** Validates a remote document before handing its packet to profile crypto. */
-export async function validateFamilyVaultRemoteEnvelope(documentId, data, expectedProfileId) {
+export async function validateFamilyVaultRemoteEnvelope(documentId, data, expectedProfileId, options = {}) {
   assertProfileId(expectedProfileId);
   if (typeof documentId !== "string" || !/^op_[0-9a-f]{64}$/.test(documentId) ||
       !data || typeof data !== "object" || Array.isArray(data)) {
     throw new Error("Documento remoto inválido.");
   }
   assertExactKeys(data, ["application", "schemaVersion", "profileId", "operationId",
-    "familyEncrypted", "packet", "createdAt"]);
+    "epoch", "familyEncrypted", "packet", "createdAt"]);
   if (data.application !== APPLICATION || data.schemaVersion !== VERSION ||
       data.profileId !== expectedProfileId || data.familyEncrypted !== true) {
     throw new Error("El documento remoto no pertenece al perfil o protocolo activo.");
+  }
+  assertEpoch(data.epoch);
+  if (options?.expectedEpoch !== undefined) {
+    assertEpoch(options.expectedEpoch);
+    if (data.epoch !== options.expectedEpoch) {
+      throw new Error("La época del documento remoto no coincide con la época esperada.");
+    }
   }
   assertOperationId(data.operationId);
   assertPacket(data.packet, expectedProfileId, data.operationId);
@@ -107,6 +123,7 @@ export async function validateFamilyVaultRemoteEnvelope(documentId, data, expect
   return Object.freeze({
     profileId: expectedProfileId,
     opId: data.operationId,
+    epoch: data.epoch,
     kind: "family-outbox-v1",
     familyEncrypted: true,
     packet: data.packet,
@@ -118,6 +135,7 @@ export const FAMILY_VAULT_REMOTE_PROTOCOL = Object.freeze({
   application: APPLICATION,
   version: VERSION,
   cipher: "AES-256-GCM",
+  epochAnchorRequired: true,
   maxDocumentBytes: MAX_DOCUMENT_BYTES,
   networkEnabled: false,
   firestoreRulesRequired: true,
