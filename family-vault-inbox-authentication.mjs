@@ -86,6 +86,21 @@ export async function authenticateFamilyVaultInboxRows({profileId,rows,profileKe
     seen.add(row.opId);
     const operation=await decryptFamilyProfileValue(profileId,"outbox",row.opId,row.packet,profileKey);
     assertOperation(operation,profileId);
+    if(operation.action==="upsert") {
+      // Authenticate the inner domain packet too, not only the outbox
+      // envelope: a garbage or foreign inner packet would otherwise be
+      // applied and poison the profile store (every later read fails).
+      if(operation.entity==="record") {
+        const value=await decryptFamilyProfileValue(profileId,"records",operation.id,
+          operation.payload.data.__niumiFamilyEncryptedV1,profileKey);
+        if(!value||value.id!==operation.id||value.profileId!==profileId) {
+          throw new Error("El registro remoto no coincide con su identidad cifrada interna.");
+        }
+      } else {
+        await decryptFamilyProfileValue(profileId,"preferences",operation.id,
+          operation.payload.value.packet,profileKey);
+      }
+    }
     if(activeEpoch) {
       if(operation.epochId!==activeEpoch.manifest.epochId) {
         throw new Error("La operación descifrada pertenece a una época antigua; rechazada.");
