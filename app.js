@@ -3,7 +3,8 @@ import { attachHydrationNutritionEstimate } from "./hydration-nutrition-estimate
 import { parseNaturalFoodDescription } from "./natural-food-parser.mjs";
 import { calculateNaturalFoodNutrition } from "./natural-food-nutrition.mjs";
 import { createMealNutritionCalculation, attachMealNutritionCalculation, isMealNutritionCalculationCurrent, clearStaleCalculatedTotals, pendingCalculationForEditedMeal } from "./meal-nutrition-integration.mjs";
-import { foodIdentityMatches, findCompatibleFoodCatalogEntries } from "./food-identity.mjs";
+import { foodIdentityMatches, foodIdentityMatchesForSelection, findCompatibleFoodCatalogEntries } from "./food-identity.mjs";
+import { SEED_FOOD_CATALOG, compatibleCatalogEntriesWithSeedFallback, createPersonalFoodDataFromSeed, isSeedGenericEntry } from "./seed-food-catalog.mjs";
 import { resolveFoodCatalogMemory, saveFoodCatalogMemory } from "./food-catalog-memory.mjs";
 import { parseAppleHealthExport } from "./apple-health-import.mjs";
 import { assessmentPanelMarkup, bindAssessmentPanel } from "./assessment-ui.mjs";
@@ -1065,8 +1066,10 @@ async function renderNaturalFoodReview(value,{autoCalculate=true}={}){
   };
   const savedMemories=ingredients.map(memoryFor);
   const optionsFor=(item,memory)=>{
-   const compatible=findCompatibleFoodCatalogEntries({foodId:item.id,foodName:item.name,preparation:item.identity?.preparation||"unspecified"},catalog);
-   return '<option value="">'+(compatible.length?"Selecciona una ficha compatible…":"No hay fichas compatibles en el catálogo")+"</option>"+compatible.map(food=>'<option value="'+esc(food.id)+'" '+(memory?.entry?.id===food.id?"selected":"")+'>'+esc(food.data?.food||food.food||"Alimento sin nombre")+(food.data?.brand||food.brand?' · '+esc(food.data?.brand||food.brand):"")+(food.data?.state||food.data?.preparation||food.state||food.preparation?' · '+esc(food.data?.state||food.data?.preparation||food.state||food.preparation):"")+"</option>").join("");
+   // Tu ficha personal manda; la semilla genérica solo aparece como
+   // respaldo cuando no hay personal compatible, y nunca preseleccionada.
+   const compatible=compatibleCatalogEntriesWithSeedFallback({foodId:item.id,foodName:item.name,preparation:item.identity?.preparation||"unspecified"},catalog);
+   return '<option value="">'+(compatible.length?"Selecciona una ficha compatible…":"No hay fichas compatibles en el catálogo")+"</option>"+compatible.map(food=>'<option value="'+esc(food.id)+'" '+(memory?.entry?.id===food.id?"selected":"")+'>'+esc(food.data?.food||food.food||"Alimento sin nombre")+(food.data?.brand||food.brand?' · '+esc(food.data?.brand||food.brand):"")+(food.data?.state||food.data?.preparation||food.state||food.preparation?' · '+esc(food.data?.state||food.data?.preparation||food.state||food.preparation):"")+(food.catalogSource==="seed-generic"?" · semilla genérica aprox. (editable)":"")+"</option>").join("");
   };
   const equivalenceHints=ingredients.map(item=>{if(item.quantityStatus!=="explicit"||!item.unit)return null;const resolved=resolveFoodQuantityToGrams({foodName:item.name,quantity:item.quantity,unit:item.unit,equivalences});return resolved.ok?{grams:resolved.grams,method:resolved.method}:null;});
   const controls=ingredients.map((item,index)=>{
@@ -1075,7 +1078,7 @@ async function renderNaturalFoodReview(value,{autoCalculate=true}={}){
    const weightText=hint?"Equivalencia confirmada disponible: "+esc(hint.grams)+" g en total. Puedes dejar vacío el peso manual.":"No hay equivalencia confirmada disponible. Introduce el peso real en gramos.";
    return '<div class="list-item natural-food-confirm-row" data-natural-index="'+index+'"><div class="record-copy"><b>'+esc(item.name)+'</b><small>'+quantityText+'</small><small>'+weightText+'</small>'+(memory?'<small>Ficha recordada y verificada para este perfil · '+esc(memory.memory.data.confirmedAt)+'</small>':'')+'<div class="field"><label>Ficha nutricional del catálogo</label><select class="natural-food-catalog-choice">'+optionsFor(item,memory)+'</select></div><label class="field"><input class="natural-food-remember" type="checkbox" '+(memory?"checked":"")+'> Recordar esta ficha para este perfil</label><div class="field"><label>Marca (opcional; para salchicha se toma de la ficha seleccionada)</label><input class="natural-food-brand" type="text" autocomplete="off" placeholder="Marca exacta del empaque" value="'+esc(memory?.memory.data.identity.brand||"")+'"></div><div class="field"><label>Peso consumido (g, opcional si hay equivalencia confirmada)</label><input class="natural-food-grams" type="number" min="0.1" max="100000" step="any" inputmode="decimal" placeholder="'+(hint?esc(String(hint.grams))+" g calculados":"Introduce gramos confirmados")+'"></div></div></div>';
   }).join("");
-  host.innerHTML=(rows||"")+(questions?'<p class="eyebrow">DATOS PENDIENTES</p>'+questions:"")+'<p class="field-hint">Confirma cada ingrediente con una ficha del catálogo y su peso en gramos. Puedes pedir a NIÚMI que recuerde una ficha para este perfil; se volverá a validar antes de reutilizarla.</p>'+controls+'<div class="btn-row"><button class="btn btn-gold" id="calculateNaturalFoodMeal" type="button">Calcular nutrientes confirmados</button></div><div id="naturalFoodCalculationResult" class="notice">Aún no se ha realizado el cálculo.</div>';
+  host.innerHTML=(rows||"")+(questions?'<p class="eyebrow">DATOS PENDIENTES</p>'+questions:"")+'<p class="field-hint">Confirma cada ingrediente con una ficha del catálogo y su peso en gramos. Si no tienes ficha personal, se ofrece la semilla genérica aproximada como respaldo; al recordarla se guarda como ficha personal editable de este perfil. La salchicha semilla no tiene marca y no se recuerda como identidad confirmada hasta que indiques la marca en tu ficha.</p>'+controls+'<div class="btn-row"><button class="btn btn-gold" id="calculateNaturalFoodMeal" type="button">Calcular nutrientes confirmados</button></div><div id="naturalFoodCalculationResult" class="notice">Aún no se ha realizado el cálculo.</div>';
   host.querySelectorAll(".natural-food-confirm-row").forEach(row=>{
    const select=row.querySelector(".natural-food-catalog-choice"),remember=row.querySelector(".natural-food-remember");
    select?.addEventListener("change",()=>{remember.checked=false;pendingNaturalMealAutoCalculate=true;invalidatePendingMealNutritionCalculation();});
@@ -1086,16 +1089,35 @@ async function renderNaturalFoodReview(value,{autoCalculate=true}={}){
    if(profileId!==activeProfileId||host.dataset.description!==String(value||""))return;
    const currentRecords=await allRecords(profileId);
    if(profileId!==activeProfileId||host.dataset.description!==String(value||""))return;
-   const currentCatalog=currentRecords.filter(record=>record.kind==="alimentos").map(record=>({id:record.id,data:{...record.data,id:record.id}}));
+   const personalCatalog=currentRecords.filter(record=>record.kind==="alimentos").map(record=>({id:record.id,data:{...record.data,id:record.id}}));
+   const currentCatalog=[...personalCatalog,...SEED_FOOD_CATALOG];
    const rows=[...host.querySelectorAll(".natural-food-confirm-row")];
    const selected=rows.map((row,index)=>({foodId:row.querySelector(".natural-food-catalog-choice")?.value||"",grams:row.querySelector(".natural-food-grams")?.value,quantity:ingredients[index]?.quantity??undefined,unit:ingredients[index]?.unit??undefined,brand:row.querySelector(".natural-food-brand")?.value.trim()||currentCatalog.find(entry=>entry.id===row.querySelector(".natural-food-catalog-choice")?.value)?.data?.brand||"",preparation:ingredients[index]?.identity?.preparation||"unspecified",foodName:ingredients[index]?.name||""}));
    const output=$("#naturalFoodCalculationResult");if(!output)return;
-   const identityErrors=selected.map((item,index)=>{const record=currentCatalog.find(entry=>entry.id===item.foodId);if(!record)return ingredients[index]?.name+" necesita una ficha compatible.";return foodIdentityMatches({foodId:ingredients[index]?.id,foodName:item.foodName,brand:item.brand,preparation:item.preparation},record.data)?null:ingredients[index]?.name+" no coincide con el alimento, la marca o la preparación de la ficha seleccionada.";}).filter(Boolean);
+   const identityErrors=selected.map((item,index)=>{const record=currentCatalog.find(entry=>entry.id===item.foodId);if(!record)return ingredients[index]?.name+" necesita una ficha compatible.";return foodIdentityMatchesForSelection({foodId:ingredients[index]?.id,foodName:item.foodName,brand:item.brand,preparation:item.preparation},record.data)?null:ingredients[index]?.name+" no coincide con el alimento, la marca o la preparación de la ficha seleccionada.";}).filter(Boolean);
    if(identityErrors.length){output.textContent="Confirma la identidad antes de calcular: "+identityErrors.join(" ");return;}
    for(let index=0;index<selected.length;index++){
     if(!rows[index].querySelector(".natural-food-remember")?.checked)continue;
     if(profileId!==activeProfileId){output.textContent="El perfil cambió. No se guardó ni aplicó ninguna memoria.";return;}
-    const item=selected[index],saved=await saveFoodCatalogMemory({profileId,getActiveProfileId:()=>activeProfileId,allRecords,saveRecord,foodIdentity:{foodId:ingredients[index].id,foodName:item.foodName,brand:item.brand,preparation:item.preparation},catalogFoodId:item.foodId});
+    const item=selected[index];
+    const chosen=currentCatalog.find(entry=>entry.id===item.foodId);
+    if(isSeedGenericEntry(chosen)){
+     // La semilla genérica nunca se recuerda como identidad confirmada sin
+     // preparación resuelta (y sin marca en la salchicha): primero se
+     // materializa como ficha personal editable de este perfil.
+     if(item.preparation==="unspecified"){output.textContent="No se puede recordar: la preparación sigue sin resolverse.";return;}
+     if(ingredients[index].id==="sausage"&&!item.brand){output.textContent="No se puede recordar la salchicha semilla: es genérica y falta la marca del producto. Puedes calcular con ella o crear tu ficha con marca.";return;}
+     let personal=personalCatalog.find(entry=>entry.data?.seedFoodId===item.foodId);
+     if(!personal){
+      const now=new Date().toISOString();
+      personal={id:crypto.randomUUID?crypto.randomUUID():String(Date.now()+Math.random()),data:createPersonalFoodDataFromSeed(item.foodId)};
+      await saveRecord({id:personal.id,kind:"alimentos",profileId,data:personal.data,createdAt:now,updatedAt:now,source:"seed-catalog"},profileId);
+      if(profileId!==activeProfileId){output.textContent="El perfil cambió. Se canceló la operación.";return;}
+      personalCatalog.push(personal);currentCatalog.push(personal);
+     }
+     item.foodId=personal.id;
+    }
+    const saved=await saveFoodCatalogMemory({profileId,getActiveProfileId:()=>activeProfileId,allRecords,saveRecord,foodIdentity:{foodId:ingredients[index].id,foodName:item.foodName,brand:item.brand,preparation:item.preparation},catalogFoodId:item.foodId});
     if(profileId!==activeProfileId){output.textContent="El perfil cambió. Se canceló la operación.";return;}
     if(!saved.ok){output.textContent=saved.code==="IDENTITY_PREPARATION_UNRESOLVED"?"No se puede recordar: la preparación sigue sin resolverse.":saved.code==="IDENTITY_BRAND_UNRESOLVED"?"No se puede recordar: falta la marca del producto.":"No se pudo guardar la ficha recordada ("+saved.code+").";return;}
    }
