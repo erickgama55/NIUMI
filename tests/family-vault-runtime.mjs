@@ -227,9 +227,16 @@ async function deliverCausalMutation({mutationId,clock,action="upsert",value=100
   }
   return {opId,stored,result};
 }
+const partialSpecialAdvance=await deliverCausalMutation({
+  mutationId:"mutation:12121212-1212-4121-8121-121212121212",
+  clock:{"device-peer-0001":2},value:150
+});
+assert.equal(partialSpecialAdvance.result.status,"conflict",
+  "Advancing only one device must not dominate a retained __proto__ causal branch.");
+assert.equal((await runtime.getStorage().getRecord("inbox-atomic-record")).data.value,99);
 const newerUpsert=await deliverCausalMutation({
   mutationId:"mutation:33333333-3333-4333-8333-333333333333",
-  clock:{"device-peer-0001":2},value:100
+  clock:JSON.parse('{"device-peer-0001":2,"__proto__":7}'),value:100
 });
 assert.equal(newerUpsert.result.status,"applied");
 assert.equal((await runtime.getStorage().getRecord("inbox-atomic-record")).data.value,100);
@@ -269,7 +276,7 @@ assert.equal(postConflictAdvance.result.status,"conflict",
 assert.equal((await runtime.getStorage().getRecord("inbox-atomic-record")).data.value,100);
 const newerDelete=await deliverCausalMutation({
   mutationId:"mutation:77777777-7777-4777-8777-777777777777",
-  clock:{"device-peer-0001":4,"device-peer-0002":1},action:"delete"
+  clock:JSON.parse('{"device-peer-0001":4,"device-peer-0002":1,"__proto__":7}'),action:"delete"
 });
 assert.equal(newerDelete.result.status,"applied");
 assert.equal(await runtime.getStorage().getRecord("inbox-atomic-record"),undefined);
@@ -283,7 +290,7 @@ const rollbackClockKey=await familyVaultClockKey("owner","record:"+inboundRecord
 const causalClockBeforeRollback=db.stores.get("profileVaultClocks").get(rollbackClockKey);
 const rollbackMutation=await deliverCausalMutation({
   mutationId:"mutation:99999999-9999-4999-8999-999999999999",
-  clock:{"device-peer-0001":5,"device-peer-0002":1},value:500,failStore:"profileVaultRecords"
+  clock:JSON.parse('{"device-peer-0001":5,"device-peer-0002":1,"__proto__":7}'),value:500,failStore:"profileVaultRecords"
 });
 assert.match(rollbackMutation.result.error?.message||"",/Injected IndexedDB write failure/);
 assert.deepEqual(db.stores.get("profileVaultClocks").get(rollbackClockKey),causalClockBeforeRollback,
@@ -362,6 +369,74 @@ assert.equal((await deliverCausalPreference({
 })).status,"applied");
 assert.equal(await runtime.getStorage().getPreference(causalPreferenceKey),"green",
   "A preference operation that dominates the complete frontier must resolve it.");
+assert.equal((await deliverCausalPreference({
+  mutationId:"mutation:abababab-abab-4aba-8aba-abababababab",
+  clock:{"device-peer-0001":4,"device-peer-0002":1,"constructor":3,"toString":2},value:"violet"
+})).status,"applied");
+assert.equal((await deliverCausalPreference({
+  mutationId:"mutation:cdcdcdcd-cdcd-4cdc-8cdc-cdcdcdcdcdcd",
+  clock:{"device-peer-0001":5,"device-peer-0002":1},value:"orange"
+})).status,"conflict",
+  "Inherited Object.prototype names must not masquerade as causal counters.");
+assert.equal(await runtime.getStorage().getPreference(causalPreferenceKey),"violet");
+assert.equal((await deliverCausalPreference({
+  mutationId:"mutation:efefefef-efef-4efe-8efe-efefefefefef",
+  clock:{"device-peer-0001":5,"device-peer-0002":1,"constructor":3,"toString":2},value:"pink"
+})).status,"applied");
+
+// A local edit must join the causal frontier atomically with its domain row
+// and outbox entry: a remote operation concurrent with it is a conflict in
+// either arrival order, never a silent overwrite.
+async function deliverRemoteRecord({recordId,mutationId,clock,value,deviceId="device-peer-0001"}) {
+  const opId="outbox:"+Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",
+    new TextEncoder().encode("niumi-profile-outbox/v1/owner/"+mutationId))),
+    byte=>byte.toString(16).padStart(2,"0")).join("");
+  const record={id:recordId,profileId:"owner",kind:"nutrition",data:{value}};
+  const packet=await encryptFamilyProfileValue("owner","records",recordId,record,ownerKey);
+  const stored={id:"owner::"+encodeURIComponent(recordId),logicalId:recordId,kind:"family-encrypted-v1",
+    profileId:"owner",familyEncrypted:true,data:{__niumiFamilyEncryptedV1:packet},
+    createdAt:"2026-12-22T12:00:00.000Z",updatedAt:"2026-12-22T12:00:00.000Z",source:"profile-encrypted"};
+  const operation={opId:mutationId,entity:"record",action:"upsert",id:recordId,profileId:"owner",
+    payload:stored,deviceId,clock};
+  const inboxPacket=await encryptFamilyProfileValue("owner","outbox",opId,operation,ownerKey);
+  await inboxAdapter.acceptInboxAndCursor("owner",[{opId,profileId:"owner",kind:"family-outbox-v1",
+    familyEncrypted:true,packet:inboxPacket}],"local-remote-"+mutationId,
+    await inboxAdapter.getInboxCursor("owner"));
+  await runtime.authenticateInboxRows(await inboxAdapter.listInbox("owner"));
+  return inboxAdapter.commitInboxMutation("owner",{
+    puts:[{kind:"records",item:stored}],opId,status:"applied"});
+}
+// Order 1: local edit first, then a concurrent remote edit.
+await runtime.getStorage().saveRecord({id:"local-first-record",profileId:"owner",kind:"nutrition",data:{value:1}});
+const localFirstKey=await familyVaultClockKey("owner","record:local-first-record");
+assert.equal(db.stores.get("profileVaultClocks").get(localFirstKey).frontier.length,1,
+  "A local edit must be recorded in the causal frontier.");
+assert.equal(db.stores.get("profileVaultClocks").get(localFirstKey).frontier[0].clock["device-owner-0001"],1);
+assert.equal((await deliverRemoteRecord({recordId:"local-first-record",
+  mutationId:"mutation:10101010-1010-4101-8101-101010101010",
+  clock:{"device-peer-0001":1},value:2})).status,"conflict",
+  "A remote edit concurrent with a local edit must not overwrite it silently.");
+assert.equal((await runtime.getStorage().getRecord("local-first-record")).data.value,1);
+assert.equal((await deliverRemoteRecord({recordId:"local-first-record",
+  mutationId:"mutation:20202020-2020-4202-8202-202020202020",
+  clock:{"device-peer-0001":1,"device-owner-0001":1},value:3})).status,"applied",
+  "A remote edit that causally includes the local edit must apply.");
+assert.equal((await runtime.getStorage().getRecord("local-first-record")).data.value,3);
+// Order 2: remote edit first, local edit on top, then a concurrent branch.
+assert.equal((await deliverRemoteRecord({recordId:"remote-first-record",
+  mutationId:"mutation:30303030-3030-4303-8303-303030303030",
+  clock:{"device-peer-0001":1},value:10})).status,"applied");
+await runtime.getStorage().saveRecord({id:"remote-first-record",profileId:"owner",kind:"nutrition",data:{value:11}});
+assert.equal((await deliverRemoteRecord({recordId:"remote-first-record",
+  mutationId:"mutation:40404040-4040-4404-8404-404040404040",
+  clock:{"device-peer-0001":2},value:12})).status,"conflict",
+  "A remote branch concurrent with the later local edit must be retained as conflict.");
+assert.equal((await runtime.getStorage().getRecord("remote-first-record")).data.value,11);
+assert.equal((await deliverRemoteRecord({recordId:"remote-first-record",
+  mutationId:"mutation:50505050-5050-4505-8505-505050505050",
+  clock:{"device-peer-0001":2,"device-owner-0001":1},value:13})).status,"applied");
+assert.equal((await runtime.getStorage().getRecord("remote-first-record")).data.value,13);
+
 
 const missingMutationId="mutation:22222222-2222-4222-8222-222222222222";
 const missingOpId="outbox:"+Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",
@@ -427,7 +502,7 @@ await assert.rejects(
   /PIN maestro incorrecto/
 );
 assert.equal(runtime.state,"ready","A rejected restore must leave the active vault usable.");
-assert.equal((await runtime.getStorage().allRecords()).length,1);
+assert.equal((await runtime.getStorage().allRecords()).length,3);
 const activeBeforeWrongProfilePin=await metaAdapter.readMeta("familyVaultActive");
 const cutoverBeforeWrongProfilePin=await metaAdapter.readMeta("familyVaultCutover");
 const activeRowsBeforeWrongProfilePin=[...db.stores.get("profileVaultRecords").entries()];
@@ -443,7 +518,7 @@ assert.deepEqual(await metaAdapter.readMeta("familyVaultCutover"),cutoverBeforeW
 assert.deepEqual([...db.stores.get("profileVaultRecords").entries()],activeRowsBeforeWrongProfilePin,
   "A wrong destination profile PIN must not replace active records.");
 assert.equal(runtime.state,"ready","A wrong destination profile PIN must preserve the currently unlocked vault.");
-assert.deepEqual((await runtime.getStorage().allRecords()).map(x=>x.data.privateFor),["owner"]);
+assert.deepEqual((await runtime.getStorage().allRecords()).map(x=>x.data.privateFor).filter(Boolean),["owner"]);
 
 // Corrupted encrypted staging must fail closed without replacing active family data.
 const restoreRows=db.stores.get("familyRestoreVaultRecords");
@@ -472,7 +547,7 @@ await assert.rejects(
   /historial causal local/
 );
 assert.equal(runtime.state,"ready","A causal-history restore refusal must preserve the active vault.");
-assert.equal(db.stores.get("profileVaultRecords").size,2,
+assert.equal(db.stores.get("profileVaultRecords").size,4,
   "A restore refused for causal history must not replace active records.");
 db.stores.get("profileVaultClocks").clear();
 db.stores.get("profileVaultInbox").clear();
@@ -487,7 +562,7 @@ assert.equal((await restoreTarget.metaAdapter.readMeta("familyVaultRestore")).st
 const ownerProfileId=runtime.activeProfileId;
 await assert.rejects(()=>runtime.unlockProfile({familyVaultKey:family.key,profileId:state.profiles[0].id,pin:"000000"}),/PIN incorrecto/);
 assert.equal(runtime.activeProfileId,ownerProfileId,"A failed profile switch must preserve the currently unlocked profile.");
-assert.deepEqual((await runtime.getStorage().allRecords()).map(x=>x.data.privateFor),["owner"]);
+assert.deepEqual((await runtime.getStorage().allRecords()).map(x=>x.data.privateFor).filter(Boolean),["owner"]);
 runtime.lock();
 assert.throws(()=>runtime.getStorage(),/bloqueada/);
 await assert.rejects(()=>runtime.unlockProfile({familyVaultKey:family.key,profileId:state.profiles[0].id,pin:"000000"}),/PIN incorrecto/);
@@ -496,7 +571,7 @@ assert.equal(paty.profileId,state.profiles[0].id);
 assert.equal(runtime.activeProfileId,state.profiles[0].id);
 assert.deepEqual((await runtime.getStorage().allRecords()).map(x=>x.data.privateFor),[state.profiles[0].id]);
 await assert.rejects(()=>runtime.getStorage().getPreference("_familyAccessState"),/reservada al perfil propietario/);
-assert.equal(db.stores.get("profileVaultRecords").size,2,"Activation and unlock must not move or rewrite staged rows.");
+assert.equal(db.stores.get("profileVaultRecords").size,4,"Activation and unlock must not move or rewrite staged rows.");
 const rollback=await runtime.rollbackActivation();
 assert.equal(rollback.status,"rolled-back");
 assert.equal((await metaAdapter.readMeta("familyVaultCutover")).status,"verified-not-activated");

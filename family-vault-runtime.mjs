@@ -57,6 +57,40 @@ function assertCausalEntry(entry) {
   }
   assertCausalClock(entry.clock);
 }
+// Device IDs such as "__proto__", "constructor" or "toString" are valid
+// causal identities, so counters must be read as own properties only;
+// inherited Object.prototype members must never count as causal history.
+function compareCausalClocks(left,right) {
+  const ids=new Set([...Object.keys(left||{}),...Object.keys(right||{})]);
+  let ahead=false,behind=false;
+  for(const id of ids) {
+    const a=left&&Object.hasOwn(left,id)?left[id]:0;
+    const b=right&&Object.hasOwn(right,id)?right[id]:0;
+    if(a>b)ahead=true;
+    if(a<b)behind=true;
+  }
+  return ahead&&behind?"concurrent":ahead?"after":behind?"before":"equal";
+}
+function mergeCausalClocks(base,...clocks) {
+  const merged=new Map(Object.entries(base||{}));
+  for(const clock of clocks) for(const [deviceId,count] of Object.entries(clock||{})) {
+    merged.set(deviceId,Math.max(merged.get(deviceId)||0,count));
+  }
+  if(merged.size>64) throw new Error("La unión de relojes causales excede el límite de dispositivos.");
+  return Object.fromEntries([...merged.entries()].sort(([a],[b])=>a.localeCompare(b)));
+}
+function persistedFrontier(causalRow) {
+  if(causalRow?.frontier!==undefined&&!Array.isArray(causalRow.frontier)) {
+    throw new Error("La frontera causal persistida está dañada.");
+  }
+  if(causalRow?.clock!==undefined) assertCausalClock(causalRow.clock);
+  const frontier=Array.isArray(causalRow?.frontier)&&causalRow.frontier.length
+    ? causalRow.frontier
+    : causalRow?.lastApplied?[causalRow.lastApplied]:[];
+  if(frontier.length>256) throw new Error("La frontera causal excede el límite de operaciones.");
+  for(const entry of frontier) assertCausalEntry(entry);
+  return frontier;
+}
 const transactionDone = tx => new Promise((resolve,reject) => {
   tx.oncomplete = resolve;
   tx.onabort = () => reject(tx.error || new Error("Transacción IndexedDB abortada."));
@@ -92,7 +126,8 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
       const store=physical(name),tx=db.transaction(store,"readwrite"),done=transactionDone(tx);
       tx.objectStore(store).clear(); await done;
     },
-    async applyBatch({puts=[],deletes=[]}={}) {
+    supportsLocalCausalUpdate:true,
+    async applyBatch({puts=[],deletes=[],localCausalUpdate=null}={}) {
       if(!Array.isArray(puts)||!Array.isArray(deletes)) throw new TypeError("Lote familiar inválido.");
       const mappedPuts=puts.map(entry=>{
         const store=physical(entry.store);
@@ -101,12 +136,52 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
       });
       const mappedDeletes=deletes.map(entry=>({store:physical(entry.store),id:entry.id}));
       if(mappedDeletes.some(entry=>typeof entry.id!=="string"||!entry.id)) throw new Error("ID de eliminación inválido.");
-      const names=[...new Set([...mappedPuts.map(x=>x.store),...mappedDeletes.map(x=>x.store)])];
+      let causalKey=null;
+      if(localCausalUpdate) {
+        const operation=localCausalUpdate;
+        if(typeof operation.profileId!=="string"||!operation.profileId||
+           typeof operation.id!=="string"||!operation.id||operation.id.length>512||
+           !["record","preference"].includes(operation.entity)||!["upsert","delete"].includes(operation.action)||
+           typeof operation.opId!=="string"||!operation.opId||operation.opId.length>512) {
+          throw new Error("Estado causal local inválido.");
+        }
+        assertCausalClock(operation.clock);
+        causalKey=await familyVaultClockKey(operation.profileId,operation.entity+":"+operation.id);
+      }
+      const names=[...new Set([...mappedPuts.map(x=>x.store),...mappedDeletes.map(x=>x.store),
+        ...(causalKey?["profileVaultClocks"]:[])])];
       if(!names.length) return;
       const tx=db.transaction(names,"readwrite"),done=transactionDone(tx);
-      for(const entry of mappedPuts) tx.objectStore(entry.store).put(entry.row);
-      for(const entry of mappedDeletes) tx.objectStore(entry.store).delete(entry.id);
-      await done;
+      try {
+        if(causalKey) {
+          // The local edit joins the causal frontier in the same transaction
+          // as its domain row and outbox entry, so a remote operation that is
+          // concurrent with it is later detected as a conflict instead of
+          // silently overwriting it. Branches the local clock does not
+          // dominate (e.g. a remote commit that landed after the local clock
+          // was reserved) stay in the frontier.
+          const clocks=tx.objectStore("profileVaultClocks");
+          const causalRow=await requestValue(clocks.get(causalKey));
+          const frontier=persistedFrontier(causalRow);
+          const localEntry={opId:localCausalUpdate.opId,action:localCausalUpdate.action,
+            entity:localCausalUpdate.entity,clock:localCausalUpdate.clock,
+            appliedAt:new Date().toISOString()};
+          const retained=frontier.filter(entry=>
+            entry.opId!==localEntry.opId&&compareCausalClocks(localEntry.clock,entry.clock)!=="after");
+          retained.push(localEntry);
+          if(retained.length>256) throw new Error("La frontera causal excede el límite de operaciones.");
+          clocks.put({...causalRow,id:causalKey,version:1,
+            clock:mergeCausalClocks(causalRow?.clock,localEntry.clock),
+            lastApplied:localEntry,frontier:retained});
+        }
+        for(const entry of mappedPuts) tx.objectStore(entry.store).put(entry.row);
+        for(const entry of mappedDeletes) tx.objectStore(entry.store).delete(entry.id);
+        await done;
+      } catch(error) {
+        try{tx.abort();}catch{}
+        try{await done;}catch{}
+        throw error;
+      }
     },
     async applyBatchWithInbox({puts=[],deletes=[],inboxUpdate,causalStateUpdate}={}) {
       if(!Array.isArray(puts)||!Array.isArray(deletes)||!inboxUpdate||
@@ -158,33 +233,9 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
             opId:incoming.opId,action:incoming.action,entity:incoming.entity,
             clock:incoming.clock,appliedAt:new Date().toISOString()
           };
-          if(causalRow?.frontier!==undefined&&!Array.isArray(causalRow.frontier)) {
-            throw new Error("La frontera causal persistida está dañada.");
-          }
-          if(causalRow?.clock!==undefined) assertCausalClock(causalRow.clock);
-          const frontier=Array.isArray(causalRow?.frontier)&&causalRow.frontier.length
-            ? causalRow.frontier
-            : causalRow?.lastApplied?[causalRow.lastApplied]:[];
-          if(frontier.length>256) throw new Error("La frontera causal excede el límite de operaciones.");
-          for(const entry of frontier) assertCausalEntry(entry);
-          const mergeClocks=(...clocks)=>{
-            const merged=new Map(Object.entries(causalRow?.clock||{}));
-            for(const clock of clocks) for(const [deviceId,count] of Object.entries(clock||{})) {
-              merged.set(deviceId,Math.max(merged.get(deviceId)||0,count));
-            }
-            if(merged.size>64) throw new Error("La unión de relojes causales excede el límite de dispositivos.");
-            return Object.fromEntries([...merged.entries()].sort(([a],[b])=>a.localeCompare(b)));
-          };
-          const compare=(left,right)=>{
-            const ids=new Set([...Object.keys(left||{}),...Object.keys(right||{})]);
-            let ahead=false,behind=false;
-            for(const id of ids) {
-              const a=left?.[id]||0,b=right?.[id]||0;
-              if(a>b)ahead=true;
-              if(a<b)behind=true;
-            }
-            return ahead&&behind?"concurrent":ahead?"after":behind?"before":"equal";
-          };
+          const frontier=persistedFrontier(causalRow);
+          const mergeClocks=(...clocks)=>mergeCausalClocks(causalRow?.clock,...clocks);
+          const compare=compareCausalClocks;
           if(finalStatus==="applied") {
             if(frontier.some(entry=>entry.opId===incoming.opId)) finalStatus="ignored";
             else if(frontier.length) {

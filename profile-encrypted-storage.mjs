@@ -91,9 +91,11 @@ export class ProfileEncryptedStorage {
       data:{[PREF_MARKER]:packet},createdAt:record.createdAt||new Date().toISOString(),
       updatedAt:record.updatedAt||new Date().toISOString(),source:"profile-encrypted"};
     const causal=await this.#nextClock(profileId,"record",record.id);
-    const outbox=await this.#encodeOutbox({opId:newMutationId(),entity:"record",action:"upsert",id:record.id,
+    const opId=newMutationId();
+    const outbox=await this.#encodeOutbox({opId,entity:"record",action:"upsert",id:record.id,
       profileId,payload:stored,updatedAt:stored.updatedAt,createdAt:new Date().toISOString(),...causal},profileId);
-    await this.base.applyProfileMutation({puts:[{kind:"records",item:stored},{kind:"outbox",item:outbox}]});
+    await this.base.applyProfileMutation({puts:[{kind:"records",item:stored},{kind:"outbox",item:outbox}],
+      localCausalUpdate:{profileId,entity:"record",id:record.id,opId,action:"upsert",clock:causal.clock}});
     return stored;
   }
   async #decodeRecord(stored, expectedProfileId) {
@@ -212,10 +214,12 @@ export class ProfileEncryptedStorage {
     if(!visible) throw new Error("No puedes eliminar un registro que no pertenece al perfil activo.");
     const active=this.activeProfileId(),updatedAt=new Date().toISOString();
     const causal=await this.#nextClock(active,"record",id);
-    const outbox=await this.#encodeOutbox({opId:newMutationId(),entity:"record",action:"delete",id,
+    const opId=newMutationId();
+    const outbox=await this.#encodeOutbox({opId,entity:"record",action:"delete",id,
       profileId:active,updatedAt,createdAt:updatedAt,...causal},active);
     await this.base.applyProfileMutation({deletes:[{kind:"records",id:physicalId(active,id)}],
-      puts:[{kind:"outbox",item:outbox}]});
+      puts:[{kind:"outbox",item:outbox}],
+      localCausalUpdate:{profileId:active,entity:"record",id,opId,action:"delete",clock:causal.clock}});
   }
   async getPreference(key) {
     if (key.startsWith("_")) {
@@ -250,9 +254,11 @@ export class ProfileEncryptedStorage {
     const packet=await encryptFamilyProfileValue(profileId,"preferences",key,value,cryptoKey);
     const row={key,value:{[PREF_MARKER]:true,packet},updatedAt};
     const causal=await this.#nextClock(profileId,"preference",key);
-    const outbox=await this.#encodeOutbox({opId:newMutationId(),entity:"preference",action:"upsert",id:key,
+    const opId=newMutationId();
+    const outbox=await this.#encodeOutbox({opId,entity:"preference",action:"upsert",id:key,
       profileId,payload:row,updatedAt,createdAt:updatedAt,...causal},profileId);
-    await this.base.applyProfileMutation({puts:[{kind:"preferences",item:row},{kind:"outbox",item:outbox}]});
+    await this.base.applyProfileMutation({puts:[{kind:"preferences",item:row},{kind:"outbox",item:outbox}],
+      localCausalUpdate:{profileId,entity:"preference",id:key,opId,action:"upsert",clock:causal.clock}});
     return row;
   }
   async allPreferences() {
