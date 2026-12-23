@@ -1,5 +1,5 @@
 /* NIÚMI UI polish · responsive drawer, motion and persistent dark theme */
-:root{color-scheme:light;--ui-bg:#f3f8f5;--ui-card:#fff;--ui-text:#183033;--ui-muted:#75847f;--ui-line:#dce8e1;--ui-accent:#a9e96d;--ui-accent-ink:#183b31;--ui-sidebar:#102d30;--ui-field:#fff;--ui-shadow:0 16px 42px rgba(22,48,42,.08)}
+:root{color-scheme:light;--ui-bg:#f3f8f5;--ui-card:#fff;--ui-text:#183033;--ui-muted:#52665c;--ui-line:#dce8e1;--ui-accent:#a9e96d;--ui-accent-ink:#183b31;--ui-sidebar:#102d30;--ui-field:#fff;--ui-shadow:0 16px 42px rgba(22,48,42,.08)}
 :root[data-theme="dark"]{color-scheme:dark;--paper:#10191b;--ivory:#1a292a;--ink:#e9f0eb;--ink2:#d9e5df;--gold:#b9ee79;--gold2:#c9f58c;--stone:#83938d;--muted:#9baba4;--line:#2a3c3b;--white:#172426;--green:#9dcf83;--red:#e18d83;--ui-bg:#10191b;--ui-card:#182729;--ui-text:#edf4ef;--ui-muted:#a0b0a8;--ui-line:#304443;--ui-accent:#b9ef79;--ui-accent-ink:#17342d;--ui-sidebar:#0b2023;--ui-field:#1a2b2d;--ui-shadow:0 16px 42px rgba(0,0,0,.22)}
 body{background:var(--ui-bg);color:var(--ui-text);transition:background-color .28s ease,color .28s ease}
 .sidebar{background:var(--ui-sidebar);transition:transform .28s cubic-bezier(.2,.8,.2,1),background-color .28s ease}
@@ -119,3 +119,25 @@ body{background:var(--ui-bg);color:var(--ui-text);transition:background-color .2
 @media(prefers-reduced-motion:reduce){
   .quick-action-fab:active{transform:none}
 }
+
+/* Poda: hubs de navegación e Inicio en 3 bloques */
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.module-search{display:block;padding:4px 6px 2px}
+.module-search input{width:100%;min-height:44px;border:1px solid #3a4a44;border-radius:12px;background:#1d2b27;color:#f5f2e9;padding:10px 12px;font-size:16px}
+.module-search input::placeholder{color:#9db3a8}
+.module-search-status{min-height:18px;margin:2px 10px 6px;font-size:11px;color:#9db3a8}
+.nav-hub{margin-top:4px}
+.nav-hub>summary,.nav-secondary>summary{list-style:none;cursor:pointer;min-height:44px;font-weight:700}
+.nav-hub>summary::-webkit-details-marker,.nav-secondary>summary::-webkit-details-marker{display:none}
+.nav-hub>summary::after,.nav-secondary>summary::after{content:"⌄";margin-left:auto}
+.nav-hub[open]>summary::after,.nav-secondary[open]>summary::after{content:"⌃"}
+.nav-hub.has-active>summary{color:#fff}
+.nav-hub .nav-item[data-page]{padding-left:22px;min-height:44px}
+.nav-secondary .nav-item[data-page]{padding-left:34px}
+.nav-hub[hidden],.nav-hub .nav-item[hidden]{display:none!important}
+.home-block{margin:0 0 14px}
+.home-block>h2{margin:2px 0 12px;font:700 20px Manrope}
+.home-next-meal,.home-focus-details{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+.home-next-meal>summary,.home-focus-details>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:700}
+.home-block-links{display:flex;gap:14px;flex-wrap:wrap}
+.home-register-links{margin-top:12px;flex-wrap:wrap}

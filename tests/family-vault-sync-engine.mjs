@@ -48,9 +48,10 @@ const remote = {
   },
   async listPage(profileId, cursor, limit) {
     assert.equal(profileId, "erick");
-    assert.equal(cursor, null);
     assert.equal(limit, 50);
-    return { documents: [...remoteDocs].map(([documentId, data]) => ({ documentId, data })), nextCursor: "page-1" };
+    if (cursor === null) return { documents: [...remoteDocs].map(([documentId, data]) => ({ documentId, data })), nextCursor: "page-1" };
+    assert.equal(cursor, "page-1");
+    return { documents: [], nextCursor: null };
   }
 };
 
@@ -65,14 +66,66 @@ assert.equal(state.inbox.length, 1);
 assert.equal(state.cursor, "page-1");
 
 // A retry is idempotent: no pending upload remains and inbox does not duplicate.
-remote.listPage = async () => ({
-  documents: [...remoteDocs].map(([documentId, data]) => ({ documentId, data })),
-  nextCursor: "page-1"
-});
+remote.listPage = async (_profileId, cursor) => cursor === null
+  ? { documents: [...remoteDocs].map(([documentId, data]) => ({ documentId, data })), nextCursor: "page-1" }
+  : { documents: [], nextCursor: null };
 const retry = await syncFamilyVaultOnce({ profileId: "erick", local, remote });
 assert.equal(retry.uploaded, 0);
 assert.equal(retry.downloaded, 1);
 assert.equal(state.inbox.length, 1);
+
+// A late upload may carry a client timestamp older than the previously seen page.
+// The next pass must restart at the beginning and discover it instead of trusting
+// the persisted local cursor as a remote high-water mark.
+const latePhysicalId = `outbox:${"d".repeat(64)}`;
+const lateOperation = {
+  opId: "record:late-arrival", entity: "record", action: "upsert",
+  id: "late-arrival", profileId: "erick", payload: { data: { weight: 87.9 } },
+  createdAt: "2026-12-01T08:00:00.000Z"
+};
+const latePacket = await encryptFamilyProfileValue("erick", "outbox", latePhysicalId, lateOperation, profileKey);
+const lateRow = { opId: latePhysicalId, profileId: "erick", kind: "family-outbox-v1",
+  familyEncrypted: true, packet: latePacket, createdAt: lateOperation.createdAt };
+const { createFamilyVaultRemoteEnvelope } = await import("../family-vault-remote-transport.mjs");
+const lateEnvelope = await createFamilyVaultRemoteEnvelope(lateRow);
+remoteDocs.set(lateEnvelope.documentId, lateEnvelope.data);
+const lateRetry = await syncFamilyVaultOnce({ profileId: "erick", local, remote });
+assert.equal(lateRetry.downloaded, 2, "A full rescan must include both the old row and the late-arriving older timestamp.");
+assert.equal(state.inbox.length, 2, "Late arrivals must be accepted idempotently without losing earlier rows.");
+
+// If the immutable remote create succeeds but local acknowledgement fails,
+// retry must confirm the exact same document and then safely remove the outbox row.
+const crashState={pending:[row],cursor:null,ackAttempts:0};
+const crashRemoteDocs=new Map();
+let createAttempts=0;
+const crashLocal={
+  async listPending(profileId,limit){return crashState.pending.slice(0,limit);},
+  async markUploaded(profileId,opId){
+    crashState.ackAttempts++;
+    if(crashState.ackAttempts===1) throw new Error("injected local acknowledgement failure");
+    crashState.pending=crashState.pending.filter(item=>item.opId!==opId);
+  },
+  async getCursor(){return crashState.cursor;},
+  async acceptInboxAndCursor(profileId,rows,cursor,expectedCursor){
+    assert.equal(crashState.cursor,expectedCursor);
+    crashState.cursor=cursor;
+  }
+};
+const crashRemote={
+  async createIfAbsent(profileId,documentId,data){
+    createAttempts++;
+    if(!crashRemoteDocs.has(documentId)) crashRemoteDocs.set(documentId,structuredClone(data));
+    return crashRemoteDocs.get(documentId);
+  },
+  async listPage(){return {documents:[],nextCursor:null};}
+};
+await assert.rejects(()=>syncFamilyVaultOnce({profileId:"erick",local:crashLocal,remote:crashRemote}),/acknowledgement failure/);
+assert.equal(crashRemoteDocs.size,1,"Remote immutable write must remain available after local ack failure.");
+assert.equal(crashState.pending.length,1,"Failed local acknowledgement must preserve the outbox row for retry.");
+const recovered=await syncFamilyVaultOnce({profileId:"erick",local:crashLocal,remote:crashRemote});
+assert.equal(recovered.uploaded,1);
+assert.equal(createAttempts,2,"Retry must re-confirm the existing immutable remote document.");
+assert.equal(crashState.pending.length,0,"Successful retry must finally acknowledge the outbox row.");
 
 // A conflicting remote document is never overwritten or acknowledged.
 const collisionLocal = {
@@ -91,6 +144,8 @@ await assert.rejects(
   /no coincide/
 );
 assert.equal(FAMILY_VAULT_SYNC_ENGINE.remoteWrites, "immutable-create-if-absent");
+assert.equal(FAMILY_VAULT_SYNC_ENGINE.remotePagination, "full-rescan-each-pass");
+assert.equal(FAMILY_VAULT_SYNC_ENGINE.lateArrivalSafe, true);
 
 // Cross-profile local rows fail before any remote write.
 const foreignLocal = { ...local, async listPending() { return [{ ...row, profileId: "paty" }]; } };
@@ -102,4 +157,85 @@ await assert.rejects(
 );
 assert.equal(wrote, false);
 
+// A remote page that returns after another sync advanced the local CAS token is stale.
+// The local atomic compare-and-set must reject it instead of rolling progress back.
+const raceState = { cursor: null, inbox: [] };
+const raceLocal = {
+  async listPending() { return []; },
+  async markUploaded() {},
+  async getCursor() { return raceState.cursor; },
+  async acceptInboxAndCursor(profileId, rows, nextCursor, expectedCursor) {
+    if (raceState.cursor !== expectedCursor) throw new Error("stale cursor rejected");
+    raceState.inbox.push(...rows);
+    raceState.cursor = nextCursor;
+  }
+};
+const delayedRemote = {
+  async createIfAbsent() { throw new Error("No pending uploads expected."); },
+  async listPage(profileId, cursor) {
+    assert.equal(cursor, null);
+    // Simulate a faster concurrent sync committing its page first.
+    raceState.cursor = "newer-page";
+    return { documents: [...remoteDocs].map(([documentId, data]) => ({ documentId, data })), nextCursor: "older-page" };
+  }
+};
+await assert.rejects(
+  () => syncFamilyVaultOnce({ profileId: "erick", local: raceLocal, remote: delayedRemote }),
+  /stale cursor rejected/
+);
+assert.equal(raceState.cursor, "newer-page");
+assert.deepEqual(raceState.inbox, []);
+
+
+// A concurrent insert can land behind the page cursor after that page was read.
+// It may be missed in this pass, but a subsequent pass must restart at null and
+// recover it. A scan is exhausted, not a point-in-time snapshot.
+const concurrentState = { cursor: null, inbox: [] };
+const concurrentDocs = new Map([[lateEnvelope.documentId, lateEnvelope.data]]);
+const concurrentLocal = {
+  async listPending() { return []; },
+  async markUploaded() {},
+  async getCursor() { return concurrentState.cursor; },
+  async acceptInboxAndCursor(_profileId, rows, cursor, expectedCursor) {
+    if (concurrentState.cursor !== expectedCursor) throw new Error("stale cursor rejected");
+    for (const item of rows) if (!concurrentState.inbox.some(x => x.opId === item.opId)) concurrentState.inbox.push(item);
+    concurrentState.cursor = cursor;
+  }
+};
+let concurrentPass = 0;
+const concurrentRemote = {
+  async createIfAbsent() { throw new Error("No pending uploads expected."); },
+  async listPage(_profileId, cursor) {
+    if (cursor === null) {
+      concurrentPass++;
+      if (concurrentPass === 1) {
+        const docs = [...concurrentDocs].slice(0, 1).map(([documentId, data]) => ({documentId,data}));
+        // Simulate a newly committed document whose timestamp sorts before the
+        // already returned page. It is now behind this pass's cursor.
+        const concurrentPhysicalId = "outbox:" + "f".repeat(64);
+        const concurrentOperation = {
+          opId: "record:concurrent-late-write", entity: "record", action: "upsert",
+          id: "concurrent-late-write", profileId: "erick", payload: { data: { weight: 86.8 } },
+          createdAt: "2026-11-01T08:00:00.000Z"
+        };
+        const concurrentPacket = await encryptFamilyProfileValue("erick", "outbox", concurrentPhysicalId, concurrentOperation, profileKey);
+        const concurrentRow = { opId: concurrentPhysicalId, profileId: "erick", kind: "family-outbox-v1",
+          familyEncrypted: true, packet: concurrentPacket, createdAt: concurrentOperation.createdAt };
+        const concurrentEnvelope = await createFamilyVaultRemoteEnvelope(concurrentRow);
+        concurrentDocs.set(concurrentEnvelope.documentId, concurrentEnvelope.data);
+        return { documents: docs, nextCursor: "concurrent-page-1" };
+      }
+      return { documents: [...concurrentDocs].map(([documentId,data]) => ({documentId,data})), nextCursor: "concurrent-page-2" };
+    }
+    if (cursor === "concurrent-page-1") return { documents: [], nextCursor: null };
+    if (cursor === "concurrent-page-2") return { documents: [], nextCursor: null };
+    throw new Error("Unexpected concurrent test cursor.");
+  }
+};
+const firstConcurrent = await syncFamilyVaultOnce({profileId:"erick",local:concurrentLocal,remote:concurrentRemote});
+assert.equal(firstConcurrent.scanExhausted,true);
+assert.equal(firstConcurrent.completeScan,undefined);
+const secondConcurrent = await syncFamilyVaultOnce({profileId:"erick",local:concurrentLocal,remote:concurrentRemote});
+assert.equal(secondConcurrent.downloaded,2,"The next full rescan must recover a write missed behind the active page cursor.");
+assert.equal(concurrentState.inbox.length,2);
 console.log("NIÚMI family-vault sync engine: PASS");

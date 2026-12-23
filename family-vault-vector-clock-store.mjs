@@ -21,7 +21,7 @@ const transactionDone=tx=>new Promise((resolve,reject)=>{
   tx.onabort=()=>reject(tx.error||new Error("Reserva vectorial abortada."));
   tx.onerror=()=>reject(tx.error||new Error("Error en reserva vectorial."));
 });
-async function clockKey(profileId,entityId) {
+export async function familyVaultClockKey(profileId,entityId) {
   const bytes=new TextEncoder().encode("niumi-family-clock/v1/"+profileId+"/"+entityId);
   const digest=new Uint8Array(await crypto.subtle.digest("SHA-256",bytes));
   return "clock:"+Array.from(digest,x=>x.toString(16).padStart(2,"0")).join("");
@@ -36,18 +36,19 @@ export async function reserveFamilyVaultVectorClock(db,{profileId,entityId,devic
   }
   if(observedClock!==null) assertClock(observedClock);
   if(!db?.objectStoreNames?.contains?.("profileVaultClocks")) throw new Error("Falta el almacén persistente de relojes vectoriales.");
-  const id=await clockKey(profileId,entityId);
+  const id=await familyVaultClockKey(profileId,entityId);
   const tx=db.transaction("profileVaultClocks","readwrite"),done=transactionDone(tx);
   const store=tx.objectStore("profileVaultClocks");
   try {
     const current=await requestValue(store.get(id));
-    const clock={...(current?.clock||{})};
-    assertClock(clock);
-    for(const [remoteId,count] of Object.entries(observedClock||{})) clock[remoteId]=Math.max(clock[remoteId]||0,count);
-    if(clock[deviceId]===undefined&&Object.keys(clock).length>=MAX_DEVICES) throw new Error("Se alcanzó el máximo de dispositivos causales.");
-    clock[deviceId]=(clock[deviceId]||0)+1;
-    const result=Object.freeze(Object.fromEntries(Object.entries(clock).sort(([a],[b])=>a.localeCompare(b))));
-    store.put({id,clock:result,version:1});
+    const clock=new Map(Object.entries(current?.clock||{}));
+    assertClock(Object.fromEntries(clock));
+    for(const [remoteId,count] of Object.entries(observedClock||{})) clock.set(remoteId,Math.max(clock.get(remoteId)||0,count));
+    if(clock.size>MAX_DEVICES) throw new Error("La unión de relojes causales excede el límite de dispositivos.");
+    if(!clock.has(deviceId)&&clock.size>=MAX_DEVICES) throw new Error("Se alcanzó el máximo de dispositivos causales.");
+    clock.set(deviceId,(clock.get(deviceId)||0)+1);
+    const result=Object.freeze(Object.fromEntries([...clock.entries()].sort(([a],[b])=>a.localeCompare(b))));
+    store.put({...current,id,clock:result,version:1});
     await done;
     return result;
   } catch(error) {

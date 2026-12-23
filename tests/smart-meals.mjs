@@ -33,9 +33,9 @@ assert.equal(remainingTargets({},{}).calories,null);
 console.log("Smart meals: 18 opciones, seis por tiempo de comida, filtros, presupuesto, precios editables y macros desconocidos verificados.");
 
 const stockMatch=matchMealInventory(SMART_MEALS.find(m=>m.id==="b01"),["Huevo","Frijoles","Tortillas","Jitomate"]);
-assert.equal(stockMatch.matchedCount,3,"El inventario debe reconocer coincidencias reales por nombre y plural; el huevo y la cebolla no están en existencias.");
+assert.equal(stockMatch.matchedCount,4,"El inventario debe reconocer coincidencias reales por nombre y plural, incluido Huevo capitalizado; faltan cebolla y chile.");
 assert.equal(stockMatch.totalIngredients,6);
-assert.equal(stockMatch.coverage,50);
+assert.equal(stockMatch.coverage,67);
 assert.equal(stockMatch.hasInventory,true);
 const emptyMatch=matchMealInventory(SMART_MEALS.find(m=>m.id==="b01"),[]);
 assert.equal(emptyMatch.matchedCount,0);

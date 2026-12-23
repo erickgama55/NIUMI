@@ -10,6 +10,7 @@ import { createIndexedDbFamilyVaultCutoverAdapter } from "../family-vault-cutove
 import { FamilyVaultRuntime } from "../family-vault-runtime.mjs";
 import { createFamilyVaultBackupEnvelope, prepareFamilyVaultBackupRestore } from "../family-vault-backup.mjs";
 import { persistFamilyVaultRestorePlan, createIndexedDbFamilyVaultRestoreRepository } from "../family-vault-restore-persistence.mjs";
+import { familyVaultClockKey } from "../family-vault-vector-clock-store.mjs";
 
 class FakeRequest {}
 class FakeDB {
@@ -17,34 +18,56 @@ class FakeDB {
     this.stores=new Map();
     for(const name of ["profileVaultRecords","profileVaultPreferences","profileVaultOutbox","profileVaultInbox","profileVaultClocks","familyRestoreVaultRecords","familyRestoreVaultPreferences","familyRestoreVaultOutbox","vaultMeta"]) this.stores.set(name,new Map());
     this.objectStoreNames={contains:name=>this.stores.has(name)};
+    this.failNextPutStore=null;
   }
   transaction(names,mode) {
     const list=Array.isArray(names)?names:[names];
-    let pending=0,scheduled=false,settled=false;
-    const tx={error:null,oncomplete:null,onabort:null,onerror:null};
+    const working=new Map(list.map(name=>[name,new Map(this.stores.get(name))]));
+    let pending=0,scheduled=false,settled=false,aborted=false;
+    const tx={error:null,oncomplete:null,onabort:null,onerror:null,abort:()=>{
+      if(settled||aborted)return;
+      aborted=true;settled=true;tx.onabort?.();
+    }};
     const maybeComplete=()=>{
-      if(pending===0&&!scheduled&&!settled) {
+      if(pending===0&&!scheduled&&!settled&&!aborted) {
         scheduled=true;
-        queueMicrotask(()=>{if(pending===0&&!settled){settled=true;tx.oncomplete?.();}else scheduled=false;});
+        queueMicrotask(()=>{
+          if(pending===0&&!settled&&!aborted) {
+            for(const name of list)this.stores.set(name,working.get(name));
+            settled=true;tx.oncomplete?.();
+          } else scheduled=false;
+        });
       }
     };
     tx.objectStore=name=>{
       if(!list.includes(name)) throw new Error("store not in transaction");
-      const map=this.stores.get(name); if(!map) throw new Error("unknown store");
-      const request=(work)=>{
+      const map=working.get(name); if(!map) throw new Error("unknown store");
+      const request=work=>{
         const req=new FakeRequest();pending++;scheduled=false;
         queueMicrotask(()=>{
-          try{req.result=work();req.onsuccess?.();}catch(error){req.error=error;req.onerror?.();tx.error=error;tx.onerror?.();}
+          try{if(aborted)throw new Error("Transaction aborted");req.result=work();req.onsuccess?.();}
+          catch(error){req.error=error;tx.error=error;tx.onerror?.();req.onerror?.();}
           pending--;maybeComplete();
         });
         return req;
       };
+      const write=work=>{
+        pending++;scheduled=false;
+        queueMicrotask(()=>{
+          try {
+            if(aborted)throw new Error("Transaction aborted");
+            if(this.failNextPutStore===name){this.failNextPutStore=null;throw new Error("Injected IndexedDB write failure");}
+            work();
+          } catch(error) {tx.error=error;tx.abort();}
+          pending--;maybeComplete();
+        });
+      };
       return {
         get:key=>request(()=>map.get(key)),
         getAll:()=>request(()=>[...map.values()]),
-        put:value=>{pending++;scheduled=false;queueMicrotask(()=>{map.set(value.id??value.key,value);pending--;maybeComplete();});},
-        delete:key=>{pending++;scheduled=false;queueMicrotask(()=>{map.delete(key);pending--;maybeComplete();});},
-        clear:()=>{pending++;scheduled=false;queueMicrotask(()=>{map.clear();pending--;maybeComplete();});}
+        put:value=>write(()=>map.set(value.id??value.key,value)),
+        delete:key=>write(()=>map.delete(key)),
+        clear:()=>write(()=>map.clear())
       };
     };
     return tx;
@@ -120,7 +143,7 @@ assert.equal(newMember.profileId,added.id);
 assert.deepEqual(await runtime.getStorage().allRecords(),[]);
 await runtime.unlockProfile({familyVaultKey:family.key,profileId:"owner",pin:"135790"});
 const inboxAdapter=runtime.getInboxAdapter();
-await inboxAdapter.acceptInboxAndCursor("owner",[],"owner-cursor");
+await inboxAdapter.acceptInboxAndCursor("owner",[],"owner-cursor",null);
 assert.equal(await inboxAdapter.getInboxCursor("owner"),"owner-cursor");
 await assert.rejects(()=>inboxAdapter.listInbox("paty"),/otro perfil/);
 await runtime.getStorage().saveRecord({id:"inbox-auth-runtime-record",profileId:"owner",kind:"nutrition",data:{value:42}});
@@ -146,10 +169,11 @@ const inboundStored={id:"owner::inbox-atomic-record",logicalId:inboundRecord.id,
   profileId:"owner",familyEncrypted:true,data:{__niumiFamilyEncryptedV1:inboundPacket},
   createdAt:"2026-12-20T12:00:00.000Z",updatedAt:"2026-12-20T12:00:00.000Z",source:"profile-encrypted"};
 const inboundOperation={opId:inboundMutationId,entity:"record",action:"upsert",id:inboundRecord.id,
-  profileId:"owner",payload:inboundStored,deviceId:"device-peer-0001",clock:{"device-peer-0001":1}};
+  profileId:"owner",payload:inboundStored,deviceId:"device-peer-0001",
+  clock:JSON.parse('{"device-peer-0001":1,"__proto__":7}')};
 const inboxPacket=await encryptFamilyProfileValue("owner","outbox",inboundOpId,inboundOperation,ownerKey);
 await inboxAdapter.acceptInboxAndCursor("owner",[{opId:inboundOpId,profileId:"owner",kind:"family-outbox-v1",
-  familyEncrypted:true,packet:inboxPacket}],"owner-cursor-2");
+  familyEncrypted:true,packet:inboxPacket}],"owner-cursor-2","owner-cursor");
 const authenticatedInbound=await runtime.authenticateInboxRows(await inboxAdapter.listInbox("owner"));
 assert.equal(authenticatedInbound[0].inboxOpId,inboundOpId);
 await assert.rejects(()=>inboxAdapter.commitInboxMutation("owner",{
@@ -159,6 +183,12 @@ const commitResult=await inboxAdapter.commitInboxMutation("owner",{
   puts:[{kind:"records",item:inboundStored}],opId:inboundOpId,status:"applied"
 });
 assert.equal(commitResult.status,"applied");
+const specialClockKey=await familyVaultClockKey("owner","record:"+inboundRecord.id);
+const specialClock=db.stores.get("profileVaultClocks").get(specialClockKey).clock;
+assert.equal(Object.hasOwn(specialClock,"__proto__"),true,
+  "A valid special device ID must remain an own causal-clock entry.");
+assert.equal(specialClock["__proto__"],7,
+  "Causal clock merging must preserve the counter for the __proto__ device ID.");
 assert.deepEqual((await runtime.getStorage().getRecord("inbox-atomic-record")).data,{value:99});
 const inboxAfterCommit=await inboxAdapter.listInbox("owner");
 assert.equal(inboxAfterCommit.find(row=>row.opId===inboundOpId).status,"applied");
@@ -166,6 +196,327 @@ const repeatedCommit=await inboxAdapter.commitInboxMutation("owner",{
   puts:[{kind:"records",item:inboundStored}],opId:inboundOpId,status:"applied"
 });
 assert.equal(repeatedCommit.idempotent,true,"A replay of the same terminal status must be harmless.");
+
+// Causal reconciliation must keep domain state, the last-applied clock and
+// the inbox terminal status aligned for stale, concurrent and delete/upsert cases.
+async function deliverCausalMutation({mutationId,clock,action="upsert",value=100,failStore=null}) {
+  const opId="outbox:"+Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",
+    new TextEncoder().encode("niumi-profile-outbox/v1/owner/"+mutationId))),
+    byte=>byte.toString(16).padStart(2,"0")).join("");
+  const nextRecord={...inboundRecord,data:{value}};
+  const nextPacket=action==="upsert"
+    ? await encryptFamilyProfileValue("owner","records",inboundRecord.id,nextRecord,ownerKey)
+    : null;
+  const stored={...inboundStored,data:{__niumiFamilyEncryptedV1:nextPacket}};
+  const operation={opId:mutationId,entity:"record",action,id:inboundRecord.id,profileId:"owner",
+    payload:action==="upsert"?stored:undefined,deviceId:"device-peer-0001",clock};
+  const packet=await encryptFamilyProfileValue("owner","outbox",opId,operation,ownerKey);
+  const expectedCursor=await inboxAdapter.getInboxCursor("owner");
+  await inboxAdapter.acceptInboxAndCursor("owner",[{opId,profileId:"owner",kind:"family-outbox-v1",
+    familyEncrypted:true,packet}],"causal-"+mutationId,expectedCursor);
+  await runtime.authenticateInboxRows(await inboxAdapter.listInbox("owner"));
+  const mutation=action==="delete"
+    ? {deletes:[{kind:"records",id:"owner::"+encodeURIComponent(inboundRecord.id)}]}
+    : {puts:[{kind:"records",item:stored}]};
+  if(failStore) db.failNextPutStore=failStore;
+  let result;
+  try {
+    result=await inboxAdapter.commitInboxMutation("owner",{...mutation,opId,status:"applied"});
+  } catch(error) {
+    result={error};
+  }
+  return {opId,stored,result};
+}
+const partialSpecialAdvance=await deliverCausalMutation({
+  mutationId:"mutation:12121212-1212-4121-8121-121212121212",
+  clock:{"device-peer-0001":2},value:150
+});
+assert.equal(partialSpecialAdvance.result.status,"conflict",
+  "Advancing only one device must not dominate a retained __proto__ causal branch.");
+assert.equal((await runtime.getStorage().getRecord("inbox-atomic-record")).data.value,99);
+const newerUpsert=await deliverCausalMutation({
+  mutationId:"mutation:33333333-3333-4333-8333-333333333333",
+  clock:JSON.parse('{"device-peer-0001":2,"__proto__":7}'),value:100
+});
+assert.equal(newerUpsert.result.status,"applied");
+assert.equal((await runtime.getStorage().getRecord("inbox-atomic-record")).data.value,100);
+const staleUpsert=await deliverCausalMutation({
+  mutationId:"mutation:44444444-4444-4444-8444-444444444444",
+  clock:{"device-peer-0001":1},value:1
+});
+assert.equal(staleUpsert.result.status,"ignored","A stale upsert must not overwrite a newer row.");
+assert.equal((await runtime.getStorage().getRecord("inbox-atomic-record")).data.value,100);
+const replayedStale=await inboxAdapter.commitInboxMutation("owner",{
+  puts:[{kind:"records",item:staleUpsert.stored}],opId:staleUpsert.opId,status:"applied"
+});
+assert.equal(replayedStale.status,"ignored");
+assert.equal(replayedStale.idempotent,true,"A replay of a previously ignored operation must preserve its terminal status.");
+const concurrentEdit=await deliverCausalMutation({
+  mutationId:"mutation:55555555-5555-4555-8555-555555555555",
+  clock:{"device-peer-0001":1,"device-peer-0002":1},value:200
+});
+assert.equal(concurrentEdit.result.status,"conflict","Concurrent distinct edits must be surfaced, not ordered by wall clock.");
+assert.equal((await runtime.getStorage().getRecord("inbox-atomic-record")).data.value,100);
+const clockKeyAfterConcurrent=await familyVaultClockKey("owner","record:"+inboundRecord.id);
+const frontierBeforeReservation=structuredClone(db.stores.get("profileVaultClocks").get(clockKeyAfterConcurrent).frontier);
+const reservedAfterConflict=await runtime.reserveMutationClock("owner","record:"+inboundRecord.id,"device-owner-0001");
+assert.ok(reservedAfterConflict["device-owner-0001"]>0);
+assert.equal(reservedAfterConflict["device-peer-0001"],2,
+  "A local reservation must inherit the already-applied remote causal counter.");
+assert.equal(reservedAfterConflict["device-peer-0002"],1,
+  "A local reservation must inherit every unresolved conflict branch without a caller-supplied clock.");
+assert.deepEqual(db.stores.get("profileVaultClocks").get(clockKeyAfterConcurrent).frontier,frontierBeforeReservation,
+  "A new local vector-clock reservation must preserve unresolved causal frontier entries.");
+const postConflictAdvance=await deliverCausalMutation({
+  mutationId:"mutation:66666666-6666-4666-8666-666666666666",
+  clock:{"device-peer-0001":3},value:250
+});
+assert.equal(postConflictAdvance.result.status,"conflict",
+  "Advancing only one branch must not erase a previously retained concurrent operation.");
+assert.equal((await runtime.getStorage().getRecord("inbox-atomic-record")).data.value,100);
+const newerDelete=await deliverCausalMutation({
+  mutationId:"mutation:77777777-7777-4777-8777-777777777777",
+  clock:JSON.parse('{"device-peer-0001":4,"device-peer-0002":1,"__proto__":7}'),action:"delete"
+});
+assert.equal(newerDelete.result.status,"applied");
+assert.equal(await runtime.getStorage().getRecord("inbox-atomic-record"),undefined);
+const staleResurrection=await deliverCausalMutation({
+  mutationId:"mutation:88888888-8888-4888-8888-888888888888",
+  clock:{"device-peer-0001":3,"device-peer-0002":1},value:300
+});
+assert.equal(staleResurrection.result.status,"ignored","A stale upsert must not resurrect a causally deleted row.");
+assert.equal(await runtime.getStorage().getRecord("inbox-atomic-record"),undefined);
+const rollbackClockKey=await familyVaultClockKey("owner","record:"+inboundRecord.id);
+const causalClockBeforeRollback=db.stores.get("profileVaultClocks").get(rollbackClockKey);
+const rollbackMutation=await deliverCausalMutation({
+  mutationId:"mutation:99999999-9999-4999-8999-999999999999",
+  clock:JSON.parse('{"device-peer-0001":5,"device-peer-0002":1,"__proto__":7}'),value:500,failStore:"profileVaultRecords"
+});
+assert.match(rollbackMutation.result.error?.message||"",/Injected IndexedDB write failure/);
+assert.deepEqual(db.stores.get("profileVaultClocks").get(rollbackClockKey),causalClockBeforeRollback,
+  "A failed domain write must also roll back the causal frontier and last-applied clock.");
+assert.equal(await runtime.getStorage().getRecord("inbox-atomic-record"),undefined,
+  "A failed domain write must not partially apply the record.");
+const rollbackInbox=(await inboxAdapter.listInbox("owner")).find(row=>row.opId===rollbackMutation.opId);
+assert.equal(rollbackInbox.status??"pending","pending","A failed transaction must leave the inbox row pending.");
+const retriedRollback=await inboxAdapter.commitInboxMutation("owner",{
+  puts:[{kind:"records",item:rollbackMutation.stored}],opId:rollbackMutation.opId,status:"applied"
+});
+assert.equal(retriedRollback.status,"applied","The same operation must be safely retryable after transaction rollback.");
+assert.equal((await runtime.getStorage().getRecord("inbox-atomic-record")).data.value,500);
+// A persisted 64-device clock must not grow beyond the supported limit when
+// an authenticated inbox operation introduces a new device during reconciliation.
+const overflowClockKey=await familyVaultClockKey("owner","record:"+inboundRecord.id);
+const overflowClock=Object.fromEntries([
+  ["device-peer-0001",1],
+  ...Array.from({length:63},(_,index)=>["stored-device-"+String(index+1).padStart(4,"0"),1])
+]);
+db.stores.get("profileVaultClocks").set(overflowClockKey,{
+  id:overflowClockKey,version:1,clock:overflowClock,frontier:[]
+});
+const domainBeforeOverflow=await runtime.getStorage().getRecord("inbox-atomic-record");
+const overflowMutation=await deliverCausalMutation({
+  mutationId:"mutation:aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+  clock:{"device-peer-0001":1,"device-incoming-0001":1},value:600
+});
+assert.match(overflowMutation.result.error?.message||"",/unión de relojes causales excede el límite/);
+assert.deepEqual(await runtime.getStorage().getRecord("inbox-atomic-record"),domainBeforeOverflow,
+  "An oversized causal union must not mutate the domain row.");
+const overflowInbox=(await inboxAdapter.listInbox("owner")).find(row=>row.opId===overflowMutation.opId);
+assert.equal(overflowInbox.status??"pending","pending",
+  "An oversized causal union must roll back the inbox acknowledgement.");
+
+// Preference mutations use the same per-entity causal frontier and atomic inbox path.
+const causalPreferenceKey="profile:owner:causal-theme";
+async function deliverCausalPreference({mutationId,clock,value,deviceId="device-peer-0001"}) {
+  const opId="outbox:"+Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",
+    new TextEncoder().encode("niumi-profile-outbox/v1/owner/"+mutationId))),
+    byte=>byte.toString(16).padStart(2,"0")).join("");
+  const valuePacket=await encryptFamilyProfileValue("owner","preferences",causalPreferenceKey,value,ownerKey);
+  const preferenceRow={key:causalPreferenceKey,value:{__niumiFamilyEncryptedV1:true,packet:valuePacket},
+    updatedAt:"2026-12-21T12:00:00.000Z"};
+  const operation={opId:mutationId,entity:"preference",action:"upsert",id:causalPreferenceKey,
+    profileId:"owner",payload:preferenceRow,deviceId,clock};
+  const packet=await encryptFamilyProfileValue("owner","outbox",opId,operation,ownerKey);
+  const expectedCursor=await inboxAdapter.getInboxCursor("owner");
+  await inboxAdapter.acceptInboxAndCursor("owner",[{opId,profileId:"owner",kind:"family-outbox-v1",
+    familyEncrypted:true,packet}],"preference-"+mutationId,expectedCursor);
+  await runtime.authenticateInboxRows(await inboxAdapter.listInbox("owner"));
+  const result=await inboxAdapter.commitInboxMutation("owner",{
+    puts:[{kind:"preferences",item:preferenceRow}],opId,status:"applied"
+  });
+  return result;
+}
+assert.equal((await deliverCausalPreference({
+  mutationId:"mutation:eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee",
+  clock:{"device-peer-0001":1},value:"blue"
+})).status,"applied");
+assert.equal(await runtime.getStorage().getPreference(causalPreferenceKey),"blue");
+assert.equal((await deliverCausalPreference({
+  mutationId:"mutation:bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+  clock:{"device-peer-0002":1},deviceId:"device-peer-0002",value:"red"
+})).status,"conflict");
+assert.equal(await runtime.getStorage().getPreference(causalPreferenceKey),"blue",
+  "A concurrent preference update must not overwrite the active value.");
+assert.equal((await deliverCausalPreference({
+  mutationId:"mutation:cccccccc-cccc-4ccc-8ccc-cccccccccccc",
+  clock:{"device-peer-0001":2},value:"amber"
+})).status,"conflict",
+  "A partial preference advance must not silently clear a retained conflict.");
+assert.equal((await deliverCausalPreference({
+  mutationId:"mutation:dddddddd-dddd-4ddd-8ddd-dddddddddddd",
+  clock:{"device-peer-0001":3,"device-peer-0002":1},value:"green"
+})).status,"applied");
+assert.equal(await runtime.getStorage().getPreference(causalPreferenceKey),"green",
+  "A preference operation that dominates the complete frontier must resolve it.");
+assert.equal((await deliverCausalPreference({
+  mutationId:"mutation:abababab-abab-4aba-8aba-abababababab",
+  clock:{"device-peer-0001":4,"device-peer-0002":1,"constructor":3,"toString":2},value:"violet"
+})).status,"applied");
+assert.equal((await deliverCausalPreference({
+  mutationId:"mutation:cdcdcdcd-cdcd-4cdc-8cdc-cdcdcdcdcdcd",
+  clock:{"device-peer-0001":5,"device-peer-0002":1},value:"orange"
+})).status,"conflict",
+  "Inherited Object.prototype names must not masquerade as causal counters.");
+assert.equal(await runtime.getStorage().getPreference(causalPreferenceKey),"violet");
+assert.equal((await deliverCausalPreference({
+  mutationId:"mutation:efefefef-efef-4efe-8efe-efefefefefef",
+  clock:{"device-peer-0001":5,"device-peer-0002":1,"constructor":3,"toString":2},value:"pink"
+})).status,"applied");
+
+// A local edit must join the causal frontier atomically with its domain row
+// and outbox entry: a remote operation concurrent with it is a conflict in
+// either arrival order, never a silent overwrite.
+async function deliverRemoteRecord({recordId,mutationId,clock,value,deviceId="device-peer-0001",status="applied"}) {
+  const opId="outbox:"+Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",
+    new TextEncoder().encode("niumi-profile-outbox/v1/owner/"+mutationId))),
+    byte=>byte.toString(16).padStart(2,"0")).join("");
+  const record={id:recordId,profileId:"owner",kind:"nutrition",data:{value}};
+  const packet=await encryptFamilyProfileValue("owner","records",recordId,record,ownerKey);
+  const stored={id:"owner::"+encodeURIComponent(recordId),logicalId:recordId,kind:"family-encrypted-v1",
+    profileId:"owner",familyEncrypted:true,data:{__niumiFamilyEncryptedV1:packet},
+    createdAt:"2026-12-22T12:00:00.000Z",updatedAt:"2026-12-22T12:00:00.000Z",source:"profile-encrypted"};
+  const operation={opId:mutationId,entity:"record",action:"upsert",id:recordId,profileId:"owner",
+    payload:stored,deviceId,clock};
+  const inboxPacket=await encryptFamilyProfileValue("owner","outbox",opId,operation,ownerKey);
+  await inboxAdapter.acceptInboxAndCursor("owner",[{opId,profileId:"owner",kind:"family-outbox-v1",
+    familyEncrypted:true,packet:inboxPacket}],"local-remote-"+mutationId,
+    await inboxAdapter.getInboxCursor("owner"));
+  await runtime.authenticateInboxRows(await inboxAdapter.listInbox("owner"));
+  return inboxAdapter.commitInboxMutation("owner",status==="applied"
+    ? {puts:[{kind:"records",item:stored}],opId,status}
+    : {opId,status});
+}
+// Order 1: local edit first, then a concurrent remote edit.
+await runtime.getStorage().saveRecord({id:"local-first-record",profileId:"owner",kind:"nutrition",data:{value:1}});
+const localFirstKey=await familyVaultClockKey("owner","record:local-first-record");
+assert.equal(db.stores.get("profileVaultClocks").get(localFirstKey).frontier.length,1,
+  "A local edit must be recorded in the causal frontier.");
+assert.equal(db.stores.get("profileVaultClocks").get(localFirstKey).frontier[0].clock["device-owner-0001"],1);
+assert.equal((await deliverRemoteRecord({recordId:"local-first-record",
+  mutationId:"mutation:10101010-1010-4101-8101-101010101010",
+  clock:{"device-peer-0001":1},value:2})).status,"conflict",
+  "A remote edit concurrent with a local edit must not overwrite it silently.");
+assert.equal((await runtime.getStorage().getRecord("local-first-record")).data.value,1);
+assert.equal((await deliverRemoteRecord({recordId:"local-first-record",
+  mutationId:"mutation:20202020-2020-4202-8202-202020202020",
+  clock:{"device-peer-0001":1,"device-owner-0001":1},value:3})).status,"applied",
+  "A remote edit that causally includes the local edit must apply.");
+assert.equal((await runtime.getStorage().getRecord("local-first-record")).data.value,3);
+// Order 2: remote edit first, local edit on top, then a concurrent branch.
+assert.equal((await deliverRemoteRecord({recordId:"remote-first-record",
+  mutationId:"mutation:30303030-3030-4303-8303-303030303030",
+  clock:{"device-peer-0001":1},value:10})).status,"applied");
+await runtime.getStorage().saveRecord({id:"remote-first-record",profileId:"owner",kind:"nutrition",data:{value:11}});
+assert.equal((await deliverRemoteRecord({recordId:"remote-first-record",
+  mutationId:"mutation:40404040-4040-4404-8404-404040404040",
+  clock:{"device-peer-0001":2},value:12})).status,"conflict",
+  "A remote branch concurrent with the later local edit must be retained as conflict.");
+assert.equal((await runtime.getStorage().getRecord("remote-first-record")).data.value,11);
+assert.equal((await deliverRemoteRecord({recordId:"remote-first-record",
+  mutationId:"mutation:50505050-5050-4505-8505-505050505050",
+  clock:{"device-peer-0001":2,"device-owner-0001":1},value:13})).status,"applied");
+assert.equal((await runtime.getStorage().getRecord("remote-first-record")).data.value,13);
+
+// Imported rows are local mutations: they join the frontier atomically, so a
+// remote edit concurrent with the import conflicts instead of overwriting it.
+await runtime.getStorage().importBatch({
+  records:[{id:"imported-record",profileId:"owner",kind:"nutrition",data:{value:111}}],
+  preferences:[{key:"profile:owner:imported-theme",value:"imported"}],
+  outbox:[{opId:"record:imported-delete",entity:"record",action:"delete",
+    id:"imported-delete",profileId:"owner"}]
+});
+assert.equal((await deliverRemoteRecord({recordId:"imported-record",
+  mutationId:"mutation:60606060-6060-4606-8606-606060606060",
+  clock:{"device-peer-0001":1},value:222})).status,"conflict",
+  "A remote edit concurrent with an imported record must not overwrite it silently.");
+assert.equal((await runtime.getStorage().getRecord("imported-record")).data.value,111);
+assert.equal((await deliverRemoteRecord({recordId:"imported-delete",
+  mutationId:"mutation:70707070-7070-4707-8707-707070707070",
+  clock:{"device-peer-0001":1},value:5})).status,"conflict",
+  "A remote upsert concurrent with an imported pending delete must not resurrect it silently.");
+assert.equal(await runtime.getStorage().getRecord("imported-delete"),undefined);
+
+// The terminal inbox status is derived from the frontier, not trusted from
+// the caller: "ignored" cannot drop a dominating operation (it fails closed
+// and stays retryable), and "conflict" cannot retain a stale branch.
+await assert.rejects(()=>deliverRemoteRecord({recordId:"caller-status-record",
+  mutationId:"mutation:80808080-8080-4808-8808-808080808080",
+  clock:{"device-peer-0001":1},value:1,status:"ignored"}),/debe aplicarse/,
+  "A dominating operation marked ignored by the caller must not be lost terminally.");
+assert.equal((await deliverRemoteRecord({recordId:"caller-status-record",
+  mutationId:"mutation:90909090-9090-4909-8909-909090909090",
+  clock:{"device-peer-0001":2},value:2})).status,"applied");
+const staleAsConflict=await deliverRemoteRecord({recordId:"caller-status-record",
+  mutationId:"mutation:a0a0a0a0-a0a0-4a0a-8a0a-a0a0a0a0a0a0",
+  clock:{"device-peer-0001":1},value:99,status:"conflict"});
+assert.equal(staleAsConflict.status,"ignored",
+  "A stale operation marked conflict by the caller must be ignored, not retained.");
+const callerStatusKey=await familyVaultClockKey("owner","record:caller-status-record");
+assert.equal(db.stores.get("profileVaultClocks").get(callerStatusKey).frontier.length,1,
+  "A stale caller-marked conflict must not pollute the frontier.");
+assert.equal((await runtime.getStorage().getRecord("caller-status-record")).data.value,2);
+const concurrentAsIgnored=await deliverRemoteRecord({recordId:"caller-status-record",
+  mutationId:"mutation:b0b0b0b0-b0b0-4b0b-8b0b-b0b0b0b0b0b0",
+  clock:{"device-peer-0002":1},value:3,deviceId:"device-peer-0002",status:"ignored"});
+assert.equal(concurrentAsIgnored.status,"conflict",
+  "A concurrent operation marked ignored by the caller must be retained as conflict.");
+assert.equal((await runtime.getStorage().getRecord("caller-status-record")).data.value,2);
+
+// A plain local edit after a conflict is not a resolution: the user never
+// saw the conflict branch value, so both branches stay until an operation
+// that dominates the whole frontier resolves them.
+assert.equal((await deliverRemoteRecord({recordId:"local-after-conflict",
+  mutationId:"mutation:d0d0d0d0-d0d0-4d0d-8d0d-d0d0d0d0d0d0",
+  clock:{"device-peer-0001":1},value:1})).status,"applied");
+assert.equal((await deliverRemoteRecord({recordId:"local-after-conflict",
+  mutationId:"mutation:e0e0e0e0-e0e0-4e0e-8e0e-e0e0e0e0e0e0",
+  clock:{"device-peer-0002":1},value:2,deviceId:"device-peer-0002"})).status,"conflict");
+await runtime.getStorage().saveRecord({id:"local-after-conflict",profileId:"owner",kind:"nutrition",data:{value:3}});
+const localAfterConflictKey=await familyVaultClockKey("owner","record:local-after-conflict");
+const frontierAfterLocalEdit=db.stores.get("profileVaultClocks").get(localAfterConflictKey).frontier;
+assert.equal(frontierAfterLocalEdit.length,2,
+  "A local edit must retain the unresolved conflict branch alongside its own.");
+assert.ok(frontierAfterLocalEdit.some(entry=>entry.clock["device-peer-0002"]===1),
+  "The retained branch must be the unseen concurrent remote edit.");
+assert.equal((await deliverRemoteRecord({recordId:"local-after-conflict",
+  mutationId:"mutation:c0c0c0c0-c0c0-4c0c-8c0c-c0c0c0c0c0c0",
+  clock:{"device-peer-0001":3,"device-peer-0002":1,"device-owner-0001":1},value:9})).status,"applied",
+  "An operation dominating both retained branches resolves the conflict.");
+assert.equal((await runtime.getStorage().getRecord("local-after-conflict")).data.value,9);
+assert.equal(db.stores.get("profileVaultClocks").get(localAfterConflictKey).frontier.length,1);
+// Remove these fixture rows physically (not as synchronized deletes) so the
+// backup/restore counts below keep their original meaning.
+for(const fixtureId of ["imported-record","caller-status-record","local-after-conflict"]) {
+  await runtime.base.deleteRecord("owner::"+encodeURIComponent(fixtureId),undefined,"owner",{enqueue:false});
+}
+for(const operation of await runtime.getStorage().allOutbox()) {
+  if(["imported-record","imported-delete","caller-status-record","local-after-conflict"].includes(operation.id)) {
+    await runtime.getStorage().removeOutbox(operation.opId);
+  }
+}
+
+
 const missingMutationId="mutation:22222222-2222-4222-8222-222222222222";
 const missingOpId="outbox:"+Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",
   new TextEncoder().encode("niumi-profile-outbox/v1/owner/"+missingMutationId))),
@@ -173,7 +524,7 @@ const missingOpId="outbox:"+Array.from(new Uint8Array(await crypto.subtle.digest
 const missingOperation={...inboundOperation,opId:missingMutationId,clock:{"device-peer-0001":2}};
 const missingPacket=await encryptFamilyProfileValue("owner","outbox",missingOpId,missingOperation,ownerKey);
 await inboxAdapter.acceptInboxAndCursor("owner",[{opId:missingOpId,profileId:"owner",kind:"family-outbox-v1",
-  familyEncrypted:true,packet:missingPacket}],"owner-cursor-3");
+  familyEncrypted:true,packet:missingPacket}],"owner-cursor-3",await inboxAdapter.getInboxCursor("owner"));
 await runtime.authenticateInboxRows(await inboxAdapter.listInbox("owner"));
 db.stores.get("profileVaultInbox").delete("owner::"+missingOpId);
 const beforeRejectedCommit=await runtime.getStorage().getRecord("inbox-atomic-record");
@@ -230,7 +581,7 @@ await assert.rejects(
   /PIN maestro incorrecto/
 );
 assert.equal(runtime.state,"ready","A rejected restore must leave the active vault usable.");
-assert.equal((await runtime.getStorage().allRecords()).length,1);
+assert.equal((await runtime.getStorage().allRecords()).length,3);
 const activeBeforeWrongProfilePin=await metaAdapter.readMeta("familyVaultActive");
 const cutoverBeforeWrongProfilePin=await metaAdapter.readMeta("familyVaultCutover");
 const activeRowsBeforeWrongProfilePin=[...db.stores.get("profileVaultRecords").entries()];
@@ -246,7 +597,7 @@ assert.deepEqual(await metaAdapter.readMeta("familyVaultCutover"),cutoverBeforeW
 assert.deepEqual([...db.stores.get("profileVaultRecords").entries()],activeRowsBeforeWrongProfilePin,
   "A wrong destination profile PIN must not replace active records.");
 assert.equal(runtime.state,"ready","A wrong destination profile PIN must preserve the currently unlocked vault.");
-assert.deepEqual((await runtime.getStorage().allRecords()).map(x=>x.data.privateFor),["owner"]);
+assert.deepEqual((await runtime.getStorage().allRecords()).map(x=>x.data.privateFor).filter(Boolean),["owner"]);
 
 // Corrupted encrypted staging must fail closed without replacing active family data.
 const restoreRows=db.stores.get("familyRestoreVaultRecords");
@@ -262,7 +613,23 @@ await assert.rejects(
 assert.deepEqual([...db.stores.get("profileVaultRecords").entries()],activeRowsBeforeCorruptRestore,
   "Corrupted restore staging must never replace active family records.");
 assert.equal(runtime.state,"ready","A corrupted restore staging must leave the current vault unlocked.");
-restoreRows.set(stagedOwnerSnapshot.id,stagedOwnerSnapshot);
+db.stores.get("familyRestoreVaultRecords").set(stagedOwnerSnapshot.id,stagedOwnerSnapshot);
+
+// A restore must fail closed when local causal history exists: the portable
+// backup does not contain inbox/frontier state and cannot safely replace it.
+db.stores.get("profileVaultClocks").set("clock:restore-guard",{
+  id:"clock:restore-guard",clock:{"device-owner-0001":7},version:1
+});
+await assert.rejects(
+  ()=>runtime.activateRestore({familyVaultKey:family.key,authorizationPin:"135790",masterPin:"135790",
+    profileId:"owner",pin:"135790"}),
+  /historial causal local/
+);
+assert.equal(runtime.state,"ready","A causal-history restore refusal must preserve the active vault.");
+assert.equal(db.stores.get("profileVaultRecords").size,4,
+  "A restore refused for causal history must not replace active records.");
+db.stores.get("profileVaultClocks").clear();
+db.stores.get("profileVaultInbox").clear();
 
 const restored=await runtime.activateRestore({
   familyVaultKey:family.key,authorizationPin:"135790",masterPin:"135790",profileId:"owner",pin:"135790"
@@ -274,7 +641,7 @@ assert.equal((await restoreTarget.metaAdapter.readMeta("familyVaultRestore")).st
 const ownerProfileId=runtime.activeProfileId;
 await assert.rejects(()=>runtime.unlockProfile({familyVaultKey:family.key,profileId:state.profiles[0].id,pin:"000000"}),/PIN incorrecto/);
 assert.equal(runtime.activeProfileId,ownerProfileId,"A failed profile switch must preserve the currently unlocked profile.");
-assert.deepEqual((await runtime.getStorage().allRecords()).map(x=>x.data.privateFor),["owner"]);
+assert.deepEqual((await runtime.getStorage().allRecords()).map(x=>x.data.privateFor).filter(Boolean),["owner"]);
 runtime.lock();
 assert.throws(()=>runtime.getStorage(),/bloqueada/);
 await assert.rejects(()=>runtime.unlockProfile({familyVaultKey:family.key,profileId:state.profiles[0].id,pin:"000000"}),/PIN incorrecto/);
@@ -283,7 +650,7 @@ assert.equal(paty.profileId,state.profiles[0].id);
 assert.equal(runtime.activeProfileId,state.profiles[0].id);
 assert.deepEqual((await runtime.getStorage().allRecords()).map(x=>x.data.privateFor),[state.profiles[0].id]);
 await assert.rejects(()=>runtime.getStorage().getPreference("_familyAccessState"),/reservada al perfil propietario/);
-assert.equal(db.stores.get("profileVaultRecords").size,2,"Activation and unlock must not move or rewrite staged rows.");
+assert.equal(db.stores.get("profileVaultRecords").size,4,"Activation and unlock must not move or rewrite staged rows.");
 const rollback=await runtime.rollbackActivation();
 assert.equal(rollback.status,"rolled-back");
 assert.equal((await metaAdapter.readMeta("familyVaultCutover")).status,"verified-not-activated");

@@ -81,6 +81,11 @@ await assert.rejects(
 const page = await adapter.listPage(profileId, null, 10);
 assert.equal(page.documents.length, 1);
 assert.equal(page.documents[0].documentId, documentId);
-assert.equal(page.nextCursor, null);
+assert.equal(typeof page.nextCursor, "string",
+  "A short non-empty final page must advance the durable cursor.");
+const exhausted = await adapter.listPage(profileId, page.nextCursor, 10);
+assert.equal(exhausted.documents.length, 0);
+assert.equal(exhausted.nextCursor, null,
+  "An empty page must not manufacture a new cursor.");
 await assert.rejects(() => adapter.listPage(profileId, null, 101), /página/);
 console.log("NIÚMI Firestore Family Vault adapter: PASS");
