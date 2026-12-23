@@ -1299,7 +1299,7 @@ async function renderNaturalFoodReview(value,{autoCalculate=true}={}){
     if(profileId!==activeProfileId){output.textContent="El perfil cambió. No se guardó ninguna equivalencia.";return;}
     const created=createPersonalHouseholdEquivalence({profileId,foodId:item.identityFoodId,foodName:item.foodName,unit:item.unit,gramsPerUnit:manualGrams/Number(item.quantity),brand:item.brand});
     if(!created.ok)continue;
-    const existing=equivalenceRecords.find(record=>record.data?.memoryType==="householdMeasure"&&record.data?.foodId===created.value.foodId&&record.data?.unit===created.value.unit&&String(record.data?.profileId||profileId)===String(profileId));
+    const existing=equivalenceRecords.find(record=>record.data?.memoryType==="householdMeasure"&&record.data?.foodId===created.value.foodId&&record.data?.unit===created.value.unit&&String(record.data?.brand||"").trim().toLocaleLowerCase("es-MX")===String(created.value.brand||"").trim().toLocaleLowerCase("es-MX")&&String(record.data?.profileId||"owner")===String(profileId));
     const now=new Date().toISOString();
     const record={id:existing?.id||(crypto.randomUUID?crypto.randomUUID():String(Date.now()+Math.random())),kind:"equivalenciasAlimentos",profileId,data:{...created.value,confirmedAt:now},createdAt:existing?.createdAt||now,updatedAt:now,source:"household-measure"};
     await saveRecord(record,profileId);
