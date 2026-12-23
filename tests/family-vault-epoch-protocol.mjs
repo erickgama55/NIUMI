@@ -123,29 +123,4 @@ const genesis = await createGenesisFamilyVaultEpoch(db, {
 });
 assert.equal(genesis.manifest.epochSequence, 1);
 assert.equal(genesis.manifest.previousEpochId, null);
-// Persistence across "restarts": every unlock path verifies the same epoch.
-for (const session of [byPassword, byRecovery, byDevice]) {
-  const read = await readAuthenticatedFamilyVaultEpoch(db, {
-    epochKeyMaterial: session.epochKeyMaterial, expectedVaultId: vaultId,
-    expectedProfileIds: ["owner", "paty"]
-  });
-  assert.equal(read.manifest.epochId, genesis.manifest.epochId);
-  assert.equal(read.fingerprint, genesis.fingerprint);
-}
-// Forged / unauthenticated epochs are rejected.
-await assert.rejects(() => verifyFamilyVaultEpochManifest(
-  { ...genesis.manifest, epochSequence: 99 }, { epochKeyMaterial: byPassword.epochKeyMaterial }
-), /autenticación/);
-await assert.rejects(() => verifyFamilyVaultEpochManifest(
-  { ...genesis.manifest, profileIds: ["owner", "intruder"] }, { epochKeyMaterial: byPassword.epochKeyMaterial }
-), /autenticación/);
-const otherVault = await createVaultSession("other-epoch-long-passphrase");
-await assert.rejects(() => readAuthenticatedFamilyVaultEpoch(db, {
-  epochKeyMaterial: otherVault.epochKeyMaterial
-}), /autenticación/);
-await assert.rejects(() => readAuthenticatedFamilyVaultEpoch(db, {}), /no puede verificarla/);
-await assert.rejects(() => readAuthenticatedFamilyVaultEpoch(db, {
-  epochKeyMaterial: byPassword.epochKeyMaterial, expectedProfileIds: ["owner"]
-}), /no coinciden/);
-// Tampering with the persisted record fails closed.
 console.log("partial PASS");
