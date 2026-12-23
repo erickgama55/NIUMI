@@ -29,7 +29,7 @@ export async function syncFamilyVaultOnce({profileId,local,remote,limit=50}){
  let uploaded=0;
  for(const row of pending){
   if(row?.profileId!==profileId)throw new Error("La cola contiene una operación de otro perfil.");
-  const envelope=await createFamilyVaultRemoteEnvelope(row);
+  const envelope=await createFamilyVaultRemoteEnvelope(row,{epoch});
   const stored=await remote.createIfAbsent(profileId,envelope.documentId,envelope.data);
   if(!stored||stable(stored)!==stable(envelope.data))throw new Error("El documento remoto existente no coincide; se detuvo la sincronización para evitar sobrescritura.");
   await local.markUploaded(profileId,row.opId,envelope.documentId);uploaded++;
