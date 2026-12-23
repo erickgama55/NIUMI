@@ -213,6 +213,9 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
   // único temporizador (descanso o trabajo isométrico) persistido por perfil.
   let supersetPairs = [];
   let liveTimer = null;
+  // Generación de render: una respuesta lenta (sustitución/setup) nunca
+  // pisa la sesión más reciente.
+  let renderGeneration = 0;
   let tickId = null;
   let audioCtx = null;
 
@@ -600,8 +603,8 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
       const setIndex = rows.indexOf(row);
       const item = session.items[slot];
       const seconds = Math.round(Number(row?.querySelector("[data-training-seconds]")?.value));
-      if (!item || setIndex < 0 || !Number.isFinite(seconds) || seconds <= 0) {
-        if (statusEl) statusEl.textContent = "Pon los segundos de la serie antes de iniciar.";
+      if (!item || setIndex < 0 || !Number.isFinite(seconds) || seconds <= 0 || seconds > 3600) {
+        if (statusEl) statusEl.textContent = "Pon los segundos de la serie (1 a 3600) antes de iniciar.";
         return;
       }
       ensureAudio();
@@ -639,12 +642,14 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
   });
 
   const render = async ({ resetLive = false } = {}) => {
+    const generation = ++renderGeneration;
     if (resetLive) {
       supersetPairs = [];
       clearLive();
     }
     const setup = currentSetup();
     const records = await getRecords();
+    if (generation !== renderGeneration) return;
     const thread = buildDailyThread({ records, profileId, goal: setup.goal });
     session = buildTrainingSession({
       setup: { preset: setup.preset }, focus: setup.focus,
@@ -666,11 +671,13 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
     });
   };
   const renderWithSubstitution = async (select) => {
+    const generation = ++renderGeneration;
     const setup = currentSetup();
     const slot = Number(select.closest("[data-training-slot]")?.dataset.trainingSlot);
     const exercise = getExercise(select.value);
     if (!exercise || !session?.items[slot]) return;
     const records = await getRecords();
+    if (generation !== renderGeneration) return;
     const thread = buildDailyThread({ records, profileId, goal: setup.goal });
     const prescription = prescribeExercise(exercise, {
       goal: setup.goal, level: setup.level, sessionAdjustment: thread.adjustments.session,
@@ -702,29 +709,43 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
   saveButton?.addEventListener("click", async () => {
     if (!session) return;
     const exerciseSets = [];
+    let invalidSet = null;
     host.querySelectorAll("[data-training-slot]").forEach((card) => {
       const slot = Number(card.dataset.trainingSlot);
       const item = session.items[slot];
       if (!item) return;
       const sets = [];
-      card.querySelectorAll(".training-set-row").forEach((row) => {
+      card.querySelectorAll(".training-set-row").forEach((row, rowIndex) => {
         if (!row.querySelector("[data-training-done]")?.checked) return;
         const rirRaw = row.querySelector("[data-training-rir]")?.value;
         const rir = rirRaw === "" || rirRaw == null ? null : Number(rirRaw);
+        // Valores imposibles no se guardan ni se descartan en silencio:
+        // reps enteras, RIR entero 0–10, peso 0–1000, segundos 1–3600.
+        if (rir !== null && (!Number.isInteger(rir) || rir < 0 || rir > 10)) {
+          invalidSet = invalidSet || `${item.exercise.name} serie ${rowIndex + 1}: «Te quedaban (RIR)» debe ser un entero de 0 a 10.`;
+          return;
+        }
         if (isIsometric(item)) {
           const seconds = Number(row.querySelector("[data-training-seconds]")?.value);
-          if (!Number.isFinite(seconds) || seconds <= 0) return;
+          if (!Number.isInteger(seconds) || seconds <= 0 || seconds > 3600) {
+            invalidSet = invalidSet || `${item.exercise.name} serie ${rowIndex + 1}: los segundos deben ser un entero de 1 a 3600.`;
+            return;
+          }
           sets.push({ load: null, reps: null, seconds, rir });
           return;
         }
         const loadRaw = row.querySelector("[data-training-load]")?.value;
+        const load = loadRaw === "" || loadRaw == null ? null : Number(loadRaw);
         const reps = Number(row.querySelector("[data-training-reps]")?.value);
-        if (!Number.isFinite(reps) || reps <= 0) return;
-        sets.push({
-          load: loadRaw === "" || loadRaw == null ? null : Number(loadRaw),
-          reps,
-          rir,
-        });
+        if (!Number.isInteger(reps) || reps <= 0 || reps > 1000) {
+          invalidSet = invalidSet || `${item.exercise.name} serie ${rowIndex + 1}: las repeticiones deben ser un entero mayor que 0.`;
+          return;
+        }
+        if (load !== null && (!Number.isFinite(load) || load < 0 || load > 1000)) {
+          invalidSet = invalidSet || `${item.exercise.name} serie ${rowIndex + 1}: el peso debe estar entre 0 y 1000.`;
+          return;
+        }
+        sets.push({ load, reps, rir });
       });
       if (sets.length) {
         const partner = supersetPartner(supersetPairs, slot);
@@ -736,6 +757,10 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
         });
       }
     });
+    if (invalidSet) {
+      if (statusEl) statusEl.textContent = invalidSet + " No se guardó nada.";
+      return;
+    }
     if (!exerciseSets.length) {
       if (statusEl) statusEl.textContent = "Marca al menos una serie hecha antes de guardar.";
       return;
@@ -745,8 +770,12 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
       await saveSession({ session, exerciseSets });
       if (statusEl) statusEl.textContent = "Sesión guardada. La próxima sugerencia saldrá de estas series.";
       toast?.("Sesión de entrenamiento guardada.");
-      await render({ resetLive: true });
-      bindSubstitutes();
+      // Si el re-render falla, la sesión ya se guardó: no decir que falló
+      // el guardado ni invitar a duplicarla.
+      try {
+        await render({ resetLive: true });
+        bindSubstitutes();
+      } catch { /* la sesión guardada manda */ }
     } catch (error) {
       if (statusEl) statusEl.textContent = `No se pudo guardar: ${error.message}`;
     } finally {

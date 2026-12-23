@@ -9,7 +9,7 @@ import { parseFoodReferencePortion } from "./food-catalog-quality.mjs";
 import { resolveHouseholdQuantity } from "./household-measures.mjs";
 
 const MACROS = ["calories", "protein", "carbs", "fat"];
-const number = value => value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value)) ? Number(value) : null;
+const number = value => typeof value !== "boolean" && value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value)) ? Number(value) : null;
 const normalize = value => String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("es-MX").trim().replace(/\s+/g, " ");
 
 function foodData(entry) {
@@ -22,7 +22,9 @@ function foodData(entry) {
   const sourceType = String(data.sourceType || "").trim();
   const sourceReference = String(data.sourceReference || data.sourceReferenceUrl || "").trim();
   const traceable = !!source && (!!sourceType || !!data.verificationStatus || !!data.verificationMethod);
-  const complete = MACROS.every(key => values[key] !== null && values[key] >= 0);
+  // Una ficha con 1e308 kcal por porción es un dato corrupto, no un cálculo.
+  const complete = MACROS.every(key => values[key] !== null && values[key] >= 0 && values[key] <= 100000)
+    && portion.massGrams !== null && portion.massGrams > 0 && portion.massGrams <= 100000;
   if (!name || !portion.measurable || portion.massGrams === null || !complete || !traceable) return null;
   return {
     id: String(entry.id || data.id || ""),
@@ -52,7 +54,18 @@ export function calculateNaturalFoodNutrition({ ingredients = [], catalog = [], 
     return { status: "invalid_input", totals: null, items: [], pending: [{ reason: "invalid_collections" }] };
   }
 
-  const indexed = new Map(catalog.map(entry => [String(entry?.id || entry?.data?.id || ""), foodData(entry)]).filter(([id, food]) => id && food));
+  // Dos fichas con el mismo id y datos distintos: ninguna manda en silencio.
+  const indexed = new Map();
+  const conflicted = new Set();
+  for (const entry of catalog) {
+    const id = String(entry?.id || entry?.data?.id || "");
+    const food = id ? foodData(entry) : null;
+    if (!id || !food) continue;
+    const previous = indexed.get(id);
+    if (previous && JSON.stringify(previous.values) !== JSON.stringify(food.values)) conflicted.add(id);
+    else if (!previous) indexed.set(id, food);
+  }
+  for (const id of conflicted) indexed.delete(id);
   const items = [];
   const pending = [];
 
@@ -72,13 +85,16 @@ export function calculateNaturalFoodNutrition({ ingredients = [], catalog = [], 
       // aproximada. La identidad/semilla de la ficha autoriza el estándar;
       // sin ella no se adivina por nombre suelto.
       const resolved = resolveHouseholdQuantity({
-        foodId: ingredient.identityFoodId || food.identityFoodId || null,
-        seedFoodId: ingredient.seedFoodId || food.seedFoodId || null,
+        // La ficha elegida manda: una salchicha semilla no usa la pieza de
+        // huevo aunque el ingrediente trajera otra identidad.
+        foodId: food.identityFoodId || ingredient.identityFoodId || null,
+        seedFoodId: food.seedFoodId || ingredient.seedFoodId || null,
         foodName: ingredient.foodName || food.name,
         quantity: ingredient.quantity,
         unit: ingredient.unit,
         equivalences,
-        profileId: ingredient.profileId || null
+        profileId: ingredient.profileId || null,
+        brand: ingredient.brand || ""
       });
       if (resolved.ok) { grams = resolved.grams; quantityMethod = resolved.method; quantityDetail = resolved; }
     }
