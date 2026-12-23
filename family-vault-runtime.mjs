@@ -229,7 +229,6 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
         for(const entry of mappedPuts) tx.objectStore(entry.store).put(entry.row);
         for(const entry of mappedDeletes) tx.objectStore(entry.store).delete(entry.id);
         await refreshMarkerCounts(tx);
-        if(purgeProfileId) { const clockStore=tx.objectStore("profileVaultClocks"); for(const key of purgeClockKeys) clockStore.delete(key); }
         await done;
       } catch(error) {
         try{tx.abort();}catch{}
@@ -395,6 +394,7 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
             }
           }
         }
+        if(purgeProfileId) { const clockStore=tx.objectStore("profileVaultClocks"); for(const key of purgeClockKeys) clockStore.delete(key); }
         await done;
       } catch(error) {
         try{tx.abort();}catch{}
