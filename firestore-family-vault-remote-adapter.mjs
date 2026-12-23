@@ -112,7 +112,10 @@ export function createFirestoreFamilyVaultRemoteAdapter({ db, uid, sdk }) {
         return Object.freeze({ documentId: item.id, data });
       });
       const last = documents.at(-1);
-      const nextCursor = documents.length === pageLimit && last
+      // Advance to the last returned document even for a short final page.
+      // Returning null here would make the sync engine retain the previous
+      // cursor and re-download this same partial page on every later pass.
+      const nextCursor = last
         ? encodeCursor(last.data.createdAt, last.documentId)
         : null;
       return Object.freeze({ documents, nextCursor });

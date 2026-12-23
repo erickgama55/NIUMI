@@ -70,11 +70,32 @@ export function buildTrainingProgress({records=[],profileId="owner",now=new Date
  };
  const week=aggregate(recent),period=aggregate(inWindow);
  const agenda=scoped.filter(record=>record.kind==="agenda"&&/entrenamiento/i.test(String(record.data?.type||"")));
+ // Día local de la sesión (fecha de agenda; sin fecha, el día de creación).
+ const agendaDay=record=>{
+  const raw=String(record.data?.date||"").trim();
+  if(/^\d{4}-\d{2}-\d{2}$/.test(raw))return raw;
+  const at=timestamp(record.data?.date)||timestamp(record.createdAt);
+  if(at===null)return null;
+  const date=new Date(at);
+  return date.getFullYear()+"-"+String(date.getMonth()+1).padStart(2,"0")+"-"+String(date.getDate()).padStart(2,"0");
+ };
+ const todayDate=new Date(safeEnd);
+ const todayKey=todayDate.getFullYear()+"-"+String(todayDate.getMonth()+1).padStart(2,"0")+"-"+String(todayDate.getDate()).padStart(2,"0");
+ const isDue=record=>{const day=agendaDay(record);return day!==null&&day<=todayKey;};
+ const isPending=record=>["pendiente","confirmado"].includes(normalizedStatus(record.data?.status));
+ // Adherencia solo sobre sesiones vencidas (fecha <= hoy): las futuras no
+ // penalizan y un «Realizado» futuro no cuenta como completado. Las
+ // canceladas quedan fuera del denominador.
+ const dueCompleted=agenda.filter(record=>normalizedStatus(record.data?.status)==="realizado"&&isDue(record)).length;
+ const duePending=agenda.filter(record=>isPending(record)&&isDue(record)).length;
+ const dueSessions=dueCompleted+duePending;
  const agendaSummary={
-  completed:agenda.filter(record=>normalizedStatus(record.data?.status)==="realizado").length,
-  scheduled:agenda.filter(record=>["pendiente","confirmado"].includes(normalizedStatus(record.data?.status))).length,
+  completed:dueCompleted,
+  scheduled:agenda.filter(isPending).length,
+  upcomingScheduled:agenda.filter(record=>{const day=agendaDay(record);return isPending(record)&&day!==null&&day>todayKey;}).length,
   cancelled:agenda.filter(record=>normalizedStatus(record.data?.status)==="cancelado").length,
-  linked:agenda.filter(record=>Array.isArray(record.data?.routineSnapshot?.exercises)&&record.data.routineSnapshot.exercises.length>0).length
+  linked:agenda.filter(record=>Array.isArray(record.data?.routineSnapshot?.exercises)&&record.data.routineSnapshot.exercises.length>0).length,
+  adherence:{dueSessions,completed:dueCompleted,pending:duePending,rate:dueSessions?dueCompleted/dueSessions:null}
  };
  const names=new Map();
  for(const session of inWindow)for(const item of session.exercises){
@@ -88,13 +109,23 @@ export function buildTrainingProgress({records=[],profileId="owner",now=new Date
  const loadRows=history.filter(item=>item.load!==null);
  const latest=loadRows.at(-1)||null;
  const bestLoad=loadRows.length?Math.max(...loadRows.map(item=>item.load)):null;
- let comparison={status:"insufficient_data",change:null,changePercent:null,previous:null,latest};
+ let comparison={status:"insufficient_data",change:null,changePercent:null,volumeChange:null,volumeChangePercent:null,previous:null,latest};
  if(loadRows.length>=2){
   const previous=loadRows.at(-2);
-  if(normalizeReps(previous.reps)===normalizeReps(latest.reps)){
+  // El volumen sí es comparable entre esquemas distintos y se expone aparte:
+  // subir carga recortando series no debe leerse como «+20%» si el volumen cae.
+  const volumeChange=previous.volume!==null&&latest.volume!==null?latest.volume-previous.volume:null;
+  const volumeChangePercent=volumeChange!==null&&previous.volume>0?volumeChange/previous.volume*100:null;
+  if(normalizeReps(previous.reps)!==normalizeReps(latest.reps)){
+   comparison={status:"different_rep_scheme",change:null,changePercent:null,volumeChange,volumeChangePercent,previous,latest};
+  }else if(previous.sets===null||latest.sets===null){
+   comparison={status:"unknown_sets",change:null,changePercent:null,volumeChange,volumeChangePercent,previous,latest};
+  }else if(previous.sets!==latest.sets){
+   comparison={status:"different_sets",change:null,changePercent:null,volumeChange,volumeChangePercent,previous,latest};
+  }else{
    const change=latest.load-previous.load;
-   comparison={status:"comparable",change,changePercent:previous.load>0?change/previous.load*100:null,previous,latest};
-  }else comparison={status:"different_rep_scheme",change:null,changePercent:null,previous,latest};
+   comparison={status:"comparable",change,changePercent:previous.load>0?change/previous.load*100:null,volumeChange,volumeChangePercent,previous,latest};
+  }
  }
  const weeklyBuckets=[];
  for(let offset=3;offset>=0;offset--){

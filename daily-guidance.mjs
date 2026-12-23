@@ -1,4 +1,4 @@
-import { selectDailyNutritionRecords } from "./food-flow-engine.mjs";
+import { selectDailyNutritionRecords, isEstimatedNutritionRecord } from "./food-flow-engine.mjs";
 // NIÚMI 3.3 · reglas locales y deterministas para el centro de control.
 // No modifica objetivos: solo consume metas previamente confirmadas por el usuario.
 // Los datos ausentes permanecen como null y nunca se convierten en cero.
@@ -8,6 +8,93 @@ const dayKey = value => {
   return Number.isNaN(d.getTime()) ? null : `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
 };
 const sum = (rows, key) => rows.reduce((total, row) => total + (n(row?.data?.[key]) ?? 0), 0);
+const normalizeText = value => String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("es-MX").trim();
+// Día local (nunca el slice UTC de un ISO): una fecha de agenda "YYYY-MM-DD"
+// ya es un día local; cualquier otro valor se interpreta como instante y se
+// convierte al día local correspondiente.
+const localDayKey = value => {
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value.trim())) {
+    const [y, m, d] = value.trim().split("-").map(Number);
+    const check = new Date(y, m - 1, d);
+    return check.getFullYear() === y && check.getMonth() === m - 1 && check.getDate() === d ? value.trim() : null;
+  }
+  return dayKey(value);
+};
+
+/**
+ * Único criterio de semana de entrenamiento (lunes–domingo, día local),
+ * compartido por Inicio (chooseNextAction) y el plan semanal
+ * (wellbeing-orchestrator.buildWeeklyTrainingPlan):
+ * - completados: unión por día de ejercicio registrado (instante <= ahora) y
+ *   agenda de entrenamiento «Realizado» con fecha <= hoy, dentro de la semana.
+ *   Un «Realizado» futuro no cuenta.
+ * - programados: días de agenda >= hoy, no cancelados ni realizados, que aún
+ *   no están completados (un día nunca cuenta dos veces). Los pendientes
+ *   pasados no cuentan ni como programados ni como completados.
+ * - scheduledToday: agenda de hoy pendiente/confirmada solo si hoy todavía
+ *   no hay ejercicio registrado.
+ * - meta: misma fuente en ambos consumidores, en este orden: evaluación,
+ *   preferencias, objetivo activo y frecuencia de la rutina más reciente;
+ *   targetSource dice cuál se usó (null si ninguna).
+ */
+export function summarizeWeeklyTraining({records=[], assessment=null, preferences={}, now=new Date()}={}) {
+  const current = now instanceof Date ? now : new Date(now);
+  const nowMs = current.getTime();
+  const today = dayKey(current);
+  const [y, m, d] = (today || "1970-01-01").split("-").map(Number);
+  const monday = new Date(y, m - 1, d);
+  monday.setDate(monday.getDate() - (monday.getDay() + 6) % 7);
+  const weekStart = dayKey(monday);
+  const weekEndDate = new Date(monday); weekEndDate.setDate(weekEndDate.getDate() + 7);
+  const weekEnd = dayKey(weekEndDate);
+  const inWeek = key => key !== null && key >= weekStart && key < weekEnd;
+  const completed = new Set(), planned = new Set(), scheduledToday = [];
+  let exerciseToday = false;
+  for (const record of records || []) {
+    if (record?.kind === "ejercicio") {
+      const timestamp = Date.parse(record.createdAt || "");
+      const key = Number.isFinite(timestamp) && timestamp <= nowMs ? dayKey(timestamp) : null;
+      if (key && inWeek(key)) completed.add(key);
+      if (key === today) exerciseToday = true;
+    }
+    if (record?.kind === "agenda" && /entrenamiento/i.test(String(record.data?.type || ""))) {
+      const key = localDayKey(record.data?.date);
+      if (!key || !inWeek(key)) continue;
+      const status = normalizeText(record.data?.status);
+      if (/^realizad[oa]$/.test(status)) {
+        if (key <= today) completed.add(key);
+      } else if (!/^cancelad[oa]$/.test(status) && key >= today) {
+        planned.add(key);
+        if (key === today) scheduledToday.push(record);
+      }
+    }
+  }
+  for (const key of completed) planned.delete(key);
+  const objectiveTarget = (records || []).filter(r => r?.kind === "objetivos" && /^(actividad|fuerza)$/.test(normalizeText(r.data?.area)) && normalizeText(r.data?.status) === "en curso" && /(sesiones|dias)\s*(por|a la)\s*semana/.test(normalizeText(r.data?.metric)))
+    .map(r => Number(String(r.data?.target || "").match(/\d+(?:[.,]\d+)?/)?.[0]?.replace(",", ".")))
+    .find(value => Number.isFinite(value) && value > 0);
+  const latestRoutine = (records || []).filter(r => r?.kind === "rutinas" && n(r.data?.frequency) !== null && n(r.data?.frequency) > 0)
+    .sort((a, b) => (Date.parse(b.updatedAt || b.createdAt || "") || 0) - (Date.parse(a.updatedAt || a.createdAt || "") || 0))[0];
+  const candidates = [
+    ["assessment", assessment?.exercise?.weeklyTargetDays],
+    ["preferences", preferences?.exerciseDays],
+    ["objective", objectiveTarget],
+    ["routine", latestRoutine?.data?.frequency]
+  ];
+  let targetDays = null, targetSource = null;
+  for (const [source, raw] of candidates) {
+    const value = n(raw);
+    if (value !== null && value > 0) { targetDays = Math.min(7, Math.max(1, Math.round(value))); targetSource = source; break; }
+  }
+  return {
+    today, weekStart, weekEnd, exerciseToday,
+    completedDates: [...completed].sort(), plannedDates: [...planned].sort(),
+    completedDays: completed.size, plannedDays: planned.size,
+    weeklyCount: completed.size + planned.size,
+    scheduledToday: exerciseToday ? [] : scheduledToday,
+    targetDays, targetSource
+  };
+}
 export function isRecordFresh(record, { now = new Date(), maxAgeHours = 36 } = {}) {
   const timestamp = Date.parse(record?.createdAt || record?.recordedAt || "");
   const current = new Date(now).getTime();
@@ -21,20 +108,30 @@ export function buildDailySnapshot({records=[], nutritionTargets=null, waterGoal
   const targets=nutritionTargets?.confirmed===true || nutritionTargets?.status==="confirmed" ? (nutritionTargets.target||nutritionTargets.targets||nutritionTargets) : null;
   const caloriesTarget=n(targets?.calories), proteinTarget=n(targets?.protein);
   const completeTotal=(rows,key)=>{
-    if(!rows.length)return {value:null,known:0,missing:0,complete:false};
+    if(!rows.length)return {value:null,known:0,missing:0,complete:false,estimatedEntries:0,includesEstimates:false};
     const values=rows.map(row=>n(row?.data?.[key]));
     const known=values.filter(value=>value!==null).reduce((a,b)=>a+b,0);
     const missing=values.filter(value=>value===null).length;
-    return {value:missing===0?known:null,known,missing,complete:missing===0};
+    // Estimado no es faltante: el total se expone con su conteo de estimados
+    // para que Inicio lo marque con ≈ en vez de presentarlo como exacto.
+    const estimatedEntries=rows.filter((row,index)=>values[index]!==null&&isEstimatedNutritionRecord(row)).length;
+    return {value:missing===0?known:null,known,missing,complete:missing===0,estimatedEntries,includesEstimates:estimatedEntries>0};
   };
+  const estimatedEntries=meals.filter(row=>isEstimatedNutritionRecord(row)).length;
+  // La proyección de bebida endulzada aporta nutrientes, pero no es una comida.
+  const mealCount=meals.filter(row=>row.source!=="hydration-sugar-estimate").length;
   const calories=completeTotal(meals,"calories"),protein=completeTotal(meals,"protein");
   const waterRows=todays.filter(r=>r.kind==="hidratacion");
   const waterValues=waterRows.map(r=>n(r.data?.amount));
   const waterMissing=waterValues.filter(v=>v===null||v<=0).length;
   const waterKnown=waterValues.filter(v=>v!==null&&v>0).reduce((a,b)=>a+b,0);
   const waterLogged=waterRows.length&&waterMissing===0?waterKnown:null;
-  const sleepRows=validRecords.filter(r=>r.kind==="sueno"&&isRecordFresh(r,{now,maxAgeHours:36})&&n(r.data?.hours)!==null).sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt));
+  // Horas fuera de 0–24 son inválidas y no cuentan como registro reciente;
+  // horas y calidad salen siempre del mismo registro (nunca se mezclan).
+  const sleepRows=validRecords.filter(r=>{const hours=n(r.data?.hours);return r.kind==="sueno"&&isRecordFresh(r,{now,maxAgeHours:36})&&hours!==null&&hours>=0&&hours<=24;}).sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt));
   const lastSleep=sleepRows[0],sleepHours=n(lastSleep?.data?.hours);
+  const rawSleepQuality=n(lastSleep?.data?.quality);
+  const sleepQuality=rawSleepQuality!==null&&rawSleepQuality>=1&&rawSleepQuality<=5?rawSleepQuality:null;
   const exerciseRows=validRecords.filter(r=>r.kind==="ejercicio").sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt));
   const lastExercise=exerciseRows[0]||null;
   const exerciseDate=lastExercise?Date.parse(lastExercise.createdAt):null;
@@ -46,11 +143,12 @@ export function buildDailySnapshot({records=[], nutritionTargets=null, waterGoal
   };
   return {
     date:today,generatedAt:new Date(now).toISOString(),
-    calories:{consumed:calories.value,known:calories.known,missingEntries:calories.missing,complete:calories.complete,target:caloriesTarget,remaining:remaining.calories},
-    protein:{consumed:protein.value,known:protein.known,missingEntries:protein.missing,complete:protein.complete,target:proteinTarget,remaining:remaining.protein},
+    calories:{consumed:calories.value,known:calories.known,missingEntries:calories.missing,complete:calories.complete,estimatedEntries:calories.estimatedEntries,includesEstimates:calories.includesEstimates,target:caloriesTarget,remaining:remaining.calories},
+    protein:{consumed:protein.value,known:protein.known,missingEntries:protein.missing,complete:protein.complete,estimatedEntries:protein.estimatedEntries,includesEstimates:protein.includesEstimates,target:proteinTarget,remaining:remaining.protein},
     water:{consumed:waterLogged,known:waterKnown,missingEntries:waterMissing,complete:waterRows.length>0&&waterMissing===0,target:waterTarget,remaining:waterTarget!==null&&waterLogged!==null?Math.max(0,waterTarget-waterLogged):null},
-    meals:{count:meals.length},
-    sleep:{hours:sleepHours,recordedAt:lastSleep?.createdAt||null},
+    estimatedEntries,
+    meals:{count:mealCount,estimatedEntries,nutritionEntries:meals.length},
+    sleep:{hours:sleepHours,quality:sleepQuality,recordedAt:lastSleep?.createdAt||null},
     exercise:{sessionsToday:todays.filter(r=>r.kind==="ejercicio").length,lastAt:lastExercise?.createdAt||null,daysSince}
   };
 }
@@ -110,33 +208,19 @@ export function chooseNextAction(snapshot, {assessment=null, recovery=null, pref
   const flags=assessment?.flags||[];
   if(flags.includes("exercise_symptoms")||assessment?.exercise?.status==="review_required"||assessment?.exercise?.status==="restricted")
     return {type:"safety",title:"Prioriza tu seguridad",message:"Tu evaluación indica que la actividad requiere revisión. Evita una recomendación automática y sigue la orientación profesional.",action:"review"};
-  const current=new Date(now), today=dayKey(current);
+  const current=new Date(now);
   const scoped=(records||[]).filter(r=>!preferences.profileId||(r.profileId||"owner")===preferences.profileId);
-  const dateParts=today?.split("-").map(Number)||[];
-  const todayLocal=dateParts.length===3?new Date(dateParts[0],dateParts[1]-1,dateParts[2]):current;
-  const weekStart=new Date(todayLocal.getFullYear(),todayLocal.getMonth(),todayLocal.getDate());
-  weekStart.setDate(weekStart.getDate()-(weekStart.getDay()+6)%7);
-  const weekEnd=new Date(weekStart);weekEnd.setDate(weekEnd.getDate()+7);
-  const weekKey=value=>{const key=String(value||"").slice(0,10);return /^\d{4}-\d{2}-\d{2}$/.test(key)?key:null;};
-  const inCurrentWeek=value=>{const key=weekKey(value);if(!key)return false;const parts=key.split("-").map(Number);const date=new Date(parts[0],parts[1]-1,parts[2]);return date>=weekStart&&date<weekEnd;};
-  const isTraining=r=>r.kind==="agenda"&&/entrenamiento/i.test(String(r.data?.type||""));
-  const agendaTraining=scoped.filter(isTraining);
-  const activeWeekAgenda=agendaTraining.filter(r=>inCurrentWeek(r.data?.date)&&!/cancelad|realizad/i.test(String(r.data?.status||"")));
-  const completedAgenda=agendaTraining.filter(r=>inCurrentWeek(r.data?.date)&&/realizad/i.test(String(r.data?.status||"")));
-  const completedExercise=scoped.filter(r=>r.kind==="ejercicio"&&inCurrentWeek(r.createdAt));
-  const weeklyCompleted=Math.max(completedAgenda.length,completedExercise.length);
-  const weeklyPlanned=activeWeekAgenda.length;
-  const weeklyCount=weeklyCompleted+weeklyPlanned;
+  // Mismo conteo semanal y misma fuente de meta que el plan semanal.
+  const weekly=summarizeWeeklyTraining({records:scoped,assessment,preferences,now:current});
+  const weeklyCount=weekly.weeklyCount;
+  const targetDays=weekly.targetDays;
   const availableDays=assessment?.exercise?.availableDays??preferences.availableDays;
   const dayNames=["domingo","lunes","martes","miercoles","jueves","viernes","sabado"];
-  const todayName=dayNames[todayLocal.getDay()];
-  const normalizedDays=Array.isArray(availableDays)?availableDays.map(value=>String(value).normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("es-MX").trim()):null;
+  const todayName=dayNames[current.getDay()];
+  const normalizedDays=Array.isArray(availableDays)?availableDays.map(value=>normalizeText(value)):null;
   const availabilityKnown=normalizedDays!==null&&normalizedDays.length>0;
   const todayAvailable=!availabilityKnown||normalizedDays.includes(todayName);
-  const objectiveTarget=scoped.filter(r=>r.kind==="objetivos"&&/^(actividad|fuerza)$/i.test(String(r.data?.area||""))&&/^en curso$/i.test(String(r.data?.status||""))&&/(sesiones|dias)\s*(por|a la)\s*semana/i.test(String(r.data?.metric||""))).map(r=>Number(String(r.data?.target||"").match(/\d+(?:[.,]\d+)?/)?.[0]?.replace(",","."))).find(value=>Number.isFinite(value)&&value>0);
-  const targetDays=n(assessment?.exercise?.weeklyTargetDays??preferences.exerciseDays??objectiveTarget);
-  const scheduledToday=activeWeekAgenda.filter(r=>weekKey(r.data?.date)===today);
-  const scheduledItem=scheduledToday.sort((a,b)=>String(a.data?.time||"").localeCompare(String(b.data?.time||"")))[0];
+  const scheduledItem=[...weekly.scheduledToday].sort((a,b)=>String(a.data?.time||"").localeCompare(String(b.data?.time||"")))[0];
   const recoveryIsFresh=isRecordFresh({recordedAt:recovery?.recordedAt},{now,maxAgeHours:36});
   const fatigue=recoveryIsFresh?n(recovery?.fatigue):null, soreness=recoveryIsFresh?n(recovery?.soreness):null, stress=recoveryIsFresh?n(recovery?.stress):null, recoveryQuality=recoveryIsFresh?n(recovery?.recovery):null, sleep=snapshot?.sleep?.hours;
   if((sleep!==null&&sleep!==undefined&&sleep<6)||(fatigue!==null&&fatigue>=7)||(soreness!==null&&soreness>=7)||(stress!==null&&stress>=8)||(recoveryQuality!==null&&recoveryQuality<=2))
@@ -150,7 +234,7 @@ export function chooseNextAction(snapshot, {assessment=null, recovery=null, pref
     return {type:"hydration",title:"Tu hidratación aún puede avanzar",message:"Te faltan "+Math.round(snapshot.water.remaining)+" ml para alcanzar la referencia personal que configuraste.",action:"water"};
   if(snapshot?.exercise?.daysSince!==null&&snapshot?.exercise?.daysSince>=2){
     if(targetDays!==null&&weeklyCount>=targetDays)
-      return {type:"weekly_target_met",title:"Tu objetivo semanal de actividad ya está cubierto",message:"Ya tienes registradas o programadas suficientes sesiones para la meta semanal que definiste. Puedes priorizar recuperación o elegir otra área de bienestar.",action:"rest",weeklyCount,targetDays};
+      return {type:"weekly_target_met",title:"Tu objetivo semanal de actividad ya está cubierto",message:"Ya tienes registradas o programadas suficientes sesiones para la meta semanal que definiste. Puedes priorizar recuperación o elegir otra área de bienestar.",action:"rest",weeklyCount,targetDays,targetSource:weekly.targetSource,completedDays:weekly.completedDays,plannedDays:weekly.plannedDays};
     if(availabilityKnown&&!todayAvailable)
       return {type:"planned_rest",title:"Hoy no es uno de tus días disponibles",message:"Tu disponibilidad habitual no incluye hoy. Puedes descansar o atender otra prioridad; NIÚMI no te propondrá entrenar en un día que marcaste como no disponible.",action:"rest",availableDays};
     const time=String(preferences.timeAvailable||"");

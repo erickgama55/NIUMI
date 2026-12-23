@@ -5,10 +5,21 @@ export const normalizeFoodEquivalenceKey = value => String(value || "")
 
 const number = value => value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value)) ? Number(value) : null;
 const SUPPORTED_UNITS = new Set(["pieza", "unidad", "taza", "cucharada", "cucharadita", "porcion", "rebanada", "hoja", "diente", "lata", "bolsa"]);
+// Units are compared without accents or plural spelling: «porción»/«porciones» === "porcion".
+const UNIT_ALIASES = new Map([
+  ["piezas", "pieza"], ["unidades", "unidad"], ["tazas", "taza"], ["cucharadas", "cucharada"],
+  ["cucharaditas", "cucharadita"], ["porciones", "porcion"], ["rebanadas", "rebanada"],
+  ["hojas", "hoja"], ["dientes", "diente"], ["latas", "lata"], ["bolsas", "bolsa"],
+  ["gramo", "g"], ["gramos", "g"], ["gr", "g"], ["kilogramo", "kg"], ["kilogramos", "kg"]
+]);
+const normalizeUnit = unit => {
+  const key = normalizeFoodEquivalenceKey(unit);
+  return UNIT_ALIASES.get(key) || key;
+};
 
 export function validateFoodEquivalence({ foodName, unit, gramsPerUnit, confirmed } = {}) {
   const name = String(foodName || "").trim();
-  const normalizedUnit = String(unit || "").trim().toLocaleLowerCase("es-MX");
+  const normalizedUnit = normalizeUnit(unit);
   const grams = number(gramsPerUnit);
   if (!name) return { ok: false, code: "FOOD_REQUIRED" };
   if (!SUPPORTED_UNITS.has(normalizedUnit)) return { ok: false, code: "UNIT_NOT_SUPPORTED" };
@@ -18,10 +29,10 @@ export function validateFoodEquivalence({ foodName, unit, gramsPerUnit, confirme
 }
 
 export function resolveFoodQuantityToGrams({ foodName, quantity, unit, equivalences = [] } = {}) {
-  const amount = number(quantity), normalizedUnit = String(unit || "").trim().toLocaleLowerCase("es-MX");
+  const amount = number(quantity), normalizedUnit = normalizeUnit(unit);
   if (amount === null || amount <= 0) return { ok: false, code: "QUANTITY_INVALID", grams: null };
-  if (normalizedUnit === "g" || normalizedUnit === "gramos") return { ok: true, grams: amount, method: "direct-mass" };
-  if (normalizedUnit === "kg" || normalizedUnit === "kilogramos") return { ok: true, grams: amount * 1000, method: "direct-mass" };
+  if (normalizedUnit === "g") return { ok: true, grams: amount, method: "direct-mass" };
+  if (normalizedUnit === "kg") return { ok: true, grams: amount * 1000, method: "direct-mass" };
   if (!SUPPORTED_UNITS.has(normalizedUnit)) return { ok: false, code: "UNIT_NOT_SUPPORTED", grams: null };
   const key = normalizeFoodEquivalenceKey(foodName);
   // Allow only conservative Spanish singular/plural spelling variants.
@@ -34,7 +45,7 @@ export function resolveFoodQuantityToGrams({ foodName, quantity, unit, equivalen
   ].flat().filter(Boolean))];
   const match = foodKeys.map(candidate => equivalences.find(item =>
     item?.data?.confirmed === true &&
-    item.data.foodKey === candidate && item.data.unit === normalizedUnit &&
+    item.data.foodKey === candidate && normalizeUnit(item.data.unit) === normalizedUnit &&
     number(item.data.gramsPerUnit) > 0
   )).find(Boolean);
   if (!match) return { ok: false, code: "EQUIVALENCE_NOT_FOUND", grams: null, foodName, unit: normalizedUnit };

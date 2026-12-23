@@ -16,16 +16,16 @@ const uses = [...html.matchAll(/<use href="#i-([a-z0-9-]+)"\s*\/>/g)].map(match 
 assert.ok(symbols.size >= 25, 'The shared icon sprite must define the complete icon family');
 for (const icon of uses) assert.ok(symbols.has(icon), `Missing SVG symbol: ${icon}`);
 
-const navItems = [...html.matchAll(/<button class="nav-item[^"]*" data-page="([^"]+)">([\s\S]*?)<\/button>/g)];
+const navItems = [...html.matchAll(/<button class="nav-item[^"]*" data-page="([^"]+)"[^>]*>([\s\S]*?)<\/button>/g)];
 assert.ok(navItems.length >= 25, 'Sidebar navigation should retain its complete set of destinations');
 for (const [, page, markup] of navItems) {
   assert.match(markup, /<svg class="nav-icon"/, `Sidebar item ${page} must use the shared SVG icon family`);
   assert.doesNotMatch(markup, /<use href="#i-grid"/, `Sidebar item ${page} should not use the generic grid icon`);
   assert.doesNotMatch(markup, /[\u{1F300}-\u{1FAFF}]/u, `Sidebar item ${page} must not contain emoji icons`);
 }
-assert.equal((html.match(/class="nav-icon"/g) || []).length, navItems.length, 'Each sidebar item must have exactly one SVG icon');
+assert.equal((html.match(/class="nav-icon"/g) || []).length, navItems.length + 5, 'Each sidebar item and hub summary must have exactly one SVG icon');
 assert.equal((html.match(/class="mobile-icon"/g) || []).length, 5, 'Mobile navigation must use five consistent SVG icons');
-assert.equal((html.match(/class="stat-icon"/g) || []).length, 4, 'Dashboard metric icons must use the shared icon family');
+assert.equal((html.match(/class="stat-icon"/g) || []).length, 0, 'Inicio podado ya no duplica tarjetas de métricas');
 assert.equal((html.match(/class="quick-svg"/g) || []).length, 6, 'Quick actions must use consistent SVG icons');
 
 assert.match(css, /\.nav-item \.nav-icon\{[^}]*width:19px[^}]*height:19px/s, 'Sidebar SVG icons must share dimensions');
@@ -68,7 +68,7 @@ assert.match(app, /let recipeShoppingSyncInProgress=false;[\s\S]*?if\(recipeShop
 assert.match(app, /recipeDraft\.push\(\{name:r\.data\.food\|\|"Alimento"[\s\S]*?cost:scaled\.cost\}\);draw\(\)\}\);/, 'Adding a recipe ingredient must immediately redraw the ingredient list and nutrition totals');
 
 // Dynamic page controls must bind once per rendered page, not again after saving records.
-assert.equal((app.match(/\$\("#progressMetric"\)\?\.addEventListener\("change",loadProgressTrend\)/g)||[]).length, 1, 'Progress trend selector must have one change listener registration');
+assert.equal(app.includes('loadProgressTrend'), false, 'Progress must not call the nonexistent loadProgressTrend');
 assert.equal((app.match(/\$\("#showExerciseTrend"\)\?\.addEventListener\("click",loadExerciseTrend\)/g)||[]).length, 0, 'Exercise trend button must not register a second direct listener');
 assert.match(app, /const trendButton=\$\("#showExerciseTrend"\);[\s\S]*?trendButton\.addEventListener\("click",loadExerciseTrend\)/, 'Exercise trend button must bind through its guarded page initializer');
 
@@ -89,7 +89,7 @@ assert.doesNotMatch(css,/@starting-style|allow-discrete/,'Drawer animation must 
 assert.ok(app.includes('const path=typeof e.composedPath==="function"?e.composedPath():[];const nav=path.find(node=>node instanceof Element&&node.matches("#sidebar [data-page]"))'),'Sidebar navigation must resolve tapped SVG and nested elements through the composed event path');
 assert.match(html,/aria-expanded="false"/,'Mobile navigation controls must expose their closed state');
 assert.ok(app.includes('function setSidebarOpen(open)'), 'Sidebar state must be managed through one consistent function');
-assert.match(app,/function navigate\(key\)\{if\(authBooting\)return;if\(!labels\[key\]\)key="inicio";setSidebarOpen\(false\);/,'Navigation must close the drawer synchronously before rendering the selected section');
+assert.match(app,/function navigate\(key\)\{if\(authBooting\)\{[^}]*return\}if\(!labels\[key\]\)key="inicio";setSidebarOpen\(false\);/,'Navigation must close the drawer synchronously before rendering the selected section');
 assert.ok(app.includes('function handleSidebarKeydown(event)')&&app.includes('event.key==="Escape"')&&app.includes('setSidebarOpen(false)'), 'Mobile navigation must support Escape dismissal through its keyboard controller');
 assert.ok(app.includes('sidebarOpener=active?.matches?.("#menuToggle,#mobileMenu")?active:$("#menuToggle")'), 'Opening the drawer must remember the invoking control for focus restoration');
 assert.ok(app.includes('(first||sidebar).focus({preventScroll:true})'), 'Opening the drawer must move focus into its navigation controls');
@@ -109,9 +109,9 @@ for (const kind of quickKinds) {
 }
 assert.match(app, /form\.addEventListener\(["']submit["'][\s\S]*?validateForm\(form\)[\s\S]*?saveRecord\(/, 'Quick-entry submission must preserve validation and the existing save pipeline');
 assert.match(app, /const drafts=new Map\(\)/, 'Quick-entry forms must retain separate unsaved drafts by category');
-assert.match(app, /const captureDraft=\(\)=>\{if\(currentKind&& !wrap\.hidden\)drafts\.set\(currentKind,Object\.fromEntries\(new FormData\(form\)\.entries\(\)\)\)\}/, 'Leaving a quick-entry form must preserve its entered values');
-assert.match(app, /const restored=record\?\.data\|\|drafts\.get\(kind\)/, 'Reopening a quick-entry category must restore its draft unless repeating a saved record');
-assert.match(app, /close\(\);drafts\.delete\(kind\);toast\("Registro guardado\."/,'A successfully saved quick-entry form must clear only its own draft after closing');
+assert.match(app,/const captureDraft=\(\)=>\{if\(currentKind&& !wrap\.hidden\)drafts\.set\(activeProfileId\+":"\+currentKind,Object\.fromEntries\(new FormData\(form\)\.entries\(\)\)\)\}/,'Leaving a quick-entry form must preserve its entered values per profile');
+assert.match(app,/const restored=record\?\.data\|\|drafts\.get\(activeProfileId\+":"\+kind\)/,'Reopening a quick-entry category must restore its per-profile draft unless repeating a saved record');
+assert.match(app,/close\(\);drafts\.delete\(activeProfileId\+":"\+kind\);toast\("Registro guardado\."/,'A successfully saved quick-entry form must clear only its own per-profile draft after closing');
 assert.match(app, /if\(wasPending&&reset\.dataset\.busy!=="1"\)setFeedback\("Cambio cancelado\."\)/, "A failed family PIN reset must preserve its actual error instead of overwriting it with a cancellation message");
 assert.match(app, /function sameOutboxOperation\(current, sent\)/, 'Outbox acknowledgements must verify the exact operation snapshot that was sent');
 assert.match(app, /current\.updatedAt === sent\.updatedAt[\s\S]*?JSON\.stringify\(current\.payload \?\? null\) === JSON\.stringify\(sent\.payload \?\? null\)/, 'Outbox identity must include the update timestamp and payload');

@@ -29,6 +29,6 @@ export function createFamilyVaultSyncLocalAdapter({base,db}){
    await base.removeOutbox(opId);
   },
   getCursor(profileId){return inbox.getInboxCursor(profileId);},
-  acceptInboxAndCursor(profileId,rows,cursor){return inbox.acceptInboxAndCursor(profileId,rows,cursor);}
+  acceptInboxAndCursor(profileId,rows,cursor,expectedCursor){return inbox.acceptInboxAndCursor(profileId,rows,cursor,expectedCursor);}
  });
 }

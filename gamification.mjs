@@ -11,11 +11,18 @@ const KIND_RULES={
 const dateKey=value=>{const d=value instanceof Date?value:new Date(value);return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`};
 const validRecord=r=>r&&r.id&&r.kind&&r.createdAt&&KIND_RULES[r.kind];
 export function buildGamificationSnapshot(records,{now=new Date(),profileId}={}){
+  const parsedNow=new Date(now).getTime();
+  const nowMs=Number.isFinite(parsedNow)?parsedNow:Date.now();
   const unique=new Map();
   for(const r of records||[]){
-    const recordProfile=r.profileId||"owner";
+    const recordProfile=r?.profileId||"owner";
     if(profileId!==undefined&&recordProfile!==profileId)continue;
-    if(validRecord(r)&&!unique.has(String(r.id)))unique.set(String(r.id),r);
+    if(!validRecord(r))continue;
+    // Igual que rank-engine: fecha inválida o futura (> ahora + 5 min de
+    // tolerancia de reloj) no otorga XP ni cuenta para misiones/insignias.
+    const timestamp=Date.parse(r.createdAt);
+    if(!Number.isFinite(timestamp)||timestamp>nowMs+300000)continue;
+    if(!unique.has(String(r.id)))unique.set(String(r.id),r);
   }
   const rows=[...unique.values()].sort((a,b)=>Date.parse(a.createdAt)-Date.parse(b.createdAt));
   const byDay=new Map();
@@ -31,10 +38,12 @@ export function buildGamificationSnapshot(records,{now=new Date(),profileId}={})
       awards.push({id:String(r.id),day,kind:r.kind,points:earned,label:rule.label});
     }
   }
-  const today=dateKey(now),todayRows=byDay.get(today)||[];
+  const current=new Date(nowMs);
+  const today=dateKey(current),todayRows=byDay.get(today)||[];
   const todayKinds=new Set(todayRows.map(r=>r.kind));
-  const weekStart=new Date(now);weekStart.setHours(0,0,0,0);weekStart.setDate(weekStart.getDate()-6);
-  const weekDays=[...byDay.keys()].filter(key=>{const d=new Date(key+"T12:00:00");return d>=weekStart&&d<=now}).sort();
+  const weekStartDate=new Date(current);weekStartDate.setDate(weekStartDate.getDate()-6);
+  const weekStartKey=dateKey(weekStartDate);
+  const weekDays=[...byDay.keys()].filter(key=>key>=weekStartKey&&key<=today).sort();
   const level=Math.floor(xp/250)+1,levelFloor=(level-1)*250,nextLevel=level*250;
   const missions=[
     {id:"food",title:"Registrar una comida",detail:"Anota una comida sin juzgar cantidades.",done:todayKinds.has("nutricion"),points:8},
@@ -51,6 +60,6 @@ export function buildGamificationSnapshot(records,{now=new Date(),profileId}={})
     {id:"rest",title:"Recuperación presente",detail:"Registraste descanso o recuperación 3 veces.",icon:"moon",unlocked:rows.filter(r=>r.kind==="sueno"||r.kind==="recuperacion").length>=3},
     {id:"meals",title:"Alimentación consciente",detail:"Registraste 10 comidas.",icon:"utensils",unlocked:rows.filter(r=>r.kind==="nutricion").length>=10}
   ];
-  const daysSinceFirst=rows.length?Math.max(1,Math.floor((now-new Date(Math.min(...rows.map(r=>Date.parse(r.createdAt)))))/DAY)+1):0;
+  const daysSinceFirst=rows.length?Math.max(1,Math.floor((nowMs-Math.min(...rows.map(r=>Date.parse(r.createdAt))))/DAY)+1):0;
   return {xp,level,levelName:level<3?"Comenzando":level<6?"Construyendo hábitos":level<10?"Consolidando": "Bienestar en equilibrio",levelProgress:Math.max(0,Math.min(100,(xp-levelFloor)/(nextLevel-levelFloor)*100)),xpToNext:Math.max(0,nextLevel-xp),weekActiveDays:weekDays.length,weekGoal:3,weekProgress:Math.min(100,weekDays.length/3*100),missions,badges,unlockedBadges:badges.filter(b=>b.unlocked).length,totalBadges:badges.length,awards,daysSinceFirst};
 }

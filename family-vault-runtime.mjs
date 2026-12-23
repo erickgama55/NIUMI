@@ -12,7 +12,7 @@ import { VaultStorageService } from "./vault-storage.mjs";
 import { ProfileEncryptedStorage } from "./profile-encrypted-storage.mjs";
 import { createIndexedDbFamilyVaultInboxAdapter } from "./indexeddb-family-vault-inbox-adapter.mjs";
 import { authenticateFamilyVaultInboxRows } from "./family-vault-inbox-authentication.mjs";
-import { reserveFamilyVaultVectorClock } from "./family-vault-vector-clock-store.mjs";
+import { reserveFamilyVaultVectorClock, familyVaultClockKey } from "./family-vault-vector-clock-store.mjs";
 import { FamilyProfileKeyring, familyProfileDescriptorsFromState, addFamilyProfileWithDataKey } from "./family-profile-keyring.mjs";
 import { authenticateFamilyAdmin, authenticateFamilyProfile } from "./family-profiles.mjs";
 
@@ -37,13 +37,67 @@ const requestValue = request => new Promise((resolve,reject) => {
   request.onsuccess = () => resolve(request.result);
   request.onerror = () => reject(request.error || new Error("Error de IndexedDB."));
 });
+const CAUSAL_DEVICE_ID=/^[A-Za-z0-9_-]{8,128}$/;
+function assertCausalClock(clock) {
+  if(!clock||typeof clock!=="object"||Array.isArray(clock)) throw new Error("Reloj causal inválido.");
+  const entries=Object.entries(clock);
+  if(entries.length<1) throw new Error("El reloj causal debe incluir al menos un dispositivo.");
+  if(entries.length>64) throw new Error("El reloj causal excede el límite de dispositivos.");
+  for(const [deviceId,count] of entries) {
+    if(!CAUSAL_DEVICE_ID.test(deviceId)||!Number.isSafeInteger(count)||count<1) {
+      throw new Error("Contador causal inválido.");
+    }
+  }
+}
+function assertCausalEntry(entry) {
+  if(!entry||typeof entry!=="object"||Array.isArray(entry)||
+     typeof entry.opId!=="string"||!entry.opId||entry.opId.length>512||
+     !["record","preference"].includes(entry.entity)||!["upsert","delete"].includes(entry.action)) {
+    throw new Error("Entrada de frontera causal inválida.");
+  }
+  assertCausalClock(entry.clock);
+}
+// Device IDs such as "__proto__", "constructor" or "toString" are valid
+// causal identities, so counters must be read as own properties only;
+// inherited Object.prototype members must never count as causal history.
+function compareCausalClocks(left,right) {
+  const ids=new Set([...Object.keys(left||{}),...Object.keys(right||{})]);
+  let ahead=false,behind=false;
+  for(const id of ids) {
+    const a=left&&Object.hasOwn(left,id)?left[id]:0;
+    const b=right&&Object.hasOwn(right,id)?right[id]:0;
+    if(a>b)ahead=true;
+    if(a<b)behind=true;
+  }
+  return ahead&&behind?"concurrent":ahead?"after":behind?"before":"equal";
+}
+function mergeCausalClocks(base,...clocks) {
+  const merged=new Map(Object.entries(base||{}));
+  for(const clock of clocks) for(const [deviceId,count] of Object.entries(clock||{})) {
+    merged.set(deviceId,Math.max(merged.get(deviceId)||0,count));
+  }
+  if(merged.size>64) throw new Error("La unión de relojes causales excede el límite de dispositivos.");
+  return Object.fromEntries([...merged.entries()].sort(([a],[b])=>a.localeCompare(b)));
+}
+function persistedFrontier(causalRow) {
+  if(causalRow?.frontier!==undefined&&!Array.isArray(causalRow.frontier)) {
+    throw new Error("La frontera causal persistida está dañada.");
+  }
+  if(causalRow?.clock!==undefined) assertCausalClock(causalRow.clock);
+  const frontier=Array.isArray(causalRow?.frontier)&&causalRow.frontier.length
+    ? causalRow.frontier
+    : causalRow?.lastApplied?[causalRow.lastApplied]:[];
+  if(frontier.length>256) throw new Error("La frontera causal excede el límite de operaciones.");
+  for(const entry of frontier) assertCausalEntry(entry);
+  return frontier;
+}
 const transactionDone = tx => new Promise((resolve,reject) => {
   tx.oncomplete = resolve;
   tx.onabort = () => reject(tx.error || new Error("Transacción IndexedDB abortada."));
   tx.onerror = () => reject(tx.error || new Error("Error de transacción IndexedDB."));
 });
 
-function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
+export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
   const physical = name => {
     const store = storeMap[name];
     if (!store || !db.objectStoreNames?.contains?.(store)) throw new Error("El namespace familiar no está disponible en esta versión de IndexedDB.");
@@ -72,8 +126,14 @@ function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
       const store=physical(name),tx=db.transaction(store,"readwrite"),done=transactionDone(tx);
       tx.objectStore(store).clear(); await done;
     },
-    async applyBatch({puts=[],deletes=[]}={}) {
+    supportsLocalCausalUpdate:true,
+    async applyBatch({puts=[],deletes=[],localCausalUpdate=null,localCausalUpdates=null}={}) {
       if(!Array.isArray(puts)||!Array.isArray(deletes)) throw new TypeError("Lote familiar inválido.");
+      const causalUpdates=[...(localCausalUpdate?[localCausalUpdate]:[]),
+        ...(localCausalUpdates||[])];
+      if(localCausalUpdates!==null&&!Array.isArray(localCausalUpdates)) {
+        throw new Error("Estado causal local inválido.");
+      }
       const mappedPuts=puts.map(entry=>{
         const store=physical(entry.store);
         if(entry.row?.encrypted!==true||!entry.row.envelope||typeof entry.row.id!=="string") throw new Error("El lote solo admite sobres cifrados.");
@@ -81,14 +141,61 @@ function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
       });
       const mappedDeletes=deletes.map(entry=>({store:physical(entry.store),id:entry.id}));
       if(mappedDeletes.some(entry=>typeof entry.id!=="string"||!entry.id)) throw new Error("ID de eliminación inválido.");
-      const names=[...new Set([...mappedPuts.map(x=>x.store),...mappedDeletes.map(x=>x.store)])];
+      const causalEntries=[];
+      for(const operation of causalUpdates) {
+        if(!operation||typeof operation.profileId!=="string"||!operation.profileId||
+           typeof operation.id!=="string"||!operation.id||operation.id.length>512||
+           !["record","preference"].includes(operation.entity)||!["upsert","delete"].includes(operation.action)||
+           typeof operation.opId!=="string"||!operation.opId||operation.opId.length>512) {
+          throw new Error("Estado causal local inválido.");
+        }
+        assertCausalClock(operation.clock);
+        causalEntries.push({operation,
+          key:await familyVaultClockKey(operation.profileId,operation.entity+":"+operation.id)});
+      }
+      const names=[...new Set([...mappedPuts.map(x=>x.store),...mappedDeletes.map(x=>x.store),
+        ...(causalEntries.length?["profileVaultClocks"]:[])])];
       if(!names.length) return;
       const tx=db.transaction(names,"readwrite"),done=transactionDone(tx);
-      for(const entry of mappedPuts) tx.objectStore(entry.store).put(entry.row);
-      for(const entry of mappedDeletes) tx.objectStore(entry.store).delete(entry.id);
-      await done;
+      try {
+        if(causalEntries.length) {
+          // Each local edit joins the causal frontier in the same transaction
+          // as its domain row and outbox entry, so a remote operation that is
+          // concurrent with it is later detected as a conflict instead of
+          // silently overwriting it. Branches the local clock does not
+          // dominate (e.g. a remote commit that landed after the local clock
+          // was reserved) stay in the frontier. An unresolved conflict branch
+          // also stays even when the reserved local clock dominates it: the
+          // clock inherits the frontier union, but the user never saw that
+          // branch's value, so a plain local edit is not its resolution.
+          const clocks=tx.objectStore("profileVaultClocks");
+          for(const {operation,key:causalKey} of causalEntries) {
+            const causalRow=await requestValue(clocks.get(causalKey));
+            const frontier=persistedFrontier(causalRow);
+            const localEntry={opId:operation.opId,action:operation.action,
+              entity:operation.entity,clock:operation.clock,
+              appliedAt:new Date().toISOString()};
+            const retained=frontier.filter(entry=>
+              entry.opId!==localEntry.opId&&
+              (compareCausalClocks(localEntry.clock,entry.clock)!=="after"||
+               entry.opId!==causalRow?.lastApplied?.opId));
+            retained.push(localEntry);
+            if(retained.length>256) throw new Error("La frontera causal excede el límite de operaciones.");
+            clocks.put({...causalRow,id:causalKey,version:1,
+              clock:mergeCausalClocks(causalRow?.clock,localEntry.clock),
+              lastApplied:localEntry,frontier:retained});
+          }
+        }
+        for(const entry of mappedPuts) tx.objectStore(entry.store).put(entry.row);
+        for(const entry of mappedDeletes) tx.objectStore(entry.store).delete(entry.id);
+        await done;
+      } catch(error) {
+        try{tx.abort();}catch{}
+        try{await done;}catch{}
+        throw error;
+      }
     },
-    async applyBatchWithInbox({puts=[],deletes=[],inboxUpdate}={}) {
+    async applyBatchWithInbox({puts=[],deletes=[],inboxUpdate,causalStateUpdate}={}) {
       if(!Array.isArray(puts)||!Array.isArray(deletes)||!inboxUpdate||
          typeof inboxUpdate.id!=="string"||typeof inboxUpdate.expectedOpId!=="string"||typeof inboxUpdate.expectedPacketFingerprint!=="string"||
          !["applied","ignored","conflict"].includes(inboxUpdate.status)) {
@@ -104,20 +211,79 @@ function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
         if(typeof entry.id!=="string"||!entry.id) throw new Error("ID de eliminación inválido.");
         return {store,id:entry.id};
       });
-      const tx=db.transaction([...new Set([...mappedPuts.map(x=>x.store),...mappedDeletes.map(x=>x.store),"profileVaultInbox"])],"readwrite");
+      if(causalStateUpdate) {
+        const operation=causalStateUpdate.operation;
+        if(typeof causalStateUpdate.id!=="string"||causalStateUpdate.profileId!==inboxUpdate.expectedProfileId||
+           !operation||typeof operation.id!=="string"||!operation.id||operation.id.length>512||
+           !["record","preference"].includes(operation.entity)||!["upsert","delete"].includes(operation.action)||
+           typeof operation.opId!=="string"||!operation.opId||operation.opId.length>512) {
+          throw new Error("Estado causal de inbox inválido.");
+        }
+        assertCausalClock(operation.clock);
+      }
+      const stores=[...new Set([...mappedPuts.map(x=>x.store),...mappedDeletes.map(x=>x.store),"profileVaultInbox",
+        ...(causalStateUpdate?["profileVaultClocks"]:[])])];
+      const tx=db.transaction(stores,"readwrite");
       const done=transactionDone(tx),inbox=tx.objectStore("profileVaultInbox");
       try {
         const row=await requestValue(inbox.get(inboxUpdate.id));
         if(!row||row.opId!==inboxUpdate.expectedOpId||row.id!==inboxUpdate.id||row.profileId!==inboxUpdate.expectedProfileId||row.kind!=="family-outbox-v1"||row.familyEncrypted!==true||stable(row.packet)!==inboxUpdate.expectedPacketFingerprint) throw new Error("La fila de inbox no existe o cambió de identidad, perfil o contenido.");
         if(row.status&&row.status!=="pending") {
-          if(row.status===inboxUpdate.status) { await done; return {status:row.status,idempotent:true}; }
-          throw new Error("La fila del inbox ya tiene un estado terminal distinto.");
+          if(["applied","ignored","conflict"].includes(row.status)) {
+            await done;
+            return {status:row.status,idempotent:true};
+          }
+          throw new Error("La fila del inbox ya tiene un estado terminal inválido.");
         }
-        for(const entry of mappedPuts) tx.objectStore(entry.store).put(entry.row);
-        for(const entry of mappedDeletes) tx.objectStore(entry.store).delete(entry.id);
-        inbox.put({...row,status:inboxUpdate.status,processedAt:new Date().toISOString()});
+        let finalStatus=inboxUpdate.status;
+        let causalRow=null;
+        if(causalStateUpdate) {
+          const clocks=tx.objectStore("profileVaultClocks");
+          causalRow=await requestValue(clocks.get(causalStateUpdate.id));
+          const incoming=causalStateUpdate.operation;
+          const appliedEntry={
+            opId:incoming.opId,action:incoming.action,entity:incoming.entity,
+            clock:incoming.clock,appliedAt:new Date().toISOString()
+          };
+          const frontier=persistedFrontier(causalRow);
+          const mergeClocks=(...clocks)=>mergeCausalClocks(causalRow?.clock,...clocks);
+          const compare=compareCausalClocks;
+          // The terminal status is derived from the frontier inside this
+          // transaction, never trusted from the caller: a caller-supplied
+          // "ignored" must not silently drop a dominating operation, and a
+          // caller-supplied "conflict" must not retain a stale branch.
+          let derivedStatus="applied";
+          if(frontier.some(entry=>entry.opId===incoming.opId)) derivedStatus="ignored";
+          else if(frontier.length) {
+            const relations=frontier.map(entry=>compare(incoming.clock,entry.clock));
+            if(relations.includes("before")) derivedStatus="ignored";
+            else if(relations.includes("concurrent")||relations.includes("equal")) derivedStatus="conflict";
+          }
+          if(derivedStatus==="applied"&&finalStatus!=="applied") {
+            // The caller withheld the domain write for an operation that
+            // must apply; fail closed so the inbox row stays pending and
+            // retryable instead of becoming a terminal loss.
+            throw new Error("La operación domina la frontera causal y debe aplicarse; no puede marcarse ignorada ni en conflicto.");
+          }
+          finalStatus=derivedStatus;
+          if(finalStatus==="applied") {
+            clocks.put({...causalRow,id:causalStateUpdate.id,version:1,clock:mergeClocks(incoming.clock),
+              lastApplied:appliedEntry,frontier:[appliedEntry]});
+          } else if(finalStatus==="conflict") {
+            const retained=frontier.filter(entry=>compare(incoming.clock,entry.clock)!=="after");
+            if(!retained.some(entry=>entry.opId===incoming.opId)) retained.push(appliedEntry);
+            if(retained.length>256) throw new Error("La frontera causal excede el límite de operaciones.");
+            clocks.put({...causalRow,id:causalStateUpdate.id,version:1,
+              clock:mergeClocks(...retained.map(entry=>entry.clock)),frontier:retained});
+          }
+        }
+        if(finalStatus==="applied") {
+          for(const entry of mappedPuts) tx.objectStore(entry.store).put(entry.row);
+          for(const entry of mappedDeletes) tx.objectStore(entry.store).delete(entry.id);
+        }
+        inbox.put({...row,status:finalStatus,processedAt:new Date().toISOString()});
         await done;
-        return {status:inboxUpdate.status,idempotent:false};
+        return {status:finalStatus,idempotent:false};
       } catch(error) {
         try{tx.abort();}catch{}
         try{await done;}catch{}
@@ -365,6 +531,20 @@ export class FamilyVaultRuntime {
       if(!access.authenticated) throw new Error(access.reason==="locked"?"Acceso temporalmente bloqueado.":"PIN del perfil restaurado incorrecto; no se reemplazó la bóveda activa.");
       prepared.familyAccessState=access.state;
       await prepared.keyring.unlockProfile(profileId);
+      // Portable backups do not carry the local inbox/frontier history. Replacing
+      // domain rows while retaining that history (or clearing it) can make later
+      // remote replays stale, resurrect deletes, or reuse causal history. Until
+      // restore has an explicit causal-epoch handoff protocol, fail closed.
+      const causalTx=this.db.transaction(["profileVaultInbox","profileVaultClocks"],"readonly");
+      const causalDone=transactionDone(causalTx);
+      const [causalInbox,causalClocks]=await Promise.all([
+        requestValue(causalTx.objectStore("profileVaultInbox").getAll()),
+        requestValue(causalTx.objectStore("profileVaultClocks").getAll())
+      ]);
+      await causalDone;
+      if(causalInbox.length||causalClocks.length) {
+        throw new Error("Restauración bloqueada: existe historial causal local. Se requiere un protocolo de época causal antes de reemplazar la bóveda.");
+      }
       const names=[...Object.values(STORE_MAP),"vaultMeta"];
       const readStores=[...Object.values(RESTORE_STORE_MAP)];
       const readTx=this.db.transaction(readStores,"readonly"),readFinished=transactionDone(readTx);
@@ -451,7 +631,7 @@ export class FamilyVaultRuntime {
     };
     return Object.freeze({
       getInboxCursor:async requestedProfileId=>{assertActive();if(requestedProfileId!==profileId)throw new Error("Acceso al inbox de otro perfil bloqueado.");return adapter.getInboxCursor(profileId);},
-      acceptInboxAndCursor:async(requestedProfileId,rows,cursor)=>{assertActive();if(requestedProfileId!==profileId)throw new Error("Acceso al inbox de otro perfil bloqueado.");return adapter.acceptInboxAndCursor(profileId,rows,cursor);},
+      acceptInboxAndCursor:async(requestedProfileId,rows,cursor,expectedCursor)=>{assertActive();if(requestedProfileId!==profileId)throw new Error("Acceso al inbox de otro perfil bloqueado.");return adapter.acceptInboxAndCursor(profileId,rows,cursor,expectedCursor);},
       listInbox:async(requestedProfileId,limit)=>{assertActive();if(requestedProfileId!==profileId)throw new Error("Acceso al inbox de otro perfil bloqueado.");return adapter.listInbox(profileId,limit);},
       commitInboxMutation:async(requestedProfileId,{puts=[],deletes=[],opId,status}={})=>{
         assertActive();
@@ -471,7 +651,8 @@ export class FamilyVaultRuntime {
             throw new Error("La eliminación no coincide exactamente con la operación autenticada.");
           }
         }
-        const result=await this.base.applyProfileMutationWithInbox({puts,deletes,inboxUpdate:{id:profileId+"::"+opId,expectedOpId:opId,expectedProfileId:profileId,expectedPacketFingerprint:capability.fingerprint,status}});
+        const causalStateUpdate={id:await familyVaultClockKey(profileId,operation.entity+":"+operation.id),profileId,operation};
+        const result=await this.base.applyProfileMutationWithInbox({puts,deletes,inboxUpdate:{id:profileId+"::"+opId,expectedOpId:opId,expectedProfileId:profileId,expectedPacketFingerprint:capability.fingerprint,status},causalStateUpdate});
         return result;
       }
     });

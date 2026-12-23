@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import {buildHomeExperience,normalizeHomeFocuses} from "../home-experience.mjs";
 assert.deepEqual(normalizeHomeFocuses(["protein","sleep","protein","invalid"]),["protein","sleep"]);
-assert.deepEqual(normalizeHomeFocuses([]),["protein","calories","water","activity","sleep","weight"]);
+assert.deepEqual(normalizeHomeFocuses([]),[],"Ocultar todos los indicadores es un estado intencional válido");
+assert.deepEqual(normalizeHomeFocuses(null),["protein","calories","water","activity","sleep","weight"],"Sin preferencia guardada se usan los enfoques por defecto");
 const model=buildHomeExperience({snapshot:{protein:{consumed:80,remaining:40},calories:{consumed:null,remaining:null},water:{consumed:900,target:2000,remaining:1100},sleep:{hours:7,recordedAt:"2026-12-18T07:00:00Z"},exercise:{sessionsToday:1}},focuses:["protein","calories","water","sleep"],records:[
  {id:"w",kind:"progreso",createdAt:"2026-12-18T08:00:00Z",data:{measure:"Peso",value:98}},
  {id:"m",kind:"nutricion",createdAt:"2026-12-18T09:00:00Z",data:{name:"Desayuno"}}
