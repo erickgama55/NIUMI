@@ -1,8 +1,12 @@
-// NIÚMI · Cálculo nutricional conservador para ingredientes confirmados.
-// Solo calcula cuando cada ingrediente tiene gramos resolubles y una ficha nutricional
-// completa, trazable y con porción de referencia en masa. No completa datos faltantes.
+// NIÚMI · Cálculo nutricional para ingredientes confirmados.
+// Calcula cuando cada ingrediente tiene gramos resolubles —explícitos,
+// equivalencia personal confirmada o medida casera estándar aproximada
+// declarada (household-measures)— y una ficha nutricional completa,
+// trazable y con porción de referencia en masa. Lo aproximado se marca
+// como aproximado en cada ingrediente y en el total; nunca se presenta
+// como exacto ni completa nutrientes faltantes.
 import { parseFoodReferencePortion } from "./food-catalog-quality.mjs";
-import { resolveFoodQuantityToGrams } from "./food-equivalences.mjs";
+import { resolveHouseholdQuantity } from "./household-measures.mjs";
 
 const MACROS = ["calories", "protein", "carbs", "fat"];
 const number = value => value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value)) ? Number(value) : null;
@@ -28,6 +32,8 @@ function foodData(entry) {
     source,
     sourceType: sourceType || null,
     sourceReference: sourceReference || null,
+    identityFoodId: data.identityFoodId || null,
+    seedFoodId: data.seedFoodId || null,
     basis: data.nutritionBasis || "per-reference-mass"
   };
 }
@@ -60,17 +66,24 @@ export function calculateNaturalFoodNutrition({ ingredients = [], catalog = [], 
 
     let grams = number(ingredient?.grams);
     let quantityMethod = "explicit-grams";
+    let quantityDetail = null;
     if (grams === null && ingredient?.quantity !== undefined && ingredient?.unit) {
-      const resolved = resolveFoodQuantityToGrams({
+      // Orden: equivalencia personal del perfil → medida casera estándar
+      // aproximada. La identidad/semilla de la ficha autoriza el estándar;
+      // sin ella no se adivina por nombre suelto.
+      const resolved = resolveHouseholdQuantity({
+        foodId: ingredient.identityFoodId || food.identityFoodId || null,
+        seedFoodId: ingredient.seedFoodId || food.seedFoodId || null,
         foodName: ingredient.foodName || food.name,
         quantity: ingredient.quantity,
         unit: ingredient.unit,
-        equivalences
+        equivalences,
+        profileId: ingredient.profileId || null
       });
-      if (resolved.ok) { grams = resolved.grams; quantityMethod = resolved.method; }
+      if (resolved.ok) { grams = resolved.grams; quantityMethod = resolved.method; quantityDetail = resolved; }
     }
     if (grams === null || grams <= 0 || grams > 100000) {
-      const item = { index, foodId, foodName: food.name, status: "quantity_pending", reason: "Faltan gramos o una equivalencia confirmada para convertir la cantidad." };
+      const item = { index, foodId, foodName: food.name, status: "quantity_pending", reason: "Falta la cantidad: indica piezas/rebanadas u otra medida casera, o los gramos." };
       items.push(item); pending.push(item); continue;
     }
 
@@ -79,6 +92,13 @@ export function calculateNaturalFoodNutrition({ ingredients = [], catalog = [], 
     items.push({
       index, foodId, foodName: food.name, status: "calculated",
       grams: round(grams), quantityMethod, nutrients,
+      quantity: quantityDetail?.quantity ?? (number(ingredient?.quantity) ?? null),
+      unit: quantityDetail?.unit ?? ingredient?.unit ?? "g",
+      gramsPerUnit: quantityDetail?.gramsPerUnit ?? null,
+      gramsRange: quantityDetail?.gramsRange ?? null,
+      approximate: quantityDetail?.approximate === true,
+      quantityLabel: quantityDetail?.label ?? null,
+      quantitySource: quantityDetail?.source ?? null,
       source: food.source, sourceReference: food.sourceReference
     });
   }
@@ -91,8 +111,11 @@ export function calculateNaturalFoodNutrition({ ingredients = [], catalog = [], 
   return {
     status: allCalculated ? "calculated" : "needs_confirmation",
     totals,
+    // El total es aproximado si algún ingrediente se convirtió con medida
+    // casera estándar; se declara, no se esconde.
+    approximate: items.some(item => item.approximate === true),
     items,
     pending,
-    safeguards: { noDefaultPortions: true, noMissingNutrientsAsZero: true, allIngredientsRequiredForTotals: true }
+    safeguards: { noDefaultPortions: true, noMissingNutrientsAsZero: true, allIngredientsRequiredForTotals: true, householdMeasuresApproximate: true }
   };
 }
