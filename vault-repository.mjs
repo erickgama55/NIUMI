@@ -26,7 +26,7 @@ export class EncryptedVaultRepository {
     return id;
   }
 
-  async applyBatch({puts=[],deletes=[],metaPuts=[],localCausalUpdate=null,localCausalUpdates=null,purgeProfileId=null}={}) {
+  async applyBatch({puts=[],deletes=[],metaPuts=[],localCausalUpdate=null,localCausalUpdates=null,purgeProfileId=null,expectedEpochFingerprint=null}={}) {
     this.#assert();
     if(!Array.isArray(puts)||!Array.isArray(deletes)||!Array.isArray(metaPuts)||
        (localCausalUpdates!==null&&!Array.isArray(localCausalUpdates))||
@@ -49,7 +49,7 @@ export class EncryptedVaultRepository {
        (metaPuts.length || this.adapter.supportsLocalCausalUpdate!==true)) {
       throw new Error("El adaptador no admite registrar la mutación local en la frontera causal.");
     }
-    if(metaPuts.length) await this.adapter.applyBatchWithMeta({puts:encryptedPuts,deletes:safeDeletes,metaPuts,purgeProfileId});
+    if(metaPuts.length) await this.adapter.applyBatchWithMeta({puts:encryptedPuts,deletes:safeDeletes,metaPuts,purgeProfileId,expectedEpochFingerprint});
     else await this.adapter.applyBatch({puts:encryptedPuts,deletes:safeDeletes,localCausalUpdate,localCausalUpdates});
     return {puts:encryptedPuts.length,deletes:safeDeletes.length};
   }
@@ -57,7 +57,7 @@ export class EncryptedVaultRepository {
    * Atomically commits encrypted domain rows and advances one inbox row.
    * Inbox status is durable; packets are retained for audit/replay.
    */
-  async applyBatchWithInbox({puts=[],deletes=[],inboxUpdate,causalStateUpdate}={}) {
+  async applyBatchWithInbox({puts=[],deletes=[],inboxUpdate,causalStateUpdate,expectedEpoch=null}={}) {
     this.#assert();
     if(!Array.isArray(puts)||!Array.isArray(deletes)||typeof this.adapter.applyBatchWithInbox!=="function") {
       throw new Error("El adaptador no admite confirmación atómica del inbox.");
@@ -77,7 +77,7 @@ export class EncryptedVaultRepository {
       if(!ALLOWED.has(kind)||typeof id!=="string"||!id.trim()||id.length>512) throw new Error("Eliminación de lote inválida.");
       return {store:STORE[kind],id};
     });
-    const committed=await this.adapter.applyBatchWithInbox({puts:encryptedPuts,deletes:safeDeletes,inboxUpdate,causalStateUpdate});
+    const committed=await this.adapter.applyBatchWithInbox({puts:encryptedPuts,deletes:safeDeletes,inboxUpdate,causalStateUpdate,expectedEpoch});
     return {puts:encryptedPuts.length,deletes:safeDeletes.length,status:committed?.status||inboxUpdate.status,
       idempotent:committed?.idempotent===true};
   }

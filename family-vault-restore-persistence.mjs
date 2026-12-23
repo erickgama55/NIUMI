@@ -37,6 +37,26 @@ function assertPlan(plan) {
   for (const kind of Object.keys(STORES)) if (!Array.isArray(plan[kind])) {
     throw new Error(`Falta el conjunto de ${kind}.`);
   }
+  if (ids.size !== plan.profileIds.length) throw new Error("El plan contiene perfiles duplicados.");
+  // Restore must never mix profiles: every staged row must belong to
+  // exactly one profile declared in the plan manifest.
+  for (const row of plan.records) {
+    if (!ids.has(row?.profileId) || row.familyEncrypted !== true ||
+        row.id !== `${row.profileId}::${encodeURIComponent(row.logicalId ?? "")}`) {
+      throw new Error("El plan de restauración mezcla registros de perfiles no declarados.");
+    }
+  }
+  for (const row of plan.preferences) {
+    const match = typeof row?.key === "string" && row.key.match(/^profile:([A-Za-z0-9_-]{1,128}):(.+)$/);
+    if (!match || !ids.has(match[1])) {
+      throw new Error("El plan de restauración mezcla preferencias de perfiles no declarados.");
+    }
+  }
+  for (const row of plan.outbox) {
+    if (!ids.has(row?.profileId) || row.familyEncrypted !== true || row.kind !== "family-outbox-v1") {
+      throw new Error("El plan de restauración mezcla operaciones de perfiles no declarados.");
+    }
+  }
   if (plan.records.length !== plan.counts.records ||
       plan.preferences.length !== plan.counts.preferences ||
       plan.outbox.length !== plan.counts.outbox) {
