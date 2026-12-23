@@ -66,3 +66,19 @@ Las reglas de usuario se limitan intencionalmente a `records`, `preferences` y `
 | Cualquier usuario | Publicar email, UID, nombre real o campos extra en alias público | Denegado por esquema estricto |
 
 El documento público `rankAliases/{aliasKey}` no contiene UID, correo ni identificador de perfil. La relación de propiedad queda en `users/{uid}/rankProfiles/{profileId}`, accesible solo al UID autenticado. La reserva, publicación y cambio de alias deben ejecutarse como una única transacción Firestore. La puntuación competitiva todavía no se escribe en esta colección ni se confía al cliente.
+
+
+## Family Vault — época numérica y ancla remota (candidato de emulador)
+
+| Actor | Operación | Resultado esperado |
+|---|---|---|
+| Miembro verificado y activo, sin ancla | Crear operación opaca | Denegado |
+| Miembro verificado y activo | Crear ancla inicial con `epoch=1`, `prevManifestHash=genesis` | Permitido |
+| Miembro verificado y activo | Crear operación cuyo `epoch` coincide con el ancla activa | Permitido |
+| Miembro verificado y activo | Crear operación con época anterior o futura | Denegado |
+| Miembro verificado y activo | Avanzar ancla exactamente una época y enlazar `prevManifestHash` con el hash anterior | Permitido |
+| Miembro verificado y activo | Saltar épocas o romper la cadena de hashes | Denegado |
+| Miembro de otro UID o usuario anónimo | Leer o escribir operaciones/anclas ajenas | Denegado |
+| Cualquier miembro | Actualizar o eliminar una operación ya creada | Denegado |
+
+El transporte local exige una época positiva y permite validar el sobre contra `expectedEpoch`. La prueba de emulador debe crear el ancla antes de publicar operaciones. Estas reglas siguen siendo candidatas: no desplegar a producción ni habilitar el coordinador de sincronización.
