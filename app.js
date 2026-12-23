@@ -18,6 +18,7 @@ import { summarizeDailyNutrition, findPlannedMealConsumption } from "./food-flow
 import { buildDailySnapshot, chooseNextAction, buildConsistencySummary, buildRoutineDraft, isRecordFresh, buildDailyDecisionContext } from "./daily-guidance.mjs";
 import { buildDailyThread } from "./daily-thread.mjs";
 import { buildFourWeekComparison, fourWeekComparisonMarkup } from "./four-week-comparison.mjs";
+import { buildOneTapToday, oneTapMarkup, oneTapThreadSecondary, existingOneTapNames, normalizeOneTapDefinitions } from "./one-tap-habits.mjs";
 import { buildWellbeingTrends } from "./wellbeing-trends.mjs";
 import { buildWellbeingRecommendations } from "./wellbeing-trend-guidance.mjs";
 import { scaleFood, compareSubstitution, buildEmergencyMeals, auditWeeklyInventory, analyzeRecipeAvailability, suggestRecipeSubstitutions } from "./recipe-engine.mjs";
@@ -2028,13 +2029,115 @@ function renderHomeExperience({records,snapshot,profileId,focuses}){
  if(edit&&!edit.dataset.bound){edit.dataset.bound="1";edit.onclick=()=>{const opening=picker?.hidden!==false;if(picker)picker.hidden=!opening;edit.setAttribute("aria-expanded",String(opening));edit.textContent=opening?"Cerrar":"Editar";};}
  if(save&&!save.dataset.bound){save.dataset.bound="1";save.onclick=async()=>{const selected=[...(choices?.querySelectorAll('input[type="checkbox"]:checked')||[])].map(input=>input.value);try{await setPref("homeFocuses",normalizeHomeFocuses(selected));if(picker)picker.hidden=true;if(edit){edit.setAttribute("aria-expanded","false");edit.textContent="Editar";edit.focus({preventScroll:true});}await refreshDashboard();toast(selected.length?"Tus enfoques se actualizaron.":"Indicadores ocultos. Puedes volver a mostrarlos en Editar.");}catch(error){toast(error.message||"No se pudieron guardar tus enfoques.");}};}
 }
+
+// Hábitos y suplementos de un toque: definiciones del perfil en preferencias,
+// marcas como registros normales. Solo se registra lo que la persona ya
+// decidió; NIÚMI no recomienda suplementos ni dosis.
+let oneTapState={profileId:null,definitions:[],records:[]};
+function oneTapEditorMarkup(definitions,records,profileId){
+ const defs=normalizeOneTapDefinitions(definitions);
+ const defined=new Set(defs.map(def=>def.id));
+ const suggestions=existingOneTapNames(records,profileId).filter(item=>!defined.has(item.kind+":"+item.name.toLocaleLowerCase("es-MX")));
+ const dayNames=["D","L","M","X","J","V","S"];
+ return `<details class="one-tap-editor"><summary>Configurar hábitos y suplementos</summary>
+ ${suggestions.length?`<p class="one-tap-note">Ya registraste estos nombres; puedes reutilizarlos:</p><div class="one-tap-suggestions">${suggestions.map(item=>`<button type="button" class="one-tap-suggest" data-one-tap-add-existing="${esc(item.kind)}" data-name="${esc(item.name)}">+ ${esc(item.name)}</button>`).join("")}</div>`:""}
+ <form id="oneTapForm" class="one-tap-form">
+  <label>Nombre<input name="name" required maxlength="80" placeholder="Ej. Caminar 20 min"></label>
+  <label>Tipo<select name="kind"><option value="habitos">Hábito</option><option value="suplementos">Suplemento que ya tomo</option></select></label>
+  <label>Momento<select name="moment"><option value="manana">Mañana</option><option value="mediodia">Mediodía</option><option value="tarde">Tarde</option><option value="noche">Noche</option></select></label>
+  <label>Hora (opcional)<input name="time" type="time"></label>
+  <fieldset class="one-tap-days"><legend>Días</legend>${dayNames.map((label,day)=>`<label><input type="checkbox" name="day" value="${day}" checked> ${label}</label>`).join("")}</fieldset>
+  <button class="btn btn-outline" type="submit">Agregar</button>
+ </form>
+ ${defs.length?`<ul class="one-tap-defs">${defs.map(def=>`<li><span>${esc(def.name)} <small>${def.kind==="suplementos"?"Suplemento":"Hábito"} · ${esc(def.time||def.moment)}</small></span><button type="button" class="link-btn" data-one-tap-remove="${esc(def.id)}">Quitar</button></li>`).join("")}</ul><p class="one-tap-note">Quitar una definición no borra tus registros ni tus rachas pasadas.</p>`:""}
+ </details>`;
+}
+function renderOneTapToday(definitions,records,profileId,now=new Date()){
+ const host=$("#oneTapToday");if(!host)return;
+ oneTapState={profileId,definitions:normalizeOneTapDefinitions(definitions),records};
+ const today=buildOneTapToday({definitions,records,profileId,now});
+ host.innerHTML=`<h3 class="one-tap-title">Hábitos y suplementos de hoy</h3>`+oneTapMarkup(today,esc)+oneTapEditorMarkup(definitions,records,profileId);
+ if(host.dataset.bound)return;host.dataset.bound="1";
+ host.addEventListener("click",async event=>{
+  const chip=event.target.closest("[data-one-tap]");
+  const existing=event.target.closest("[data-one-tap-add-existing]");
+  const remove=event.target.closest("[data-one-tap-remove]");
+  if(chip)await toggleOneTap(chip.dataset.oneTap);
+  else if(existing)await addOneTapDefinition({kind:existing.dataset.oneTapAddExisting,name:existing.dataset.name,moment:"manana",days:[0,1,2,3,4,5,6]});
+  else if(remove)await removeOneTapDefinition(remove.dataset.oneTapRemove);
+ });
+ host.addEventListener("submit",async event=>{
+  if(event.target.id!=="oneTapForm")return;event.preventDefault();
+  const form=event.target,data=new FormData(form);
+  const days=data.getAll("day").map(Number);
+  if(!days.length){toast("Elige al menos un día.");return}
+  await addOneTapDefinition({kind:data.get("kind"),name:String(data.get("name")||"").trim(),moment:data.get("moment"),time:data.get("time")||"",days});
+ });
+}
+async function addOneTapDefinition(input){
+ const profileId=activeProfileId;
+ const definitions=normalizeOneTapDefinitions(await getPref("oneTapDefinitions",profileId));
+ if(profileId!==activeProfileId)return;
+ const slug=String(input.name||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("es-MX").trim();
+ const definition={...input,id:input.kind+":"+slug,since:localDateKey(new Date()),active:true};
+ if(definitions.some(def=>def.id===definition.id)){toast("Eso ya está en tu lista de un toque.");return}
+ await setPref("oneTapDefinitions",[...definitions,definition],profileId);
+ if(profileId!==activeProfileId)return;
+ toast("Agregado a tu lista de hoy.");refreshDashboard();
+}
+async function removeOneTapDefinition(id){
+ const profileId=activeProfileId;
+ if(!confirm("¿Quitar esta definición de un toque? Tus registros se conservan."))return;
+ const definitions=normalizeOneTapDefinitions(await getPref("oneTapDefinitions",profileId));
+ if(profileId!==activeProfileId)return;
+ await setPref("oneTapDefinitions",definitions.filter(def=>def.id!==id),profileId);
+ if(profileId!==activeProfileId)return;
+ refreshDashboard();
+}
+async function deleteOneTapRecord(id,profileId){
+ if(vaultDescriptor){await encryptedStorage().deleteRecord(id);refreshSyncIndicator();return}
+ const updatedAt=new Date().toISOString();
+ await new Promise((resolve,reject)=>{
+  const tx=db.transaction(familyProfiles.some(p=>p.id!=="owner")?[STORE]:[STORE,OUTBOX],"readwrite");
+  tx.objectStore(STORE).delete(id);
+  if(tx.objectStoreNames.contains(OUTBOX))tx.objectStore(OUTBOX).put({opId:`record:${id}`,entity:"record",action:"delete",id,profileId,updatedAt,createdAt:updatedAt});
+  tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);
+ });
+ refreshSyncIndicator();
+ if(currentUser)flushOutbox().catch(()=>setCloudStatus("Eliminación guardada · pendiente de sincronizar"));
+}
+async function toggleOneTap(id){
+ const profileId=activeProfileId,now=new Date(),todayKey=localDateKey(now);
+ const [definitions,records]=await Promise.all([getPref("oneTapDefinitions",profileId),allRecords(profileId)]);
+ if(profileId!==activeProfileId)return;
+ const definition=normalizeOneTapDefinitions(definitions).find(def=>def.id===id);
+ if(!definition)return;
+ const item=buildOneTapToday({definitions,records,profileId,now}).items.find(entry=>entry.id===id);
+ try{
+  if(item?.done){
+   if(!confirm(`¿Desmarcar «${definition.name}» de hoy?`))return;
+   if(profileId!==activeProfileId)return;
+   const todays=records.filter(record=>record.kind===definition.kind&&record.data?.oneTap&&record.data?.definitionId===id&&(record.data?.date||localDateKey(record.createdAt))===todayKey);
+   for(const record of todays){if(profileId!==activeProfileId)return;await deleteOneTapRecord(record.id,profileId)}
+   toast("Desmarcado. Sin problema.");
+  }else{
+   const data=definition.kind==="habitos"
+    ?{habit:definition.name,completed:"Sí",oneTap:true,definitionId:id,date:todayKey}
+    :{product:definition.name,oneTap:true,definitionId:id,date:todayKey,notes:"Marca de un toque; producto y dosis definidos por la persona."};
+   await saveRecord({id:crypto.randomUUID?crypto.randomUUID():String(Date.now()+Math.random()),kind:definition.kind,profileId,data,createdAt:now.toISOString(),source:"local"},profileId);
+   toast(`«${definition.name}» marcado hoy.`);
+  }
+  if(profileId===activeProfileId)refreshDashboard();
+ }catch(error){toast("No se pudo guardar: "+(error?.message||error))}
+}
+
 let dashboardRefreshSequence=0;
 async function refreshDashboard(){
  if(!db)return;
  const refreshId=++dashboardRefreshSequence,profileId=activeProfileId,now=new Date();
- const [all,rawWaterGoal,targets,assessment,assessmentResponses,experienceMode,smartMealCostOverrides,homeFocuses]=await Promise.all([
+ const [all,rawWaterGoal,targets,assessment,assessmentResponses,experienceMode,smartMealCostOverrides,homeFocuses,oneTapDefinitions]=await Promise.all([
   allRecords(),getPref("waterGoal"),getPref("nutritionTargets"),getPref("personalizationConfig"),
-  getPref("assessmentResponses"),getPref("experienceMode"),getPref("smartMealCostOverrides"),getPref("homeFocuses")
+  getPref("assessmentResponses"),getPref("experienceMode"),getPref("smartMealCostOverrides"),getPref("homeFocuses"),getPref("oneTapDefinitions")
  ]);
  if(refreshId!==dashboardRefreshSequence||profileId!==activeProfileId)return;
  const today=localDateKey(now);
@@ -2139,13 +2242,18 @@ async function refreshDashboard(){
   // ocupa Siguiente acción y las secundarias van en lista corta, sin
   // bloques nuevos ni metas cambiadas en silencio.
   const thread=buildDailyThread({records:all,profileId,snapshot,now});
+  const oneTapToday=buildOneTapToday({definitions:oneTapDefinitions,records:all,profileId,now});
+  renderOneTapToday(oneTapDefinitions,all,profileId,now);
   const useThread=action.type!=="safety"&&thread.primary;
   const dest=useThread?thread.primary.page:action.type==="planned_training"?"agenda":action.action==="meal"?"recetas":action.action==="exercise"?"ejercicio":action.action==="review"?"perfil":action.action==="checkin"?"checkin":action.action==="water"?"hidratacion":"sueno";
   const label=useThread?thread.primary.button:action.type==="planned_training"?"Abrir entrenamiento en Agenda":action.action==="meal"?"Ver ideas de comida":action.action==="exercise"?"Ver opciones de movimiento":action.action==="review"?"Revisar evaluación":action.action==="checkin"?"Hacer revisión diaria":action.action==="water"?"Registrar hidratación":"Registrar descanso";
   const decisionContext=buildDailyDecisionContext(snapshot,action,{records:all.filter(r=>(r.profileId||"owner")===profileId),recovery:recovery?{...recovery.data,recordedAt:recovery.createdAt}:null,now});
   const coverageHtml='<small class="daily-action-coverage">Contexto disponible: '+esc(decisionContext.coverageLabel)+' · '+esc(thread.note)+'</small>';
   if(useThread){
-   const secondaryHtml=thread.secondary.length?'<div class="daily-action-evidence"><b>También hoy</b><ul>'+thread.secondary.map(item=>'<li><b>'+esc(item.title)+'.</b> '+esc(item.action)+'</li>').join("")+'</ul></div>':"";
+   const secondaryItems=[...thread.secondary];
+   const oneTapSecondary=oneTapThreadSecondary(oneTapToday);
+   if(oneTapSecondary&&secondaryItems.length<2)secondaryItems.push(oneTapSecondary);
+   const secondaryHtml=secondaryItems.length?'<div class="daily-action-evidence"><b>También hoy</b><ul>'+secondaryItems.map(item=>'<li><b>'+esc(item.title)+'.</b> '+esc(item.action)+'</li>').join("")+'</ul></div>':"";
    const ruleIds=[...new Set([...thread.primary.ruleIds,...thread.secondary.flatMap(item=>item.ruleIds)])];
    actionHost.innerHTML='<span class="daily-action-type">'+esc(thread.primary.title)+'</span><p>'+esc(thread.primary.action)+'</p><p class="muted">'+esc(thread.primary.why)+'</p>'+secondaryHtml+scientificWhyMarkup(ruleIds,esc)+coverageHtml+'<button class="btn btn-outline" type="button" data-open="'+esc(dest)+'">'+esc(label)+' →</button>';
   }else{
