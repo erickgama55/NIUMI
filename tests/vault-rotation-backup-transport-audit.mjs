@@ -1,0 +1,254 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { webcrypto } from "node:crypto";
+globalThis.crypto ||= webcrypto;
+import {
+  createVault, unlockVaultWithPassword, unlockVaultWithRecovery,
+  rotateVaultRecoveryKey, encryptVaultValue, decryptVaultValue
+} from "../vault-crypto.mjs";
+import {
+  encryptFamilyProfileValue, decryptFamilyProfileValue
+} from "../family-profile-crypto.mjs";
+import {
+  createFamilyAccessWithOwner, addFamilyProfileWithDataKey,
+  FamilyProfileKeyring, familyProfileDescriptorsFromState,
+  authenticateAdminAndUnlockAll, authenticateAndUnlockFamilyProfile,
+  resetFamilyPinAsAdministrator
+} from "../family-profile-keyring.mjs";
+import {
+  createFamilyVaultBackupEnvelope, prepareFamilyVaultBackupRestore
+} from "../family-vault-backup.mjs";
+import { encryptBackupEnvelope, decryptBackupEnvelope } from "../backup-crypto.mjs";
+import {
+  createFamilyVaultSyncCoordinator, FAMILY_VAULT_SYNC_COORDINATOR
+} from "../family-vault-sync-coordinator.mjs";
+import { FAMILY_VAULT_SYNC_ENGINE } from "../family-vault-sync-engine.mjs";
+import { FAMILY_VAULT_REMOTE_PROTOCOL } from "../family-vault-remote-transport.mjs";
+
+// --- 11. Recovery rotation and PIN recovery ---------------------------------
+const created = await createVault("contrasena-boveda-1");
+const rotated = await rotateVaultRecoveryKey(created.vault, "contrasena-boveda-1");
+// Old recovery key no longer opens the NEW descriptor; the new one does.
+await assert.rejects(() => unlockVaultWithRecovery(rotated.vault, created.recoveryKey));
+const recoveredKey = await unlockVaultWithRecovery(rotated.vault, rotated.recoveryKey);
+const afterRotation = await encryptVaultValue(recoveredKey, { secret: "tras-rotacion" }, "audit/1");
+assert.deepEqual(await decryptVaultValue(recoveredKey, afterRotation, "audit/1"), { secret: "tras-rotacion" });
+// Wrong recovery key and wrong password cannot rotate or unlock.
+await assert.rejects(() => unlockVaultWithRecovery(rotated.vault, "00".repeat(32)));
+await assert.rejects(() => rotateVaultRecoveryKey(created.vault, "contrasena-incorrecta"));
+await assert.rejects(() => unlockVaultWithPassword(rotated.vault, "contrasena-incorrecta"));
+// NOTE (documented limitation, not asserted as desirable): rotation only
+// re-wraps the same DEK, so old credential + copied old descriptor still
+// decrypts new data. True DEK rotation is pending; see
+// docs/FAMILY-VAULT-ROTATION-BACKUP-TRANSPORT.md.
+
+let { state, keyring } = await createFamilyAccessWithOwner("135790", created.key);
+state = await addFamilyProfileWithDataKey(state, { name: "Paty", pin: "246810" }, keyring);
+const patyId = state.profiles[0].id;
+keyring = new FamilyProfileKeyring({
+  familyVaultKey: created.key,
+  descriptors: familyProfileDescriptorsFromState(state)
+});
+// Wrong PIN: not authenticated and the profile key stays locked.
+const wrongPin = await authenticateAndUnlockFamilyProfile(state, patyId, "000000", keyring);
+assert.equal(wrongPin.authenticated, false);
+assert.throws(() => keyring.getKey(patyId), /no está desbloqueada/);
+// Correct PIN unlocks only that profile.
+const rightPin = await authenticateAndUnlockFamilyProfile(wrongPin.state, patyId, "246810", keyring);
+assert.equal(rightPin.authenticated, true);
+assert.ok(keyring.getKey(patyId));
+assert.throws(() => keyring.getKey("owner"), /no está desbloqueada|perfil activo/);
+state = rightPin.state;
+// PIN reset requires the correct master PIN.
+const badReset = await resetFamilyPinAsAdministrator(state, patyId, "999999", "112233");
+assert.equal(badReset.reset, false);
+const goodReset = await resetFamilyPinAsAdministrator(badReset.state, patyId, "135790", "112233");
+assert.equal(goodReset.reset, true);
+state = goodReset.state;
+keyring.lock();
+assert.equal((await authenticateAndUnlockFamilyProfile(state, patyId, "246810", keyring)).authenticated, false);
+assert.equal((await authenticateAndUnlockFamilyProfile(state, patyId, "112233", keyring)).authenticated, true);
+
+// --- 12. Per-profile encrypted backup ---------------------------------------
+keyring = new FamilyProfileKeyring({
+  familyVaultKey: created.key,
+  descriptors: familyProfileDescriptorsFromState(state)
+});
+const admin = await authenticateAdminAndUnlockAll(state, "135790", keyring);
+assert.equal(admin.authenticated, true);
+state = admin.state;
+const keys = new Map([["owner", keyring.getKey("owner")], [patyId, keyring.getKey(patyId)]]);
+const records = [];
+for (const [profileId, secret] of [["owner", "secreto-owner-audit"], [patyId, "secreto-paty-audit"]]) {
+  const value = { id: "r1", profileId, kind: "nutrition", data: { note: secret }, createdAt: "2026-12-22T00:00:00.000Z" };
+  const packet = await encryptFamilyProfileValue(profileId, "records", "r1", value, keys.get(profileId));
+  records.push({
+    id: `${profileId}::r1`, logicalId: "r1", kind: "family-encrypted-v1", profileId,
+    familyEncrypted: true, data: { __niumiFamilyEncryptedV1: packet },
+    createdAt: value.createdAt, updatedAt: value.createdAt, source: "profile-encrypted"
+  });
+}
+// One profile's key cannot decrypt another profile's packet.
+await assert.rejects(
+  () => decryptFamilyProfileValue("owner", "records", "r1", records[0].data.__niumiFamilyEncryptedV1, keys.get(patyId)),
+  /autenticar|descifrar|pertenece/
+);
+// A plaintext row can never enter a family backup.
+await assert.rejects(() => createFamilyVaultBackupEnvelope({
+  familyAccessState: state,
+  records: [{ id: "owner::r9", logicalId: "r9", kind: "nutrition", profileId: "owner", data: { note: "en-claro" } }],
+  preferences: [], outbox: [],
+  familyVaultKey: created.key, keyResolver: id => keys.get(id),
+  passphrase: "respaldo-familiar-audit-1"
+}), /sin cifrado|mal asignado/);
+
+const envelope = await createFamilyVaultBackupEnvelope({
+  familyAccessState: state, records, preferences: [], outbox: [],
+  familyVaultKey: created.key, keyResolver: id => keys.get(id),
+  passphrase: "respaldo-familiar-audit-1"
+});
+assert.ok(!JSON.stringify(envelope).includes("secreto-owner-audit"));
+assert.ok(!JSON.stringify(envelope).includes("secreto-paty-audit"));
+const destination = await createVault("contrasena-destino-1");
+await assert.rejects(
+  () => prepareFamilyVaultBackupRestore(envelope, "respaldo-familiar-audit-2", destination.key),
+  /Contraseña incorrecta|dañado/
+);
+// Swapping the two profile keys inside an authenticated payload is rejected
+// because each profile's rows then fail authentication.
+const swappedPayload = await decryptBackupEnvelope(envelope, "respaldo-familiar-audit-1");
+const ownerEntry = swappedPayload.profileKeys.find(entry => entry.profileId === "owner");
+const patyEntry = swappedPayload.profileKeys.find(entry => entry.profileId === patyId);
+[ownerEntry.keyMaterial, patyEntry.keyMaterial] = [patyEntry.keyMaterial, ownerEntry.keyMaterial];
+const swappedEnvelope = await encryptBackupEnvelope(swappedPayload, "respaldo-familiar-audit-1");
+await assert.rejects(
+  () => prepareFamilyVaultBackupRestore(swappedEnvelope, "respaldo-familiar-audit-1", destination.key),
+  /autenticar|descifrar|identidad/
+);
+// The untampered backup restores as a preflight-only plan.
+const plan = await prepareFamilyVaultBackupRestore(envelope, "respaldo-familiar-audit-1", destination.key);
+assert.equal(plan.mode, "preflight-only");
+assert.equal(plan.writesNothing, true);
+assert.equal(plan.activatesNothing, true);
+
+// No plaintext backup route remains when a vault is configured: the Reports
+// JSON/CSV exports must carry the same guard as the Privacy export.
+const app = await readFile(new URL("../app.js", import.meta.url), "utf8");
+for (const fn of ["exportJSON", "exportCSV", "exportCompleteBackup"]) {
+  const start = app.indexOf(`async function ${fn}(`);
+  assert.ok(start >= 0, `Missing ${fn}`);
+  const body = app.slice(start, start + 2000);
+  assert.ok(body.includes("if(vaultDescriptor)throw"), `${fn} must refuse plaintext export with a vault configured`);
+  assert.ok(body.indexOf("if(vaultDescriptor)throw") < body.indexOf("await download("), `${fn} guard must run before download`);
+}
+assert.ok(app.includes('id="exportAll" ${vaultDescriptor||localDataBlocked?"disabled":""}'));
+assert.ok(app.includes('id="exportCSV" ${vaultDescriptor||localDataBlocked?"disabled":""}'));
+
+// --- 13. Encrypted remote transport: wired, disabled, not in app ------------
+assert.equal(FAMILY_VAULT_SYNC_COORDINATOR.enabled, false);
+assert.equal(FAMILY_VAULT_SYNC_COORDINATOR.appIntegrationEnabled, false);
+assert.equal(FAMILY_VAULT_SYNC_COORDINATOR.productionSyncActivated, false);
+assert.equal(FAMILY_VAULT_SYNC_ENGINE.appIntegrationEnabled, false);
+assert.equal(FAMILY_VAULT_REMOTE_PROTOCOL.networkEnabled, false);
+assert.ok(!app.includes("family-vault-sync-coordinator"), "app.js must not import the sync coordinator yet");
+assert.ok(!app.includes("syncFamilyVaultOnce"), "app.js must not run encrypted sync yet");
+assert.ok(!app.includes("createFirestoreFamilyVaultRemoteAdapter"), "app.js must not build the Firestore transport yet");
+
+// Disabled coordinator is side-effect free even with hostile collaborators.
+let touched = 0;
+const hostile = new Proxy({}, { get() { touched++; throw new Error("must not be touched"); } });
+const disabled = createFamilyVaultSyncCoordinator({ runtime: hostile, firestoreDb: hostile, uid: "u1", sdk: hostile });
+assert.deepEqual(await disabled.syncOnce(), {
+  status: "disabled", uploaded: 0, downloaded: 0, applied: 0, productionSyncActivated: false
+});
+assert.equal(touched, 0);
+
+// Enabled (test-only) coordinator transports opaque packets and applies none.
+const operation = {
+  opId: "mutation:123e4567-e89b-42d3-a456-426614174000", entity: "record", action: "upsert",
+  id: "r1", profileId: "owner", payload: records[0], createdAt: "2026-12-22T00:00:00.000Z"
+};
+const physicalOpId = await (async () => {
+  const bytes = new TextEncoder().encode(`niumi-profile-outbox/v1/owner/${operation.opId}`);
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  return `outbox:${Array.from(digest, x => x.toString(16).padStart(2, "0")).join("")}`;
+})();
+const outboxPacket = await encryptFamilyProfileValue("owner", "outbox", physicalOpId, operation, keys.get("owner"));
+const outboxRow = {
+  opId: physicalOpId, profileId: "owner", kind: "family-outbox-v1",
+  familyEncrypted: true, packet: outboxPacket, createdAt: operation.createdAt
+};
+const pending = [structuredClone(outboxRow)];
+const base = {
+  async allOutbox() { return structuredClone(pending); },
+  async removeOutbox(opId) {
+    const index = pending.findIndex(row => row.opId === opId);
+    if (index >= 0) pending.splice(index, 1);
+  }
+};
+function fakeIndexedDb() {
+  const stores = new Map([["profileVaultInbox", new Map()], ["vaultMeta", new Map()]]);
+  const request = result => {
+    const req = { result: undefined, error: null, onsuccess: null, onerror: null };
+    queueMicrotask(() => { req.result = result; req.onsuccess?.(); });
+    return req;
+  };
+  return {
+    objectStoreNames: { contains: name => stores.has(name) },
+    transaction(names) {
+      const tx = { error: null, oncomplete: null, onabort: null, onerror: null, abort() {} };
+      queueMicrotask(() => tx.oncomplete?.());
+      tx.objectStore = name => ({
+        get: id => request(structuredClone(stores.get(name).get(id))),
+        getAll: () => request([...stores.get(name).values()].map(row => structuredClone(row))),
+        put: row => { stores.get(name).set(row.id, structuredClone(row)); return request(row.id); }
+      });
+      return tx;
+    },
+    stores
+  };
+}
+const remoteDocs = new Map();
+const sdk = {
+  collection: (db, ...path) => ({ path }),
+  doc: (coll, id) => ({ path: coll.path, id }),
+  runTransaction: async (db, fn) => fn({
+    get: async ref => ({ exists: () => remoteDocs.has(ref.id), data: () => structuredClone(remoteDocs.get(ref.id)) }),
+    set: (ref, data) => remoteDocs.set(ref.id, structuredClone(data))
+  }),
+  query: (baseRef, ...constraints) => ({ baseRef, constraints }),
+  orderBy: (...args) => ({ orderBy: args }),
+  startAfter: (...args) => ({ startAfter: args }),
+  limit: n => ({ limit: n }),
+  documentId: () => "__name__",
+  getDocs: async () => ({
+    docs: [...remoteDocs].map(([id, data]) => ({ id, data: () => structuredClone(data) }))
+  })
+};
+const runtime = { state: "ready", activeProfileId: "owner", base, db: fakeIndexedDb() };
+const coordinator = createFamilyVaultSyncCoordinator({
+  enabled: true, runtime, firestoreDb: {}, uid: "uid-audit", sdk
+});
+const transported = await coordinator.syncOnce();
+assert.equal(transported.status, "transported-not-applied");
+assert.equal(transported.uploaded, 1);
+assert.equal(transported.downloaded, 1);
+assert.equal(transported.applied, 0);
+assert.equal(pending.length, 0, "acknowledged outbox row is removed");
+assert.equal(remoteDocs.size, 1);
+assert.ok(!JSON.stringify([...remoteDocs.values()]).includes("secreto-owner-audit"));
+assert.equal(runtime.db.stores.get("profileVaultInbox").size, 1, "downloaded packet lands in the inbox, unapplied");
+
+// A plaintext outbox row is never transported: the local adapter filters it
+// out and the remote store gains no document.
+pending.push({
+  opId: `outbox:${"b".repeat(64)}`, profileId: "owner", kind: "record",
+  familyEncrypted: false, packet: null, createdAt: operation.createdAt
+});
+const docsBefore = remoteDocs.size;
+const secondPass = await coordinator.syncOnce();
+assert.equal(secondPass.uploaded, 0);
+assert.equal(remoteDocs.size, docsBefore);
+assert.ok(!JSON.stringify([...remoteDocs.values()]).includes("secreto-owner-audit"));
+
+console.log("NIÚMI vault rotation / per-profile backup / disabled encrypted transport audit: PASS");
