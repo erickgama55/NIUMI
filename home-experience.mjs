@@ -13,8 +13,8 @@ export const HOME_FOCUS_OPTIONS=[
 const latest=(rows,kind,nowMs,predicate=()=>true)=>rows.filter(r=>{const t=Date.parse(r.createdAt||"");return r.kind===kind&&Number.isFinite(t)&&t<=nowMs&&predicate(r);}).sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt))[0]||null;
 export function normalizeHomeFocuses(value){
  const valid=new Set(HOME_FOCUS_OPTIONS.map(x=>x.id));
- const chosen=Array.isArray(value)?value.filter((x,i,a)=>valid.has(x)&&a.indexOf(x)===i):[];
- return chosen.length?chosen:DEFAULT_FOCUSES.slice();
+ if(!Array.isArray(value))return DEFAULT_FOCUSES.slice();
+ return value.filter((x,i,a)=>valid.has(x)&&a.indexOf(x)===i);
 }
 export function buildHomeExperience({snapshot={},records=[],focuses=DEFAULT_FOCUSES,profileId="owner",now=new Date()}={}){
  const rows=records.filter(r=>(r.profileId||"owner")===profileId);

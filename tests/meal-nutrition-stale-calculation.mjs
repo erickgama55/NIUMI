@@ -132,6 +132,6 @@ assert.ok(appSource.includes("const cleared=clearStaleCalculatedTotals(current,s
 const swSource = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
 assert.ok(swSource.includes('"/hydration-nutrition-estimate.mjs"'), "sw.js must precache hydration-nutrition-estimate.mjs");
 assert.ok(swSource.includes('"/hydration-summary.mjs"'), "sw.js must precache hydration-summary.mjs");
-assert.ok(swSource.includes("niumi-shell-v3.3.26-"), "sw.js cache version must be bumped for the new precache");
+assert.ok(swSource.includes("niumi-shell-v3.3.28-"), "sw.js cache version must be bumped for the new precache");
 
 console.log("NIÚMI meal nutrition stale calculation regressions: PASS");

@@ -1,5 +1,5 @@
 /* NIÚMI UI polish · responsive drawer, motion and persistent dark theme */
-:root{color-scheme:light;--ui-bg:#f3f8f5;--ui-card:#fff;--ui-text:#183033;--ui-muted:#75847f;--ui-line:#dce8e1;--ui-accent:#a9e96d;--ui-accent-ink:#183b31;--ui-sidebar:#102d30;--ui-field:#fff;--ui-shadow:0 16px 42px rgba(22,48,42,.08)}
+:root{color-scheme:light;--ui-bg:#f3f8f5;--ui-card:#fff;--ui-text:#183033;--ui-muted:#52665c;--ui-line:#dce8e1;--ui-accent:#a9e96d;--ui-accent-ink:#183b31;--ui-sidebar:#102d30;--ui-field:#fff;--ui-shadow:0 16px 42px rgba(22,48,42,.08)}
 :root[data-theme="dark"]{color-scheme:dark;--paper:#10191b;--ivory:#1a292a;--ink:#e9f0eb;--ink2:#d9e5df;--gold:#b9ee79;--gold2:#c9f58c;--stone:#83938d;--muted:#9baba4;--line:#2a3c3b;--white:#172426;--green:#9dcf83;--red:#e18d83;--ui-bg:#10191b;--ui-card:#182729;--ui-text:#edf4ef;--ui-muted:#a0b0a8;--ui-line:#304443;--ui-accent:#b9ef79;--ui-accent-ink:#17342d;--ui-sidebar:#0b2023;--ui-field:#1a2b2d;--ui-shadow:0 16px 42px rgba(0,0,0,.22)}
 body{background:var(--ui-bg);color:var(--ui-text);transition:background-color .28s ease,color .28s ease}
 .sidebar{background:var(--ui-sidebar);transition:transform .28s cubic-bezier(.2,.8,.2,1),background-color .28s ease}
