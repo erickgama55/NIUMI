@@ -30,8 +30,8 @@ export function buildDailySnapshot({records=[], nutritionTargets=null, waterGoal
   const calories=completeTotal(meals,"calories"),protein=completeTotal(meals,"protein");
   const waterRows=todays.filter(r=>r.kind==="hidratacion");
   const waterValues=waterRows.map(r=>n(r.data?.amount));
-  const waterMissing=waterValues.filter(v=>v===null).length;
-  const waterKnown=waterValues.filter(v=>v!==null).reduce((a,b)=>a+b,0);
+  const waterMissing=waterValues.filter(v=>v===null||v<=0).length;
+  const waterKnown=waterValues.filter(v=>v!==null&&v>0).reduce((a,b)=>a+b,0);
   const waterLogged=waterRows.length&&waterMissing===0?waterKnown:null;
   const sleepRows=validRecords.filter(r=>r.kind==="sueno"&&isRecordFresh(r,{now,maxAgeHours:36})&&n(r.data?.hours)!==null).sort((a,b)=>Date.parse(b.createdAt)-Date.parse(a.createdAt));
   const lastSleep=sleepRows[0],sleepHours=n(lastSleep?.data?.hours);
