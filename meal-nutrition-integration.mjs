@@ -5,15 +5,23 @@
 // descripción y al perfil que lo calculó; si cualquiera cambia, deja de ser
 // aplicable y nunca debe reutilizarse en silencio.
 const MACROS = ["calories", "protein", "carbs", "fat"];
-const number = value => value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value)) ? Number(value) : null;
+const number = value => typeof value !== "boolean" && value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value)) ? Number(value) : null;
+// Un desglose válido: gramos positivos y nutrientes no negativos y
+// razonables. Un snapshot con -50 g o -100 kcal que «suma» por cancelación
+// es corrupción (importación/sincronización), no un cálculo explicable.
+const validItem = item => !!item?.foodId || !!item?.catalogFoodId
+  ? number(item.grams) !== null && number(item.grams) > 0 && number(item.grams) <= 100000
+    && MACROS.every(key => number(item.nutrients?.[key]) !== null
+      && number(item.nutrients[key]) >= 0 && number(item.nutrients[key]) <= 1000000)
+  : false;
 const round = value => Number(value.toFixed(2));
 
 export function createMealNutritionCalculation({ profileId, description, nutrition, calculatedAt = new Date().toISOString() } = {}) {
   if (!profileId || typeof description !== "string" || !description.trim()) return null;
   if (nutrition?.status !== "calculated" || !nutrition.totals || !Array.isArray(nutrition.items) || !nutrition.items.length) return null;
-  if (nutrition.items.some(item => item?.status !== "calculated" || !item.foodId || number(item.grams) === null || MACROS.some(key => number(item.nutrients?.[key]) === null))) return null;
+  if (nutrition.items.some(item => item?.status !== "calculated" || !validItem(item))) return null;
   const totals = Object.fromEntries(MACROS.map(key => [key, number(nutrition.totals[key])]));
-  if (MACROS.some(key => totals[key] === null || totals[key] < 0)) return null;
+  if (MACROS.some(key => totals[key] === null || totals[key] < 0 || totals[key] > 1000000)) return null;
   // Los totales deben ser la suma del desglose; si no cuadran, no se persiste
   // un cálculo que el resumen diario no pueda explicar.
   for (const key of MACROS) {
@@ -54,8 +62,8 @@ export function isMealNutritionCalculationCurrent(calculation, { profileId, desc
     || String(calculation.profileId || "") !== String(profileId || "")
     || calculation.description !== description
     || !Array.isArray(calculation.items) || !calculation.items.length
-    || calculation.items.some(item => !item?.catalogFoodId || number(item.grams) === null || MACROS.some(key => number(item.nutrients?.[key]) === null))
-    || MACROS.some(key => number(calculation.totals?.[key]) === null || number(calculation.totals[key]) < 0)) return false;
+    || calculation.items.some(item => !item?.catalogFoodId || !validItem(item))
+    || MACROS.some(key => number(calculation.totals?.[key]) === null || number(calculation.totals[key]) < 0 || number(calculation.totals[key]) > 1000000)) return false;
   // El desglose persistido debe seguir sumando los totales del snapshot; un
   // snapshot alterado o corrupto (importación, sincronización) no se re-adjunta.
   return MACROS.every(key => {

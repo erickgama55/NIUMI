@@ -69,17 +69,20 @@ export const normalizeHouseholdUnit = unit => {
   return UNIT_ALIASES.get(key) || key;
 };
 
-const number = value => value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value)) ? Number(value) : null;
+const number = value => typeof value !== "boolean" && value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value)) ? Number(value) : null;
 const round = value => Number(value.toFixed(2));
+// Techo de masa por registro, alineado con natural-food-nutrition: una
+// cantidad casera que lo supera es un dato imposible, no un cálculo.
+export const MAX_HOUSEHOLD_GRAMS = 100000;
 
-function matchesMeasure(measure, { foodId, seedFoodId, foodName }) {
+function matchesMeasure(measure, { foodId, seedFoodId }) {
+  // La identidad manda y el nombre nunca la contradice: salchicha con
+  // foodName «Huevo» no recibe la pieza de huevo (50 g), ni una semilla de
+  // tortilla la rebanada de pan por llamarse «pan blanco». Sin identidad ni
+  // semilla no se adivina por nombre suelto.
   if (foodId && measure.foodId && measure.foodId === foodId) return true;
   if (seedFoodId && measure.seedFoodId && measure.seedFoodId === seedFoodId) return true;
-  // Sin identidad ni semilla no se adivina por nombre suelto: «huevo» en una
-  // ficha cualquiera no autoriza la equivalencia estándar.
-  if (!foodId && !seedFoodId) return false;
-  const name = normalizeFoodEquivalenceKey(foodName);
-  return !!name && measure.names.some(candidate => normalizeFoodEquivalenceKey(candidate) === name);
+  return false;
 }
 
 export function householdMeasuresFor({ foodId = null, seedFoodId = null, foodName = "" } = {}) {
@@ -106,19 +109,35 @@ export function householdQuantityLabel({ quantity, unit, grams, approximate = tr
 // confirmada del perfil (gana siempre) → estándar genérica aproximada.
 // Nunca inventa: sin identidad/semilla conocida o unidad sin equivalencia
 // devuelve ok:false para que la UI pida gramos o la medida correcta.
-export function resolveHouseholdQuantity({ foodId = null, seedFoodId = null, foodName = "", quantity, unit, equivalences = [], profileId = null } = {}) {
+export function resolveHouseholdQuantity({ foodId = null, seedFoodId = null, foodName = "", quantity, unit, equivalences = [], profileId = null, brand = "" } = {}) {
   const amount = number(quantity);
   const normalizedUnit = normalizeHouseholdUnit(unit);
   if (amount === null || amount <= 0) return { ok: false, code: "QUANTITY_INVALID", grams: null };
-  if (normalizedUnit === "g") return { ok: true, grams: amount, method: "direct-mass", approximate: false, quantity: amount, unit: "g" };
-  if (normalizedUnit === "kg") return { ok: true, grams: amount * 1000, method: "direct-mass", approximate: false, quantity: amount, unit: "kg" };
+  const directGrams = normalizedUnit === "g" ? amount
+    : normalizedUnit === "kg" ? amount * 1000 : null;
+  if (directGrams !== null) {
+    if (!Number.isFinite(directGrams) || directGrams > MAX_HOUSEHOLD_GRAMS) {
+      return { ok: false, code: "QUANTITY_INVALID", grams: null, quantity: amount, unit: normalizedUnit };
+    }
+    return { ok: true, grams: round(directGrams), method: "direct-mass", approximate: false, quantity: amount, unit: normalizedUnit };
+  }
 
   // Aislamiento: una equivalencia de otro perfil nunca se aplica aquí,
-  // aunque venga mezclada en la lista.
+  // aunque venga mezclada en la lista. Sin profileId en el registro se
+  // asume el perfil principal («owner», convención del resto de la app),
+  // nunca «de cualquiera». Una equivalencia con marca solo aplica a esa
+  // marca: la pieza de 80 g de la Marca X no es la de otra salchicha.
+  const wantedBrand = normalizeFoodEquivalenceKey(brand);
   const own = (Array.isArray(equivalences) ? equivalences : []).filter(record => {
-    if (!profileId) return true;
-    const owner = record?.profileId ?? record?.data?.profileId ?? null;
-    return owner === null || String(owner) === String(profileId);
+    if (profileId) {
+      const owner = record?.profileId ?? record?.data?.profileId ?? "owner";
+      if (String(owner) !== String(profileId)) return false;
+    }
+    const recordBrand = normalizeFoodEquivalenceKey(record?.data?.brand || "");
+    if (recordBrand && recordBrand !== wantedBrand) return false;
+    // Una equivalencia atada a otra identidad no se cuela por el nombre.
+    if (foodId && record?.data?.foodId && record.data.foodId !== foodId) return false;
+    return true;
   });
   const personalById = foodId ? own.find(record =>
     record?.data?.confirmed === true && record.data?.foodId === foodId
@@ -127,17 +146,20 @@ export function resolveHouseholdQuantity({ foodId = null, seedFoodId = null, foo
   if (personalById) {
     const gramsPerUnit = Number(personalById.data.gramsPerUnit);
     const grams = round(amount * gramsPerUnit);
+    if (!Number.isFinite(grams) || grams > MAX_HOUSEHOLD_GRAMS) return { ok: false, code: "QUANTITY_INVALID", grams: null, quantity: amount, unit: normalizedUnit };
     return { ok: true, grams, gramsPerUnit, method: "user-confirmed", approximate: false, equivalenceId: personalById.id || null, quantity: amount, unit: normalizedUnit, label: householdQuantityLabel({ quantity: amount, unit: normalizedUnit, grams, approximate: false }), source: "Tu equivalencia confirmada para este perfil" };
   }
   const personal = resolveFoodQuantityToGrams({ foodName, quantity: amount, unit: normalizedUnit, equivalences: own });
   if (personal.ok) {
     const grams = round(personal.grams);
+    if (!Number.isFinite(grams) || grams > MAX_HOUSEHOLD_GRAMS) return { ok: false, code: "QUANTITY_INVALID", grams: null, quantity: amount, unit: normalizedUnit };
     return { ok: true, grams, gramsPerUnit: personal.gramsPerUnit ?? null, method: "user-confirmed", approximate: false, equivalenceId: personal.equivalenceId || null, quantity: amount, unit: normalizedUnit, label: householdQuantityLabel({ quantity: amount, unit: normalizedUnit, grams, approximate: false }), source: "Tu equivalencia confirmada para este perfil" };
   }
 
   const standard = standardHouseholdMeasure({ foodId, seedFoodId, foodName, unit: normalizedUnit });
   if (!standard) return { ok: false, code: "HOUSEHOLD_MEASURE_NOT_FOUND", grams: null, quantity: amount, unit: normalizedUnit };
   const grams = round(amount * standard.gramsPerUnit);
+  if (!Number.isFinite(grams) || grams > MAX_HOUSEHOLD_GRAMS) return { ok: false, code: "QUANTITY_INVALID", grams: null, quantity: amount, unit: normalizedUnit };
   return {
     ok: true,
     grams,
@@ -159,7 +181,10 @@ export function createPersonalHouseholdEquivalence({ profileId, foodId = null, f
   const grams = number(gramsPerUnit);
   const name = String(foodName || "").trim();
   const normalizedUnit = normalizeHouseholdUnit(unit);
-  if (!profileId || !name || !normalizedUnit || grams === null || grams <= 0 || grams > 100000) return { ok: false, code: "HOUSEHOLD_EQUIVALENCE_INVALID" };
+  // Solo medidas caseras reales: «g» ya es masa directa y una unidad
+  // inventada («foobar») nunca debe persistirse como equivalencia.
+  if (!profileId || !name || !["pieza", "rebanada", "cucharada", "cucharadita", "taza", "vaso"].includes(normalizedUnit)
+    || grams === null || grams <= 0 || grams > MAX_HOUSEHOLD_GRAMS) return { ok: false, code: "HOUSEHOLD_EQUIVALENCE_INVALID" };
   return {
     ok: true,
     value: {

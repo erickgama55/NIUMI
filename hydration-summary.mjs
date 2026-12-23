@@ -1,10 +1,17 @@
-const numeric = value => value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value)) ? Number(value) : null;
+import { hasCoherentSugarEstimate } from "./food-flow-engine.mjs";
+const numeric = value => typeof value !== "boolean" && value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value)) ? Number(value) : null;
 
 export function summarizeHydrationRecords(records = [], { profileId = null, now = new Date() } = {}) {
   const current = now instanceof Date ? now : new Date(now);
   if (!Number.isFinite(current.getTime())) return { totalMl: 0, count: 0, byDrink: [], estimatedSugarGrams: 0, estimatedCalories: 0, estimatedCount: 0, unestimatedCount: 0, invalidAmountCount: 0 };
   const day = [current.getFullYear(), String(current.getMonth() + 1).padStart(2, "0"), String(current.getDate()).padStart(2, "0")].join("-");
+  const seenIds = new Set();
   const entries = records.filter(record => {
+    if (record?.id) {
+      const key = `${record.kind}:${record.id}`;
+      if (seenIds.has(key)) return false;
+      seenIds.add(key);
+    }
     if (record?.kind !== "hidratacion") return false;
     if (profileId !== null && String(record.profileId || "owner") !== String(profileId || "owner")) return false;
     const timestamp = Date.parse(record.createdAt || "");
@@ -17,14 +24,15 @@ export function summarizeHydrationRecords(records = [], { profileId = null, now 
   let totalMl = 0, estimatedSugarGrams = 0, estimatedCalories = 0, estimatedCount = 0, unestimatedCount = 0, invalidAmountCount = 0;
   for (const record of entries) {
     const amount = numeric(record.data?.amount);
-    if (amount !== null && amount > 0) totalMl += amount;
+    const validAmount = amount !== null && amount > 0 && amount <= 20000;
+    if (validAmount) totalMl += amount;
     else invalidAmountCount++;
     const drink = String(record.data?.drink || "Otra bebida");
-    groups.set(drink, (groups.get(drink) || 0) + (amount !== null && amount > 0 ? amount : 0));
+    groups.set(drink, (groups.get(drink) || 0) + (validAmount ? amount : 0));
     const estimate = record.data?.nutritionEstimate;
     const grams = numeric(estimate?.carbs);
     const calories = numeric(estimate?.calories);
-    if (estimate?.status === "calculated" && grams !== null && grams >= 0 && grams <= 1000 && calories !== null && calories >= 0 && calories <= 4000) {
+    if (hasCoherentSugarEstimate(record) && grams !== null && calories !== null) {
       estimatedSugarGrams += grams;
       estimatedCalories += calories;
       estimatedCount++;

@@ -1,7 +1,12 @@
 import { normalizeInventoryUnit } from "./inventory-units.mjs";
 
 const RECEIPT_STORAGE = new Set(["Refrigerador", "Congelador", "Despensa"]);
-const numeric = value => value !== null && value !== undefined && String(value).trim() !== "" && Number.isFinite(Number(value)) ? Number(value) : null;
+const numeric = value => {
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  if (typeof value !== "string") return null;
+  const text = value.trim().replace(",", ".");
+  return text !== "" && Number.isFinite(Number(text)) ? Number(text) : null;
+};
 
 /**
  * Build an idempotent inventory receipt from an explicitly confirmed purchase.
@@ -26,8 +31,10 @@ export function prepareShoppingReceipt({
   }
 
   const receiptId = `shopping-receipt:${shoppingRecord.id}`;
+  const ownerId = String(shoppingRecord.profileId || "owner");
   const existing = inventoryRecords.find(record =>
-    record?.id === receiptId || record?.data?.receiptShoppingId === shoppingRecord.id
+    (record?.id === receiptId || record?.data?.receiptShoppingId === shoppingRecord.id)
+    && String(record?.profileId || "owner") === ownerId
   );
   if (existing) {
     return {
@@ -46,13 +53,26 @@ export function prepareShoppingReceipt({
   }
 
   const receivedQuantity = numeric(quantity);
-  if (receivedQuantity === null || receivedQuantity <= 0) return { ok: false, error: "RECEIVED_QUANTITY_INVALID" };
+  if (receivedQuantity === null || receivedQuantity <= 0 || receivedQuantity > 100000) return { ok: false, error: "RECEIVED_QUANTITY_INVALID" };
   const normalizedUnit = normalizeInventoryUnit(unit);
   if (!normalizedUnit) return { ok: false, error: "RECEIVED_UNIT_INVALID" };
   if (!RECEIPT_STORAGE.has(storage)) return { ok: false, error: "RECEIVED_STORAGE_INVALID" };
   // Caducidad opcional, solo la que la persona confirma al recibir.
   const expiryText = String(expiry || "").trim();
-  if (expiryText && !/^\d{4}-\d{2}-\d{2}$/.test(expiryText)) return { ok: false, error: "RECEIVED_EXPIRY_INVALID" };
+  if (expiryText) {
+    const match = expiryText.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    const parsed = match ? new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])) : null;
+    const real = parsed && parsed.getFullYear() === Number(match[1])
+      && parsed.getMonth() === Number(match[2]) - 1 && parsed.getDate() === Number(match[3]);
+    if (!real) return { ok: false, error: "RECEIVED_EXPIRY_INVALID" };
+    // Recibir algo ya caducado no entra como disponible en silencio.
+    const nowDate = new Date(now);
+    if (Number.isFinite(nowDate.getTime())) {
+      const today = `${nowDate.getFullYear()}-${String(nowDate.getMonth() + 1).padStart(2, "0")}-${String(nowDate.getDate()).padStart(2, "0")}`;
+      if (expiryText < today) return { ok: false, error: "RECEIVED_EXPIRY_PAST" };
+    }
+  }
+  if (!Number.isFinite(Date.parse(now))) return { ok: false, error: "RECEIVED_NOW_INVALID" };
 
   const inventoryRecord = {
     id: receiptId,

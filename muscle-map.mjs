@@ -74,7 +74,14 @@ function groupWeights(exercise) {
   return weights;
 }
 
-const exerciseByName = (name) => EXERCISE_CATALOG.find((item) => item.name === name) || null;
+const normalizeName = (value) => String(value || "")
+  .normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLocaleLowerCase("es-MX").replace(/\s+/g, " ");
+const EXERCISE_BY_NAME = new Map(EXERCISE_CATALOG.map((item) => [normalizeName(item.name), item]));
+const exerciseByName = (name) => EXERCISE_BY_NAME.get(normalizeName(name)) || null;
+const intIn = (value, min, max) => {
+  const parsed = typeof value === "boolean" ? null : Number(value);
+  return Number.isFinite(parsed) && Number.isInteger(parsed) && parsed >= min && parsed <= max ? parsed : null;
+};
 
 export function buildMuscleMap({ records = [], profileId = "owner", goal = "salud", level = "principiante", now = new Date() } = {}) {
   const end = now instanceof Date ? now.getTime() : Date.parse(now);
@@ -95,8 +102,23 @@ export function buildMuscleMap({ records = [], profileId = "owner", goal = "salu
     return counted;
   };
 
+  const seenIds = new Set(), seenContent = new Set();
   for (const record of records || []) {
     if (record?.kind !== "ejercicio") continue;
+    // Duplicado por id o por contenido exacto (reintento de sync) cuenta una vez.
+    const recordId = String(record.id ?? "").trim();
+    if (recordId) {
+      if (seenIds.has(recordId)) continue;
+      seenIds.add(recordId);
+    }
+    let fingerprint = "";
+    try {
+      fingerprint = [record.profileId || "owner", record.createdAt, JSON.stringify(record.data || {})].join("|");
+    } catch { fingerprint = ""; }
+    if (fingerprint) {
+      if (seenContent.has(fingerprint)) continue;
+      seenContent.add(fingerprint);
+    }
     if ((record.profileId || "owner") !== profileId) continue;
     const at = Date.parse(record.createdAt);
     // Ventana de 7 días: el día 8 queda fuera y el futuro no cuenta.
@@ -105,17 +127,21 @@ export function buildMuscleMap({ records = [], profileId = "owner", goal = "salu
     const detailed = Array.isArray(record.data?.exerciseSets) ? record.data.exerciseSets : [];
     if (detailed.length) {
       for (const entry of detailed) {
+        if (!entry || typeof entry !== "object") continue;
         // La serie isométrica (segundos) también cuenta en el mapa.
-        const sets = (entry.sets || []).filter((set) =>
-          Number(set.reps) > 0 || Number(set.seconds) > 0).length;
+        const sets = (Array.isArray(entry.sets) ? entry.sets : []).filter((set) =>
+          intIn(set?.reps, 1, 1000) !== null
+          || (Number(set?.seconds) > 0 && Number(set?.seconds) <= 86400 && typeof set?.seconds !== "boolean")).length;
         counted = addExercise(getExercise(entry.exerciseId) || exerciseByName(entry.name), sets) || counted;
       }
     } else if (Array.isArray(record.data?.exercises)) {
       for (const entry of record.data.exercises) {
+        if (!entry || typeof entry !== "object") continue;
         // reps puede venir como "30s" en isométricos legados: cuenta igual.
         const reps = Number.parseFloat(entry.reps);
         if (Number.isFinite(reps) && reps <= 0) continue;
-        counted = addExercise(exerciseByName(entry.name), Number(entry.sets) || 0) || counted;
+        // Series legadas enteras y acotadas: 2.5 o 1e308 no son series.
+        counted = addExercise(exerciseByName(entry.name), intIn(entry.sets, 1, 100) || 0) || counted;
       }
     }
     if (counted) {

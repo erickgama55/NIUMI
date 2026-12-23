@@ -42,8 +42,14 @@ export function normalizeOneTapDefinitions(raw) {
     const name = String(item?.name || "").trim().slice(0, 80);
     const kind = item?.kind === "suplementos" ? "suplementos" : "habitos";
     if (!name) continue;
-    const id = String(item?.id || `${kind}:${normalize(name)}`).slice(0, 120);
-    if (seen.has(id)) continue;
+    let id = String(item?.id || `${kind}:${normalize(name)}`).slice(0, 120);
+    const moment0 = ONE_TAP_MOMENTS[item?.moment] ? item.moment : "manana";
+    if (seen.has(id)) {
+      // Mismo suplemento mañana y noche son dos definiciones, no un duplicado.
+      const alt = `${id}:${moment0}`.slice(0, 120);
+      if (seen.has(alt)) continue;
+      id = alt;
+    }
     seen.add(id);
     const days = [...new Set((Array.isArray(item?.days) ? item.days : [0, 1, 2, 3, 4, 5, 6])
       .map(Number).filter((day) => Number.isInteger(day) && day >= 0 && day <= 6))].sort();
@@ -76,7 +82,7 @@ export function existingOneTapNames(records, profileId) {
   return [...found.values()];
 }
 
-function completionDates(definition, records, profileId, nowMs) {
+function completionDates(definition, records, profileId, nowMs, todayKey = null) {
   const dates = new Set();
   for (const record of records || []) {
     if ((record?.profileId || "owner") !== profileId) continue;
@@ -84,25 +90,36 @@ function completionDates(definition, records, profileId, nowMs) {
     const at = Date.parse(record.createdAt || "");
     if (!Number.isFinite(at) || at > nowMs) continue;
     const data = record.data || {};
+    // Marca de un toque manda por definición: la de la mañana no marca la
+    // de la noche aunque compartan nombre. El nombre solo enlaza registros
+    // manuales sin definitionId.
     const byId = data.oneTap && data.definitionId === definition.id;
     const recordName = definition.kind === "habitos" ? data.habit : data.product;
-    const byName = normalize(recordName) === normalize(definition.name);
+    const byName = !(data.oneTap && data.definitionId)
+      && normalize(recordName) === normalize(definition.name);
     if (!byId && !byName) continue;
     // En suplementos, un registro viejo describe el producto, no una toma:
     // solo cuentan las marcas de un toque. En hábitos cuenta «Sí» registrado.
     if (definition.kind === "suplementos" && !data.oneTap) continue;
     if (definition.kind === "habitos" && !data.oneTap && normalize(data.completed) !== "si") continue;
-    const key = parseKey(data.date) ? data.date : dateKey(record.createdAt);
-    if (key) dates.add(key); // duplicados del mismo día cuentan una vez
+    const createdKey = dateKey(record.createdAt);
+    const key = parseKey(data.date) ? data.date : createdKey;
+    // Fecha declarada futura o posterior a la creación no marca por
+    // anticipado; registrar tarde un día pasado sí cuenta ese día.
+    if (key && key <= createdKey && (!todayKey || key <= todayKey)) dates.add(key);
   }
   return dates;
 }
 
 export function habitStreaks(definition, records, { profileId = "owner", now = new Date() } = {}) {
-  const today = new Date(now); today.setHours(0, 0, 0, 0);
+  const nowDate = now instanceof Date && Number.isFinite(now.getTime()) ? now : new Date();
+  const today = new Date(nowDate); today.setHours(0, 0, 0, 0);
   const todayKey = dateKey(today);
-  const done = completionDates(definition, records, profileId, now.getTime());
-  const since = parseKey(definition.since) || today;
+  const done = completionDates(definition, records, profileId, nowDate.getTime(), todayKey);
+  // Sin «since» (definición heredada) la racha arranca en la primera marca,
+  // no hoy: si no, el historial desaparece de la racha.
+  const earliest = [...done].sort()[0];
+  const since = parseKey(definition.since) || (earliest ? parseKey(earliest) : today);
   const scheduled = (date) => definition.days.includes(date.getDay()) && date >= since && date <= today;
 
   // Mejor racha: recorridos de días programados consecutivos hechos.
@@ -124,6 +141,7 @@ export function habitStreaks(definition, records, { profileId = "owner", now = n
 }
 
 export function buildOneTapToday({ definitions, records, profileId = "owner", now = new Date() } = {}) {
+  if (!(now instanceof Date) || !Number.isFinite(now.getTime())) now = new Date();
   const defs = normalizeOneTapDefinitions(definitions).filter((def) => def.active);
   const todayKey = dateKey(now);
   const items = defs
