@@ -81,4 +81,4 @@ El documento público `rankAliases/{aliasKey}` no contiene UID, correo ni identi
 | Miembro de otro UID o usuario anónimo | Leer o escribir operaciones/anclas ajenas | Denegado |
 | Cualquier miembro | Actualizar o eliminar una operación ya creada | Denegado |
 
-El transporte local exige una época positiva y permite validar el sobre contra `expectedEpoch`. La prueba de emulador debe crear el ancla antes de publicar operaciones. Estas reglas siguen siendo candidatas: no desplegar a producción ni habilitar el coordinador de sincronización.
+El transporte local exige una época positiva y permite validar el sobre contra `expectedEpoch`. La publicación inicial del manifiesto y del ancla, así como cada avance, deben ocurrir en un mismo batch; las reglas enlazan el hash y el número de época del ancla con el manifiesto inmutable mediante `getAfter()`. Estas reglas siguen siendo candidatas: no desplegar a producción ni habilitar el coordinador de sincronización.
