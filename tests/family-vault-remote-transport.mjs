@@ -26,6 +26,7 @@ const row = {
   opId: operationId,
   profileId: "erick",
   kind: "family-outbox-v1",
+  epoch: 1,
   familyEncrypted: true,
   packet,
   createdAt: "2026-12-20T12:00:00.000Z"
