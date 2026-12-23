@@ -164,13 +164,17 @@ class FakeDB {
   const inboxId = "paty::outbox:" + "a".repeat(64);
   db.stores.get("profileVaultInbox").set(inboxId, { id: inboxId, profileId: "paty" });
   const adapter = createProfileNamespaceAdapter(db);
+  // removeProfile atribuye los relojes por entidad conocida (registros y
+  // preferencias del perfil); las filas no llevan profileId por privacidad.
+  const patyClockKey = await familyVaultClockKey("paty", "record:rec-1");
   await adapter.applyBatchWithMeta({ puts: [], deletes: [],
     metaPuts: [{ id: "familyVaultActive", value: { status: "active" } }],
-    purgeProfileId: "paty", purgeClockKeys: [legacyKey] });
+    purgeProfileId: "paty", purgeClockKeys: [legacyKey, patyClockKey] });
   assert.equal(db.stores.get("profileVaultInbox").size, 0, "La baja purga el inbox del perfil.");
   const clocks = [...db.stores.get("profileVaultClocks").values()];
-  assert.equal(clocks.length, 1, "La baja purga relojes sellados y legados atribuibles.");
-  assert.equal(clocks[0].profileId, "owner", "Los relojes de otros perfiles se conservan.");
+  assert.equal(clocks.length, 1, "La baja purga los relojes atribuibles del perfil.");
+  assert.equal(clocks[0].id, await familyVaultClockKey("owner", "record:rec-1"),
+    "Los relojes de otros perfiles se conservan.");
 }
 
 // --- Paso 2: dos dispositivos simulados, offline y recuperación -----------

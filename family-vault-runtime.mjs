@@ -215,7 +215,7 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
                entry.opId!==causalRow?.lastApplied?.opId));
             retained.push(localEntry);
             if(retained.length>256) throw new Error("La frontera causal excede el límite de operaciones.");
-            clocks.put({...causalRow,id:causalKey,profileId:operation.profileId,version:1,
+            clocks.put({...causalRow,id:causalKey,version:1,
               clock:mergeCausalClocks(causalRow?.clock,localEntry.clock),
               lastApplied:localEntry,frontier:retained});
           }
@@ -303,13 +303,13 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
           }
           finalStatus=derivedStatus;
           if(finalStatus==="applied") {
-            clocks.put({...causalRow,id:causalStateUpdate.id,profileId:causalStateUpdate.profileId,version:1,clock:mergeClocks(incoming.clock),
+            clocks.put({...causalRow,id:causalStateUpdate.id,version:1,clock:mergeClocks(incoming.clock),
               lastApplied:appliedEntry,frontier:[appliedEntry]});
           } else if(finalStatus==="conflict") {
             const retained=frontier.filter(entry=>compare(incoming.clock,entry.clock)!=="after");
             if(!retained.some(entry=>entry.opId===incoming.opId)) retained.push(appliedEntry);
             if(retained.length>256) throw new Error("La frontera causal excede el límite de operaciones.");
-            clocks.put({...causalRow,id:causalStateUpdate.id,profileId:causalStateUpdate.profileId,version:1,
+            clocks.put({...causalRow,id:causalStateUpdate.id,version:1,
               clock:mergeClocks(...retained.map(entry=>entry.clock)),frontier:retained});
           }
         }
@@ -360,8 +360,8 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
               if(row?.profileId===purgeProfileId||String(row?.id||"").startsWith(purgeProfileId+"::")) store.delete(row.id);
             }
           }
-          // Legacy clock rows predate the profileId stamp and their ids are
-          // hashes; delete the ones the caller could attribute by entity.
+          // Clock rows intentionally carry no profileId and their ids are
+          // hashes; delete the ones the caller attributed by entity.
           const clockStore=tx.objectStore("profileVaultClocks");
           for(const key of purgeClockKeys) clockStore.delete(key);
         }
