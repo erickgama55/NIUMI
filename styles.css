@@ -1097,3 +1097,14 @@ body.sidebar-open .quick-action-fab,body.account-open .quick-action-fab{display:
 .training-set-row-iso{grid-template-columns:52px 1fr auto 1fr}
 .training-live-start{min-height:44px;align-self:end}
 @media(max-width:480px){.training-set-row-iso{grid-template-columns:44px 1fr auto 1fr}.training-live-clock{font-size:2.6rem}}
+
+/* Comparativa 4 semanas en Mi evolución: tarjetas legibles en móvil,
+   dirección siempre en texto (sube/baja/igual), nunca solo color. */
+.four-week-reading{font-weight:600}
+.four-week-list{list-style:none;margin:.6rem 0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:.6rem}
+.four-week-card{border:1px solid var(--border,#d8d8d8);border-radius:.9rem;padding:.8rem}
+.four-week-card h4{margin:.1rem 0 .4rem}
+.four-week-card p{margin:.3rem 0}
+.four-week-values{font-size:1.05rem}
+.four-week-empty{border-style:dashed}
+@media(max-width:480px){.four-week-list{grid-template-columns:1fr}}
