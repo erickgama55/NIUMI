@@ -110,7 +110,7 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
   const refreshMarkerCounts = async tx => {
     for (let i = 0; i < 20 && !tx.error; i++) await Promise.resolve();
     if (tx.error) throw tx.error;
-    if (!isActiveNamespace) return;
+    if (!isActiveNamespace || !markerStores.length) return;
     const meta = tx.objectStore("vaultMeta");
     const [cutoverRow, activeRow] = await Promise.all([
       requestValue(meta.get(META_CUTOVER)), requestValue(meta.get(META_ACTIVE))]);
@@ -127,7 +127,9 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
     meta.put({ id: META_CUTOVER, value: { ...cutover, counts, updatedAt } });
     meta.put({ id: META_ACTIVE, value: { ...active, counts, updatedAt } });
   };
-  const markerStores = isActiveNamespace
+  const markerStores = isActiveNamespace &&
+      db.objectStoreNames?.contains?.("vaultMeta") &&
+      Object.values(STORE_MAP).every(store => db.objectStoreNames?.contains?.(store))
     ? [...Object.values(STORE_MAP), "vaultMeta"] : [];
   return {
     async get(name,id) {
