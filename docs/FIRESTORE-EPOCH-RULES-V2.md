@@ -133,6 +133,10 @@ Everything not listed is denied.
   is sequence 1 only), so account migration needs the same handoff design.
 
 
+## Compatibilidad con el transporte numérico v1 anterior
+
+El transporte numérico v1 anterior (`schemaVersion: 1` con `epoch` pero sin `epochId`) no se convierte en un sobre v2 ni se elimina su campo `epoch` para presentarlo como v1 heredado sin época. Los clientes nuevos lo rechazan y lo mantienen en cuarentena. Solo una operación nueva, cifrada y autenticada bajo el manifiesto activo, puede salir como v2 con `epoch`, `epochSequence` y `epochId` ligados entre sí. No se infiere un `epochId` a partir de la secuencia numérica.
+
 ## Alias numérico del transporte
 
 En cada sobre v2, `epoch` y `epochSequence` son enteros positivos idénticos. Ambos deben coincidir con `head.epochSequence`, y `epochId` debe coincidir con `head.epochId`. El identificador del documento también incorpora `epochSequence` y `epochId`; un valor numérico discordante se rechaza antes de aceptar el paquete.
