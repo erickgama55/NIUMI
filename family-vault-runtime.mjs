@@ -14,7 +14,7 @@ import { createIndexedDbFamilyVaultInboxAdapter } from "./indexeddb-family-vault
 import { authenticateFamilyVaultInboxRows } from "./family-vault-inbox-authentication.mjs";
 import { reserveFamilyVaultVectorClock, familyVaultClockKey } from "./family-vault-vector-clock-store.mjs";
 import { FamilyProfileKeyring, familyProfileDescriptorsFromState, addFamilyProfileWithDataKey } from "./family-profile-keyring.mjs";
-import { authenticateFamilyAdmin, authenticateFamilyProfile } from "./family-profiles.mjs";
+import { authenticateFamilyAdmin, authenticateFamilyProfile, renameFamilyProfile, rotateFamilyMasterPin, removeFamilyProfileFromState } from "./family-profiles.mjs";
 
 const META_CUTOVER = "familyVaultCutover";
 const META_ACTIVE = "familyVaultActive";
@@ -103,6 +103,32 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
     if (!store || !db.objectStoreNames?.contains?.(store)) throw new Error("El namespace familiar no está disponible en esta versión de IndexedDB.");
     return store;
   };
+  const isActiveNamespace = storeMap === STORE_MAP;
+  // Live mutations change row counts; the activation markers must follow in
+  // the same transaction or the next unlockProfile would reject its own
+  // namespace as tampered after the first saved record.
+  const refreshMarkerCounts = async tx => {
+    for (let i = 0; i < 20 && !tx.error; i++) await Promise.resolve();
+    if (tx.error) throw tx.error;
+    if (!isActiveNamespace) return;
+    const meta = tx.objectStore("vaultMeta");
+    const [cutoverRow, activeRow] = await Promise.all([
+      requestValue(meta.get(META_CUTOVER)), requestValue(meta.get(META_ACTIVE))]);
+    const cutover = cutoverRow?.value, active = activeRow?.value;
+    if (cutover?.status !== "active" || active?.status !== "active" ||
+        active.namespace !== "profileVault" ||
+        cutover.sourceFingerprint !== active.sourceFingerprint) return;
+    const [records, preferences, outbox] = await Promise.all([
+      requestValue(tx.objectStore(STORE_MAP.vaultRecords).getAll()),
+      requestValue(tx.objectStore(STORE_MAP.vaultPreferences).getAll()),
+      requestValue(tx.objectStore(STORE_MAP.vaultOutbox).getAll())]);
+    const counts = { records: records.length, preferences: preferences.length, outbox: outbox.length };
+    const updatedAt = new Date().toISOString();
+    meta.put({ id: META_CUTOVER, value: { ...cutover, counts, updatedAt } });
+    meta.put({ id: META_ACTIVE, value: { ...active, counts, updatedAt } });
+  };
+  const markerStores = isActiveNamespace
+    ? [...Object.values(STORE_MAP), "vaultMeta"] : [];
   return {
     async get(name,id) {
       const store=physical(name),tx=db.transaction(store,"readonly"),done=transactionDone(tx);
@@ -115,16 +141,21 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
     async put(name,row) {
       const store=physical(name);
       if(row?.encrypted!==true||!row.envelope||typeof row.id!=="string") throw new Error("El namespace familiar solo admite sobres cifrados.");
-      const tx=db.transaction(store,"readwrite"),done=transactionDone(tx);
-      tx.objectStore(store).put(row); await done;
+      const tx=db.transaction([...new Set([store,...markerStores])],"readwrite"),done=transactionDone(tx);
+      try { tx.objectStore(store).put(row); await refreshMarkerCounts(tx); await done; }
+      catch(error){ try{tx.abort();}catch{} try{await done;}catch{} throw error; }
     },
     async delete(name,id) {
-      const store=physical(name),tx=db.transaction(store,"readwrite"),done=transactionDone(tx);
-      tx.objectStore(store).delete(id); await done;
+      const store=physical(name);
+      const tx=db.transaction([...new Set([store,...markerStores])],"readwrite"),done=transactionDone(tx);
+      try { tx.objectStore(store).delete(id); await refreshMarkerCounts(tx); await done; }
+      catch(error){ try{tx.abort();}catch{} try{await done;}catch{} throw error; }
     },
     async clear(name) {
-      const store=physical(name),tx=db.transaction(store,"readwrite"),done=transactionDone(tx);
-      tx.objectStore(store).clear(); await done;
+      const store=physical(name);
+      const tx=db.transaction([...new Set([store,...markerStores])],"readwrite"),done=transactionDone(tx);
+      try { tx.objectStore(store).clear(); await refreshMarkerCounts(tx); await done; }
+      catch(error){ try{tx.abort();}catch{} try{await done;}catch{} throw error; }
     },
     supportsLocalCausalUpdate:true,
     async applyBatch({puts=[],deletes=[],localCausalUpdate=null,localCausalUpdates=null}={}) {
@@ -154,6 +185,7 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
           key:await familyVaultClockKey(operation.profileId,operation.entity+":"+operation.id)});
       }
       const names=[...new Set([...mappedPuts.map(x=>x.store),...mappedDeletes.map(x=>x.store),
+        ...markerStores,
         ...(causalEntries.length?["profileVaultClocks"]:[])])];
       if(!names.length) return;
       const tx=db.transaction(names,"readwrite"),done=transactionDone(tx);
@@ -188,11 +220,12 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
         }
         for(const entry of mappedPuts) tx.objectStore(entry.store).put(entry.row);
         for(const entry of mappedDeletes) tx.objectStore(entry.store).delete(entry.id);
+        await refreshMarkerCounts(tx);
         await done;
       } catch(error) {
         try{tx.abort();}catch{}
-        try{await done;}catch{}
-        throw error;
+        let doneError=null; try{await done;}catch(e){doneError=e;}
+        throw (error&&error.message!=="Transaction aborted")?error:((doneError&&doneError.message!=="Transaction aborted")?doneError:(tx.error||error));
       }
     },
     async applyBatchWithInbox({puts=[],deletes=[],inboxUpdate,causalStateUpdate}={}) {
@@ -222,6 +255,7 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
         assertCausalClock(operation.clock);
       }
       const stores=[...new Set([...mappedPuts.map(x=>x.store),...mappedDeletes.map(x=>x.store),"profileVaultInbox",
+        ...markerStores,
         ...(causalStateUpdate?["profileVaultClocks"]:[])])];
       const tx=db.transaction(stores,"readwrite");
       const done=transactionDone(tx),inbox=tx.objectStore("profileVaultInbox");
@@ -282,15 +316,16 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
           for(const entry of mappedDeletes) tx.objectStore(entry.store).delete(entry.id);
         }
         inbox.put({...row,status:finalStatus,processedAt:new Date().toISOString()});
+        await refreshMarkerCounts(tx);
         await done;
         return {status:finalStatus,idempotent:false};
       } catch(error) {
         try{tx.abort();}catch{}
-        try{await done;}catch{}
-        throw error;
+        let doneError=null; try{await done;}catch(e){doneError=e;}
+        throw (error&&error.message!=="Transaction aborted")?error:((doneError&&doneError.message!=="Transaction aborted")?doneError:(tx.error||error));
       }
     },
-    async applyBatchWithMeta({puts=[],deletes=[],metaPuts=[]}={}) {
+    async applyBatchWithMeta({puts=[],deletes=[],metaPuts=[],purgeProfileId=null}={}) {
       if(!Array.isArray(metaPuts)||metaPuts.some(entry=>!["familyVaultCutover","familyVaultActive"].includes(entry?.id)||!entry.value)) {
         throw new Error("Metadatos familiares no permitidos.");
       }
@@ -301,12 +336,31 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
       });
       const mappedDeletes=deletes.map(entry=>({store:physical(entry.store),id:entry.id}));
       if(mappedDeletes.some(entry=>typeof entry.id!=="string"||!entry.id)) throw new Error("ID de eliminación inválido.");
-      const names=[...new Set([...mappedPuts.map(x=>x.store),...mappedDeletes.map(x=>x.store),"vaultMeta"])];
+      if(purgeProfileId!==null&&!/^[A-Za-z0-9_-]{1,128}$/.test(purgeProfileId)) throw new Error("Perfil a purgar inválido.");
+      const names=[...new Set([...mappedPuts.map(x=>x.store),...mappedDeletes.map(x=>x.store),"vaultMeta",
+        ...(purgeProfileId?["profileVaultInbox","profileVaultClocks"]:[])])];
       const tx=db.transaction(names,"readwrite"),done=transactionDone(tx);
-      for(const entry of mappedPuts) tx.objectStore(entry.store).put(entry.row);
-      for(const entry of mappedDeletes) tx.objectStore(entry.store).delete(entry.id);
-      for(const entry of metaPuts) tx.objectStore("vaultMeta").put(entry);
-      await done;
+      try {
+        for(const entry of mappedPuts) tx.objectStore(entry.store).put(entry.row);
+        for(const entry of mappedDeletes) tx.objectStore(entry.store).delete(entry.id);
+        for(const entry of metaPuts) tx.objectStore("vaultMeta").put(entry);
+        if(purgeProfileId) {
+          // Same transaction: a removed profile leaves no inbox packets or
+          // causal clocks that could resurrect it on a later sync.
+          for(const storeName of ["profileVaultInbox","profileVaultClocks"]) {
+            const store=tx.objectStore(storeName);
+            const rows=await requestValue(store.getAll());
+            for(const row of rows) {
+              if(row?.profileId===purgeProfileId||String(row?.id||"").startsWith(purgeProfileId+"::")) store.delete(row.id);
+            }
+          }
+        }
+        await done;
+      } catch(error) {
+        try{tx.abort();}catch{}
+        try{await done;}catch{}
+        throw error;
+      }
     }
   };
 }
@@ -600,6 +654,73 @@ export class FamilyVaultRuntime {
     await prepared.keyring.unlockProfile("owner");
     this.#install(prepared,"owner");
     return {id:next.profiles[next.profiles.length-1].id,name:String(name).trim(),profileIds};
+  }
+  async #adminState(masterPin) {
+    if(this.state!=="ready"||this.activeProfileId!=="owner") throw new Error("Solo el perfil principal puede administrar integrantes.");
+    const state=await this.base.getPreference("_familyAccessState");
+    const admin=await authenticateFamilyAdmin(state,masterPin);
+    if(!admin.authenticated) { await this.base.setPreference("_familyAccessState",admin.state); throw new Error(admin.reason==="locked"?"Administrador bloqueado temporalmente.":"PIN maestro incorrecto."); }
+    return admin.state;
+  }
+  async #reinstallOwner() {
+    const familyVaultKey=this.familyVaultKey;
+    this.lock();
+    const prepared=await this.#prepare(familyVaultKey);
+    await prepared.keyring.unlockProfile("owner");
+    this.#install(prepared,"owner");
+  }
+  async renameProfile({profileId,name,masterPin}) {
+    const state=await this.#adminState(masterPin);
+    const result=await renameFamilyProfile(state,profileId,masterPin,name);
+    if(!result.renamed) { await this.base.setPreference("_familyAccessState",result.state); throw new Error("PIN maestro incorrecto."); }
+    await this.base.setPreference("_familyAccessState",result.state);
+    this.profiles=[{id:"owner",name:"Perfil principal"},...result.state.profiles.map(profile=>({id:profile.id,name:profile.name}))];
+    return {id:profileId,name:String(name).trim()};
+  }
+  async rotateMasterPin({currentMasterPin,newMasterPin}) {
+    if(this.state!=="ready"||this.activeProfileId!=="owner") throw new Error("Solo el perfil principal puede cambiar el PIN maestro.");
+    const state=await this.base.getPreference("_familyAccessState");
+    const result=await rotateFamilyMasterPin(state,currentMasterPin,newMasterPin);
+    await this.base.setPreference("_familyAccessState",result.state);
+    if(!result.rotated) throw new Error(result.reason==="locked"?"Administrador bloqueado temporalmente.":"PIN maestro actual incorrecto.");
+    return {rotated:true};
+  }
+  async removeProfile({profileId,masterPin}) {
+    if(profileId==="owner") throw new Error("El perfil principal no se puede eliminar.");
+    if(profileId===this.activeProfileId) throw new Error("Cambia primero al perfil principal antes de eliminar este perfil.");
+    const state=await this.#adminState(masterPin);
+    const result=await removeFamilyProfileFromState(state,profileId,masterPin);
+    if(!result.removed) { await this.base.setPreference("_familyAccessState",result.state); throw new Error("PIN maestro incorrecto."); }
+    const [records,preferences,outbox,cutover,active]=await Promise.all([
+      this.base.allRecords(),this.base.allPreferences(),this.base.allOutbox(),
+      readMeta(this.db,META_CUTOVER),readMeta(this.db,META_ACTIVE)]);
+    if(cutover?.status!=="active"||active?.status!=="active"||active.namespace!=="profileVault"||
+       cutover.sourceFingerprint!==active.sourceFingerprint||stable(cutover.profileIds)!==stable(active.profileIds)) {
+      throw new Error("La bóveda activa no tiene metadatos íntegros; no se puede eliminar el perfil.");
+    }
+    const deletes=[
+      ...records.filter(row=>row?.profileId===profileId||String(row?.id||"").startsWith(profileId+"::"))
+        .map(row=>({kind:"records",id:row.id})),
+      ...preferences.filter(row=>String(row?.key||"").startsWith("profile:"+profileId+":"))
+        .map(row=>({kind:"preferences",id:row.key})),
+      ...outbox.filter(row=>row?.profileId===profileId).map(row=>({kind:"outbox",id:row.opId}))
+    ];
+    const counts={records:records.length-deletes.filter(d=>d.kind==="records").length,
+      preferences:preferences.length-deletes.filter(d=>d.kind==="preferences").length,
+      outbox:outbox.length-deletes.filter(d=>d.kind==="outbox").length};
+    const profileIds=["owner",...result.state.profiles.map(profile=>profile.id)].sort();
+    const updatedAt=new Date().toISOString();
+    await this.repository.applyBatch({
+      puts:[{kind:"preferences",item:{key:"_familyAccessState",value:result.state,updatedAt}}],
+      deletes,
+      purgeProfileId:profileId,
+      metaPuts:[
+        {id:META_CUTOVER,value:{...cutover,profileIds,counts,updatedAt}},
+        {id:META_ACTIVE,value:{...active,profileIds,counts,updatedAt}}
+      ]
+    });
+    await this.#reinstallOwner();
+    return {id:profileId,removed:true,deletedRows:deletes.length,profileIds};
   }
   async rollbackActivation() {
     const marker=await readMeta(this.db,META_ACTIVE);

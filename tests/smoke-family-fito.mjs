@@ -188,7 +188,7 @@ assert.ok(rules.includes('match /users/{uid}/consents/fitoIA'));
 assert.ok(rules.includes('allow delete: if false;'));
 assert.ok(html.includes('Crear cuenta (con invitación)'));
 assert.ok(html.includes('Aceptar invitación'));
-assert.ok(app.includes('signedOutByUser=true;vaultLifecycle?.signOut();await signOut(auth);hideVaultShield();showAccount();'), 'Explicit sign-out must return to account access rather than leave the vault shield over the app.');
+assert.ok(app.includes('signedOutByUser=true;')&&app.includes('vaultLifecycle?.signOut();')&&app.includes('await signOut(auth);')&&app.includes('hideVaultShield();showAccount();')&&app.includes('clearRenderedProfileData()'), 'Explicit sign-out must return to account access rather than leave the vault shield over the app.');
 assert.ok(app.includes('if(signedOutByUser){hideVaultShield();showAccount();signedOutByUser=false;}'), 'The Firebase signed-out callback must keep the vault shield hidden after an explicit logout.');
 assert.ok(app.includes('onLock:reason=>{if(reason==="signout")hideVaultShield();else showVaultShield();}'), 'Vault lifecycle must distinguish sign-out from privacy-triggered locks.');
 assert.ok(app.includes('preferences:{...(assessment?.confirmed===true?assessmentResponses||{}:{}),profileId,experienceMode:experienceMode||"simple"}'), 'Home recommendations must receive the active family profile ID without using unconfirmed assessment responses.');
