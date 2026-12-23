@@ -69,7 +69,8 @@ assert.equal(state.cursor, "page-1");
 const activeEpochId = "b".repeat(64);
 const activeEpochSequence = 2;
 const activeEpochRow = { ...row, epochId: activeEpochId };
-const epochState = { pending: [row, activeEpochRow], inbox: [], cursor: null, uploaded: [] };
+const numericLegacyRow = { ...row, epoch: 1 };
+const epochState = { pending: [row, numericLegacyRow, activeEpochRow], inbox: [], cursor: null, uploaded: [] };
 const epochRemoteDocs = new Map();
 const epochLocal = {
   async listPending(_profileId, limit) { return epochState.pending.slice(0, limit); },
@@ -101,7 +102,7 @@ const epochResult = await syncFamilyVaultOnce({
   activeEpoch: { manifest: { epochId: activeEpochId, epochSequence: activeEpochSequence, profileIds: ["erick"] } }
 });
 assert.equal(epochResult.uploaded, 1);
-assert.equal(epochResult.quarantinedUploads, 1, "epoch-less legacy rows must not be uploaded as v2");
+assert.equal(epochResult.quarantinedUploads, 2, "epoch-less and numeric-only v1 rows must not be uploaded as v2");
 assert.equal(epochResult.downloaded, 1);
 assert.equal(epochState.inbox[0].epoch, activeEpochSequence);
 assert.equal(epochState.inbox[0].epochSequence, activeEpochSequence);
