@@ -8,6 +8,7 @@ import {
 } from "./training-catalog.mjs";
 import { scientificWhyMarkup } from "./scientific-ui.mjs";
 import { buildDailyThread } from "./daily-thread.mjs";
+import { buildMuscleMap, muscleMapMarkup } from "./muscle-map.mjs";
 
 const GOALS = [
   ["salud", "Salud y constancia"],
@@ -94,20 +95,17 @@ function exerciseCard(item, index, esc) {
   </section>`;
 }
 
-export function trainingSessionMarkup(session, esc) {
+export function trainingSessionMarkup(session, esc, muscleMap = null) {
   if (!session.items.length) {
     return `<div class="empty-inline">Tu equipo declarado no permite armar esta sesión. Cambia el equipo disponible.</div>`;
   }
-  const volume = Object.entries(session.weeklyVolume.recorded)
-    .sort((a, b) => b[1] - a[1]).slice(0, 6)
-    .map(([muscle, sets]) => `${esc(muscle)} ${esc(sets)}`).join(" · ");
   const adjustment = session.items[0]?.prescription;
   const adjustmentNote = adjustment?.adjusted
     ? `<p class="muted">Sesión ajustada por el hilo de hoy (${esc(adjustment.adjustmentReason || "fatiga registrada")}): una serie menos o esfuerzo más conservador. Es gestión de fatiga, heurística declarada; puedes hacer la sesión completa si te sientes bien.</p>`
     : "";
+  const map = muscleMap || buildMuscleMap({ goal: session.goal, level: session.level });
   return adjustmentNote + session.items.map((item, index) => exerciseCard(item, index, esc)).join("") +
-    `<p class="muted">Volumen efectivo últimos 7 días${volume ? `: ${volume}` : ": aún sin series registradas"}. ${esc(session.weeklyVolume.note)}</p>` +
-    scientificWhyMarkup(["training-hypertrophy-volume", "training-frequency"], esc);
+    muscleMapMarkup(map, esc);
 }
 
 // Enlaza la sesión de hoy. Callbacks de la app: getSetup/saveSetup guardan la
@@ -138,7 +136,10 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
       goal: setup.goal, level: setup.level, records, profileId,
       sessionAdjustment: thread.adjustments.session,
     });
-    host.innerHTML = trainingSessionMarkup(session, esc);
+    const muscleMap = buildMuscleMap({
+      records, profileId, goal: setup.goal, level: setup.level,
+    });
+    host.innerHTML = trainingSessionMarkup(session, esc, muscleMap);
   };
   const bindSubstitutes = () => {
     host.querySelectorAll("[data-training-substitute]").forEach((select) => {
@@ -165,7 +166,10 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
       substitutions: Object.freeze([...new Set([previous.exercise.id, ...previous.substitutions])].filter((id) => id !== exercise.id)),
     });
     session = Object.freeze({ ...session, items: Object.freeze(items) });
-    host.innerHTML = trainingSessionMarkup(session, esc);
+    const muscleMap = buildMuscleMap({
+      records, profileId, goal: setup.goal, level: setup.level,
+    });
+    host.innerHTML = trainingSessionMarkup(session, esc, muscleMap);
     bindSubstitutes();
   };
 

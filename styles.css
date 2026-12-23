@@ -1055,3 +1055,25 @@ body.sidebar-open .quick-action-fab,body.account-open .quick-action-fab{display:
 .training-set-done{min-height:44px;display:flex;align-items:center;gap:.35rem;font-weight:700}
 .training-set-done input{width:22px;height:22px}
 @media(max-width:480px){.training-set-row{grid-template-columns:44px 1fr 1fr 1fr}}
+
+/* Mapa muscular 7 días: silueta esquemática + lista textual (no solo color). */
+.muscle-map{border:1px solid var(--border,#d8d8d8);border-radius:.9rem;padding:.8rem;margin:.7rem 0}
+.muscle-map h4{margin:.1rem 0 .4rem}
+.muscle-map-balance{font-weight:600}
+.muscle-map-svg{display:block;width:min(320px,100%);height:auto;margin:.4rem auto}
+.muscle-head{fill:none;stroke:var(--muted,#888);stroke-width:2}
+.muscle-zone{stroke:rgba(0,0,0,.18);stroke-width:1}
+.muscle-sin_trabajo{fill:#d9d9d9}
+.muscle-bajo{fill:#e8a33d}
+.muscle-en_rango{fill:#4c9a6c}
+.muscle-alto{fill:#7b5ea7}
+.muscle-svg-label{font-size:10px;fill:var(--muted,#777)}
+.muscle-map-list{list-style:none;margin:.5rem 0;padding:0;display:grid;gap:.35rem}
+.muscle-map-row{display:grid;grid-template-columns:7.5rem 1fr auto;gap:.6rem;align-items:center;font-size:12px}
+.muscle-map-bar{display:block;height:.55rem;border-radius:999px;background:rgba(127,127,127,.18);overflow:hidden}
+.muscle-map-bar i{display:block;height:100%;border-radius:999px;background:#999}
+.muscle-map-row.muscle-bajo .muscle-map-bar i{background:#e8a33d}
+.muscle-map-row.muscle-en_rango .muscle-map-bar i{background:#4c9a6c}
+.muscle-map-row.muscle-alto .muscle-map-bar i{background:#7b5ea7}
+.muscle-map-value{white-space:nowrap}
+@media(max-width:480px){.muscle-map-row{grid-template-columns:6.2rem 1fr auto;gap:.45rem;font-size:11px}}
