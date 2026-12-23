@@ -1,22 +1,10 @@
+import { bodyWeightKg } from "./body-weight.mjs";
 const DAY=86400000;
 const timestamp=value=>{const t=Date.parse(value||"");return Number.isFinite(t)?t:null;};
 const number=value=>value!==null&&value!==undefined&&value!==""&&Number.isFinite(Number(value))?Number(value):null;
 const profileOf=row=>row?.profileId||"owner";
 const mean=values=>values.length?Math.round(values.reduce((sum,value)=>sum+value,0)/values.length*10)/10:null;
 const localDay=at=>{const date=new Date(at);return [date.getFullYear(),String(date.getMonth()+1).padStart(2,"0"),String(date.getDate()).padStart(2,"0")].join("-");};
-// Weight is only ever reported in kg: an explicit lb unit is converted
-// (176 lb ≈ 79.8 kg, never read as 176 kg); an unknown unit excludes the row.
-// No unit at all keeps the historical kg assumption of the «Peso» measure.
-const weightKg=row=>{
- const value=number(row.data?.value);
- if(value===null||value<=0)return null;
- const rawUnit=String(row.data?.unit||"").trim()||String(row.data?.measure||"").match(/\(([^)]+)\)/)?.[1]||"";
- const unit=rawUnit.normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase();
- if(!unit||["kg","kilo","kilos","kilogramo","kilogramos"].includes(unit))return value;
- if(["lb","lbs","libra","libras","pound","pounds"].includes(unit))return value*0.45359237;
- return null;
-};
-
 /**
  * Descriptive longitudinal view for one profile.
  * Counts represent records, not proof of behavior or adherence.
@@ -28,15 +16,17 @@ export function buildWellbeingTrends({records=[],profileId="owner",now=new Date(
  const days=[7,28,90].includes(Number(windowDays))?Number(windowDays):28;
  const start=end-days*DAY,previousStart=start-days*DAY;
  // Duplicate records (same id, e.g. sync retries) count once.
+ // Alcance de perfil antes de deduplicar: un id repetido en otro perfil
+ // (restauración/importación) nunca borra el registro de este perfil.
  const seenIds=new Set();
- const deduped=(records||[]).filter(row=>{
+ const deduped=(records||[]).filter(row=>profileOf(row)===profileId).filter(row=>{
   const id=String(row?.id??"").trim();
   if(!id)return true;
   if(seenIds.has(id))return false;
   seenIds.add(id);
   return true;
  });
- const scoped=deduped.filter(row=>profileOf(row)===profileId).map(row=>({...row,_at:timestamp(row.createdAt)})).filter(row=>row._at!==null&&row._at<=end&&row._at>=previousStart);
+ const scoped=deduped.map(row=>({...row,_at:timestamp(row.createdAt)})).filter(row=>row._at!==null&&row._at<=end&&row._at>=previousStart);
  const current=scoped.filter(row=>row._at>=start),previous=scoped.filter(row=>row._at>=previousStart&&row._at<start);
  const definitions=[
   {id:"nutrition",label:"Alimentación",kind:"nutricion",unit:"registros"},
@@ -71,7 +61,7 @@ export function buildWellbeingTrends({records=[],profileId="owner",now=new Date(
   }
   return result;
  });
- const weightRows=scoped.filter(row=>row.kind==="progreso"&&/peso/i.test(String(row.data?.measure||""))).map(row=>({...row,_kg:weightKg(row)})).filter(row=>row._kg!==null).sort((a,b)=>a._at-b._at);
+ const weightRows=scoped.filter(row=>row.kind==="progreso").map(row=>({...row,_kg:bodyWeightKg(row)})).filter(row=>row._kg!==null).sort((a,b)=>a._at-b._at);
  const currentWeights=weightRows.filter(row=>row._at>=start),previousWeights=weightRows.filter(row=>row._at<start);
  const first=currentWeights[0],last=currentWeights.at(-1);
  const weight={currentCount:currentWeights.length,previousCount:previousWeights.length,first: first?{date:first.createdAt,value:Math.round(first._kg*10)/10}:null,last:last?{date:last.createdAt,value:Math.round(last._kg*10)/10}:null,change:first&&last&&currentWeights.length>=2?Math.round((last._kg-first._kg)*10)/10:null,unit:"kg"};

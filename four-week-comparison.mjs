@@ -6,6 +6,7 @@
 // 28 días cada una (la actual incluye hoy, por lo que hoy va parcial).
 
 import { EXERCISE_CATALOG, getExercise } from "./training-catalog.mjs";
+import { bodyWeightKg } from "./body-weight.mjs";
 
 const DAY_MS = 86400000;
 // El valor de progreso es texto libre: «70,5» es válido, true no es 1 kg.
@@ -61,10 +62,12 @@ function dedupe(records) {
   const seenContent = new Set();
   return (records || []).filter((record) => {
     if (!record || typeof record !== "object") return false;
+    // La clave incluye el perfil: el mismo id en otro perfil no es duplicado.
     const id = String(record.id ?? "").trim();
     if (id) {
-      if (seenIds.has(id)) return false;
-      seenIds.add(id);
+      const key = `${record.profileId || "owner"}|${record.kind || ""}|${id}`;
+      if (seenIds.has(key)) return false;
+      seenIds.add(key);
     }
     // Reintentos de sincronización con otro id pero mismo contenido y momento
     // tampoco inflan sesiones, series ni n de mediciones.
@@ -182,21 +185,6 @@ function strengthByExercise(records) {
     }
   }
   return byExercise;
-}
-
-// Peso siempre en kg: lb explícito se convierte; unidad desconocida excluye
-// el registro en vez de leerlo como kg. Sin unidad se conserva la lectura
-// histórica de la medida «Peso (kg)».
-function weightKg(record) {
-  const value = number(record.data?.value);
-  if (value === null || value <= 0) return null;
-  const rawUnit = String(record.data?.unit || "").trim()
-    || String(record.data?.measure || "").match(/\(([^)]+)\)/)?.[1] || "";
-  const unit = normalize(rawUnit);
-  let kg = null;
-  if (!unit || ["kg", "kilo", "kilos", "kilogramo", "kilogramos"].includes(unit)) kg = value;
-  else if (["lb", "lbs", "libra", "libras", "pound", "pounds"].includes(unit)) kg = value * 0.45359237;
-  return kg !== null && kg <= 1000 ? kg : null;
 }
 
 function waistCm(record) {
@@ -338,13 +326,13 @@ export function buildFourWeekComparison({ records = [], profileId = "owner", goa
     .filter(({ date }) => date >= from && date < to)
     .map(({ record, date }) => ({ record, day: dateKey(date) }));
   const measurements = (rows, pattern, convert) => rows
-    .filter(({ record }) => record.kind === "progreso" && pattern.test(normalize(record.data?.measure)))
+    .filter(({ record }) => record.kind === "progreso" && (!pattern || pattern.test(normalize(record.data?.measure))))
     .map(({ record, day }) => ({ value: convert(record), day }))
     .filter((row) => row.value !== null);
   // «Peso muerto (kg)» es un levantamiento, no peso corporal.
   const weight = bodyMetric(
-    measurements(datedRows(currentStart, currentEnd), /^peso( corporal)?\s*(\(|$)/, weightKg),
-    measurements(datedRows(previousStart, currentStart), /^peso( corporal)?\s*(\(|$)/, weightKg), "kg");
+    measurements(datedRows(currentStart, currentEnd), null, bodyWeightKg),
+    measurements(datedRows(previousStart, currentStart), null, bodyWeightKg), "kg");
   const waist = bodyMetric(
     measurements(datedRows(currentStart, currentEnd), /^cintura(\s|\(|$)/, waistCm),
     measurements(datedRows(previousStart, currentStart), /^cintura(\s|\(|$)/, waistCm), "cm");
