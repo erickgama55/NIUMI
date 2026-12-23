@@ -395,6 +395,7 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
             }
           }
         }
+        if(purgeProfileId) { const clockStore=tx.objectStore("profileVaultClocks"); for(const key of purgeClockKeys) clockStore.delete(key); }
         await done;
       } catch(error) {
         try{tx.abort();}catch{}
