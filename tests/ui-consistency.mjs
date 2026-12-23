@@ -68,7 +68,7 @@ assert.match(app, /let recipeShoppingSyncInProgress=false;[\s\S]*?if\(recipeShop
 assert.match(app, /recipeDraft\.push\(\{name:r\.data\.food\|\|"Alimento"[\s\S]*?cost:scaled\.cost\}\);draw\(\)\}\);/, 'Adding a recipe ingredient must immediately redraw the ingredient list and nutrition totals');
 
 // Dynamic page controls must bind once per rendered page, not again after saving records.
-assert.equal((app.match(/\$\("#progressMetric"\)\?\.addEventListener\("change",loadProgressTrend\)/g)||[]).length, 1, 'Progress trend selector must have one change listener registration');
+assert.equal(app.includes('loadProgressTrend'), false, 'Progress must not call the nonexistent loadProgressTrend');
 assert.equal((app.match(/\$\("#showExerciseTrend"\)\?\.addEventListener\("click",loadExerciseTrend\)/g)||[]).length, 0, 'Exercise trend button must not register a second direct listener');
 assert.match(app, /const trendButton=\$\("#showExerciseTrend"\);[\s\S]*?trendButton\.addEventListener\("click",loadExerciseTrend\)/, 'Exercise trend button must bind through its guarded page initializer');
 
