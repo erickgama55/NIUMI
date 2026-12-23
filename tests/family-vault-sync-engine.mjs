@@ -16,7 +16,7 @@ const operation = {
 };
 const packet = await encryptFamilyProfileValue("erick", "outbox", physicalId, operation, profileKey);
 const row = {
-  opId: physicalId, profileId: "erick", kind: "family-outbox-v1",
+  opId: physicalId, profileId: "erick", kind: "family-outbox-v1", epoch: 1,
   familyEncrypted: true, packet, createdAt: "2026-12-20T12:00:00.000Z"
 };
 
@@ -84,7 +84,7 @@ const lateOperation = {
   createdAt: "2026-12-01T08:00:00.000Z"
 };
 const latePacket = await encryptFamilyProfileValue("erick", "outbox", latePhysicalId, lateOperation, profileKey);
-const lateRow = { opId: latePhysicalId, profileId: "erick", kind: "family-outbox-v1",
+const lateRow = { opId: latePhysicalId, profileId: "erick", kind: "family-outbox-v1", epoch: 1,
   familyEncrypted: true, packet: latePacket, createdAt: lateOperation.createdAt };
 const { createFamilyVaultRemoteEnvelope } = await import("../family-vault-remote-transport.mjs");
 const lateEnvelope = await createFamilyVaultRemoteEnvelope(lateRow);
@@ -219,7 +219,7 @@ const concurrentRemote = {
           createdAt: "2026-11-01T08:00:00.000Z"
         };
         const concurrentPacket = await encryptFamilyProfileValue("erick", "outbox", concurrentPhysicalId, concurrentOperation, profileKey);
-        const concurrentRow = { opId: concurrentPhysicalId, profileId: "erick", kind: "family-outbox-v1",
+        const concurrentRow = { opId: concurrentPhysicalId, profileId: "erick", kind: "family-outbox-v1", epoch: 1,
           familyEncrypted: true, packet: concurrentPacket, createdAt: concurrentOperation.createdAt };
         const concurrentEnvelope = await createFamilyVaultRemoteEnvelope(concurrentRow);
         concurrentDocs.set(concurrentEnvelope.documentId, concurrentEnvelope.data);
