@@ -8,8 +8,17 @@
 import { EXERCISE_CATALOG, getExercise } from "./training-catalog.mjs";
 
 const DAY_MS = 86400000;
-const number = (value) => value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value))
-  ? Number(value) : null;
+// El valor de progreso es texto libre: «70,5» es válido, true no es 1 kg.
+const number = (value) => {
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  if (typeof value !== "string") return null;
+  const text = value.trim().replace(",", ".");
+  return text !== "" && Number.isFinite(Number(text)) ? Number(text) : null;
+};
+const intIn = (value, min, max) => {
+  const parsed = number(value);
+  return parsed !== null && Number.isInteger(parsed) && parsed >= min && parsed <= max ? parsed : null;
+};
 const round1 = (value) => Math.round(value * 10) / 10;
 const normalize = (value) => String(value || "")
   .normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
@@ -38,7 +47,10 @@ function effectiveLocalDate(record, now) {
   if (Number.isFinite(created) && created > now.getTime()) return null;
   const declared = parseDateOnly(record?.data?.date);
   if (declared) {
-    return declared > localMidnight(now) ? null : declared;
+    if (declared > localMidnight(now)) return null;
+    // Fecha declarada posterior al día de creación: pre-registro, no medición.
+    if (Number.isFinite(created) && declared > localMidnight(new Date(created))) return null;
+    return declared;
   }
   if (!Number.isFinite(created)) return null;
   return localMidnight(new Date(created));
@@ -96,8 +108,10 @@ function performedSets(record) {
     let total = 0;
     let known = false;
     for (const entry of detailed) {
-      const sets = (entry.sets || []).filter((set) =>
-        number(set.reps) > 0 || number(set.seconds) > 0).length;
+      if (!entry || typeof entry !== "object") continue;
+      const sets = (Array.isArray(entry?.sets) ? entry.sets : []).filter((set) =>
+        intIn(set?.reps, 1, 1000) !== null
+        || (number(set?.seconds) > 0 && number(set?.seconds) <= 86400)).length;
       if (sets > 0) known = true;
       total += sets;
     }
@@ -107,17 +121,17 @@ function performedSets(record) {
     let total = 0;
     let known = false;
     for (const entry of record.data.exercises) {
-      const sets = number(entry.sets);
-      const reps = Number.parseFloat(entry.reps);
-      if (sets > 0 && (!Number.isFinite(reps) || reps > 0)) {
+      const sets = intIn(entry?.sets, 1, 100);
+      const reps = Number.parseFloat(entry?.reps);
+      if (sets !== null && (!Number.isFinite(reps) || reps > 0)) {
         total += sets;
         known = true;
       }
     }
     return { sets: total, known };
   }
-  const sets = number(record.data?.sets);
-  return sets > 0 ? { sets, known: true } : { sets: 0, known: false };
+  const sets = intIn(record.data?.sets, 1, 100);
+  return sets !== null ? { sets, known: true } : { sets: 0, known: false };
 }
 
 function trainingWindow(records) {
@@ -142,18 +156,20 @@ function strengthByExercise(records) {
     const entries = detailed.length ? detailed
       : (Array.isArray(record.data?.exercises) ? record.data.exercises.map((entry) => ({
           exerciseId: null,
-          name: entry.name,
-          sets: Array.from({ length: Math.max(0, number(entry.sets) || 0) }, () => ({
-            load: entry.load, reps: entry.reps,
+          name: entry?.name,
+          // Series legadas enteras y acotadas: sets=1e9 no asigna un arreglo.
+          sets: Array.from({ length: intIn(entry?.sets, 1, 100) || 0 }, () => ({
+            load: entry?.load, reps: entry?.reps,
           })),
         })) : []);
     for (const entry of entries) {
+      if (!entry || typeof entry !== "object") continue;
       const exercise = getExercise(entry.exerciseId) || exerciseByName(entry.name);
       if (!exercise || !exercise.compound || exercise.loadType === "peso_corporal" || exercise.measure === "seconds") continue;
-      for (const set of entry.sets || []) {
-        const load = number(set.load);
-        const reps = number(set.reps);
-        if (!(load > 0) || !(reps > 0)) continue;
+      for (const set of Array.isArray(entry.sets) ? entry.sets : []) {
+        const load = number(set?.load);
+        const reps = intIn(set?.reps, 1, 1000);
+        if (!(load > 0) || load > 2000 || reps === null) continue;
         const current = byExercise.get(exercise.id);
         const candidate = { exerciseId: exercise.id, name: exercise.name, loadKg: load, reps, sets: (current?.sets || 0) + 1 };
         if (!current || load > current.loadKg || (load === current.loadKg && reps > current.reps)) {
@@ -177,9 +193,10 @@ function weightKg(record) {
   const rawUnit = String(record.data?.unit || "").trim()
     || String(record.data?.measure || "").match(/\(([^)]+)\)/)?.[1] || "";
   const unit = normalize(rawUnit);
-  if (!unit || ["kg", "kilo", "kilos", "kilogramo", "kilogramos"].includes(unit)) return value;
-  if (["lb", "lbs", "libra", "libras", "pound", "pounds"].includes(unit)) return value * 0.45359237;
-  return null;
+  let kg = null;
+  if (!unit || ["kg", "kilo", "kilos", "kilogramo", "kilogramos"].includes(unit)) kg = value;
+  else if (["lb", "lbs", "libra", "libras", "pound", "pounds"].includes(unit)) kg = value * 0.45359237;
+  return kg !== null && kg <= 1000 ? kg : null;
 }
 
 function waistCm(record) {
@@ -188,14 +205,20 @@ function waistCm(record) {
   const rawUnit = String(record.data?.unit || "").trim()
     || String(record.data?.measure || "").match(/\(([^)]+)\)/)?.[1] || "";
   const unit = normalize(rawUnit);
-  if (!unit || ["cm", "centimetro", "centimetros"].includes(unit)) return value;
-  if (["in", "pulgada", "pulgadas", "inch", "inches"].includes(unit)) return value * 2.54;
-  if (["m", "metro", "metros"].includes(unit)) return value * 100;
-  return null;
+  let cm = null;
+  if (!unit || ["cm", "centimetro", "centimetros"].includes(unit)) cm = value;
+  else if (["in", "pulgada", "pulgadas", "inch", "inches"].includes(unit)) cm = value * 2.54;
+  else if (["m", "metro", "metros"].includes(unit)) cm = value * 100;
+  return cm !== null && cm <= 500 ? cm : null;
 }
 
-function bodyMetric(currentValues, previousValues, unit) {
-  const enough = currentValues.length >= 2 && previousValues.length >= 2;
+function bodyMetric(currentRows, previousRows, unit) {
+  const currentValues = currentRows.map((row) => row.value);
+  const previousValues = previousRows.map((row) => row.value);
+  // Dos pesajes la misma mañana no son dos mediciones de la ventana:
+  // se exigen al menos 2 días distintos por ventana.
+  const enough = new Set(currentRows.map((row) => row.day)).size >= 2
+    && new Set(previousRows.map((row) => row.day)).size >= 2;
   const current = enough ? round1(median(currentValues)) : null;
   const previous = enough ? round1(median(previousValues)) : null;
   return {
@@ -203,7 +226,7 @@ function bodyMetric(currentValues, previousValues, unit) {
     current, previous, unit,
     currentN: currentValues.length, previousN: previousValues.length,
     ...change(current, previous),
-    method: "Mediana de las mediciones de cada ventana; se necesitan al menos 2 por ventana para no comparar contra un solo pesaje o una sola cinta.",
+    method: "Mediana de las mediciones de cada ventana; se necesitan mediciones en al menos 2 días distintos por ventana para no comparar contra un solo pesaje o una sola cinta.",
   };
 }
 
@@ -311,15 +334,20 @@ export function buildFourWeekComparison({ records = [], profileId = "owner", goa
     || (b.currentN + b.previousN) - (a.currentN + a.previousN)
     || a.name.localeCompare(b.name, "es")).slice(0, 4);
 
+  const datedRows = (from, to) => scoped
+    .filter(({ date }) => date >= from && date < to)
+    .map(({ record, date }) => ({ record, day: dateKey(date) }));
   const measurements = (rows, pattern, convert) => rows
-    .filter((record) => record.kind === "progreso" && pattern.test(normalize(record.data?.measure)))
-    .map(convert).filter((value) => value !== null);
+    .filter(({ record }) => record.kind === "progreso" && pattern.test(normalize(record.data?.measure)))
+    .map(({ record, day }) => ({ value: convert(record), day }))
+    .filter((row) => row.value !== null);
+  // «Peso muerto (kg)» es un levantamiento, no peso corporal.
   const weight = bodyMetric(
-    measurements(currentRows, /peso/, weightKg),
-    measurements(previousRows, /peso/, weightKg), "kg");
+    measurements(datedRows(currentStart, currentEnd), /^peso( corporal)?\s*(\(|$)/, weightKg),
+    measurements(datedRows(previousStart, currentStart), /^peso( corporal)?\s*(\(|$)/, weightKg), "kg");
   const waist = bodyMetric(
-    measurements(currentRows, /cintura/, waistCm),
-    measurements(previousRows, /cintura/, waistCm), "cm");
+    measurements(datedRows(currentStart, currentEnd), /^cintura(\s|\(|$)/, waistCm),
+    measurements(datedRows(previousStart, currentStart), /^cintura(\s|\(|$)/, waistCm), "cm");
 
   const normalizedGoal = normalizeComparisonGoal(goal);
   return Object.freeze({
