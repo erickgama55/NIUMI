@@ -344,12 +344,13 @@ const signed = (value) => value === null || value === undefined ? "—"
   : `${value > 0 ? "+" : ""}${fmt(value)}`;
 const directionLabel = { sube: "sube", baja: "baja", igual: "igual", sin_datos: "sin datos" };
 
-function metricCard({ title, metric, unit, detail }) {
+function metricCard({ title, metric, unit, detail, action }) {
   if (metric.status !== "comparable") {
     return `<li class="four-week-card four-week-empty">
       <h4>${title}</h4>
       <p><b>Sin datos suficientes</b> para comparar: n=${metric.currentN} en estas 4 semanas y n=${metric.previousN} en las anteriores.</p>
       <p class="muted">${detail}</p>
+      ${action || ""}
     </li>`;
   }
   const percent = metric.percent === null ? "" : ` (${signed(metric.percent)} %)`;
@@ -377,6 +378,7 @@ export function fourWeekComparisonMarkup(comparison, esc) {
       metric: { status: "sin_datos_suficientes", currentN: training.sets.currentN, previousN: training.sets.previousN },
       unit: "series",
       detail: training.method,
+      action: `<button class="btn btn-gold" type="button" data-open="ejercicio">Registrar entrenamiento</button>`,
     }));
   }
   if (!strength.length) {
@@ -384,6 +386,7 @@ export function fourWeekComparisonMarkup(comparison, esc) {
       <h4>Fuerza en ejercicios principales</h4>
       <p><b>Sin datos suficientes</b>: aún no hay series con carga y repeticiones en ejercicios principales compuestos.</p>
       <p class="muted">Solo se compara el mismo ejercicio con historial en ambas ventanas; la referencia es la serie de mayor carga y, en empate, la de más repeticiones. No se estima 1RM.</p>
+      <button class="btn btn-gold" type="button" data-open="ejercicio">Registrar series con carga</button>
     </li>`);
   } else {
     for (const item of strength) {
@@ -405,10 +408,10 @@ export function fourWeekComparisonMarkup(comparison, esc) {
     }
   }
   cards.push(metricCard({
-    title: "Peso corporal · mediana", metric: weight, unit: "kg", detail: weight.method,
+    title: "Peso corporal · mediana", metric: weight, unit: "kg", detail: weight.method, action: `<button class="btn btn-gold" type="button" data-focus-form>Registrar peso</button>`,
   }));
   cards.push(metricCard({
-    title: "Cintura · mediana", metric: waist, unit: "cm", detail: waist.method,
+    title: "Cintura · mediana", metric: waist, unit: "cm", detail: waist.method, action: `<button class="btn btn-gold" type="button" data-focus-form>Registrar cintura</button>`,
   }));
 
   return `<section class="four-week" aria-labelledby="fourWeekTitle">

@@ -164,7 +164,7 @@ export function oneTapThreadSecondary(today) {
 export function oneTapMarkup(today, esc) {
   const items = today?.items || [];
   if (!items.length) {
-    return `<p class="one-tap-empty">Define tus hábitos y los suplementos que ya decidiste tomar, y márcalos aquí con un toque. NIÚMI no recomienda productos ni dosis.</p>`;
+    return `<div class="empty-state"><b>Sin hábitos definidos todavía</b><p>Define tus hábitos y los suplementos que ya decidiste tomar, y márcalos aquí con un toque. NIÚMI no recomienda productos ni dosis.</p><button class="btn btn-gold" type="button" data-open="habitos">Definir mis hábitos</button></div>`;
   }
   const chips = items.map((item) => {
     const streak = item.currentStreak > 1 ? ` · racha ${item.currentStreak}` : item.currentStreak === 1 ? " · racha 1" : "";

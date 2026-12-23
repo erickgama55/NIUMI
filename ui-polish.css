@@ -141,3 +141,94 @@ body{background:var(--ui-bg);color:var(--ui-text);transition:background-color .2
 .home-next-meal>summary,.home-focus-details>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;font-weight:700}
 .home-block-links{display:flex;gap:14px;flex-wrap:wrap}
 .home-register-links{margin-top:12px;flex-wrap:wrap}
+
+/* Lote visual: sistema tipográfico, tarjetas y estados vacíos.
+   Consolida sobre las capas históricas sin reescribirlas: tokens con
+   significado fijo y mínimos legibles en los componentes tocados. */
+:root{
+  --fs-caption:12px;--fs-small:13px;--fs-body:15px;--fs-lead:17px;
+  --fs-title:22px;--fs-display:clamp(30px,4.2vw,46px);
+  --card-radius:18px;--card-padding:20px;--card-gap:14px;
+  --card-border:var(--line);--card-shadow:0 1px 2px rgba(23,24,23,.04),0 10px 30px rgba(23,24,23,.05);
+  --color-action:#7a5c1e;--color-action-bg:#e9d9ae;--color-action-ink:#2a2110;
+  --color-warning:#8a4a3a;--color-warning-bg:#f7e8e2;
+  --color-done:#3f6142;--color-done-bg:#e6efe2;
+  --color-muted-strong:#5c5e55;
+}
+:root[data-theme="dark"]{
+  --card-shadow:0 1px 2px rgba(0,0,0,.25),0 12px 32px rgba(0,0,0,.28);
+  --color-action:#c9f58c;--color-action-bg:#2c4a3a;--color-action-ink:#eef7e6;
+  --color-warning:#f0b8a6;--color-warning-bg:#3a2a26;
+  --color-done:#b9e3ae;--color-done-bg:#24382a;
+  --color-muted-strong:#b7c4bc;
+}
+body{font-size:var(--fs-body);line-height:1.55}
+.eyebrow{font-size:11px;letter-spacing:.16em}
+.hero h1{font-size:var(--fs-display)}
+.hero-copy,.page-head p:not(.eyebrow){font-size:var(--fs-small);line-height:1.6}
+.crumb,.local-status,.date-pill,.pill{font-size:var(--fs-caption)}
+.nav-item{font-size:13px}
+.nav-label{font-size:10px}
+.brand small,.sidebar-foot small{font-size:11px}
+.medical-note{font-size:var(--fs-caption);line-height:1.6;color:var(--color-muted-strong)}
+
+/* Tarjetas: un solo radio, borde, sombra y densidad. */
+.stat-card,.panel-card,.module-card,.settings-card,.dark-card,.tile,.list-item,.four-week-card,.muscle-map,.account-card{
+  border-radius:var(--card-radius);border-color:var(--card-border);box-shadow:var(--card-shadow)}
+.panel-card,.module-card,.settings-card{padding:var(--card-padding)}
+.stat-grid,.dashboard-grid,.page-grid,.module-tiles{gap:var(--card-gap)}
+.module-card p,.settings-card p,.list-item,.bubble,.empty-inline,.notice{font-size:var(--fs-small);line-height:1.6}
+.list-item small,.stat-card p,.tile small,.metric-caption,.muted{font-size:var(--fs-caption);color:var(--color-muted-strong)}
+.field label{font-size:var(--fs-caption)}
+.btn{font-size:var(--fs-small);min-height:44px;border-radius:12px;padding:11px 16px}
+.mini-btn,.link-btn,.gold-link{font-size:var(--fs-caption)}
+.quick-grid button{font-size:var(--fs-small);min-height:64px;border-radius:14px}
+.data-table{font-size:var(--fs-caption)}
+.toast{font-size:var(--fs-small)}
+
+/* Números tabulares: calorías, pesos, temporizadores y métricas no bailan. */
+.daily-metrics strong,.stat-card strong,.metric-big,.four-week-values,
+.muscle-map-value,.training-timer,.rest-timer,.timer-display,
+input[type="number"],.data-table td{font-variant-numeric:tabular-nums}
+
+/* Color con significado fijo: acción, aviso, logrado. */
+.btn-gold,.btn-primary-action{background:var(--color-action-bg);color:var(--color-action-ink);border-color:transparent}
+.notice.warn{background:var(--color-warning-bg);color:var(--color-warning)}
+.notice.ok{background:var(--color-done-bg);color:var(--color-done)}
+.one-tap-chip.is-done{border-color:var(--color-done);background:var(--color-done-bg)}
+
+/* Hoy con jerarquía: la siguiente acción manda, lo demás baja el volumen. */
+.home-block{margin:0 0 var(--card-gap)}
+.home-block[data-home-block="siguiente-accion"]{
+  border:1px solid var(--color-action);padding:24px;
+  background:linear-gradient(180deg,var(--color-action-bg),transparent 130%)}
+:root[data-theme="dark"] .home-block[data-home-block="siguiente-accion"]{background:linear-gradient(180deg,#22382e,transparent 140%)}
+.home-block[data-home-block="siguiente-accion"]>h2{font-size:26px;line-height:1.2;margin:4px 0 12px}
+.daily-next-action{font-size:var(--fs-lead);line-height:1.55}
+.daily-next-action .muted{font-size:var(--fs-small)}
+.btn-primary-action{display:inline-flex;align-items:center;min-height:48px;font-size:var(--fs-body);font-weight:700;margin-top:14px}
+.home-block[data-home-block="hoy"],.home-block[data-home-block="registrar"]{box-shadow:none}
+.home-block[data-home-block="hoy"]>h2,.home-block[data-home-block="registrar"]>h2{font-size:var(--fs-title)}
+
+/* Estados vacíos con acción: mensaje breve y un botón al registro correcto. */
+.empty-state{display:grid;gap:10px;justify-items:start;padding:18px;border:1px dashed var(--card-border);border-radius:var(--card-radius);background:transparent}
+.empty-state p{margin:0;font-size:var(--fs-small);color:var(--color-muted-strong);line-height:1.6}
+.empty-state b{font-size:var(--fs-body)}
+.empty-state .btn{min-height:44px}
+.one-tap-empty,.four-week-empty p{font-size:var(--fs-small);line-height:1.6}
+
+@media(max-width:700px){
+  .panel-card,.module-card,.settings-card{padding:16px}
+  .home-block[data-home-block="siguiente-accion"]{padding:18px}
+  .home-block[data-home-block="siguiente-accion"]>h2{font-size:23px}
+  .btn-primary-action{width:100%;justify-content:center}
+  .content{padding:24px 4.5% 88px}
+}
+@media(max-width:360px){
+  .quick-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .daily-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(prefers-reduced-motion:reduce){
+  .page{animation:none}
+  .toast,.btn,.quick-grid button,.one-tap-chip{transition:none}
+}
