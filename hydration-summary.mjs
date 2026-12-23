@@ -2,7 +2,7 @@ const numeric = value => value !== null && value !== undefined && value !== "" &
 
 export function summarizeHydrationRecords(records = [], { profileId = null, now = new Date() } = {}) {
   const current = now instanceof Date ? now : new Date(now);
-  if (!Number.isFinite(current.getTime())) return { totalMl: 0, count: 0, byDrink: [], estimatedSugarGrams: 0, estimatedCalories: 0, estimatedCount: 0 };
+  if (!Number.isFinite(current.getTime())) return { totalMl: 0, count: 0, byDrink: [], estimatedSugarGrams: 0, estimatedCalories: 0, estimatedCount: 0, unestimatedCount: 0, invalidAmountCount: 0 };
   const day = [current.getFullYear(), String(current.getMonth() + 1).padStart(2, "0"), String(current.getDate()).padStart(2, "0")].join("-");
   const entries = records.filter(record => {
     if (record?.kind !== "hidratacion") return false;
@@ -14,19 +14,22 @@ export function summarizeHydrationRecords(records = [], { profileId = null, now 
     return key === day;
   });
   const groups = new Map();
-  let totalMl = 0, estimatedSugarGrams = 0, estimatedCalories = 0, estimatedCount = 0;
+  let totalMl = 0, estimatedSugarGrams = 0, estimatedCalories = 0, estimatedCount = 0, unestimatedCount = 0, invalidAmountCount = 0;
   for (const record of entries) {
     const amount = numeric(record.data?.amount);
     if (amount !== null && amount > 0) totalMl += amount;
+    else invalidAmountCount++;
     const drink = String(record.data?.drink || "Otra bebida");
     groups.set(drink, (groups.get(drink) || 0) + (amount !== null && amount > 0 ? amount : 0));
     const estimate = record.data?.nutritionEstimate;
     const grams = numeric(estimate?.carbs);
     const calories = numeric(estimate?.calories);
-    if (estimate?.status === "calculated" && grams !== null && grams >= 0 && calories !== null && calories >= 0) {
+    if (estimate?.status === "calculated" && grams !== null && grams >= 0 && grams <= 1000 && calories !== null && calories >= 0 && calories <= 4000) {
       estimatedSugarGrams += grams;
       estimatedCalories += calories;
       estimatedCount++;
+    } else if (["Con azúcar", "Con miel", "Con edulcorante", "No sé / no recuerdo"].includes(record.data?.sweetening)) {
+      unestimatedCount++;
     }
   }
   return {
@@ -35,6 +38,8 @@ export function summarizeHydrationRecords(records = [], { profileId = null, now 
     byDrink: [...groups.entries()].map(([drink, amountMl]) => ({ drink, amountMl })).sort((a,b) => b.amountMl-a.amountMl || a.drink.localeCompare(b.drink,"es")),
     estimatedSugarGrams: Number(estimatedSugarGrams.toFixed(2)),
     estimatedCalories: Number(estimatedCalories.toFixed(2)),
-    estimatedCount
+    estimatedCount,
+    unestimatedCount,
+    invalidAmountCount
   };
 }

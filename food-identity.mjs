@@ -14,23 +14,26 @@ const FOOD_ALIASES = Object.freeze({
 export function inferFoodPreparation(foodId, description = "") {
   const text = normalize(description);
   if (foodId === "egg") {
-    if (/omelette|omelet|huevo revuelto|huevo frito|huevo cocido|huevo hervido/.test(text)) return "cooked";
-    if (/huevo crudo/.test(text)) return "raw";
+    if (/omelette|omelet|huevos? (revueltos?|fritos?|cocidos?|hervidos?|estrellados?|pochados?)/.test(text)) return "cooked";
+    if (/huevos? crudos?/.test(text)) return "raw";
   }
   if (foodId === "tomato") {
-    if (/jitomate crudo|tomate crudo|jitomate fresco/.test(text)) return "raw";
-    if (/jitomate cocido|tomate cocido|jitomate asado|tomate asado|salsa de jitomate/.test(text)) return "cooked";
+    if (/(jitomates?|tomates?) (crudos?|frescos?)/.test(text)) return "raw";
+    if (/(jitomates?|tomates?) (cocidos?|asados?)|salsa de jitomate/.test(text)) return "cooked";
+    // «Picado» describe el corte, no si está crudo o cocido: queda unspecified
+    // y el parser lo pregunta, nunca lo supone.
   }
-  if (foodId === "sausage" && /salchicha frita|salchicha asada|salchicha cocida/.test(text)) return "cooked";
-  if (foodId === "quesillo" && /quesillo fundido|queso oaxaca fundido/.test(text)) return "melted";
+  if (foodId === "sausage" && /salchichas? (fritas?|asadas?|cocidas?|doradas?)/.test(text)) return "cooked";
+  if (foodId === "quesillo" && /(quesillo|queso oaxaca) (fundidos?|derretidos?)/.test(text)) return "melted";
+  if (foodId === "butter" && /mantequilla (fundida|derretida)/.test(text)) return "melted";
   return "unspecified";
 }
 
 function normalizePreparation(value) {
   const key = normalize(value);
-  if (["cooked","cocido","cocida","cocidos","cocidas","preparado","preparada","frito","frita","asado","asada","hervido","hervida","omelette"].includes(key)) return "cooked";
-  if (["raw","crudo","cruda","fresco","fresca"].includes(key)) return "raw";
-  if (["melted","fundido","fundida"].includes(key)) return "melted";
+  if (["cooked","cocido","cocida","cocidos","cocidas","preparado","preparada","frito","frita","fritos","fritas","asado","asada","asados","asadas","hervido","hervida","hervidos","hervidas","revuelto","revuelta","revueltos","revueltas","dorado","dorada","dorados","doradas","estrellado","estrellados","omelette"].includes(key)) return "cooked";
+  if (["raw","crudo","cruda","crudos","crudas","fresco","fresca","frescos","frescas"].includes(key)) return "raw";
+  if (["melted","fundido","fundida","fundidos","fundidas","derretido","derretida","derretidos","derretidas"].includes(key)) return "melted";
   return key;
 }
 
