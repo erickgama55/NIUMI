@@ -12,7 +12,7 @@ import {
   buildTrainingSession,
 } from "../training-catalog.mjs";
 import { buildMuscleMap } from "../muscle-map.mjs";
-import { trainingSessionMarkup, trainingTodayMarkup } from "../training-ui.mjs";
+import { rirExplainerMarkup, trainingSessionMarkup, trainingTodayMarkup } from "../training-ui.mjs";
 
 const esc = (value) => String(value).replace(/[&<>"']/g, (ch) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
@@ -226,6 +226,27 @@ assert.match(todayMarkup, /no hay aviso en pantalla bloqueada/,
   "the note must not promise a lock-screen alert");
 assert.match(todayMarkup, /al volver el tiempo restante estará correcto/);
 
+// RIR explicado en lenguaje llano al inicio de la sección, antes de los
+// selectores y de la serie actual: un principiante no conoce la sigla.
+const rirAt = todayMarkup.indexOf("training-rir-explainer");
+assert.ok(rirAt > -1 && rirAt < todayMarkup.indexOf('id="trainingPreset"'),
+  "RIR explainer sits at the start of the section, before the setup");
+assert.ok(rirAt < todayMarkup.indexOf('id="trainingCurrentHost"'),
+  "RIR explainer comes before the current set");
+assert.match(todayMarkup, /RIR = repeticiones que te quedaban en reserva/);
+assert.match(todayMarkup, /RIR 3 = podías hacer 3 más con buena técnica/);
+assert.match(todayMarkup, /RIR 0 = no salía ni una más/);
+assert.match(todayMarkup, /No necesitas llegar al fallo/);
+assert.match(todayMarkup, /<summary>¿Qué es RIR\?<\/summary>/,
+  "scale and source are folded behind ¿Qué es RIR?");
+for (const scaleLine of [/RIR 0<\/b> — al fallo/, /RIR 1<\/b> — muy duro/,
+  /RIR 2<\/b> — duro/, /RIR 3<\/b> — moderado/, /RIR 4 o más<\/b> — fácil/]) {
+  assert.match(todayMarkup, scaleLine, `RIR scale line ${scaleLine}`);
+}
+assert.match(todayMarkup, /Esfuerzo: cerca del fallo, sin obligación de fallar/,
+  "explainer carries the scientific rule with its source");
+assert.match(rirExplainerMarkup(esc), /training-rir-scale/);
+
 const bodyweightSession = buildTrainingSession({
   setup: { preset: "peso_corporal" }, focus: "cuerpo_completo",
   goal: "salud", level: "intermedio",
@@ -241,6 +262,16 @@ assert.match(sessionMarkup, /data-training-superset[^>]*>Superserie con el sigui
   "cards offer grouping with the next exercise");
 assert.match(sessionMarkup, /data-training-superset-badge[^>]*hidden>Superserie</,
   "superset badge exists and starts hidden");
+// Etiquetas comprensibles: ningún RIR a secas sin explicación en filas ni
+// tarjetas; la sigla se conserva entre paréntesis para quien la conoce.
+assert.match(sessionMarkup, /Te quedaban \(RIR\) <input[^>]*data-training-rir/,
+  "set rows label RIR in plain words");
+assert.match(sessionMarkup, /aria-label="Repeticiones que te quedaban en reserva \(RIR\)/,
+  "RIR input aria-label explains the acronym");
+assert.match(sessionMarkup, /deja \d–\d en reserva \(RIR \d–\d\)/,
+  "exercise card states effort in plain words");
+assert.doesNotMatch(sessionMarkup, /esfuerzo RIR \d/,
+  "no unexplained esfuerzo RIR remains on cards");
 
 // El temporizador visible lleva role=timer con segundos en el aria-label, y
 // el aviso usa AudioContext + vibración tras gesto; recalcula al volver.
@@ -255,6 +286,10 @@ assert.match(uiSource, /timerProgressFraction\(liveTimer, Date\.now\(\)\)/,
 assert.match(uiSource, /Serie actual/);
 assert.match(uiSource, /Siguiente serie/);
 assert.match(uiSource, /Marcar serie hecha/);
+assert.match(uiSource, /deja \$\{esc\(rirValue\)\} en reserva \(RIR \$\{esc\(rirValue\)\}\)/,
+  "current set summary says deja N en reserva");
+assert.match(uiSource, /stepper\("rir", "Te quedaban \(RIR\)", 1\)/,
+  "current set stepper label explains RIR");
 assert.match(uiSource, /data-current-adjust/);
 assert.match(uiSource, /training-live-finished/,
   "finished state is distinct beyond color");

@@ -272,3 +272,8 @@ input[type="number"],.data-table td{font-variant-numeric:tabular-nums}
   .training-live-ring-progress{transition:none}
   .training-current,.training-live-big{animation:none}
 }
+
+/* RIR explicado para principiantes, al inicio de la sesión. */
+.training-rir-explainer{border:1px solid var(--card-border);border-radius:var(--card-radius);padding:14px 16px;margin:.7rem 0;background:var(--color-action-bg)}
+.training-rir-explainer>p{margin:0;font-size:var(--fs-body);line-height:1.5}
+.training-rir-scale{margin:.5rem 0;padding-left:1.2rem;line-height:1.6}
