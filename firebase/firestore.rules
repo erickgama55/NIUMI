@@ -1,3 +1,18 @@
+// NIÚMI Firestore rules — epoch transport v2 candidate (emulator-validated).
+//
+// DO NOT DEPLOY until Erick explicitly decides. This file is the candidate
+// ruleset for the Family Vault epoch architecture (see
+// docs/FIRESTORE-EPOCH-RULES-V2.md). It mirrors the epoch protocol in
+// draft PR #238 (family-vault-epoch-crypto.mjs / remote transport v2),
+// which is not in main yet: review/merge order is #238 first, and neither
+// draft deploys anything. CI only runs it against the local Firestore
+// Emulator with a demo-* project; nothing here activates production
+// sync, billing, or any paid service.
+//
+// Rules can verify identity, membership, exact schema, sizes and the
+// epoch-head compare-and-swap transitions below. They cannot verify the
+// manifest HMAC, the operation epoch authenticator, or ciphertext
+// contents: clients must verify those before applying anything.
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -15,6 +30,131 @@ service cloud.firestore {
     function groupAdmin(groupId) {
       return activeMember(groupId)
         && get(memberPath(groupId, request.auth.uid)).data.role == 'admin';
+    }
+    // ---- Family Vault epoch transport v2 helpers ----
+    function epochHeadPath(uid) {
+      return /databases/$(database)/documents/users/$(uid)/familyVaultEpochHead/current;
+    }
+    function epochManifestPath(uid, fingerprint) {
+      return /databases/$(database)/documents/users/$(uid)/familyVaultEpochManifests/$(fingerprint);
+    }
+    function hex256(value) {
+      return value is string && value.matches('^[0-9a-f]{64}$');
+    }
+    function isoTimestamp(value) {
+      return value is string
+        && value.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}\\.[0-9]{3}Z$');
+    }
+    function ownActive(uid) {
+      return signedIn() && request.auth.uid == uid && activeMember('niumioax-main');
+    }
+    // Exact epoch-manifest schema (mirrors family-vault-epoch-crypto.mjs).
+    // The authenticator's shape is checked; its HMAC cannot be verified here.
+    function validEpochManifest(data) {
+      return data.keys().hasOnly([
+            'application', 'version', 'algorithm', 'vaultId', 'epochId',
+            'epochSequence', 'previousEpochId', 'restoreFingerprint',
+            'profileIds', 'createdAt', 'authenticator'
+          ])
+        && data.keys().hasAll([
+            'application', 'version', 'algorithm', 'vaultId', 'epochId',
+            'epochSequence', 'previousEpochId', 'restoreFingerprint',
+            'profileIds', 'createdAt', 'authenticator'
+          ])
+        && data.application == 'NIUMI-FAMILY-EPOCH'
+        && data.version == 1
+        && data.algorithm == 'HKDF-SHA256-HMAC-SHA256'
+        && data.vaultId is string
+        && data.vaultId.matches('^[A-Za-z0-9_-]{8,128}$')
+        && hex256(data.epochId)
+        && data.epochSequence is int
+        && data.epochSequence >= 1
+        && data.epochSequence < 2147483647
+        && ((data.epochSequence == 1 && data.previousEpochId == null)
+          || (data.epochSequence > 1 && hex256(data.previousEpochId)
+            && data.previousEpochId != data.epochId))
+        && hex256(data.restoreFingerprint)
+        && data.profileIds is list
+        && data.profileIds.size() >= 1
+        && data.profileIds.size() <= 129
+        && data.profileIds.hasAll(['owner'])
+        && isoTimestamp(data.createdAt)
+        && data.authenticator is string
+        && data.authenticator.matches('^[A-Za-z0-9+/]{43}=$');
+    }
+    function validEpochHead(data) {
+      return data.keys().hasOnly([
+            'application', 'version', 'vaultId', 'epochId', 'epochSequence',
+            'previousEpochId', 'manifestFingerprint', 'updatedAt'
+          ])
+        && data.keys().hasAll([
+            'application', 'version', 'vaultId', 'epochId', 'epochSequence',
+            'previousEpochId', 'manifestFingerprint', 'updatedAt'
+          ])
+        && data.application == 'NIUMI-FAMILY-EPOCH-HEAD'
+        && data.version == 1
+        && data.vaultId is string
+        && data.vaultId.matches('^[A-Za-z0-9_-]{8,128}$')
+        && hex256(data.epochId)
+        && data.epochSequence is int
+        && data.epochSequence >= 1
+        && data.epochSequence < 2147483647
+        && ((data.epochSequence == 1 && data.previousEpochId == null)
+          || (data.epochSequence > 1 && hex256(data.previousEpochId)
+            && data.previousEpochId != data.epochId))
+        && hex256(data.manifestFingerprint)
+        && isoTimestamp(data.updatedAt);
+    }
+    // The manifest a head points at must agree with the head and still
+    // satisfy the exact manifest schema, so a pre-existing malformed
+    // manifest (seeded under older rules or by an admin SDK) cannot be
+    // legitimized by pointing a head at it. getAfter() also covers
+    // publishing manifest and head in one atomic batch. Fetched documents
+    // are let-bound: repeated get()/getAfter() calls count against the
+    // rules document-access limit, so each document is fetched once.
+    function headManifestAgrees(uid, head) {
+      let manifestPath = epochManifestPath(uid, head.manifestFingerprint);
+      let manifest = existsAfter(manifestPath) ? getAfter(manifestPath).data : null;
+      return manifest != null
+        && validEpochManifest(manifest)
+        && manifest.epochId == head.epochId
+        && manifest.epochSequence == head.epochSequence
+        && manifest.previousEpochId == head.previousEpochId
+        && manifest.vaultId == head.vaultId;
+    }
+    // Manifest publication window. Before any head exists only a genesis
+    // (sequence 1) manifest may be published; afterwards only the current
+    // epoch (profile growth) or the next sequence (advance), always for
+    // the head's vault. This denies immutable junk manifests for other
+    // vaults, far-future sequences, and historical backfill: every epoch
+    // manifest must already exist before its head transition can win, so
+    // no legitimate backfill is needed.
+    function manifestPublishable(uid, data) {
+      let headPath = epochHeadPath(uid);
+      let head = exists(headPath) ? get(headPath).data : null;
+      return (head == null && data.epochSequence == 1)
+        || (head != null
+          && validEpochHead(head)
+          && head.vaultId == data.vaultId
+          && (data.epochSequence == head.epochSequence
+            || data.epochSequence == head.epochSequence + 1));
+    }
+    // Same-epoch growth mirrors assertFamilyVaultEpochTransition in #238:
+    // epoch identity fields (restoreFingerprint, createdAt) are immutable
+    // and the profile set must strictly grow; a same-set re-publish is
+    // idempotent client-side and must not churn the head.
+    function epochProfileGrowth(uid, oldHead, newHead) {
+      let oldPath = epochManifestPath(uid, oldHead.manifestFingerprint);
+      let newPath = epochManifestPath(uid, newHead.manifestFingerprint);
+      let oldManifest = exists(oldPath) ? get(oldPath).data : null;
+      let newManifest = existsAfter(newPath) ? getAfter(newPath).data : null;
+      return oldManifest != null
+        && newManifest != null
+        && validEpochManifest(oldManifest)
+        && newManifest.profileIds.hasAll(oldManifest.profileIds)
+        && newManifest.profileIds.size() > oldManifest.profileIds.size()
+        && newManifest.restoreFingerprint == oldManifest.restoreFingerprint
+        && newManifest.createdAt == oldManifest.createdAt;
     }
     function invitationPath(groupId, inviteId) {
       return /databases/$(database)/documents/groups/$(groupId)/invitations/$(inviteId);
@@ -261,43 +401,158 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)/rankProfiles/$(resource.data.profileId)).data.aliasKey != aliasKey;
     }
 
-    // Family Vault remote transport: immutable opaque packets, isolated by UID/profile.
+    // Family Vault epoch manifest publication. Manifests are immutable and
+    // keyed by their client-computed SHA-256 fingerprint, so re-authenticating
+    // the same epoch after profile-set growth publishes a new document
+    // instead of mutating history. Rules cannot verify the fingerprint or
+    // the HMAC; clients verify both before trusting any field.
+    match /users/{uid}/familyVaultEpochManifests/{fingerprint} {
+      allow get, list: if ownActive(uid);
+      allow create: if ownActive(uid)
+        && hex256(fingerprint)
+        && validEpochManifest(request.resource.data)
+        && manifestPublishable(uid, request.resource.data);
+      allow update, delete: if false;
+    }
+
+    // Epoch head: the single compare-and-swap pointer for one account.
+    // Genesis must be sequence 1 with no predecessor. An update either
+    // advances exactly one sequence naming the current epoch as predecessor
+    // (downgrades, skips and forks lose), or re-authenticates the same epoch
+    // with a profile set that only grows. The vault identity never changes.
+    match /users/{uid}/familyVaultEpochHead/{headId} {
+      allow get: if ownActive(uid) && headId == 'current';
+      allow list: if false;
+      allow create: if ownActive(uid)
+        && headId == 'current'
+        && validEpochHead(request.resource.data)
+        && request.resource.data.epochSequence == 1
+        && request.resource.data.previousEpochId == null
+        && headManifestAgrees(uid, request.resource.data);
+      allow update: if ownActive(uid)
+        && headId == 'current'
+        && validEpochHead(resource.data)
+        && validEpochHead(request.resource.data)
+        && request.resource.data.vaultId == resource.data.vaultId
+        && request.resource.data.manifestFingerprint != resource.data.manifestFingerprint
+        && headManifestAgrees(uid, request.resource.data)
+        && (
+          // Advance: sequence +1, predecessor is the epoch being replaced.
+          (request.resource.data.epochSequence == resource.data.epochSequence + 1
+            && request.resource.data.previousEpochId == resource.data.epochId
+            && request.resource.data.epochId != resource.data.epochId)
+          // Growth: same epoch, profile set strictly gains members and
+          // the epoch identity fields stay immutable (see helper).
+          || (request.resource.data.epochId == resource.data.epochId
+            && request.resource.data.epochSequence == resource.data.epochSequence
+            && request.resource.data.previousEpochId == resource.data.previousEpochId
+            && epochProfileGrowth(uid, resource.data, request.resource.data))
+        );
+      allow delete: if false;
+    }
+
+    // Family Vault remote transport: immutable opaque packets, isolated by
+    // UID/profile. Schema v1 (legacy, no epoch) is accepted only before an
+    // epoch head exists; once a head is published, v1 uploads are denied so
+    // a stale device cannot downgrade. Schema v2 must name the head's
+    // current epoch and a profile in the head manifest, so old-epoch and
+    // forged-epoch uploads are denied at the rules layer. Whether the
+    // ciphertext and its epoch authenticator are genuine remains a
+    // client-side verification; rules never see plaintext.
     match /users/{uid}/familyVaultProfiles/{profileId}/operations/{operationId} {
-      function validOpaqueOperation() {
-        let data = request.resource.data;
-        return data.keys().hasOnly([
-            'application', 'schemaVersion', 'profileId', 'operationId',
-            'familyEncrypted', 'packet', 'createdAt'
-          ])
-          && data.application == 'NIUMI-FAMILY-SYNC'
-          && data.schemaVersion == 1
-          && data.profileId == profileId
-          && data.operationId is string
-          && data.operationId.matches('^outbox:[0-9a-f]{64}$')
-          && data.familyEncrypted == true
-          && data.packet is map
+      function validPacket(data) {
+        return data.packet is map
+          && data.packet.keys().hasOnly([
+              'application', 'version', 'profileId', 'store', 'recordId', 'envelope'
+            ])
+          && data.packet.keys().hasAll([
+              'application', 'version', 'profileId', 'store', 'recordId', 'envelope'
+            ])
           && data.packet.application == 'NIUMI-FAMILY-DATA'
           && data.packet.version == 1
           && data.packet.profileId == profileId
           && data.packet.store == 'outbox'
           && data.packet.recordId == data.operationId
           && data.packet.envelope is map
+          && data.packet.envelope.keys().hasOnly([
+              'application', 'version', 'cipher', 'iv', 'data'
+            ])
+          && data.packet.envelope.keys().hasAll([
+              'application', 'version', 'cipher', 'iv', 'data'
+            ])
           && data.packet.envelope.application == 'NIUMI-VAULT-DATA'
           && data.packet.envelope.version == 1
           && data.packet.envelope.cipher == 'AES-256-GCM'
           && data.packet.envelope.iv is string
+          && data.packet.envelope.iv.matches('^[A-Za-z0-9+/]{16}$')
           && data.packet.envelope.data is string
-          && data.createdAt is string;
+          && data.packet.envelope.data.size() >= 24
+          && data.packet.envelope.data.size() <= 700000
+          && data.packet.envelope.data.size() % 4 == 0
+          && data.packet.envelope.data.matches('^[A-Za-z0-9+/]+={0,2}$');
       }
-      allow get, list: if signedIn()
-        && request.auth.uid == uid
-        && activeMember('niumioax-main');
-      allow create: if signedIn()
-        && request.auth.uid == uid
-        && activeMember('niumioax-main')
+      function validOperationBase(data) {
+        return data.application == 'NIUMI-FAMILY-SYNC'
+          && data.profileId == profileId
+          && data.operationId is string
+          && data.operationId.matches('^outbox:[0-9a-f]{64}$')
+          && data.familyEncrypted == true
+          && isoTimestamp(data.createdAt)
+          && validPacket(data);
+      }
+      function validV1Operation() {
+        let data = request.resource.data;
+        return data.keys().hasOnly([
+            'application', 'schemaVersion', 'profileId', 'operationId',
+            'familyEncrypted', 'packet', 'createdAt'
+          ])
+          && data.keys().hasAll([
+            'application', 'schemaVersion', 'profileId', 'operationId',
+            'familyEncrypted', 'packet', 'createdAt'
+          ])
+          && data.schemaVersion == 1
+          && validOperationBase(data)
+          // existsAfter also denies smuggling a v1 upload into the same
+          // atomic batch that publishes the genesis head.
+          && !exists(epochHeadPath(uid))
+          && !existsAfter(epochHeadPath(uid));
+      }
+      function validV2Operation() {
+        let data = request.resource.data;
+        let headPath = epochHeadPath(uid);
+        let head = exists(headPath) ? get(headPath).data : null;
+        // Fallback path is a constant: data.epochId may be absent in a
+        // malformed/v1 document, and let bindings evaluate eagerly.
+        let manifestPath = head == null
+          ? epochManifestPath(uid, '0000000000000000000000000000000000000000000000000000000000000000')
+          : epochManifestPath(uid, head.manifestFingerprint);
+        let manifest = exists(manifestPath) ? get(manifestPath).data : null;
+        return data.keys().hasOnly([
+            'application', 'schemaVersion', 'profileId', 'operationId',
+            'epochId', 'familyEncrypted', 'packet', 'createdAt'
+          ])
+          && data.keys().hasAll([
+            'application', 'schemaVersion', 'profileId', 'operationId',
+            'epochId', 'familyEncrypted', 'packet', 'createdAt'
+          ])
+          && data.schemaVersion == 2
+          && hex256(data.epochId)
+          && validOperationBase(data)
+          && head != null
+          && validEpochHead(head)
+          && head.epochId == data.epochId
+          && manifest != null
+          && validEpochManifest(manifest)
+          && manifest.epochId == head.epochId
+          && manifest.epochSequence == head.epochSequence
+          && manifest.vaultId == head.vaultId
+          && manifest.profileIds.hasAll([profileId]);
+      }
+      allow get, list: if ownActive(uid);
+      allow create: if ownActive(uid)
         && profileId.matches('^[A-Za-z0-9_-]{1,128}$')
         && operationId.matches('^op_[0-9a-f]{64}$')
-        && validOpaqueOperation();
+        && (validV1Operation() || validV2Operation());
       allow update, delete: if false;
     }
 
