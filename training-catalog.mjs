@@ -1,0 +1,462 @@
+// Catálogo curado de ejercicios y prescripción de Entrenamiento.
+//
+// Las dosis salen de las reglas ya citadas en scientific-library.mjs
+// (ACSM 2026, Pelland 2025, Robinson 2024, Grgic 2022, Singer 2024,
+// Wolf 2023). Este módulo no inventa referencias ni promete resultados:
+// traduce esas reglas a series, repeticiones, esfuerzo y descanso, y
+// declara qué parte es heurística práctica (doble progresión, incrementos).
+
+import { explainRule } from "./scientific-library.mjs";
+
+export const TRAINING_CATALOG_VERSION = "2026-12-23";
+
+export const EQUIPMENT = Object.freeze({
+  barra: "Barra",
+  mancuernas: "Mancuernas",
+  maquina: "Máquina",
+  polea: "Polea",
+  peso_corporal: "Peso corporal",
+  banda: "Banda elástica",
+  kettlebell: "Kettlebell",
+  balon: "Balón medicinal",
+});
+
+export const EQUIPMENT_PRESETS = Object.freeze({
+  gimnasio: Object.freeze({
+    id: "gimnasio", label: "Gimnasio completo",
+    equipment: Object.freeze(Object.keys(EQUIPMENT)),
+  }),
+  casa_mancuernas: Object.freeze({
+    id: "casa_mancuernas", label: "Casa con mancuernas",
+    equipment: Object.freeze(["mancuernas", "peso_corporal", "banda"]),
+  }),
+  casa_bandas: Object.freeze({
+    id: "casa_bandas", label: "Casa con bandas",
+    equipment: Object.freeze(["banda", "peso_corporal"]),
+  }),
+  peso_corporal: Object.freeze({
+    id: "peso_corporal", label: "Solo peso corporal",
+    equipment: Object.freeze(["peso_corporal"]),
+  }),
+});
+
+export const TRAINING_PATTERNS = Object.freeze({
+  empuje_horizontal: "Empuje horizontal",
+  empuje_vertical: "Empuje vertical",
+  jalon_horizontal: "Jalón horizontal",
+  jalon_vertical: "Jalón vertical",
+  sentadilla: "Sentadilla",
+  bisagra: "Bisagra de cadera",
+  unilateral_pierna: "Pierna unilateral",
+  flexion_rodilla: "Flexión de rodilla",
+  extension_rodilla: "Extensión de rodilla",
+  pantorrilla: "Pantorrilla",
+  core: "Core",
+  biceps: "Bíceps",
+  triceps: "Tríceps",
+  hombro_lateral: "Hombro lateral",
+  hombro_posterior: "Hombro posterior",
+  potencia: "Potencia",
+});
+
+// Cues por patrón: recordatorios generales de ejecución, no diagnóstico ni
+// una escala validada de «calidad técnica» (ver regla training-rom).
+const PATTERN_TECHNIQUE = {
+  empuje_horizontal: ["Omóplatos apoyados y estables", "Antebrazos casi verticales al bajar", "Empuja sin despegar la espalda del apoyo"],
+  empuje_vertical: ["Costillas abajo, glúteos firmes", "La carga sube cerca de la cara y termina sobre la cabeza", "Sin arquear la zona lumbar para terminar"],
+  jalon_horizontal: ["Torso estable, sin balanceo", "Lleva el codo hacia atrás, no solo la mano", "Pausa breve con omóplatos juntos"],
+  jalon_vertical: ["Agarre firme, hombros lejos de las orejas al iniciar", "Codos hacia abajo y ligeramente atrás", "Controla la subida hasta estirar sin soltar"],
+  sentadilla: ["Pies firmes, presión en todo el pie", "Rodillas en la dirección de los pies", "Baja hasta donde mantengas tronco y talones controlados"],
+  bisagra: ["La cadera va hacia atrás, la espalda se mantiene neutra", "La carga viaja pegada a las piernas", "Termina apretando glúteos, sin hiperextender"],
+  unilateral_pierna: ["Pelvis nivelada y rodilla alineada con el pie", "Controla la bajada, sin caer", "Empuja con toda la planta del pie delantero"],
+  flexion_rodilla: ["Cadera quieta; solo se mueve la rodilla", "Pausa en la contracción", "Vuelve lento hasta casi estirar"],
+  extension_rodilla: ["Eje de la máquina alineado con la rodilla", "Extiende sin golpear el tope", "Baja controlado, sin dejar caer la carga"],
+  pantorrilla: ["Pausa abajo en estiramiento", "Sube hasta la punta sin rebotar", "Rodilla con el ángulo que pide la variante"],
+  core: ["Respira y mantén costillas sobre la pelvis", "Sin tirar del cuello ni arquear la espalda", "Detén la serie cuando pierdas la posición"],
+  biceps: ["Codos quietos junto al torso", "Sin balancear el tronco", "Estira casi por completo abajo"],
+  triceps: ["Codos apuntando en la dirección del movimiento", "Solo se mueve el antebrazo en extensiones", "Bloquea suave sin golpear la articulación"],
+  hombro_lateral: ["Sube liderando con los codos, no con las manos", "Hasta la altura del hombro, sin encoger el cuello", "Baja lento, sin dejar caer"],
+  hombro_posterior: ["Torso estable, cuello relajado", "Abre los brazos sin encoger hombros", "Pausa breve atrás"],
+  potencia: ["Intención máxima de velocidad con técnica limpia", "Aterriza suave y estable", "Descansa completo: la fatiga arruina el objetivo"],
+};
+const PATTERN_MISTAKES = {
+  empuje_horizontal: ["Rebotar la carga en el pecho", "Codos muy abiertos sin control"],
+  empuje_vertical: ["Arquear la espalda para terminar", "Empujar la carga hacia adelante"],
+  jalon_horizontal: ["Balancear el torso", "Encoger hombros hacia las orejas"],
+  jalon_vertical: ["Tirar con balanceo", "Recortar el recorrido arriba"],
+  sentadilla: ["Talones que se despegan", "Rodillas que colapsan hacia adentro"],
+  bisagra: ["Convertirlo en sentadilla", "Redondear la espalda bajo carga"],
+  unilateral_pierna: ["Inclinarse de lado sin control", "Empujar solo con la punta del pie"],
+  flexion_rodilla: ["Levantar la cadera del apoyo", "Usar impulso"],
+  extension_rodilla: ["Golpear el bloqueo", "Despegar la espalda del respaldo"],
+  pantorrilla: ["Rebotar abajo", "Recortar el estiramiento"],
+  core: ["Aguantar la respiración todo el set", "Seguir tras perder la posición"],
+  biceps: ["Balanceo lumbar", "Mover los codos hacia adelante"],
+  triceps: ["Abrir los codos sin control", "Acortar el recorrido"],
+  hombro_lateral: ["Subir con impulso", "Encoger trapecios"],
+  hombro_posterior: ["Convertirlo en remo pesado", "Usar demasiado peso"],
+  potencia: ["Seguir saltando ya fatigado", "Aterrizar rígido o de rodillas"],
+};
+
+const ex = (id, name, pattern, primary, secondary, equipment, cue, rom, opts = {}) => ({
+  id, name, pattern,
+  primaryMuscles: primary, secondaryMuscles: secondary,
+  equipment,
+  environment: equipment.includes("peso_corporal") || equipment.includes("banda") || equipment.includes("mancuernas")
+    ? (equipment.some((item) => ["maquina", "polea", "barra"].includes(item)) ? "gimnasio" : "casa_o_gimnasio")
+    : "gimnasio",
+  technique: [...(PATTERN_TECHNIQUE[pattern] || []), cue].filter(Boolean),
+  commonMistakes: PATTERN_MISTAKES[pattern] || [],
+  rangeOfMotion: rom,
+  loadType: opts.loadType || (equipment.includes("peso_corporal") && equipment.length === 1 ? "peso_corporal" : "externa"),
+  loadLabel: opts.loadLabel || (equipment.includes("mancuernas") && !equipment.includes("barra") ? "kg por mancuerna" : "kg totales"),
+  incrementKg: opts.incrementKg ?? 2.5,
+  compound: opts.compound ?? ["empuje_horizontal", "empuje_vertical", "jalon_horizontal", "jalon_vertical", "sentadilla", "bisagra", "unilateral_pierna", "potencia"].includes(pattern),
+  powerSuitable: opts.powerSuitable ?? pattern === "potencia",
+});
+
+const RAW_CATALOG = [
+  // Empuje horizontal
+  ex("press-banca-barra", "Press de banca con barra", "empuje_horizontal", ["pectoral"], ["tríceps", "hombro anterior"], ["barra"], "La barra toca el pecho con control y sube en línea ligeramente hacia atrás.", "Completo cómodo hasta tocar el pecho sin rebotar.", { incrementKg: 2.5 }),
+  ex("press-pecho-mancuernas", "Press de pecho con mancuernas", "empuje_horizontal", ["pectoral"], ["tríceps", "hombro anterior"], ["mancuernas"], "Muñecas firmes sobre los codos.", "Baja hasta estirar el pecho sin dolor de hombro.", { incrementKg: 1 }),
+  ex("press-pecho-maquina", "Press de pecho en máquina", "empuje_horizontal", ["pectoral"], ["tríceps", "hombro anterior"], ["maquina"], "Ajusta el asiento para que las asas queden a la altura del pecho.", "Recorrido completo de la máquina sin golpear el tope.", { incrementKg: 2.5 }),
+  ex("flexiones", "Flexiones", "empuje_horizontal", ["pectoral"], ["tríceps", "hombro anterior", "core"], ["peso_corporal"], "Cuerpo en línea recta de cabeza a talones.", "Pecho cerca del suelo sin hundir la cadera.", { loadType: "peso_corporal" }),
+  ex("flexiones-inclinadas", "Flexiones inclinadas", "empuje_horizontal", ["pectoral"], ["tríceps", "hombro anterior"], ["peso_corporal"], "Manos en una superficie firme; baja la inclinación para progresar.", "Pecho hacia el apoyo con tronco recto.", { loadType: "peso_corporal" }),
+  ex("aperturas-polea", "Aperturas en polea", "empuje_horizontal", ["pectoral"], ["hombro anterior"], ["polea"], "Codos con flexión leve y fija, como abrazar un barril.", "Estiramiento cómodo sin tirar del hombro.", { compound: false, incrementKg: 1.25 }),
+  // Empuje vertical
+  ex("press-militar-barra", "Press militar con barra", "empuje_vertical", ["hombro"], ["tríceps", "core"], ["barra"], "Aprieta glúteos y abdomen antes de empujar.", "Desde la clavícula hasta brazos extendidos sobre la cabeza.", { incrementKg: 2.5 }),
+  ex("press-hombro-mancuernas", "Press de hombro con mancuernas", "empuje_vertical", ["hombro"], ["tríceps"], ["mancuernas"], "No dejes que las mancuernas se junten arriba con golpe.", "Desde la altura de las orejas hasta extender.", { incrementKg: 1 }),
+  ex("press-hombro-maquina", "Press de hombro en máquina", "empuje_vertical", ["hombro"], ["tríceps"], ["maquina"], "Espalda apoyada durante todo el recorrido.", "Recorrido completo sin encoger el cuello.", { incrementKg: 2.5 }),
+  ex("flexiones-pike", "Flexiones pike", "empuje_vertical", ["hombro"], ["tríceps", "pectoral superior"], ["peso_corporal"], "Cadera alta; la cabeza baja entre las manos.", "Hasta donde el hombro lo tolere sin dolor.", { loadType: "peso_corporal" }),
+  // Jalón horizontal
+  ex("remo-barra", "Remo con barra", "jalon_horizontal", ["dorsal", "espalda media"], ["bíceps", "hombro posterior"], ["barra"], "Torso inclinado y quieto; la barra va al abdomen.", "Estira los brazos sin redondear la espalda.", { incrementKg: 2.5 }),
+  ex("remo-mancuerna", "Remo con mancuerna a un brazo", "jalon_horizontal", ["dorsal", "espalda media"], ["bíceps"], ["mancuernas"], "Apoya la otra mano y no gires el tronco.", "Codo pasa la línea del torso sin encoger el hombro.", { incrementKg: 1 }),
+  ex("remo-polea-sentado", "Remo en polea sentado", "jalon_horizontal", ["dorsal", "espalda media"], ["bíceps", "hombro posterior"], ["polea"], "Pecho alto; no te inclines hacia atrás para terminar.", "Estira sin perder la postura y junta omóplatos al final.", { incrementKg: 2.5 }),
+  ex("remo-maquina", "Remo en máquina", "jalon_horizontal", ["dorsal", "espalda media"], ["bíceps"], ["maquina"], "Ajusta el apoyo para que el pecho no se despegue.", "Recorrido completo con pausa atrás.", { incrementKg: 2.5 }),
+  ex("remo-invertido", "Remo invertido", "jalon_horizontal", ["dorsal", "espalda media"], ["bíceps", "core"], ["peso_corporal"], "Cuerpo recto; pies más adelante para hacerlo más fácil.", "Pecho hacia la barra o mesa firme.", { loadType: "peso_corporal" }),
+  ex("remo-banda", "Remo con banda", "jalon_horizontal", ["dorsal", "espalda media"], ["bíceps"], ["banda"], "Ancla la banda a la altura del pecho y aléjate para tensarla.", "Codos atrás con pausa; vuelve sin perder tensión.", { incrementKg: 0 }),
+  // Jalón vertical
+  ex("dominadas", "Dominadas", "jalon_vertical", ["dorsal"], ["bíceps", "espalda media"], ["peso_corporal"], "Empieza colgando con hombros activos.", "Barbilla sobre la barra sin balanceo.", { loadType: "peso_corporal" }),
+  ex("jalon-polea", "Jalón al pecho en polea", "jalon_vertical", ["dorsal"], ["bíceps", "espalda media"], ["polea"], "La barra baja a la parte alta del pecho.", "Estira arriba sin soltar los hombros.", { incrementKg: 2.5 }),
+  ex("dominada-asistida-banda", "Dominada asistida con banda", "jalon_vertical", ["dorsal"], ["bíceps"], ["banda", "peso_corporal"], "Banda bajo la rodilla o el pie; reduce la ayuda para progresar.", "Recorrido completo controlado.", { loadType: "peso_corporal" }),
+  ex("jalon-banda", "Jalón con banda", "jalon_vertical", ["dorsal"], ["bíceps"], ["banda"], "Ancla alto y arrodíllate para ganar recorrido.", "Codos hacia las costillas con pausa.", { incrementKg: 0 }),
+  // Sentadilla
+  ex("sentadilla-barra", "Sentadilla con barra", "sentadilla", ["cuádriceps", "glúteo"], ["isquiosurales", "core"], ["barra"], "Respira y crea presión abdominal antes de bajar.", "Profundidad cómoda y repetible, talones apoyados.", { incrementKg: 2.5 }),
+  ex("sentadilla-goblet", "Sentadilla goblet", "sentadilla", ["cuádriceps", "glúteo"], ["core"], ["mancuernas"], "Mancuerna pegada al pecho y codos hacia abajo.", "Baja entre las piernas con tronco alto.", { incrementKg: 2, loadLabel: "kg de la mancuerna" }),
+  ex("prensa-piernas", "Prensa de piernas", "sentadilla", ["cuádriceps", "glúteo"], ["isquiosurales"], ["maquina"], "Espalda y cadera pegadas al respaldo.", "Baja sin que la cadera se enrolle al final.", { incrementKg: 5 }),
+  ex("hack-squat", "Sentadilla hack en máquina", "sentadilla", ["cuádriceps"], ["glúteo"], ["maquina"], "Pies donde la rodilla viaje cómoda.", "Recorrido amplio sin despegar la espalda del apoyo.", { incrementKg: 5 }),
+  ex("sentadilla-peso-corporal", "Sentadilla con peso corporal", "sentadilla", ["cuádriceps", "glúteo"], ["core"], ["peso_corporal"], "Brazos al frente como contrapeso si ayuda.", "Hasta donde controles talones y tronco.", { loadType: "peso_corporal" }),
+  // Bisagra
+  ex("peso-muerto-rumano-barra", "Peso muerto rumano con barra", "bisagra", ["isquiosurales", "glúteo"], ["espalda baja", "dorsal"], ["barra"], "Empuja la cadera atrás hasta sentir estiramiento posterior.", "Baja hasta donde la cadera deja de ir atrás.", { incrementKg: 2.5 }),
+  ex("peso-muerto-rumano-mancuernas", "Peso muerto rumano con mancuernas", "bisagra", ["isquiosurales", "glúteo"], ["espalda baja"], ["mancuernas"], "Mancuernas pegadas a las piernas.", "Estiramiento posterior sin redondear.", { incrementKg: 1 }),
+  ex("hip-thrust-barra", "Hip thrust con barra", "bisagra", ["glúteo"], ["isquiosurales"], ["barra"], "Barbilla ligeramente hacia el pecho y costillas abajo.", "Pausa arriba con pelvis neutra, sin hiperextender.", { incrementKg: 5 }),
+  ex("puente-gluteo", "Puente de glúteo", "bisagra", ["glúteo"], ["isquiosurales"], ["peso_corporal"], "Empuja con los talones y pausa arriba.", "Cadera arriba sin arquear la espalda.", { loadType: "peso_corporal" }),
+  ex("bisagra-banda", "Bisagra con banda", "bisagra", ["glúteo", "isquiosurales"], ["espalda baja"], ["banda"], "Banda bajo los pies y sobre la cadera; empuja la cadera atrás.", "Termina de pie apretando glúteos.", { incrementKg: 0 }),
+  // Unilateral
+  ex("zancada-mancuernas", "Zancadas con mancuernas", "unilateral_pierna", ["cuádriceps", "glúteo"], ["isquiosurales", "core"], ["mancuernas"], "Paso largo y tronco controlado.", "Rodilla trasera cerca del suelo sin golpear.", { incrementKg: 1 }),
+  ex("sentadilla-dividida", "Sentadilla dividida", "unilateral_pierna", ["cuádriceps", "glúteo"], ["core"], ["peso_corporal", "mancuernas"], "Pies en rieles separados, no en una línea.", "Baja vertical con pelvis nivelada.", { incrementKg: 1 }),
+  ex("step-up", "Subida a caja o banco", "unilateral_pierna", ["cuádriceps", "glúteo"], ["pantorrilla", "core"], ["peso_corporal", "mancuernas"], "Empuja con la pierna de arriba, sin impulsarte con la de abajo.", "Altura donde controles la bajada.", { incrementKg: 1 }),
+  ex("zancada-inversa", "Zancada inversa", "unilateral_pierna", ["cuádriceps", "glúteo"], ["core"], ["peso_corporal"], "Paso atrás amplio y vuelve empujando el pie delantero.", "Rodilla trasera cerca del suelo.", { loadType: "peso_corporal" }),
+  // Rodilla
+  ex("curl-femoral-maquina", "Curl femoral en máquina", "flexion_rodilla", ["isquiosurales"], ["pantorrilla"], ["maquina"], "Cadera pegada al apoyo durante todo el recorrido.", "Flexiona completo y vuelve lento.", { compound: false, incrementKg: 2.5 }),
+  ex("curl-deslizante", "Curl deslizante en suelo", "flexion_rodilla", ["isquiosurales"], ["glúteo"], ["peso_corporal"], "Talones en toalla o discos deslizantes, cadera alta.", "Estira sin que la cadera caiga.", { compound: false, loadType: "peso_corporal" }),
+  ex("curl-femoral-banda", "Curl femoral con banda", "flexion_rodilla", ["isquiosurales"], ["pantorrilla"], ["banda"], "Ancla baja y mantén la cadera quieta.", "Pausa en flexión máxima cómoda.", { compound: false, incrementKg: 0 }),
+  ex("extension-cuadriceps", "Extensión de cuádriceps en máquina", "extension_rodilla", ["cuádriceps"], [], ["maquina"], "Rodillo sobre el tobillo y respaldo ajustado.", "Extiende completo sin golpear y baja lento.", { compound: false, incrementKg: 2.5 }),
+  ex("sentadilla-espanola-banda", "Sentadilla española con banda", "extension_rodilla", ["cuádriceps"], ["glúteo"], ["banda"], "Banda detrás de las rodillas; tronco vertical.", "Rodillas viajan adelante con talones apoyados.", { compound: false, incrementKg: 0 }),
+  // Pantorrilla
+  ex("elevacion-talones-maquina", "Elevación de talones en máquina", "pantorrilla", ["pantorrilla"], [], ["maquina"], "Pausa abajo y arriba en cada repetición.", "Estiramiento completo sin rebotar.", { compound: false, incrementKg: 5 }),
+  ex("elevacion-talones-mancuerna", "Elevación de talones con mancuerna", "pantorrilla", ["pantorrilla"], [], ["mancuernas"], "Apóyate ligero para equilibrarte, no para empujar.", "Sube a la punta y baja al estiramiento.", { compound: false, incrementKg: 2, loadLabel: "kg de la mancuerna" }),
+  ex("elevacion-talones-peso-corporal", "Elevación de talones peso corporal", "pantorrilla", ["pantorrilla"], [], ["peso_corporal"], "Un pie a la vez para progresar.", "Pausa en estiramiento y en la punta.", { compound: false, loadType: "peso_corporal" }),
+  // Core
+  ex("plancha", "Plancha", "core", ["core"], ["hombro", "glúteo"], ["peso_corporal"], "Aprieta glúteos y abdomen como si fueras a recibir un golpe.", "Series por tiempo manteniendo la línea del cuerpo.", { compound: false, loadType: "peso_corporal" }),
+  ex("dead-bug", "Dead bug", "core", ["core"], [], ["peso_corporal"], "Espalda baja pegada al suelo mientras mueves brazo y pierna contrarios.", "Solo hasta donde la espalda no se despegue.", { compound: false, loadType: "peso_corporal" }),
+  ex("crunch-polea", "Crunch en polea", "core", ["core"], [], ["polea"], "Flexiona la columna, no solo la cadera.", "Redondea arriba y estira controlado.", { compound: false, incrementKg: 2.5 }),
+  ex("elevacion-piernas", "Elevación de piernas colgado o en suelo", "core", ["core"], ["flexores de cadera"], ["peso_corporal"], "Pelvis se enrolla al final; sin balanceo.", "Sube hasta donde controles la pelvis.", { compound: false, loadType: "peso_corporal" }),
+  ex("pallof-banda", "Press Pallof con banda", "core", ["core"], ["hombro"], ["banda"], "Resiste la rotación al extender los brazos.", "Pausa con brazos extendidos sin girar.", { compound: false, incrementKg: 0 }),
+  // Brazos y hombro
+  ex("curl-barra", "Curl con barra", "biceps", ["bíceps"], ["antebrazo"], ["barra"], "Codos junto al torso todo el set.", "Estira casi completo y sube sin balanceo.", { compound: false, incrementKg: 2.5 }),
+  ex("curl-mancuernas", "Curl con mancuernas", "biceps", ["bíceps"], ["antebrazo"], ["mancuernas"], "Gira la muñeca al subir si es cómodo.", "Recorrido completo controlado.", { compound: false, incrementKg: 1 }),
+  ex("curl-polea", "Curl en polea", "biceps", ["bíceps"], ["antebrazo"], ["polea"], "Tensión constante: no descanses abajo.", "Pausa arriba sin mover los codos.", { compound: false, incrementKg: 1.25 }),
+  ex("curl-banda", "Curl con banda", "biceps", ["bíceps"], ["antebrazo"], ["banda"], "Pisa la banda y ajusta la tensión con la postura.", "Controla la bajada contra la banda.", { compound: false, incrementKg: 0 }),
+  ex("extension-triceps-polea", "Extensión de tríceps en polea", "triceps", ["tríceps"], [], ["polea"], "Codos pegados y quietos.", "Extiende completo y vuelve hasta estirar.", { compound: false, incrementKg: 1.25 }),
+  ex("press-cerrado-barra", "Press cerrado con barra", "triceps", ["tríceps"], ["pectoral", "hombro anterior"], ["barra"], "Agarre al ancho de hombros, codos cerca del torso.", "Baja al pecho bajo con control.", { incrementKg: 2.5 }),
+  ex("extension-triceps-mancuerna", "Extensión de tríceps con mancuerna", "triceps", ["tríceps"], [], ["mancuernas"], "Codo apuntando al frente o arriba, sin abrirse.", "Estiramiento cómodo detrás de la cabeza.", { compound: false, incrementKg: 1, loadLabel: "kg de la mancuerna" }),
+  ex("flexiones-diamante", "Flexiones diamante", "triceps", ["tríceps"], ["pectoral", "hombro anterior"], ["peso_corporal"], "Manos juntas bajo el pecho, codos cerca del cuerpo.", "Pecho hacia las manos sin hundir la cadera.", { loadType: "peso_corporal" }),
+  ex("elevaciones-laterales-mancuernas", "Elevaciones laterales con mancuernas", "hombro_lateral", ["hombro lateral"], ["trapecio"], ["mancuernas"], "Codos ligeramente flexionados y liderando.", "Hasta la altura del hombro, baja lento.", { compound: false, incrementKg: 1 }),
+  ex("elevaciones-laterales-polea", "Elevaciones laterales en polea", "hombro_lateral", ["hombro lateral"], ["trapecio"], ["polea"], "Polea baja cruzada por delante del cuerpo.", "Tensión desde abajo hasta el hombro.", { compound: false, incrementKg: 1.25 }),
+  ex("elevaciones-laterales-banda", "Elevaciones laterales con banda", "hombro_lateral", ["hombro lateral"], ["trapecio"], ["banda"], "Pisa la banda y sube sin encoger el cuello.", "Pausa breve arriba.", { compound: false, incrementKg: 0 }),
+  ex("pajaros-mancuernas", "Pájaros con mancuernas", "hombro_posterior", ["hombro posterior"], ["espalda media"], ["mancuernas"], "Torso inclinado y cuello relajado.", "Abre hasta la línea del torso sin impulso.", { compound: false, incrementKg: 1 }),
+  ex("face-pull-polea", "Face pull en polea", "hombro_posterior", ["hombro posterior"], ["espalda media", "trapecio"], ["polea"], "Cuerda hacia la cara con rotación externa al final.", "Pausa con codos altos.", { compound: false, incrementKg: 1.25 }),
+  ex("face-pull-banda", "Face pull con banda", "hombro_posterior", ["hombro posterior"], ["espalda media"], ["banda"], "Ancla a la altura de la cara.", "Termina con manos junto a las orejas.", { compound: false, incrementKg: 0 }),
+  // Potencia
+  ex("salto-vertical", "Salto vertical", "potencia", ["cuádriceps", "glúteo", "pantorrilla"], ["core"], ["peso_corporal"], "Contramovimiento rápido y aterrizaje suave con rodillas alineadas.", "Pocas repeticiones de calidad, descanso completo.", { loadType: "peso_corporal", powerSuitable: true }),
+  ex("swing-kettlebell", "Swing con kettlebell", "potencia", ["glúteo", "isquiosurales"], ["dorsal", "core"], ["kettlebell"], "Es bisagra explosiva, no sentadilla: la cadera empuja.", "La pesa flota por la cadera, brazos como cuerdas.", { incrementKg: 4, loadLabel: "kg de la kettlebell", powerSuitable: true }),
+  ex("lanzamiento-balon", "Lanzamiento de balón medicinal", "potencia", ["pectoral", "hombro", "core"], ["tríceps"], ["balon"], "Lanza contra pared firme o al suelo según variante, con intención máxima.", "Series cortas sin fatiga acumulada.", { incrementKg: 1, loadLabel: "kg del balón", powerSuitable: true }),
+];
+
+export const EXERCISE_CATALOG = Object.freeze(RAW_CATALOG.map((item) => Object.freeze({
+  ...item,
+  primaryMuscles: Object.freeze(item.primaryMuscles),
+  secondaryMuscles: Object.freeze(item.secondaryMuscles),
+  equipment: Object.freeze(item.equipment),
+  technique: Object.freeze(item.technique),
+  commonMistakes: Object.freeze(item.commonMistakes),
+  substitutions: Object.freeze(RAW_CATALOG
+    .filter((other) => other.pattern === item.pattern && other.id !== item.id)
+    .map((other) => other.id)),
+})));
+
+export function getExercise(id) {
+  return EXERCISE_CATALOG.find((item) => item.id === id) || null;
+}
+
+export function equipmentForSetup(setup) {
+  if (Array.isArray(setup?.equipment) && setup.equipment.length) {
+    return setup.equipment.filter((item) => EQUIPMENT[item]);
+  }
+  return [...(EQUIPMENT_PRESETS[setup?.preset]?.equipment || EQUIPMENT_PRESETS.peso_corporal.equipment)];
+}
+
+export function exerciseFitsEquipment(exercise, availableEquipment) {
+  const available = new Set(availableEquipment || []);
+  // Basta un aparato utilizable de la lista del ejercicio.
+  return exercise.equipment.some((item) => available.has(item));
+}
+
+export function filterCatalog({ setup, pattern, muscle } = {}) {
+  const available = equipmentForSetup(setup);
+  return EXERCISE_CATALOG.filter((item) =>
+    exerciseFitsEquipment(item, available) &&
+    (!pattern || item.pattern === pattern) &&
+    (!muscle || [...item.primaryMuscles, ...item.secondaryMuscles].includes(muscle)));
+}
+
+export function substitutionsFor(exerciseId, setup) {
+  const exercise = getExercise(exerciseId);
+  if (!exercise) return [];
+  const available = equipmentForSetup(setup);
+  return exercise.substitutions.map(getExercise).filter((item) => item && exerciseFitsEquipment(item, available));
+}
+
+// Prescripción por objetivo y nivel, traducida de las reglas citadas.
+export function prescribeExercise(exercise, { goal = "salud", level = "principiante" } = {}) {
+  const beginner = level === "principiante";
+  const advanced = level === "avanzado";
+  let sets, reps, rir, restSeconds, ruleIds;
+  if (goal === "fuerza") {
+    sets = exercise.compound ? 3 : 2;
+    reps = exercise.compound ? [3, 6] : [6, 10];
+    rir = [2, 3];
+    restSeconds = exercise.compound ? 180 : 120;
+    ruleIds = ["training-strength-load", "training-effort-rir", "training-rest"];
+  } else if (goal === "potencia") {
+    sets = 3;
+    reps = [3, 5];
+    rir = [3, 4];
+    restSeconds = 180;
+    ruleIds = ["training-progression", "training-rest", "training-rom"];
+  } else if (goal === "hipertrofia") {
+    sets = beginner ? 2 : advanced ? 4 : 3;
+    reps = exercise.compound ? [6, 12] : [10, 20];
+    rir = beginner ? [2, 3] : [1, 2];
+    restSeconds = exercise.compound ? 120 : 90;
+    ruleIds = ["training-hypertrophy-volume", "training-effort-rir", "training-rest"];
+  } else {
+    sets = 2;
+    reps = [8, 15];
+    rir = [2, 3];
+    restSeconds = 90;
+    ruleIds = ["training-frequency", "training-effort-rir", "training-rom"];
+  }
+  if (exercise.pattern === "core" && exercise.loadType === "peso_corporal") {
+    reps = [8, 15];
+  }
+  return Object.freeze({
+    exerciseId: exercise.id, goal, level, sets,
+    reps: Object.freeze(reps), rir: Object.freeze(rir), restSeconds,
+    ruleIds: Object.freeze(ruleIds),
+    rules: Object.freeze(ruleIds.map(explainRule).filter(Boolean)),
+  });
+}
+
+const SESSION_TEMPLATES = Object.freeze({
+  cuerpo_completo: Object.freeze({ label: "Cuerpo completo", patterns: ["sentadilla", "empuje_horizontal", "jalon_horizontal", "bisagra", "empuje_vertical", "core"] }),
+  empuje: Object.freeze({ label: "Empuje", patterns: ["empuje_horizontal", "empuje_vertical", "hombro_lateral", "triceps", "core"] }),
+  jalon: Object.freeze({ label: "Jalón", patterns: ["jalon_vertical", "jalon_horizontal", "hombro_posterior", "biceps", "core"] }),
+  pierna: Object.freeze({ label: "Pierna", patterns: ["sentadilla", "bisagra", "unilateral_pierna", "flexion_rodilla", "pantorrilla"] }),
+  torso: Object.freeze({ label: "Torso", patterns: ["empuje_horizontal", "jalon_horizontal", "empuje_vertical", "jalon_vertical", "biceps", "triceps"] }),
+  brazos_hombro: Object.freeze({ label: "Brazos y hombro", patterns: ["hombro_lateral", "biceps", "triceps", "hombro_posterior", "core"] }),
+  potencia: Object.freeze({ label: "Potencia", patterns: ["potencia", "sentadilla", "empuje_horizontal", "jalon_horizontal", "core"] }),
+});
+export const SESSION_FOCUSES = SESSION_TEMPLATES;
+
+export function buildTrainingSession({ setup = {}, focus = "cuerpo_completo", goal = "salud", level = "principiante", records = [], profileId = "owner" } = {}) {
+  const template = SESSION_TEMPLATES[focus] || SESSION_TEMPLATES.cuerpo_completo;
+  const available = equipmentForSetup(setup);
+  const used = new Set();
+  const items = [];
+  for (const pattern of template.patterns) {
+    const candidates = EXERCISE_CATALOG.filter((item) =>
+      item.pattern === pattern && !used.has(item.id) && exerciseFitsEquipment(item, available) &&
+      (goal !== "potencia" || pattern !== "potencia" || item.powerSuitable));
+    // En gimnasio se prefieren variantes con carga externa progresable;
+    // en casa, las que el equipo declarado sí permite.
+    const exercise = candidates.find((item) => item.loadType === "externa") || candidates[0];
+    if (!exercise) continue;
+    used.add(exercise.id);
+    const prescription = prescribeExercise(exercise, { goal, level });
+    items.push(Object.freeze({
+      exercise, prescription,
+      suggestion: suggestLoad(exercise, { records, profileId, prescription }),
+      substitutions: Object.freeze(substitutionsFor(exercise.id, setup).map((item) => item.id)),
+    }));
+  }
+  return Object.freeze({
+    focus, label: template.label, goal, level,
+    equipment: Object.freeze(available),
+    items: Object.freeze(items),
+    weeklyVolume: weeklyMuscleVolume({ records, profileId }),
+  });
+}
+
+function historySetsFor(exercise, records, profileId) {
+  const rows = [];
+  for (const record of records || []) {
+    if (record?.kind !== "ejercicio") continue;
+    if ((record.profileId || "owner") !== profileId) continue;
+    const at = Date.parse(record.createdAt);
+    if (!Number.isFinite(at)) continue;
+    const detailed = Array.isArray(record.data?.exerciseSets) ? record.data.exerciseSets : [];
+    for (const entry of detailed) {
+      if (entry.exerciseId !== exercise.id && entry.name !== exercise.name) continue;
+      const sets = (entry.sets || []).filter((set) =>
+        Number.isFinite(Number(set.reps)) && Number(set.reps) > 0);
+      if (sets.length) rows.push({ at, date: record.createdAt, sets });
+    }
+    if (!detailed.length && Array.isArray(record.data?.exercises)) {
+      for (const entry of record.data.exercises) {
+        if (entry.name !== exercise.name) continue;
+        const reps = Number(entry.reps);
+        const count = Number(entry.sets) || 1;
+        if (!Number.isFinite(reps) || reps <= 0) continue;
+        rows.push({
+          at, date: record.createdAt,
+          sets: Array.from({ length: count }, () => ({
+            load: entry.load == null ? null : Number(entry.load), reps, rir: null,
+          })),
+        });
+      }
+    }
+  }
+  return rows.sort((a, b) => a.at - b.at);
+}
+
+const roundToIncrement = (value, increment) =>
+  increment > 0 ? Math.max(increment, Math.round(value / increment) * increment) : Math.round(value * 2) / 2;
+
+// Peso sugerido por doble progresión declarada como heurística práctica:
+// primero repeticiones dentro del rango, después el incremento mínimo.
+export function suggestLoad(exercise, { records = [], profileId = "owner", prescription } = {}) {
+  const rx = prescription || prescribeExercise(exercise, {});
+  const history = historySetsFor(exercise, records, profileId);
+  const last = history.at(-1) || null;
+  if (!last) {
+    return Object.freeze({
+      status: "sin_historial", loadKg: null, targetReps: rx.reps[0],
+      message: exercise.loadType === "peso_corporal"
+        ? "Primera vez: busca el rango con la técnica limpia; si sobran repeticiones, usa una variante más difícil."
+        : "Primera vez: haz una serie de prueba ligera y sube hasta que el rango objetivo te deje el esfuerzo buscado. No inventamos un peso inicial.",
+      ruleIds: Object.freeze(["training-effort-rir", "training-progression"]),
+    });
+  }
+  const loads = last.sets.map((set) => Number(set.load)).filter((value) => Number.isFinite(value) && value > 0);
+  const reps = last.sets.map((set) => Number(set.reps));
+  const rirs = last.sets.map((set) => Number(set.rir)).filter((value) => Number.isFinite(value));
+  const minReps = Math.min(...reps);
+  const maxReps = Math.max(...reps);
+  if (exercise.loadType === "peso_corporal" || !loads.length) {
+    const progress = minReps >= rx.reps[1];
+    return Object.freeze({
+      status: progress ? "progresar_variante" : "sumar_repeticiones",
+      loadKg: null,
+      targetReps: progress ? rx.reps[0] : Math.min(rx.reps[1], maxReps + 1),
+      lastDate: last.date,
+      message: progress
+        ? "Completaste el techo del rango: pasa a una variante más difícil o añade carga externa si la tienes."
+        : "Mantén la variante y suma una repetición por serie si la técnica se conserva.",
+      ruleIds: Object.freeze(["training-progression", "training-effort-rir"]),
+    });
+  }
+  const lastLoad = Math.max(...loads);
+  const increment = exercise.incrementKg > 0 ? exercise.incrementKg : 2.5;
+  const hardestRir = rirs.length ? Math.min(...rirs) : null;
+  if (minReps >= rx.reps[1] && (hardestRir === null || hardestRir >= 1)) {
+    return Object.freeze({
+      status: "subir_carga",
+      loadKg: roundToIncrement(lastLoad + increment, increment),
+      targetReps: rx.reps[0], lastLoadKg: lastLoad, lastDate: last.date,
+      message: `Doble progresión: completaste ${rx.reps[1]} repeticiones en todas las series; sube el incremento mínimo (${increment} kg) y vuelve al piso del rango.`,
+      ruleIds: Object.freeze(["training-progression", "training-effort-rir"]),
+    });
+  }
+  if (maxReps < rx.reps[0] || hardestRir === 0) {
+    return Object.freeze({
+      status: "bajar_carga",
+      loadKg: roundToIncrement(lastLoad * 0.95, increment),
+      targetReps: rx.reps[0], lastLoadKg: lastLoad, lastDate: last.date,
+      message: "La última sesión quedó bajo el rango o al fallo: baja ~5 % para recuperar repeticiones con técnica.",
+      ruleIds: Object.freeze(["training-progression", "training-effort-rir"]),
+    });
+  }
+  return Object.freeze({
+    status: "mantener_carga",
+    loadKg: lastLoad,
+    targetReps: Math.min(rx.reps[1], maxReps + 1),
+    lastLoadKg: lastLoad, lastDate: last.date,
+    message: "Mantén la carga y busca una repetición más por serie dentro del rango.",
+    ruleIds: Object.freeze(["training-progression", "training-effort-rir"]),
+  });
+}
+
+// Volumen semanal efectivo por músculo: directo 1, indirecto 0.5
+// (cuantificación fraccionaria de Pelland 2025).
+export function weeklyMuscleVolume({ records = [], profileId = "owner", now = new Date(), plannedItems = [] } = {}) {
+  const end = now instanceof Date ? now.getTime() : Date.parse(now);
+  const start = (Number.isFinite(end) ? end : Date.now()) - 7 * 86400000;
+  const volume = {};
+  const add = (exercise, setCount) => {
+    if (!exercise || !(setCount > 0)) return;
+    for (const muscle of exercise.primaryMuscles) volume[muscle] = (volume[muscle] || 0) + setCount;
+    for (const muscle of exercise.secondaryMuscles) volume[muscle] = (volume[muscle] || 0) + setCount * 0.5;
+  };
+  for (const record of records || []) {
+    if (record?.kind !== "ejercicio" || (record.profileId || "owner") !== profileId) continue;
+    const at = Date.parse(record.createdAt);
+    if (!Number.isFinite(at) || at < start || at > end) continue;
+    const detailed = Array.isArray(record.data?.exerciseSets) ? record.data.exerciseSets : [];
+    if (detailed.length) {
+      for (const entry of detailed) {
+        add(getExercise(entry.exerciseId) || EXERCISE_CATALOG.find((item) => item.name === entry.name),
+          (entry.sets || []).filter((set) => Number(set.reps) > 0).length);
+      }
+    } else if (Array.isArray(record.data?.exercises)) {
+      for (const entry of record.data.exercises) {
+        add(EXERCISE_CATALOG.find((item) => item.name === entry.name), Number(entry.sets) || 0);
+      }
+    }
+  }
+  const planned = {};
+  for (const item of plannedItems) {
+    const exercise = item.exercise || getExercise(item.exerciseId);
+    const sets = item.prescription?.sets ?? item.sets ?? 0;
+    if (!exercise || !(sets > 0)) continue;
+    for (const muscle of exercise.primaryMuscles) planned[muscle] = (planned[muscle] || 0) + sets;
+    for (const muscle of exercise.secondaryMuscles) planned[muscle] = (planned[muscle] || 0) + sets * 0.5;
+  }
+  return Object.freeze({
+    recorded: Object.freeze(volume),
+    planned: Object.freeze(planned),
+    note: "Series efectivas de los últimos 7 días; indirectas cuentan 0.5. Referencia hipertrofia: 10+ por músculo y semana, con rendimientos decrecientes.",
+    ruleIds: Object.freeze(["training-hypertrophy-volume", "training-frequency"]),
+  });
+}

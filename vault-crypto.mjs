@@ -1,6 +1,14 @@
 /** NIÚMI vault cryptography v1.
  * Browser WebCrypto only. Password/recovery material never leaves the device.
  * The data-encryption key (DEK) is random; credentials only wrap the DEK.
+ *
+ * Rotation semantics (audited 2026-12-22): rotateVaultRecoveryKey() and
+ * changeVaultPassword() only re-wrap the SAME DEK. The old credential no
+ * longer opens the new descriptor, but an old credential combined with a
+ * copied old descriptor still recovers the DEK and therefore decrypts data
+ * written after the rotation. True DEK rotation (new DEK + re-encrypting
+ * every row, profile-key descriptor and device-unlock record) does not
+ * exist yet; do not present re-wrapping as revocation of a leaked DEK.
  */
 const VERSION = 1;
 const ITERATIONS = 310000;

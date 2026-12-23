@@ -68,7 +68,7 @@ assert.ok(planner.includes('water=hydration.count?hydration.totalMl:null'),
 //    exercise form submit) and the saved draft carries structured exercises.
 assert.match(app, /function bindGenerateRoutineDraft\(\)\{const button=\$\("#generateRoutineDraft"\);if\(!button\|\|button\.dataset\.bound\)return;button\.dataset\.bound="1";/,
   'Routine draft button must bind through a guarded binder');
-assert.ok(app.includes('if(key==="ejercicio"){loadExerciseInsights();loadExerciseRecoveryInsights();bindGenerateRoutineDraft();'),
+assert.ok(app.includes('if(key==="ejercicio"){loadTrainingToday();loadExerciseInsights();loadExerciseRecoveryInsights();bindGenerateRoutineDraft();'),
   'bindPage("ejercicio") must bind the routine draft button');
 assert.doesNotMatch(app, /\$\("#generateRoutineDraft"\)\?\.addEventListener/,
   'Routine draft button must not receive its listener inside the exercise submit');
@@ -116,7 +116,8 @@ const precacheModules = [
   'personalization-engine', 'shopping-receiving',
   'training-session-execution', 'usda-foundation-foods',
   'weekly-food-summary', 'weekly-menu-engine', 'weekly-training-agenda',
-  'wellbeing-orchestrator', 'wellbeing-trend-guidance', 'wellbeing-trends'
+  'wellbeing-orchestrator', 'wellbeing-trend-guidance', 'wellbeing-trends',
+  'scientific-library', 'scientific-ui'
 ];
 for (const name of precacheModules) {
   assert.ok(sw.includes(`"/${name}.mjs"`), `sw.js must precache ${name}.mjs`);
@@ -130,7 +131,7 @@ for (const entry of precached) {
   const relative = entry === '/' ? 'index.html' : entry.replace(/^\//, '');
   assert.ok(fs.existsSync(path.join(root, relative)), `Precached file must exist: ${entry}`);
 }
-assert.match(sw, /const CACHE="niumi-shell-v3\.3\.27-integral-modulos-cuentas";/,
+assert.match(sw, /const CACHE="niumi-shell-v3\.3\.(29|[3-9]\d)-/,
   'Service-worker cache version must be bumped for the new precache');
 assert.doesNotMatch(sw, /niumi-shell-v3\.3\.25-/, 'Old service-worker cache version must be gone');
 

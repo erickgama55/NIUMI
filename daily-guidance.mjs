@@ -123,8 +123,8 @@ export function buildDailySnapshot({records=[], nutritionTargets=null, waterGoal
   const calories=completeTotal(meals,"calories"),protein=completeTotal(meals,"protein");
   const waterRows=todays.filter(r=>r.kind==="hidratacion");
   const waterValues=waterRows.map(r=>n(r.data?.amount));
-  const waterMissing=waterValues.filter(v=>v===null).length;
-  const waterKnown=waterValues.filter(v=>v!==null).reduce((a,b)=>a+b,0);
+  const waterMissing=waterValues.filter(v=>v===null||v<=0).length;
+  const waterKnown=waterValues.filter(v=>v!==null&&v>0).reduce((a,b)=>a+b,0);
   const waterLogged=waterRows.length&&waterMissing===0?waterKnown:null;
   // Horas fuera de 0–24 son inválidas y no cuentan como registro reciente;
   // horas y calidad salen siempre del mismo registro (nunca se mezclan).
