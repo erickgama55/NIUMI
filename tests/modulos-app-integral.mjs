@@ -68,7 +68,7 @@ assert.ok(planner.includes('water=hydration.count?hydration.totalMl:null'),
 //    exercise form submit) and the saved draft carries structured exercises.
 assert.match(app, /function bindGenerateRoutineDraft\(\)\{const button=\$\("#generateRoutineDraft"\);if\(!button\|\|button\.dataset\.bound\)return;button\.dataset\.bound="1";/,
   'Routine draft button must bind through a guarded binder');
-assert.ok(app.includes('if(key==="ejercicio"){loadExerciseInsights();loadExerciseRecoveryInsights();bindGenerateRoutineDraft();'),
+assert.ok(app.includes('if(key==="ejercicio"){loadTrainingToday();loadExerciseInsights();loadExerciseRecoveryInsights();bindGenerateRoutineDraft();'),
   'bindPage("ejercicio") must bind the routine draft button');
 assert.doesNotMatch(app, /\$\("#generateRoutineDraft"\)\?\.addEventListener/,
   'Routine draft button must not receive its listener inside the exercise submit');
