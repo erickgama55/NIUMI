@@ -130,7 +130,7 @@ for (const entry of precached) {
   const relative = entry === '/' ? 'index.html' : entry.replace(/^\//, '');
   assert.ok(fs.existsSync(path.join(root, relative)), `Precached file must exist: ${entry}`);
 }
-assert.match(sw, /const CACHE="niumi-shell-v3\.3\.28-integral-interfaz-seccion5";/,
+assert.match(sw, /const CACHE="niumi-shell-v3\.3\.29-integral-poda-hubs";/,
   'Service-worker cache version must be bumped for the new precache');
 assert.doesNotMatch(sw, /niumi-shell-v3\.3\.25-/, 'Old service-worker cache version must be gone');
 
