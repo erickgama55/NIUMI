@@ -28,7 +28,9 @@ jobs:
             node --check "$file"
           done
       - name: Install isolated dependencies for emulator-backed tests
-        run: npm install --no-save --package-lock=false firebase@^12 @firebase/rules-unit-testing@^5 firebase-tools@^14
+        run: npm install --no-save --package-lock=false firebase@^12 @firebase/rules-unit-testing@^5 firebase-tools@^14 ip-address@10.7.6 fake-indexeddb@^6 playwright@^1.58.0
+      - name: Install Chromium for native IndexedDB tests
+        run: npx playwright install --with-deps chromium
       - name: Run automated tests
         run: |
           set -e
@@ -39,3 +41,5 @@ jobs:
             echo "Running $test"
             node "$test"
           done
+      - name: Run Firestore security rules in emulator
+        run: npx firebase emulators:exec --only firestore --project demo-niumi-family-vault "node tests/firebase-emulator-family-vault-transport.mjs"
