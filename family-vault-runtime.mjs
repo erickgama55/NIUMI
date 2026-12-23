@@ -366,6 +366,7 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
       const mappedDeletes=deletes.map(entry=>({store:physical(entry.store),id:entry.id}));
       if(mappedDeletes.some(entry=>typeof entry.id!=="string"||!entry.id)) throw new Error("ID de eliminación inválido.");
       if(purgeProfileId!==null&&!/^[A-Za-z0-9_-]{1,128}$/.test(purgeProfileId)) throw new Error("Perfil a purgar inválido.");
+      if(!Array.isArray(purgeClockKeys)||purgeClockKeys.length>40000||purgeClockKeys.some(key=>typeof key!=="string"||!/^clock:[0-9a-f]{64}$/.test(key))) throw new Error("Claves de reloj a purgar inválidas.");
       const names=[...new Set([...mappedPuts.map(x=>x.store),...mappedDeletes.map(x=>x.store),"vaultMeta",
         ...(purgeProfileId?["profileVaultInbox","profileVaultClocks"]:[])])];
       const tx=db.transaction(names,"readwrite"),done=transactionDone(tx);
