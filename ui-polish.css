@@ -277,3 +277,19 @@ input[type="number"],.data-table td{font-variant-numeric:tabular-nums}
 .training-rir-explainer{border:1px solid var(--card-border);border-radius:var(--card-radius);padding:14px 16px;margin:.7rem 0;background:var(--color-action-bg)}
 .training-rir-explainer>p{margin:0;font-size:var(--fs-body);line-height:1.5}
 .training-rir-scale{margin:.5rem 0;padding-left:1.2rem;line-height:1.6}
+
+/* Auditoría UX paso 4: barra móvil legible, contraste AA en ambos temas y
+   hueco inferior para que barra + botón flotante no tapen el contenido. */
+:root:not([data-theme="dark"]) .eyebrow{color:#2f6b45}
+:root[data-theme="dark"] .mobile-bar button{color:#a0b0a8}
+:root[data-theme="dark"] .mobile-bar button.active{color:#b9ef79}
+#content:focus{outline:none}
+#content:focus-visible{outline:3px solid #1f6f43;outline-offset:-3px}
+:root[data-theme="dark"] #content:focus-visible{outline-color:#b9ef79}
+@media(max-width:700px){
+  .mobile-bar button{font-size:11px;color:#43584d}
+  .mobile-bar button.active{color:#1f6f43}
+  :root[data-theme="dark"] .mobile-bar button{color:#a0b0a8}
+  :root[data-theme="dark"] .mobile-bar button.active{color:#b9ef79}
+  .content{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
+}
