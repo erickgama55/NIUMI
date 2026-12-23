@@ -118,6 +118,8 @@ export async function authenticateFamilyVaultInboxRows({profileId,rows,profileKe
 export const FAMILY_VAULT_INBOX_AUTHENTICATION=Object.freeze({
   version:1,
   authenticatesProfileEnvelope:true,
+  authenticatesInnerDomainPacket:true,
+  preferenceNamespaceBoundToProfile:true,
   validatesOperationIdentity:true,
   validatesCausalMetadata:true,
   persistsPlaintext:false,
