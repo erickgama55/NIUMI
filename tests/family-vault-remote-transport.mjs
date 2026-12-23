@@ -57,7 +57,7 @@ assert.deepEqual(
 
 // Epoch fencing: stale/future envelopes cannot be accepted as the active epoch.
 await assert.rejects(() => validateFamilyVaultRemoteEnvelope(remote.documentId, remote.data, "erick", { expectedEpoch: 2 }), /época/);
-await assert.rejects(() => createFamilyVaultRemoteEnvelope({ ...row, epoch: 0 }), /época/);
+await assert.rejects(() => createFamilyVaultRemoteEnvelope({ ...row, epoch: 0 }), /época/i);
 
 // Stable document identity makes retries target the same Firestore document.
 const retry = await createFamilyVaultRemoteEnvelope({ ...row, createdAt: row.createdAt });
