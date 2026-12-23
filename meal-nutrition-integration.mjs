@@ -76,3 +76,28 @@ export function attachMealNutritionCalculation(data = {}, calculation, { profile
     nutritionCalculation: calculation
   };
 }
+
+// Al invalidar un cálculo (descripción, ficha o gramos cambiaron), los totales
+// del formulario que provienen de ese cálculo dejan de ser válidos: se vacían
+// para que un recálculo fallido al guardar no los persista como si fueran
+// manuales. Un total editado a mano (distinto del calculado) se conserva,
+// igual que en attachMealNutritionCalculation los valores manuales mandan.
+export function clearStaleCalculatedTotals(values = {}, calculation) {
+  const next = { ...values };
+  if (!calculation?.totals) return next;
+  for (const key of MACROS) {
+    const current = number(next[key]);
+    const calculated = number(calculation.totals[key]);
+    if (key in next && current !== null && calculated !== null && Math.abs(current - calculated) <= 0.01) next[key] = "";
+  }
+  return next;
+}
+
+// Al abrir un registro para editarlo, el único cálculo pendiente válido es el
+// snapshot propio del registro, y solo si sigue vigente para su descripción y
+// perfil. El cálculo de otra comida que estuviera en el formulario/panel se
+// descarta: nunca debe aplicarse ni tener precedencia sobre este registro.
+export function pendingCalculationForEditedMeal(data = {}, { profileId } = {}) {
+  const calculation = data?.nutritionCalculation;
+  return isMealNutritionCalculationCurrent(calculation, { profileId, description: data?.food }) ? calculation : null;
+}
