@@ -87,6 +87,18 @@ await assert.rejects(
   /Secuencia numérica/
 );
 
+// The previous mainline schema v1 carried only a numeric epoch. It must never
+// be silently rewritten as the epoch-less compatibility envelope.
+await assert.rejects(
+  () => createFamilyVaultRemoteEnvelope({ ...row, epoch: 7 }),
+  /época numérica heredada/
+);
+await assert.rejects(
+  () => validateFamilyVaultRemoteEnvelope(remote.documentId,
+    { ...remote.data, epoch: 7 }, "erick"),
+  /campos no permitidos/
+);
+
 // Cross-profile reads, metadata substitution and path substitution fail closed.
 await assert.rejects(
   () => validateFamilyVaultRemoteEnvelope(remote.documentId, remote.data, "paty"),
