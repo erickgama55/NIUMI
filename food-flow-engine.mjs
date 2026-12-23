@@ -1,29 +1,55 @@
 // NIÚMI · conciliación del flujo de comidas: planificar no equivale a consumir.
 const numberOrNull = value => value !== null && value !== undefined && value !== "" && Number.isFinite(Number(value)) ? Number(value) : null;
+function isTodayRecord(record, current, day) {
+  const timestamp = Date.parse(record.createdAt || "");
+  if (!Number.isFinite(timestamp) || timestamp > current.getTime()) return false;
+  const date = new Date(timestamp);
+  const key = [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
+  return key === day;
+}
 export function selectDailyNutritionRecords(records = [], { profileId = null, now = new Date() } = {}) {
   const current = now instanceof Date ? now : new Date(now);
   if (!Number.isFinite(current.getTime())) return [];
   const day = [current.getFullYear(), String(current.getMonth() + 1).padStart(2, "0"), String(current.getDate()).padStart(2, "0")].join("-");
   const scoped = records.filter(record => {
     if (record?.kind !== "nutricion" || (profileId !== null && String(record.profileId || "owner") !== String(profileId || "owner"))) return false;
-    const timestamp = Date.parse(record.createdAt || "");
-    if (!Number.isFinite(timestamp) || timestamp > current.getTime()) return false;
-    const date = new Date(timestamp);
-    const key = [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
-    return key === day;
+    return isTodayRecord(record, current, day);
   });
+  // Solo se integran bebidas de hidratación con estimación explícita y completa.
+  // Se proyectan como registros nutricionales de solo lectura; nunca se guardan duplicados.
+  const beverages = records.filter(record => {
+    if (record?.kind !== "hidratacion" || (profileId !== null && String(record.profileId || "owner") !== String(profileId || "owner"))) return false;
+    const estimate = record.data?.nutritionEstimate;
+    return estimate?.status === "calculated"
+      && ["calories", "protein", "carbs", "fat"].every(key => numberOrNull(estimate[key]) !== null)
+      && isTodayRecord(record, current, day);
+  }).map(record => ({
+    ...record,
+    kind: "nutricion",
+    source: "hydration-sugar-estimate",
+    originalKind: "hidratacion",
+    data: {
+      calories: record.data.nutritionEstimate.calories,
+      protein: record.data.nutritionEstimate.protein,
+      carbs: record.data.nutritionEstimate.carbs,
+      fat: record.data.nutritionEstimate.fat,
+      notes: "Estimación de bebida basada en gramos de azúcar declarados por el usuario.",
+      hydrationRecordId: record.id
+    }
+  }));
   const seenPlans = new Set();
-  return scoped.filter(record => {
+  const uniqueMeals = scoped.filter(record => {
     const planId = String(record.data?.plannedMealId || record.data?.sourcePlanId || "").trim();
     if (!planId) return true;
     if (seenPlans.has(planId)) return false;
     seenPlans.add(planId);
     return true;
   });
+  return [...uniqueMeals, ...beverages];
 }
 export function isEstimatedNutritionRecord(record) {
   if (record?.kind !== "nutricion") return false;
-  return record.source === "smart-meals" || /estimaci[oó]n|estimad[oa]|aproximad[oa]/i.test(String(record.data?.notes || ""));
+  return record.source === "smart-meals" || record.source === "hydration-sugar-estimate" || /estimaci[oó]n|estimad[oa]|aproximad[oa]/i.test(String(record.data?.notes || ""));
 }
 export function summarizeDailyNutrition(records = [], options = {}) {
   const meals = selectDailyNutritionRecords(records, options);

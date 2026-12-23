@@ -51,3 +51,25 @@ test("estimated smart-meal nutrients remain visible but are not marked confirmed
   assert.equal(summary.totals.calories.confirmed, 1);
   assert.equal(summary.totals.calories.complete, false);
 });
+
+test("hydration sugar estimate contributes once to daily nutrition and stays marked estimated", () => {
+  const food = record("meal", "nutricion", new Date(2026, 11, 18, 8).toISOString(), { calories: 500, protein: 25, carbs: 40, fat: 15 });
+  const drink = record("water-sugar", "hidratacion", new Date(2026, 11, 18, 9).toISOString(), {
+    drink: "Agua de sabor", amount: "350", sweetening: "Con azúcar",
+    nutritionEstimate: { status: "calculated", calories: 72, carbs: 18, protein: 0, fat: 0, basis: "azúcar declarada por el usuario · 4 kcal/g" }
+  });
+  const summary = summarizeDailyNutrition([food, drink], { profileId: "owner", now });
+  assert.equal(summary.count, 2);
+  assert.equal(summary.totals.calories.value, 572);
+  assert.equal(summary.totals.calories.estimated, 1);
+  assert.equal(summary.totals.calories.confirmed, 1);
+  assert.equal(summary.totals.carbs.value, 58);
+  assert.equal(summary.meals.filter(item => item.originalKind === "hidratacion").length, 1);
+});
+test("hydration estimates without exact sugar grams or outside the day are excluded", () => {
+  const unknown = record("unknown-water", "hidratacion", new Date(2026, 11, 18, 9).toISOString(), { nutritionEstimate: { status: "needs_confirmation", calories: null } });
+  const old = record("old-water", "hidratacion", new Date(2026, 11, 17, 9).toISOString(), { nutritionEstimate: { status: "calculated", calories: 72, carbs: 18, protein: 0, fat: 0 } });
+  const summary = summarizeDailyNutrition([unknown, old], { profileId: "owner", now });
+  assert.equal(summary.count, 0);
+  assert.equal(summary.totals.calories, null);
+});
