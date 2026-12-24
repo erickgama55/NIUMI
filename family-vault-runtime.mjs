@@ -15,6 +15,7 @@ import { authenticateFamilyVaultInboxRows } from "./family-vault-inbox-authentic
 import { reserveFamilyVaultVectorClock, familyVaultClockKey } from "./family-vault-vector-clock-store.mjs";
 import { FamilyProfileKeyring, familyProfileDescriptorsFromState, addFamilyProfileWithDataKey } from "./family-profile-keyring.mjs";
 import { authenticateFamilyAdmin, authenticateFamilyProfile, renameFamilyProfile, rotateFamilyMasterPin, removeFamilyProfileFromState } from "./family-profiles.mjs";
+import { rewrapFamilyProfileDataKeyDescriptor } from "./family-profile-crypto.mjs";
 
 const META_CUTOVER = "familyVaultCutover";
 const META_ACTIVE = "familyVaultActive";
@@ -585,6 +586,62 @@ export class FamilyVaultRuntime {
       keyResolver:id=>this.keyring.getKey(id),canReadInternalPreference:()=>this.activeProfileId==="owner",
       deviceId:this.deviceId,clockResolver:(profileId,entityId,deviceId,observedClock)=>this.reserveMutationClock(profileId,entityId,deviceId,observedClock)});
     this.state="ready";
+  }
+
+  /**
+   * Performs a complete family-vault DEK rotation while the owner profile is
+   * unlocked. Every outer repository envelope and every profile-key wrapper
+   * is staged before one IndexedDB transaction replaces the namespace.
+   */
+  async rotateDataEncryptionKey({newFamilyVaultKey,newVaultDescriptor}={}) {
+    if(this.state!=="ready"||this.activeProfileId!=="owner"||!this.keyring||!this.repository) {
+      throw new Error("La rotación de la clave maestra requiere el perfil principal desbloqueado.");
+    }
+    if(!newFamilyVaultKey||!newVaultDescriptor||newVaultDescriptor.application!=="NIUMI-VAULT"||
+       newVaultDescriptor.cipher!=="AES-256-GCM"||newVaultDescriptor.version!==1) {
+      throw new Error("La nueva clave o el descriptor de bóveda no son válidos.");
+    }
+    const previousDescriptor=await readMeta(this.db,"descriptor");
+    if(!previousDescriptor||previousDescriptor.createdAt===newVaultDescriptor.createdAt) {
+      throw new Error("El descriptor nuevo debe identificar una DEK distinta.");
+    }
+    const accessItem=await this.repository.get("preferences","_familyAccessState");
+    const currentState=accessItem?.value;
+    if(!currentState||!Array.isArray(currentState.profiles)) {
+      throw new Error("No se pudo autenticar el manifiesto de perfiles para rotación.");
+    }
+    const currentDescriptors=familyProfileDescriptorsFromState(currentState);
+    const nextDescriptors={};
+    for(const [profileId,descriptor] of Object.entries(currentDescriptors)) {
+      nextDescriptors[profileId]=await rewrapFamilyProfileDataKeyDescriptor(
+        profileId,descriptor,this.familyVaultKey,newFamilyVaultKey);
+    }
+    const nextState={...currentState,
+      ownerDataKey:nextDescriptors.owner,
+      profiles:currentState.profiles.map(profile=>({...profile,dataKey:nextDescriptors[profile.id]}))};
+    if(!nextDescriptors.owner||currentState.profiles.some(profile=>!nextDescriptors[profile.id])) {
+      throw new Error("No se pudieron reenvolver todas las claves de perfil; rotación cancelada.");
+    }
+    const nextKeyring=new FamilyProfileKeyring({familyVaultKey:newFamilyVaultKey,descriptors:nextDescriptors});
+    await nextKeyring.unlockProfile("owner");
+    const nextAccessItem={...accessItem,value:nextState,updatedAt:new Date().toISOString()};
+    try {
+      const counts=await this.repository.rotateAll({
+        newKey:newFamilyVaultKey,newVaultDescriptor,
+        replacements:[{kind:"preferences",expected:accessItem,item:nextAccessItem}]
+      });
+      const previousKeyring=this.keyring;
+      previousKeyring.lock();
+      previousKeyring.familyVaultKey=null;
+      this.keyring=nextKeyring;
+      this.familyVaultKey=newFamilyVaultKey;
+      this.authenticatedInboxOps.clear();
+      return {rotated:true,profileId:"owner",counts};
+    } catch(error) {
+      nextKeyring.lock();
+      nextKeyring.familyVaultKey=null;
+      throw error;
+    }
   }
   /**
    * Atomically replace the active family namespace with a fully staged,
