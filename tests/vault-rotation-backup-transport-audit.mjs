@@ -332,3 +332,31 @@ assert.equal(pending.some(row => row.opId === guardedRow.opId), true,
 assert.equal(runtime.db.stores.get("profileVaultInbox").size, inboxBeforeBadMac,
   "unauthenticated remote history must not accept inbox packets");
 remoteDocs.set(localFingerprint, savedManifestDocument);
+
+
+/* A valid but newer remote epoch is authenticated, then rejected because
+ * local state has not been explicitly reconciled. No operation transport
+ * or inbox acceptance may happen against the ahead authority. */
+const remoteAheadManifest = await createFamilyVaultEpochManifest({
+  epochKeyMaterial, vaultId, epochSequence: 2,
+  previousEpochId: localManifest.epochId,
+  restoreFingerprint: "f".repeat(64), profileIds: ["owner"],
+  createdAt: "2026-12-23T01:00:00.000Z"
+});
+const remoteAheadFingerprint = await familyVaultEpochManifestFingerprint(remoteAheadManifest);
+const remoteDocsBeforeAhead = new Map(
+  [...remoteDocs].map(([id, value]) => [id, structuredClone(value)])
+);
+await remoteAdapter.publishEpochState(remoteAheadManifest, remoteAheadFingerprint);
+const inboxBeforeAhead = runtime.db.stores.get("profileVaultInbox").size;
+const pendingBeforeAhead = pending.map(row => row.opId);
+await assert.rejects(
+  () => coordinator.syncOnce(),
+  /no coincide exactamente con la época local autenticada/i
+);
+assert.deepEqual(pending.map(row => row.opId), pendingBeforeAhead,
+  "a valid remote-ahead epoch must not acknowledge or remove pending local operations");
+assert.equal(runtime.db.stores.get("profileVaultInbox").size, inboxBeforeAhead,
+  "a valid remote-ahead epoch must not accept inbox packets");
+remoteDocs.clear();
+for (const [id, value] of remoteDocsBeforeAhead) remoteDocs.set(id, value);
