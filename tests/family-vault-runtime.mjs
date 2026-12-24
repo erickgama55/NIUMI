@@ -785,7 +785,7 @@ assert.ok(db.stores.get("profileVaultClocks").has(ownerKeepClockId),
   "Profile purge must preserve another profile's causal clocks.");
 assert.ok(!db.stores.get("vaultMeta").has("familyVaultInboxCursor:"+purgeProfileId));
 assert.ok(db.stores.get("vaultMeta").has("familyVaultInboxCursor:owner"));
-const tombstones=await metaAdapter.readMeta("familyVaultProfileTombstones");
+const tombstones=db.stores.get("vaultMeta").get("familyVaultProfileTombstones")?.value||null;
 assert.deepEqual(tombstones.profiles.map(item=>item.profileId),[purgeProfileId],
   "A successful purge must persist a local anti-resurrection tombstone.");
 assert.ok(tombstones.profiles[0].removedAt);
