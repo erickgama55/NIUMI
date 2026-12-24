@@ -337,9 +337,11 @@ assert.deepEqual(await verifyFamilyVaultEpochChain([epoch2, epoch1], {
 await assert.rejects(() => verifyFamilyVaultEpochManifest({
   ...epoch2, keyVersion: 99
 }), /hash criptográfico/);
-await assert.rejects(() => verifyFamilyVaultEpochChain([epoch1, {
-  ...epoch2, prevManifestHash: "0".repeat(64)
-}], {
+const brokenLinkEpoch2 = await createFamilyVaultEpochManifest({
+  epoch: 2, prevEpoch: 1, prevManifestHash: "0".repeat(64),
+  keyVersion: 2, createdAt: "2026-12-23T00:00:00.000Z"
+});
+await assert.rejects(() => verifyFamilyVaultEpochChain([epoch1, brokenLinkEpoch2], {
   epoch: 2, status: "active", manifestHash: epoch2.manifestHash,
   prevManifestHash: epoch2.prevManifestHash
 }), /salto o enlace/);
