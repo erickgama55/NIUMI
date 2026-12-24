@@ -25,23 +25,38 @@ Hecho en main:
   de acceso local, no una clave de cifrado (una clave derivada de 6 dígitos
   sería forzable fuera de línea).
 
-Pendiente (limitación real, no cerrada por esta auditoría):
+Añadido en la rama de trabajo PR #253 (todavía borrador, no fusionado):
 
-- **No hay rotación de la DEK.** Rotar la clave de recuperación o cambiar la
-  contraseña solo re-envuelve la misma DEK. Quien haya copiado la credencial
-  anterior junto con una copia anterior del descriptor recupera la DEK y
-  descifra también los datos escritos después de la rotación (reproducido en
-  la auditoría). Lo mismo aplica al desbloqueo de dispositivo de 30 días:
-  sobrevive a la rotación porque sigue envolviendo la misma DEK.
-- **No hay rotación de claves de datos por perfil**
-  (`family-profile-crypto.mjs` crea, desbloquea, exporta e importa material,
-  pero no rota). Una clave de perfil filtrada no se puede revocar hoy.
-- Rotación verdadera = DEK/clave de perfil nuevas + re-cifrar atómicamente
-  registros, preferencias, outbox, inbox, descriptores de perfil y registro
-  de desbloqueo de dispositivo, con staging verificable y rollback. Es una
-  migración, no un cambio mínimo; queda como trabajo explícito posterior.
-  Mientras tanto, la UI ya no afirma que la clave anterior «dejó de ser
-  válida» sin matiz.
+- `rotateVaultDataEncryptionKey(vault, password)` genera una DEK y una
+  clave de recuperación nuevas; no reutiliza la DEK anterior.
+- `rewrapFamilyProfileDataKeyDescriptor` vuelve a envolver cada DEK de
+  perfil con la nueva DEK familiar. Las DEK individuales de perfil se
+  conservan; por tanto, esta operación revoca la DEK familiar anterior,
+  pero no rota una DEK de perfil que se hubiera filtrado.
+- `EncryptedVaultRepository.rotateAll` descifra y vuelve a cifrar cada fila
+  de records, preferences y outbox; comprueba la identidad y el snapshot.
+  El adaptador valida que la sustitución cubra exactamente todas las filas
+  y reemplaza los stores, el descriptor y elimina el desbloqueo de dispositivo
+  dentro de una única transacción IndexedDB.
+- `FamilyVaultRuntime.rotateDataEncryptionKey` coordina el reenvoltorio de
+  todos los descriptores de perfil y el reemplazo atómico. Se corrigió además
+  la restauración para que, tras promover el staging, el runtime vuelva a
+  abrir el namespace activo y no conserve un repositorio enlazado al staging.
+- CI #1571 pasó todas las pruebas automatizadas y las reglas Firestore en
+  emulador. La ruta de rotación sigue sin estar conectada a la UI ni a
+  `app.js`; no se ha habilitado en producción. La clave de perfil filtrada
+  aún requiere un protocolo separado de rotación de DEK individual.
+
+Limitaciones restantes:
+
+- Rotar la clave de recuperación o cambiar la contraseña por sí solos siguen
+  re-envolviendo la misma DEK. Quien conserve el descriptor anterior y la
+  credencial anterior conserva acceso a esa DEK; esos cambios no sustituyen
+  una rotación real de DEK.
+- La rotación de la DEK familiar es una operación explícita del runtime,
+  todavía no disponible desde la interfaz. No se debe afirmar que está
+  activada en producción ni ejecutarla sin una operación controlada y
+  autorizada.
 
 ## 12. Cifrado de respaldos por perfil
 
