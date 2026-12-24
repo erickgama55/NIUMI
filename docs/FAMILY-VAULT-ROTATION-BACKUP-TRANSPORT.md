@@ -266,3 +266,39 @@ incluye el campo `version` del nuevo cuerpo canónico y las reglas no exigen
 aún ese hash calculado. Conectarlo sin una migración coordinada rompería
 compatibilidad con manifiestos ya existentes. La publicación de manifiestos,
 el avance del ancla y el handoff siguen deshabilitados.
+
+
+## 16. Criterio de alcance para una aplicación familiar
+
+La auditoría anterior enumera controles que serían razonables en un sistema de
+alto riesgo, pero no todos son requisitos para NIÚMI. Para esta aplicación
+familiar se adopta el siguiente alcance proporcional:
+
+- Mantener el cifrado de datos familiares, la separación por perfil y la
+  autenticación de las operaciones antes de aplicarlas.
+- Mantener respaldos recuperables y transacciones locales atómicas para evitar
+  pérdida o mezcla de datos.
+- Mantener las operaciones remotas inmutables y validar que pertenezcan al
+  perfil y a la época activa mientras exista el transporte por épocas.
+- No implementar por ahora una cadena criptográfica histórica completa,
+  snapshots de handoff, una máquina de estados de migración ni re-cifrado
+  remoto de todo el historial. Su coste de desarrollo y mantenimiento no se
+  justifica mientras la sincronización siga apagada y no exista una necesidad
+  familiar concreta que lo requiera.
+- No convertir una rotación local de clave en una rotación remota implícita.
+  Si en el futuro se necesita cambiar de época, se elegirá una operación
+  explícita y sencilla, con copia de seguridad y recuperación probadas; si no
+  puede hacerse sin riesgo razonable, se bloqueará esa acción y se explicará
+  al usuario.
+
+El verificador canónico de manifiestos queda como experimento aislado, no como
+bloqueante del uso local de la bóveda ni como requisito para la primera versión
+de sincronización familiar. Antes de habilitar sync real bastará con validar
+los escenarios de uso previstos (dos dispositivos, reintento, cambio de perfil,
+conflicto y restauración) y revisar las reglas mínimas necesarias. No se
+publicarán reglas ni se activará sincronización remota como parte de este PR.
+
+Este criterio sustituye la lista de protocolo exhaustivo de la sección 15
+como hoja de ruta inmediata. Los puntos de auditoría permanecen documentados
+como riesgos conocidos, no como tareas obligatorias que deban implementarse
+ahora.
