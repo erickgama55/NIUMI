@@ -177,7 +177,7 @@ const physicalOpId = await (async () => {
 const outboxPacket = await encryptFamilyProfileValue("owner", "outbox", physicalOpId, operation, keys.get("owner"));
 const outboxRow = {
   opId: physicalOpId, profileId: "owner", kind: "family-outbox-v1",
-  epochId: localManifest.epochId,
+  epochId: "a".repeat(64),
   familyEncrypted: true, packet: outboxPacket, createdAt: operation.createdAt
 };
 const pending = [structuredClone(outboxRow)];
@@ -256,6 +256,8 @@ const localManifest = await createFamilyVaultEpochManifest({
   createdAt: "2026-12-22T00:00:00.000Z"
 });
 const localFingerprint = await familyVaultEpochManifestFingerprint(localManifest);
+outboxRow.epochId = localManifest.epochId;
+pending[0].epochId = localManifest.epochId;
 const runtime = {
   state: "ready", activeProfileId: "owner", base, db: fakeIndexedDb(),
   epochKeyMaterial, vaultId,
