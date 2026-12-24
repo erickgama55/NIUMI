@@ -158,11 +158,13 @@ const fp3 = await fingerprintOf(advanced);
 assert.deepEqual(await adapter.publishEpochState(advanced, fp3),
   { status: "published", transition: "advance", fingerprint: fp3 });
 assert.equal((await adapter.readEpochState()).manifest.epochId, advanced.epochId);
-const predecessor = await adapter.readEpochManifestByEpochId(genesis.epochId);
-assert.equal(predecessor.fingerprint, fp1);
-assert.equal(predecessor.manifest.epochId, genesis.epochId);
-assert.equal(await adapter.readEpochManifestByEpochId("f".repeat(64)), null);
-await assert.rejects(() => adapter.readEpochManifestByEpochId("invalid"), /Identidad de época/);
+const predecessors = await adapter.readEpochManifestsByEpochId(genesis.epochId);
+assert.deepEqual(predecessors.documents.map(item => item.fingerprint).sort(), [fp1, fp2].sort(),
+  "profile growth may legitimately retain multiple immutable manifests for one epoch identity");
+assert.equal(predecessors.documents.every(item => item.manifest.epochId === genesis.epochId), true);
+assert.equal(predecessors.nextCursor, null);
+assert.deepEqual((await adapter.readEpochManifestsByEpochId("f".repeat(64))).documents, []);
+await assert.rejects(() => adapter.readEpochManifestsByEpochId("invalid"), /Identidad de época/);
 const fork = remoteManifest({
   epochId: "8".repeat(64), epochSequence: 2, previousEpochId: genesis.epochId,
   profileIds: ["owner", "paty"]
