@@ -2,20 +2,24 @@ import assert from "node:assert/strict";
 import { applyFamilyVaultInbox, FAMILY_VAULT_INBOX_APPLY } from "../family-vault-inbox-apply.mjs";
 
 const recordUpsert = {
+  opId: "outbox:" + "a".repeat(64),
   inboxOpId: "outbox:" + "a".repeat(64),
   operation: { profileId: "owner", entity: "record", action: "upsert", id: "r/1",
     payload: { id: "owner::r%2F1", profileId: "owner", familyEncrypted: true } }
 };
 const preferenceUpsert = {
+  opId: "outbox:" + "b".repeat(64),
   inboxOpId: "outbox:" + "b".repeat(64),
   operation: { profileId: "owner", entity: "preference", action: "upsert",
     id: "profile:owner:theme", payload: { key: "profile:owner:theme", value: { packet: "opaque" } } }
 };
 const recordDelete = {
+  opId: "outbox:" + "c".repeat(64),
   inboxOpId: "outbox:" + "c".repeat(64),
   operation: { profileId: "owner", entity: "record", action: "delete", id: "old/id" }
 };
 const preferenceDelete = {
+  opId: "outbox:" + "d".repeat(64),
   inboxOpId: "outbox:" + "d".repeat(64),
   operation: { profileId: "owner", entity: "preference", action: "delete", id: "profile:owner:legacy" }
 };
