@@ -72,3 +72,37 @@ assert.ok(emptyWindow[7].fatigue.every(period=>period.average===null&&period.cou
 assert.ok(emptyWindow[90].sleepHours.every(period=>period.average===null&&period.count===0),"Empty long-range periods remain gaps.");
 const wrongProfileWindow=buildTrainingRecoveryInsights({records:trendRows.map(row=>({...row,profileId:"other"})),profileId:"a",now,windowDays:90}).historyByWindow;
 assert.equal(wrongProfileWindow[90].fatigue.reduce((sum,period)=>sum+period.count,0),0,"All time windows remain profile-isolated.");
+
+
+// Robustez: duplicados, fechas futuras, rangos inválidos y límites de frescura.
+const duplicateConcern = {id:"same-concern",profileId:"a",kind:"recuperacion",createdAt:"2026-12-18T09:00:00.000Z",data:{fatigue:9}};
+const dedupedConcern = buildTrainingRecoveryInsights({records:[duplicateConcern,{...duplicateConcern}],profileId:"a",now});
+assert.equal(dedupedConcern.recovery.entries28d,1,"A synchronized duplicate must count once.");
+assert.equal(dedupedConcern.status,"single_recent_signal","A duplicate must not become a repeated signal.");
+
+const futureAndInvalid = buildTrainingRecoveryInsights({records:[
+ {id:"future-sleep",profileId:"a",kind:"sueno",createdAt:"2026-12-19T08:00:00.000Z",data:{hours:3}},
+ {id:"invalid-sleep",profileId:"a",kind:"sueno",createdAt:"2026-12-18T08:00:00.000Z",data:{hours:25,quality:8}},
+ {id:"invalid-recovery",profileId:"a",kind:"recuperacion",createdAt:"2026-12-18T09:00:00.000Z",data:{fatigue:11,soreness:0,stress:12,recovery:6}}
+],profileId:"a",now});
+assert.equal(futureAndInvalid.recovery.sleepEntries28d,1,"Future records are excluded; an in-range record with invalid values remains a record.");
+assert.equal(futureAndInvalid.status,"no_repeated_signal","Out-of-range values must not create adverse signals.");
+assert.equal(futureAndInvalid.recovery.latestSleep.hours,null,"Invalid hours must remain unknown.");
+assert.equal(futureAndInvalid.recovery.latest.fatigue,null,"Invalid fatigue must remain unknown.");
+
+const exactlySixHours = buildTrainingRecoveryInsights({records:[
+ {id:"six-hours",profileId:"a",kind:"sueno",createdAt:"2026-12-18T08:00:00.000Z",data:{hours:6}}
+],profileId:"a",now});
+assert.equal(exactlySixHours.status,"no_repeated_signal","Exactly six hours is not below the configured short-sleep threshold.");
+
+const staleConcern = buildTrainingRecoveryInsights({records:[
+ {id:"stale-concern",profileId:"a",kind:"recuperacion",createdAt:"2026-12-16T23:59:59.999Z",data:{fatigue:9}}
+],profileId:"a",now});
+assert.equal(staleConcern.status,"no_repeated_signal","A concern older than 36 hours is not presented as a fresh warning.");
+
+const sevenDayBoundary = buildTrainingRecoveryInsights({records:[
+ {id:"outside-window",profileId:"a",kind:"recuperacion",createdAt:"2026-12-11T11:59:59.999Z",data:{fatigue:9}},
+ {id:"inside-window",profileId:"a",kind:"recuperacion",createdAt:"2026-12-11T12:00:00.000Z",data:{fatigue:8}}
+],profileId:"a",now,windowDays:7});
+assert.equal(sevenDayBoundary.recovery.entries28d,1,"The selected window excludes observations before its exact lower boundary.");
+assert.equal(sevenDayBoundary.recovery.signals7d.fatigue,1);
