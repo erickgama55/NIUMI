@@ -619,8 +619,8 @@ async function initWeeklyMenu(){
    const candidates=smartShoppingCandidates(gaps);
    const current=await allRecords(profileId);if(profileId!==activeProfileId)return;
    const reconciled=reconcileShoppingItems(current,candidates,originKey,profileId);
-   for(const update of reconciled.updates){if(profileId!==activeProfileId)return;await saveRecord({...update.record,data:update.data,updatedAt:now},profileId);}
-   for(const data of reconciled.additions){if(profileId!==activeProfileId)return;await saveRecord({id:crypto.randomUUID?crypto.randomUUID():String(Date.now()+Math.random()),kind:"listaCompras",profileId,data,createdAt:now,updatedAt:now,source:"weekly-menu"},profileId);}
+   for(const update of reconciled.updates){if(profileId!==activeProfileId)return;await saveRecord({...update.record,data:update.data,updatedAt:now},profileId);if(!isCurrentProfile())return;}
+   for(const data of reconciled.additions){if(profileId!==activeProfileId)return;await saveRecord({id:crypto.randomUUID?crypto.randomUUID():String(Date.now()+Math.random()),kind:"listaCompras",profileId,data,createdAt:now,updatedAt:now,source:"weekly-menu"},profileId);if(!isCurrentProfile())return;}
    const changed=reconciled.additions.length+reconciled.updates.length;
    toast(changed?"Lista de compras sincronizada: "+reconciled.additions.length+" nuevos y "+reconciled.updates.length+" cantidades actualizadas. "+reconciled.preserved.length+" ya comprados/no disponibles se conservaron.":measured.length?"La lista ya estaba sincronizada; no se duplicaron artículos.":"No hay faltantes medibles; revisa las equivalencias pendientes.");
   }finally{weeklyShoppingSyncInProgress=false;}
@@ -691,7 +691,7 @@ async function initWeeklyMenu(){
   addingManualPlan=true;const addButton=$("#menuAdd");if(addButton)addButton.disabled=true;
   try{
    const now=new Date().toISOString(),current=await allRecords(profileId);if(!isCurrentProfile())return;const candidate={kind:"plansemanal",profileId,data:{day:$("#menuDay").value,meal:$("#menuMeal").value,dish:recipe.data.name,recipeId:recipe.id,recipeSnapshot:{...recipe.data},nutritionSnapshot:buildPlannedNutritionSnapshot(recipe,servings),servings,weekOf:date?.value||localDateKey(new Date())}};
-   const filtered=filterDuplicateWeeklyPlans(current,[candidate],activeProfileId);
+   const filtered=filterDuplicateWeeklyPlans(current,[candidate],profileId);
    if(!filtered.accepted.length){toast("Esta receta ya está agregada en ese día y comida de la semana.");return;}
    if(!isCurrentProfile())return;await saveRecord({id:crypto.randomUUID?crypto.randomUUID():String(Date.now()),...candidate,createdAt:now,updatedAt:now,source:"local"},profileId);if(!isCurrentProfile())return;
    await renderBoard();if(!isCurrentProfile())return;loadHistory("plansemanal");toast("Comida agregada al menú.");
@@ -720,7 +720,7 @@ async function initWeeklyMenu(){
      servings:$("#weeklyMenuBoard [data-menu-edit-servings]")?.value
     },recipe);
     if(!updated){toast("Revisa el día, tipo de comida y porciones (1–30).");return;}
-    const collision=filterDuplicateWeeklyPlans(current.filter(r=>r.id!==planId),[updated],activeProfileId);
+    const collision=filterDuplicateWeeklyPlans(current.filter(r=>r.id!==planId),[updated],profileId);
     if(!collision.accepted.length){toast("Ya existe esa misma receta en el día y comida seleccionados.");return;}
     if(!isCurrentProfile())return;await saveRecord({...updated,profileId,updatedAt:new Date().toISOString()},profileId);if(!isCurrentProfile())return;
     editingPlanId=null;toast("Comida planeada actualizada. Se conservaron sus datos originales.");await renderBoard();if(!isCurrentProfile())return;loadHistory("plansemanal");
@@ -738,7 +738,7 @@ async function initWeeklyMenu(){
     const planned=plan.data||{};
     const existingConsumption=findPlannedMealConsumption(current,planId);
     if(existingConsumption){
-     if(!planned.nutritionRecordId||!planned.completedAt)if(!isCurrentProfile())return;await saveRecord({...plan,profileId,data:{...planned,completedAt:existingConsumption.createdAt||new Date().toISOString(),nutritionRecordId:existingConsumption.id,status:"completed"},updatedAt:new Date().toISOString()},profileId);if(!isCurrentProfile())return;
+     if(!planned.nutritionRecordId||!planned.completedAt){if(!isCurrentProfile())return;await saveRecord({...plan,profileId,data:{...planned,completedAt:existingConsumption.createdAt||new Date().toISOString(),nutritionRecordId:existingConsumption.id,status:"completed"},updatedAt:new Date().toISOString()},profileId);if(!isCurrentProfile())return;}
      toast("El consumo ya existía; se recuperó el vínculo sin duplicarlo.");await renderBoard();loadHistory("nutricion");loadHistory("plansemanal");refreshDashboard();return;
     }
     // Legacy completion flags are not proof of consumption. If no linked nutrition record exists, allow the user to register it now.
@@ -779,7 +779,7 @@ async function initWeeklyMenu(){
    const candidates=recipe.data.ingredients.map(ing=>{const resolved=resolveRecipeIngredientGrams(ing,equivalences),grams=resolved.ok?resolved.grams*factor:null;return {item:ing.name,category:"Otro",quantity:grams!==null?Number(grams.toFixed(2))+" g":"Cantidad por definir",status:"Pendiente",priority:"Media",fromRecipe:recipe.data.name,...(resolved.ok&&resolved.method==="user-confirmed"?{equivalenceId:resolved.equivalenceId,quantityResolution:"equivalencia confirmada"}:{})};});
    const reconciled=reconcileShoppingItems(records,candidates,originKey,profileId);
    for(const update of reconciled.updates){if(profileId!==activeProfileId)return;await saveRecord({...update.record,data:update.data,updatedAt:now},profileId);}
-   for(const data of reconciled.additions){if(profileId!==activeProfileId)return;await saveRecord({id:crypto.randomUUID?crypto.randomUUID():String(Date.now()+Math.random()),kind:"listaCompras",profileId,data,createdAt:now,updatedAt:now,source:"recipe-to-shopping"},profileId);}
+   for(const data of reconciled.additions){if(profileId!==activeProfileId)return;await saveRecord({id:crypto.randomUUID?crypto.randomUUID():String(Date.now()+Math.random()),kind:"listaCompras",profileId,data,createdAt:now,updatedAt:now,source:"recipe-to-shopping"},profileId);if(!isCurrentProfile())return;}
    $("#shoppingFeedback").textContent="Lista de "+recipe.data.name+": "+reconciled.additions.length+" ingredientes nuevos, "+reconciled.updates.length+" cantidades actualizadas y "+reconciled.preserved.length+" artículos comprados/no disponibles protegidos.";toast("Lista de compras sincronizada.");
   }catch(error){console.error("NIÚMI: no se pudo sincronizar la lista desde la receta",error);toast("No se pudo sincronizar la lista. Tus registros anteriores se conservaron.");}
   finally{recipeShoppingSyncInProgress=false;if(button)button.disabled=false;}
