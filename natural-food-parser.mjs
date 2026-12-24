@@ -231,7 +231,7 @@ function parseBeverage(text) {
   const beverageKinds = [soda, juice, plainWater, mineralWater, flavoredWater].filter(Boolean).length;
   // Contar menciones positivas, no solo tipos distintos: «agua natural y otro vaso de agua natural»
   // también requiere separar registros, aunque ambas bebidas sean del mismo tipo.
-  const beverageMentionPattern = /\\b(?:refresco|jugo|agua\\s+(?:natural|mineral)|agua\\s+(?:fresca\\s+)?de\\s+(?:maracuya|jamaica|horchata|limon|sabor)|agua)\\b/g;
+  const beverageMentionPattern = /\b(?:refresco|jugo|agua\s+(?:natural|mineral)|agua\s+(?:fresca\s+)?de\s+(?:maracuya|jamaica|horchata|limon|sabor)|agua)\b/g;
   const beverageMentions = [...text.matchAll(beverageMentionPattern)]
     .filter(match => !isNegated(text, match.index)).length;
 
