@@ -301,3 +301,34 @@ assert.equal(remoteDocs.size, docsBefore);
 assert.ok(!JSON.stringify([...remoteDocs.values()]).includes("secreto-owner-audit"));
 
 console.log("NIÚMI vault rotation / per-profile backup / disabled encrypted transport audit: PASS");
+
+
+// --- 14. Remote epoch authority is fail-closed before operation transport ---
+const guardedRow = {
+  ...structuredClone(outboxRow),
+  opId: `outbox:${"c".repeat(64)}`,
+  createdAt: "2026-12-23T00:00:00.000Z"
+};
+pending.push(guardedRow);
+const inboxBeforeMissingHead = runtime.db.stores.get("profileVaultInbox").size;
+const savedHead = structuredClone(remoteDocs.get("current"));
+remoteDocs.delete("current");
+await assert.rejects(() => coordinator.syncOnce(), /No existe autoridad de época remota/);
+assert.equal(pending.some(row => row.opId === guardedRow.opId), true,
+  "missing remote head must not acknowledge or remove outbox rows");
+assert.equal(runtime.db.stores.get("profileVaultInbox").size, inboxBeforeMissingHead,
+  "missing remote head must not accept inbox packets");
+remoteDocs.set("current", savedHead);
+
+// A tampered historical authenticator must stop before transport as well.
+const savedManifestDocument = structuredClone(remoteDocs.get(localFingerprint));
+const tamperedManifestDocument = structuredClone(savedManifestDocument);
+tamperedManifestDocument.manifest.authenticator = "0".repeat(64);
+remoteDocs.set(localFingerprint, tamperedManifestDocument);
+const inboxBeforeBadMac = runtime.db.stores.get("profileVaultInbox").size;
+await assert.rejects(() => coordinator.syncOnce(), /huella|autenticar|manifiesto/i);
+assert.equal(pending.some(row => row.opId === guardedRow.opId), true,
+  "unauthenticated remote history must not acknowledge outbox rows");
+assert.equal(runtime.db.stores.get("profileVaultInbox").size, inboxBeforeBadMac,
+  "unauthenticated remote history must not accept inbox packets");
+remoteDocs.set(localFingerprint, savedManifestDocument);
