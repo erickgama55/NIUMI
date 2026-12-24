@@ -1,47 +1,43 @@
 /**
  * NIÚMI family-vault encrypted transport coordinator (DISABLED by default).
  *
- * This is the concrete wiring between the already-existing pieces:
- *   FamilyVaultRuntime.base (profile-encrypted outbox rows)
- *     -> createFamilyVaultSyncLocalAdapter (IndexedDB inbox + cursor)
- *     -> syncFamilyVaultOnce (opaque envelopes, immutable create-if-absent)
- *     -> createFirestoreFamilyVaultRemoteAdapter (users/{uid}/
- *        familyVaultProfiles/{profileId}/operations/{documentId})
- *
- * It is deliberately NOT imported by app.js and `enabled` defaults to false:
- * with the flag off, syncOnce() returns without touching the runtime, the
- * Firestore SDK or the network. Nothing here activates production sync.
- *
- * Transport only: downloaded packets land in the local inbox. Applying them
- * to domain data (authenticateInboxRows + causal conflict decision +
- * commitInboxMutation) is a separate stage that is not wired yet, even
- * though the causal frontier (#196+#199) is now in main. Do not enable
- * this in the app until that apply stage and the Firestore rules
- * deployment are decided explicitly; see
- * docs/FAMILY-VAULT-ROTATION-BACKUP-TRANSPORT.md.
+ * Remote epoch history is authenticated before any operation transport. A
+ * missing, stale, ahead, forked or unauthenticated remote authority blocks
+ * sync; this coordinator never publishes or reconciles epochs automatically.
+ * Downloaded packets remain unapplied until the separate domain-apply stage
+ * and production rules deployment are explicitly approved.
  */
 import { createFamilyVaultSyncLocalAdapter } from "./family-vault-sync-local-adapter.mjs";
 import { createFirestoreFamilyVaultRemoteAdapter } from "./firestore-family-vault-remote-adapter.mjs";
+import { verifyFamilyVaultRemoteEpochHistory } from "./family-vault-epoch-remote-history.mjs";
 import { syncFamilyVaultOnce } from "./family-vault-sync-engine.mjs";
 
 export const FAMILY_VAULT_SYNC_COORDINATOR = Object.freeze({
-  version: 1,
+  version: 2,
   enabled: false,
   appIntegrationEnabled: false,
   domainApplyIncluded: false,
+  remoteEpochHistoryRequired: true,
+  automaticEpochPublication: false,
   transport: "opaque-encrypted-outbox",
   productionSyncActivated: false
 });
 
-/**
- * runtime: an unlocked FamilyVaultRuntime (state "ready", activeProfileId,
- *          base, db). Only the active profile is ever synced.
- * firestoreDb / uid / sdk: injected Firebase modular Firestore pieces. The
- *          SDK must provide collection, doc, runTransaction, query, orderBy,
- *          startAfter, limit, getDocs and documentId (app.js does not
- *          destructure all of these yet, which is part of the remaining
- *          app-integration work).
- */
+function assertSameAuthenticatedEpoch(localEpoch, remoteState, history) {
+  const remoteFingerprint = remoteState?.head?.manifestFingerprint;
+  if (!history?.verified || !remoteFingerprint ||
+      history.currentEpochId !== localEpoch.manifest.epochId ||
+      history.currentEpochSequence !== localEpoch.manifest.epochSequence ||
+      remoteFingerprint !== localEpoch.fingerprint) {
+    throw new Error("La autoridad remota no coincide exactamente con la época local autenticada; se requiere reconciliación explícita antes de sincronizar.");
+  }
+  if (remoteState.manifest?.vaultId !== localEpoch.manifest.vaultId ||
+      remoteState.manifest?.epochId !== localEpoch.manifest.epochId ||
+      remoteState.manifest?.epochSequence !== localEpoch.manifest.epochSequence) {
+    throw new Error("La identidad o secuencia del manifiesto remoto cambió durante la verificación.");
+  }
+}
+
 export function createFamilyVaultSyncCoordinator({
   enabled = false,
   runtime = null,
@@ -55,12 +51,8 @@ export function createFamilyVaultSyncCoordinator({
     enabled: isEnabled,
     async syncOnce() {
       if (!isEnabled) {
-        // Fail closed and side-effect free: no runtime, SDK or network use.
         return Object.freeze({
-          status: "disabled",
-          uploaded: 0,
-          downloaded: 0,
-          applied: 0,
+          status: "disabled", uploaded: 0, downloaded: 0, applied: 0,
           productionSyncActivated: false
         });
       }
@@ -74,10 +66,35 @@ export function createFamilyVaultSyncCoordinator({
       if (typeof runtime.getAuthenticatedEpochForSync !== "function") {
         throw new Error("El runtime no expone una época autenticada; sincronización bloqueada.");
       }
+      if (!runtime.epochKeyMaterial || !runtime.vaultId) {
+        throw new Error("Falta la capacidad criptográfica local para autenticar la historia remota.");
+      }
+
+      // Re-authenticate local state, then authenticate the complete remote
+      // predecessor chain before listPage/createIfAbsent can touch operations.
       const activeEpoch = await runtime.getAuthenticatedEpochForSync();
       if (!activeEpoch?.manifest?.epochId || !activeEpoch?.fingerprint) {
-        throw new Error("No se pudo autenticar la época activa; sincronización bloqueada.");
+        throw new Error("No se pudo autenticar la época local; sincronización bloqueada.");
       }
+      const remoteState = await remote.readEpochState();
+      if (!remoteState) {
+        throw new Error("No existe autoridad de época remota. La publicación inicial requiere un flujo explícito; sincronización bloqueada.");
+      }
+      const history = await verifyFamilyVaultRemoteEpochHistory({
+        remote, epochState: remoteState,
+        epochKeyMaterial: runtime.epochKeyMaterial,
+        expectedVaultId: runtime.vaultId
+      });
+      assertSameAuthenticatedEpoch(activeEpoch, remoteState, history);
+
+      // Re-check the local authority after network history verification so a
+      // concurrent restore/profile change cannot authorize a stale snapshot.
+      const confirmedBeforeTransport = await runtime.getAuthenticatedEpochForSync();
+      if (confirmedBeforeTransport.fingerprint !== activeEpoch.fingerprint ||
+          runtime.state !== "ready" || runtime.activeProfileId !== profileId) {
+        throw new Error("El perfil o la época local cambió durante la verificación remota; sincronización bloqueada.");
+      }
+
       const result = await syncFamilyVaultOnce({ profileId, local, remote, limit, activeEpoch });
       if (runtime.state !== "ready" || runtime.activeProfileId !== profileId) {
         throw new Error("El perfil activo cambió durante la sincronización.");
