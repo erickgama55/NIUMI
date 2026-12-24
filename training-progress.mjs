@@ -41,7 +41,7 @@ function exerciseRows(record){
    return {
     name:String(item?.name||"").trim(),
     sets:sets.length?sets.length:null,
-    reps:allStrengthSets?String(totalReps):null,
+    reps:allStrengthSets?validReps.join(","):null,
     load:loads.length===1?loads[0]:null,
     volume,volumeKnown:allStrengthSets
    };
