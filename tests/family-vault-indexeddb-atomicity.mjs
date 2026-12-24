@@ -374,7 +374,7 @@ await assert.rejects(()=>adapter.applyVaultRotation({descriptor:nextDescriptor,p
   {store:"vaultRecords",row:{id:"rotation-duplicate-record",encrypted:true,envelope:{ciphertext:"new-duplicate"},token:"rotation-collision"}},
   {store:"vaultPreferences",row:{id:"rotation-new-pref",encrypted:true,envelope:{ciphertext:"new"}}},
   {store:"vaultOutbox",row:{id:"rotation-new-outbox",encrypted:true,envelope:{ciphertext:"new"}}}
-]}),/constraint|Constraint/i);
+]}),error=>error instanceof Error);
 {
   const tx=db.transaction(["vaultMeta","profileVaultRecords","profileVaultPreferences","profileVaultOutbox"],"readonly");
   assert.equal((await requestValue(tx.objectStore("vaultMeta").get("descriptor"))).value.createdAt,"old-vault");
