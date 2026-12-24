@@ -109,8 +109,11 @@ function localFor(runtime) {
   const inbox=runtime.getInboxAdapter(),uploaded=new Set();
   return {
     async listPending(profileId,limit) {
+      // This isolated fixture starts at the protocol's first vault epoch.
+      // Production rows must carry their authenticated, persisted epoch.
       return (await runtime.base.allOutbox())
-        .filter(row=>row.profileId===profileId&&!uploaded.has(profileId+"::"+row.opId)).slice(0,limit);
+        .filter(row=>row.profileId===profileId&&!uploaded.has(profileId+"::"+row.opId))
+        .slice(0,limit).map(row=>({...row,epoch:1}));
     },
     async markUploaded(profileId,opId) {uploaded.add(profileId+"::"+opId);},
     async getCursor(profileId) {return inbox.getInboxCursor(profileId);},
