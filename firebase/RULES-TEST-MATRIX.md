@@ -66,3 +66,19 @@ Las reglas de usuario se limitan intencionalmente a `records`, `preferences` y `
 | Cualquier usuario | Publicar email, UID, nombre real o campos extra en alias público | Denegado por esquema estricto |
 
 El documento público `rankAliases/{aliasKey}` no contiene UID, correo ni identificador de perfil. La relación de propiedad queda en `users/{uid}/rankProfiles/{profileId}`, accesible solo al UID autenticado. La reserva, publicación y cambio de alias deben ejecutarse como una única transacción Firestore. La puntuación competitiva todavía no se escribe en esta colección ni se confía al cliente.
+
+## Family Vault — época numérica y ancla remota
+
+| Actor | Operación | Resultado esperado |
+|---|---|---|
+| Miembro verificado y activo, sin ancla | Crear operación opaca | Denegado |
+| Miembro verificado y activo | Crear ancla inicial sin manifiesto en el mismo batch | Denegado |
+| Miembro verificado y activo | Crear manifiesto de génesis y ancla en el mismo batch, enlazando hash y época | Permitido |
+| Miembro verificado y activo | Crear operación cuya época coincide con el ancla activa | Permitido |
+| Miembro verificado y activo | Crear operación con época anterior o futura | Denegado |
+| Miembro verificado y activo | Avanzar ancla exactamente una época junto con su manifiesto inmutable | Permitido |
+| Miembro verificado y activo | Saltar épocas o romper la cadena de hashes | Denegado |
+| Miembro de otro UID o usuario anónimo | Leer o escribir operaciones/anclas ajenas | Denegado |
+| Cualquier miembro | Actualizar o eliminar una operación ya creada | Denegado |
+
+La publicación inicial del manifiesto y del ancla, así como cada avance, deben ocurrir en un mismo batch; las reglas enlazan el hash y el número de época del ancla con el manifiesto inmutable mediante `getAfter()`. El transporte local exige una época positiva y puede validar el sobre contra `expectedEpoch`. Estas reglas siguen siendo candidatas: no desplegar a producción ni habilitar el coordinador de sincronización.
