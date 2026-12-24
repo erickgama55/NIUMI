@@ -28,7 +28,7 @@ const runtime = {
   activeProfileId: "owner",
   getInboxAdapter() {
     return {
-      async listInbox(profileId, limit) {
+      async listPendingInbox(profileId, limit) {
         assert.equal(profileId, "owner");
         assert.equal(limit, 50);
         return rows;
@@ -77,7 +77,7 @@ await assert.rejects(() => applyFamilyVaultInbox({ runtime, limit: 101 }), /entr
 let authenticated = false;
 const processedRuntime = {
   state: "ready", activeProfileId: "owner",
-  getInboxAdapter: () => ({ listInbox: async () => [{ status: "conflict" }] }),
+  getInboxAdapter: () => ({ listPendingInbox: async () => [] }),
   authenticateInboxRows: async () => { authenticated = true; return []; }
 };
 const processed = await applyFamilyVaultInbox({ runtime: processedRuntime });
@@ -87,7 +87,7 @@ assert.equal(authenticated, false);
 
 const wrongProfileRuntime = {
   state: "ready", activeProfileId: "owner",
-  getInboxAdapter: () => ({ listInbox: async () => [recordUpsert] }),
+  getInboxAdapter: () => ({ listPendingInbox: async () => [recordUpsert] }),
   authenticateInboxRows: async () => [{ ...recordUpsert, operation: { ...recordUpsert.operation, profileId: "paty" } }]
 };
 await assert.rejects(() => applyFamilyVaultInbox({ runtime: wrongProfileRuntime }), /otro perfil/);
@@ -97,7 +97,7 @@ const failingRuntime = {
   ...runtime,
   getInboxAdapter() {
     return {
-      listInbox: async () => [recordUpsert, preferenceUpsert],
+      listPendingInbox: async () => [recordUpsert, preferenceUpsert],
       commitInboxMutation: async () => {
         if (firstCommit) { firstCommit = false; throw new Error("injected atomic commit failure"); }
         return { status: "applied" };
