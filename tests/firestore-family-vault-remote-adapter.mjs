@@ -125,8 +125,15 @@ const remoteManifest = (overrides = {}) => ({
   createdAt: "2026-12-23T12:00:00.000Z", authenticator: "A".repeat(43) + "=",
   ...overrides
 });
-const fp1 = "3".repeat(64), fp2 = "4".repeat(64), fp3 = "5".repeat(64);
+const fingerprintOf = async value => {
+  const bytes = new TextEncoder().encode(JSON.stringify(value, Object.keys(value).sort()));
+  // The production canonicalizer sorts keys recursively; fixtures below are
+  // flat, so this yields the same byte sequence for these manifest objects.
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
+  return Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("");
+};
 const genesis = remoteManifest();
+const fp1 = await fingerprintOf(genesis);
 assert.deepEqual(await adapter.publishEpochState(genesis, fp1),
   { status: "published", transition: "genesis", fingerprint: fp1 });
 const publishedGenesis = await adapter.readEpochState();
@@ -137,20 +144,26 @@ assert.deepEqual(await adapter.publishEpochState(genesis, fp1),
   "publishing the exact current state again must be idempotent");
 
 const grown = remoteManifest({ profileIds: ["owner", "paty"] });
+const fp2 = await fingerprintOf(grown);
 assert.deepEqual(await adapter.publishEpochState(grown, fp2),
   { status: "published", transition: "profile-growth", fingerprint: fp2 });
 const advanced = remoteManifest({
   epochId: "6".repeat(64), epochSequence: 2, previousEpochId: genesis.epochId,
   restoreFingerprint: "7".repeat(64), profileIds: ["owner", "paty"]
 });
+const fp3 = await fingerprintOf(advanced);
 assert.deepEqual(await adapter.publishEpochState(advanced, fp3),
   { status: "published", transition: "advance", fingerprint: fp3 });
 assert.equal((await adapter.readEpochState()).manifest.epochId, advanced.epochId);
-await assert.rejects(() => adapter.publishEpochState(
-  remoteManifest({ epochId: "8".repeat(64), epochSequence: 2, previousEpochId: genesis.epochId,
-    profileIds: ["owner", "paty"] }), "9".repeat(64)), /exactamente una época/);
-await assert.rejects(() => adapter.publishEpochState(
-  remoteManifest({ vaultId: "vault-" + "b".repeat(32) }), "a".repeat(64)), /cambiar la identidad/);
-await assert.rejects(() => adapter.publishEpochState(
-  { ...advanced, epochSequence: 3 }, "b".repeat(64)), /crecimiento remoto/);
+const fork = remoteManifest({
+  epochId: "8".repeat(64), epochSequence: 2, previousEpochId: genesis.epochId,
+  profileIds: ["owner", "paty"]
+});
+await assert.rejects(() => adapter.publishEpochState(fork, await fingerprintOf(fork)), /exactamente una época/);
+const otherVault = remoteManifest({ vaultId: "vault-" + "b".repeat(32) });
+await assert.rejects(() => adapter.publishEpochState(otherVault, await fingerprintOf(otherVault)), /cambiar la identidad/);
+const invalidGrowth = { ...advanced, epochSequence: 3 };
+await assert.rejects(() => adapter.publishEpochState(invalidGrowth, await fingerprintOf(invalidGrowth)), /crecimiento remoto/);
+await assert.rejects(() => adapter.publishEpochState(genesis, "a".repeat(64)), /huella SHA-256/);
+
 console.log("NIÚMI Firestore Family Vault adapter: PASS");
