@@ -116,4 +116,41 @@ await assert.rejects(
 );
 const nextEpoch = await adapter.listPage(profileId, null, 10, { epochId: "e".repeat(64), epochSequence: 4 });
 assert.equal(nextEpoch.documents.length, 0, "A stale epoch document must not enter a new epoch page.");
-console.log("NIÚMI Firestore Family Vault adapter: PASS");
+
+const remoteManifest = (overrides = {}) => ({
+  application: "NIUMI-FAMILY-EPOCH", version: 1,
+  algorithm: "HKDF-SHA256-HMAC-SHA256", vaultId: "vault-" + "a".repeat(32),
+  epochId: "1".repeat(64), epochSequence: 1, previousEpochId: null,
+  restoreFingerprint: "2".repeat(64), profileIds: ["owner"],
+  createdAt: "2026-12-23T12:00:00.000Z", authenticator: "A".repeat(43) + "=",
+  ...overrides
+});
+const fp1 = "3".repeat(64), fp2 = "4".repeat(64), fp3 = "5".repeat(64);
+const genesis = remoteManifest();
+assert.deepEqual(await adapter.publishEpochState(genesis, fp1),
+  { status: "published", transition: "genesis", fingerprint: fp1 });
+const publishedGenesis = await adapter.readEpochState();
+assert.equal(publishedGenesis.head.manifestFingerprint, fp1);
+assert.equal(publishedGenesis.manifest.epochId, genesis.epochId);
+assert.deepEqual(await adapter.publishEpochState(genesis, fp1),
+  { status: "already-published", fingerprint: fp1 },
+  "publishing the exact current state again must be idempotent");
+
+const grown = remoteManifest({ profileIds: ["owner", "paty"] });
+assert.deepEqual(await adapter.publishEpochState(grown, fp2),
+  { status: "published", transition: "profile-growth", fingerprint: fp2 });
+const advanced = remoteManifest({
+  epochId: "6".repeat(64), epochSequence: 2, previousEpochId: genesis.epochId,
+  restoreFingerprint: "7".repeat(64), profileIds: ["owner", "paty"]
+});
+assert.deepEqual(await adapter.publishEpochState(advanced, fp3),
+  { status: "published", transition: "advance", fingerprint: fp3 });
+assert.equal((await adapter.readEpochState()).manifest.epochId, advanced.epochId);
+await assert.rejects(() => adapter.publishEpochState(
+  remoteManifest({ epochId: "8".repeat(64), epochSequence: 2, previousEpochId: genesis.epochId,
+    profileIds: ["owner", "paty"] }), "9".repeat(64)), /exactamente una época/);
+await assert.rejects(() => adapter.publishEpochState(
+  remoteManifest({ vaultId: "vault-" + "b".repeat(32) }), "a".repeat(64)), /cambiar la identidad/);
+await assert.rejects(() => adapter.publishEpochState(
+  { ...advanced, epochSequence: 3 }, "b".repeat(64)), /Manifiesto remoto/);
+\nconsole.log("NIÚMI Firestore Family Vault adapter: PASS");
