@@ -31,6 +31,8 @@ assert.equal(variableLoads.week.sessions, 1);
 assert.equal(variableLoads.week.sets, 2);
 assert.equal(variableLoads.week.volume, 740);
 assert.equal(variableLoads.week.exercisesWithKnownVolume, 1);
+assert.equal(variableLoads.week.exercises, 1);
+assert.equal(variableLoads.week.exercisesWithKnownVolume, 1);
 
 // Missing load or repetitions must not be treated as zero or partial volume.
 const incomplete = buildTrainingProgress({
@@ -67,5 +69,6 @@ const isolated = buildTrainingProgress({
   profileId: "owner", now
 });
 assert.equal(isolated.week.volume, 200);
+assert.equal(isolated.week.exercisesWithKnownVolume, 1);
 
 console.log("training-progress-per-set-volume: PASS");
