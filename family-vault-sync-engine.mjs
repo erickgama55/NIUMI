@@ -43,7 +43,8 @@ export async function syncFamilyVaultOnce({profileId,local,remote,limit=50,activ
  let expectedCursor=await local.getCursor(profileId);
  let remoteCursor=null,downloaded=0,lastDurableCursor=expectedCursor??null;
  for(;;){
-  const page=await remote.listPage(profileId,remoteCursor,limit);
+  const page=await remote.listPage(profileId,remoteCursor,limit,
+   epochId?{epochId,epochSequence}:null);
   if(!page||!Array.isArray(page.documents)||page.documents.length>limit||
     (page.nextCursor!==null&&page.nextCursor!==undefined&&(typeof page.nextCursor!=="string"||page.nextCursor.length>2048)))throw new Error("La página remota o su cursor no son válidos.");
   if(page.documents.length===0)break;
