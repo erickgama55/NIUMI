@@ -507,6 +507,7 @@ export class FamilyVaultRuntime {
     this.db=db;
     this.deviceId=deviceId;
     this.authenticatedInboxOps=new Map();
+    this.sessionGeneration=0;
     this.repository=null;
     this.base=null;
     this.keyring=null;
@@ -599,6 +600,8 @@ export class FamilyVaultRuntime {
     } catch(error) { prepared.keyring.lock(); prepared.repository.lock(); throw error; }
   }
   #install(prepared,profileId) {
+    this.sessionGeneration++;
+    this.authenticatedInboxOps.clear();
     this.repository=prepared.repository; this.base=prepared.base; this.keyring=prepared.keyring;
     this.familyVaultKey=prepared.keyring.familyVaultKey; this.activeProfileId=profileId;
     this.profiles=[{id:"owner",name:"Perfil principal"},...prepared.familyAccessState.profiles.map(profile=>({id:profile.id,name:profile.name}))];
@@ -871,6 +874,7 @@ export class FamilyVaultRuntime {
     return result;
   }
   lock() {
+    this.sessionGeneration++;
     this.keyring?.lock(); this.repository?.lock();
     this.authenticatedInboxOps.clear();
     this.repository=null; this.base=null; this.keyring=null; this.storage=null;
@@ -887,9 +891,12 @@ export class FamilyVaultRuntime {
   getInboxAdapter() {
     if(this.state!=="ready"||!this.activeProfileId) throw new Error("Desbloquea primero la bóveda familiar.");
     const profileId=this.activeProfileId;
+    const sessionGeneration=this.sessionGeneration;
     const adapter=createIndexedDbFamilyVaultInboxAdapter(this.db);
     const assertActive=()=> {
-      if(this.state!=="ready"||this.activeProfileId!==profileId) throw new Error("El perfil activo cambió; vuelve a desbloquear la bóveda.");
+      if(this.state!=="ready"||this.activeProfileId!==profileId||this.sessionGeneration!==sessionGeneration) {
+        throw new Error("La sesión del perfil cambió; vuelve a obtener el adaptador de inbox.");
+      }
     };
     return Object.freeze({
       getInboxCursor:async requestedProfileId=>{assertActive();if(requestedProfileId!==profileId)throw new Error("Acceso al inbox de otro perfil bloqueado.");return adapter.getInboxCursor(profileId);},
@@ -900,7 +907,10 @@ export class FamilyVaultRuntime {
         assertActive();
         if(requestedProfileId!==profileId)throw new Error("Acceso al inbox de otro perfil bloqueado.");
         const capability=this.authenticatedInboxOps.get(profileId+"::"+opId);
-        if(typeof opId!=="string"||!["applied","ignored","conflict"].includes(status)||!capability)throw new Error("La operación no fue autenticada por esta sesión de perfil.");
+        if(typeof opId!=="string"||!["applied","ignored","conflict"].includes(status)||
+           !capability||capability.sessionGeneration!==sessionGeneration) {
+          throw new Error("La operación no fue autenticada por esta sesión de perfil.");
+        }
         if(!Array.isArray(puts)||!Array.isArray(deletes))throw new TypeError("Mutación de inbox inválida.");
         const operation=capability.operation;
         const expectedKind=operation.entity==="record"?"records":"preferences";
@@ -915,7 +925,10 @@ export class FamilyVaultRuntime {
           }
         }
         const causalStateUpdate={id:await familyVaultClockKey(profileId,operation.entity+":"+operation.id),profileId,operation};
+        assertActive();
         const result=await this.base.applyProfileMutationWithInbox({puts,deletes,inboxUpdate:{id:profileId+"::"+opId,expectedOpId:opId,expectedProfileId:profileId,expectedPacketFingerprint:capability.fingerprint,status},causalStateUpdate});
+        assertActive();
+        this.authenticatedInboxOps.delete(profileId+"::"+opId);
         return result;
       }
     });
@@ -935,11 +948,16 @@ export class FamilyVaultRuntime {
   async authenticateInboxRows(rows) {
     if(this.state!=="ready"||!this.activeProfileId||!this.keyring) throw new Error("Desbloquea primero la bóveda familiar.");
     const profileId=this.activeProfileId;
+    const sessionGeneration=this.sessionGeneration;
     const profileKey=this.keyring.getKey(profileId);
     const result=await authenticateFamilyVaultInboxRows({profileId,rows,profileKey});
-    if(this.state!=="ready"||this.activeProfileId!==profileId) throw new Error("El perfil activo cambió durante la autenticación.");
+    if(this.state!=="ready"||this.activeProfileId!==profileId||this.sessionGeneration!==sessionGeneration) {
+      throw new Error("La sesión del perfil cambió durante la autenticación.");
+    }
     const byId=new Map(rows.map(row=>[row.opId,row]));
-    for(const item of result)this.authenticatedInboxOps.set(profileId+"::"+item.inboxOpId,{fingerprint:stable(byId.get(item.inboxOpId)?.packet),operation:item.operation});
+    for(const item of result)this.authenticatedInboxOps.set(profileId+"::"+item.inboxOpId,{
+      fingerprint:stable(byId.get(item.inboxOpId)?.packet),operation:item.operation,sessionGeneration
+    });
     return result;
   }
   getStorage() {
