@@ -122,6 +122,42 @@ const failingRuntime = {
 };
 await assert.rejects(() => applyFamilyVaultInbox({ runtime: failingRuntime }), /injected atomic commit failure/);
 
+
+const switchingDuringAuthentication = {
+  state: "ready", activeProfileId: "owner",
+  getInboxAdapter: () => ({
+    listPendingInbox: async () => [recordUpsert],
+    commitInboxMutation: async () => { assert.fail("No domain write is allowed after profile switch."); }
+  }),
+  authenticateInboxRows: async () => {
+    switchingDuringAuthentication.activeProfileId = "paty";
+    return [recordUpsert];
+  }
+};
+await assert.rejects(
+  () => applyFamilyVaultInbox({ runtime: switchingDuringAuthentication }),
+  /perfil activo cambió durante la autenticación/
+);
+
+let midBatchCommits = 0;
+const switchingBetweenCommits = {
+  state: "ready", activeProfileId: "owner",
+  getInboxAdapter: () => ({
+    listPendingInbox: async () => [recordUpsert, preferenceUpsert],
+    commitInboxMutation: async () => {
+      midBatchCommits++;
+      switchingBetweenCommits.activeProfileId = "paty";
+      return { status: "applied" };
+    }
+  }),
+  authenticateInboxRows: async () => [recordUpsert, preferenceUpsert]
+};
+await assert.rejects(
+  () => applyFamilyVaultInbox({ runtime: switchingBetweenCommits }),
+  /perfil activo cambió durante la aplicación/
+);
+assert.equal(midBatchCommits, 1, "A profile switch must stop the batch before its next mutation.");
+
 assert.equal(FAMILY_VAULT_INBOX_APPLY.atomicDomainAndInboxCommit, true);
 assert.equal(FAMILY_VAULT_INBOX_APPLY.causalDecisionOwnedByRuntime, true);
 console.log("NIÚMI family vault inbox apply stage: PASS");
