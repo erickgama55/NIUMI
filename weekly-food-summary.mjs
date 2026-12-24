@@ -7,7 +7,9 @@ const localDay = value => {
 export function buildWeeklyFoodSummary({records=[],weekOf,profileId=null,now=new Date()}={}) {
  const current=now instanceof Date?now:new Date(now);
  const start=String(weekOf||"");
- if(!/^\d{4}-\d{2}-\d{2}$/.test(start)||!Number.isFinite(current.getTime())) return {plans:[],completed:[],completedIds:new Set(),pending:0,completedToday:[],percent:0};
+ const startParts=/^(\d{4})-(\d{2})-(\d{2})$/.exec(start);
+ const startDate=startParts?new Date(Number(startParts[1]),Number(startParts[2])-1,Number(startParts[3])):null;
+ if(!startDate||localDay(startDate)!==start||!Number.isFinite(current.getTime())) return {plans:[],completed:[],completedIds:new Set(),pending:0,completedToday:[],percent:0};
  const today=localDay(current);
  const inProfile=record=>profileId===null||String(record?.profileId||"owner")===String(profileId||"owner");
  // Duplicate records (same id, e.g. sync retries) count once; duplicate plan
@@ -42,15 +44,21 @@ export function buildWeeklyFoodSummary({records=[],weekOf,profileId=null,now=new
    if(planId&&!linkedByPlan.has(planId))linkedByPlan.set(planId,record);
   }
  }
+ // Una comida registrada completa un solo plan: si dos planes apuntan al
+ // mismo registro (plannedMealId + sourcePlanId), no se cuenta dos veces.
+ const usedActualIds=new Set();
  const completed=plans.flatMap(plan=>{
   const id=String(plan.data?.nutritionRecordId||"").trim();
   const actual=id?byId.get(id):linkedByPlan.get(plan.id);
   if(!actual||actual.data?.plannedMealId!==plan.id&&actual.data?.sourcePlanId!==plan.id)return [];
+  const actualKey=String(actual.id??"").trim();
+  if(actualKey&&usedActualIds.has(actualKey))return [];
   const consumedDay=localDay(actual.createdAt);
   // A linked consumption after the plan week still completes the plan (eating
   // it late is still eating it); only future records (after `now`) and records
   // from before the plan week do not count.
   if(!consumedDay||consumedDay<start||Date.parse(actual.createdAt)>current.getTime())return [];
+  if(actualKey)usedActualIds.add(actualKey);
   return [{plan,actual}];
  });
  const completedIds=new Set(completed.map(item=>item.plan.id));

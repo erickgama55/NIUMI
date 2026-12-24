@@ -105,6 +105,8 @@ export function buildMuscleMap({ records = [], profileId = "owner", goal = "salu
   const seenIds = new Set(), seenContent = new Set();
   for (const record of records || []) {
     if (record?.kind !== "ejercicio") continue;
+    // Perfil antes de deduplicar: un id ajeno no bloquea la sesión propia.
+    if ((record.profileId || "owner") !== profileId) continue;
     // Duplicado por id o por contenido exacto (reintento de sync) cuenta una vez.
     const recordId = String(record.id ?? "").trim();
     if (recordId) {
@@ -119,7 +121,6 @@ export function buildMuscleMap({ records = [], profileId = "owner", goal = "salu
       if (seenContent.has(fingerprint)) continue;
       seenContent.add(fingerprint);
     }
-    if ((record.profileId || "owner") !== profileId) continue;
     const at = Date.parse(record.createdAt);
     // Ventana de 7 días: el día 8 queda fuera y el futuro no cuenta.
     if (!Number.isFinite(at) || at < startMs || at > endMs) continue;

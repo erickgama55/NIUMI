@@ -25,6 +25,7 @@ export const SMART_MEALS = [
 ];
 
 const MACROS = ["calories","protein","carbs"];
+const asTermList=value=>Array.isArray(value)?value:(typeof value==="string"&&value.trim()?[value]:[]);
 export function rankMealOptions(mealType, remaining={}, budgetPerMeal=Infinity, excludedText="", costOverrides={}, constraints={}) {
   const excluded=String(excludedText||"").toLocaleLowerCase("es-MX").split(",").map(x=>x.trim()).filter(Boolean);
   const known=MACROS.some(k=>remaining[k]!==null&&remaining[k]!==undefined&&remaining[k]!==""&&Number.isFinite(Number(remaining[k]))&&Number(remaining[k])>=0);
@@ -56,8 +57,8 @@ export function rankMealOptions(mealType, remaining={}, budgetPerMeal=Infinity, 
     if(m.meal!==mealType)return false;
     const text=m.name+" "+m.ingredients.join(" ");
     if(excluded.some(x=>matches(text,x)))return false;
-    if([...(constraints.allergies||[]),...(constraints.intolerances||[])].some(x=>allergyBlocked(text,x)))return false;
-    if((constraints.dislikedFoods||[]).some(x=>matches(text,x)))return false;
+    if([...asTermList(constraints.allergies),...asTermList(constraints.intolerances)].some(x=>allergyBlocked(text,x)))return false;
+    if(asTermList(constraints.dislikedFoods).some(x=>matches(text,x)))return false;
     if(Number.isFinite(constraints.maxCookingMinutes)&&m.minutes>constraints.maxCookingMinutes)return false;
     if(constraints.foodPattern==="vegan"&&!m.tags.includes("vegano"))return false;
     if(constraints.foodPattern==="vegetarian"&&!m.tags.some(t=>t==="vegetariano"||t==="vegano"))return false;
@@ -69,7 +70,8 @@ export function rankMealOptions(mealType, remaining={}, budgetPerMeal=Infinity, 
       for(const key of MACROS){const r=Number(remaining[key]);if(remaining[key]!==null&&remaining[key]!==undefined&&remaining[key]!==""&&Number.isFinite(r)&&r>=0){const value=key==="calories"?m.kcal:m[key];const diff=value-r;score+=diff>0?Math.min(100,diff/Math.max(1,r)*42):Math.min(45,Math.abs(diff)/Math.max(1,r)*9)}}
       if(Number.isFinite(Number(remaining.protein))&&remaining.protein>0)score-=Math.min(24,m.protein/remaining.protein*12);
     }
-    const cost=Number(costOverrides?.[m.id]??m.cost);
+    const rawCost=Number(costOverrides?.[m.id]??m.cost);
+    const cost=Number.isFinite(rawCost)&&rawCost>=0?rawCost:m.cost;
     if(Number.isFinite(budgetPerMeal)&&cost>budgetPerMeal)score+=(cost-budgetPerMeal)*1.4;
     return {...m,cost,score:Math.round(score*10)/10,withinBudget:!Number.isFinite(budgetPerMeal)||cost<=budgetPerMeal};
   }).sort((a,b)=>a.score-b.score);
@@ -93,9 +95,14 @@ export function matchMealInventory(meal, availableIngredients=[]) {
     // Inventory records (or plain product rows) with status/expiry: expired,
     // unavailable or unknown-expiry stock never counts as available.
     const data=x.data&&typeof x.data==="object"?x.data:x;
-    if(data.status!==undefined||data.expiry!==undefined){
-      const availability=inventoryAvailability({data:{status:data.status||"Disponible",expiry:data.expiry}});
+    if(data.status!==undefined||data.expiry!==undefined||data.quantity!==undefined){
+      const availability=inventoryAvailability({createdAt:x.createdAt,data:{status:data.status||"Disponible",expiry:data.expiry,receivedAt:data.receivedAt}});
       if(availability!=="available")return [];
+      // Cantidad registrada en cero (o inválida) no es ingrediente presente.
+      if(data.quantity!==undefined){
+        const qty=typeof data.quantity==="boolean"?NaN:Number(String(data.quantity).replace(",","."));
+        if(!Number.isFinite(qty)||qty<=0)return [];
+      }
     }
     const name=data.product||data.name||x.product||x.name||"";
     return name?[name]:[];
@@ -114,7 +121,7 @@ export function remainingTargets(target={},consumed={}) {
   const out={};
   for(const key of ["calories","protein","carbs","fat"]){
     const t=Number(target[key]),c=Number(consumed[key]);
-    out[key]=target[key]!==null&&target[key]!==undefined&&target[key]!==""&&consumed[key]!==null&&consumed[key]!==undefined&&consumed[key]!==""&&Number.isFinite(t)&&t>0&&Number.isFinite(c)?Math.max(0,t-c):null;
+    out[key]=typeof target[key]!=="boolean"&&typeof consumed[key]!=="boolean"&&target[key]!==null&&target[key]!==undefined&&target[key]!==""&&consumed[key]!==null&&consumed[key]!==undefined&&consumed[key]!==""&&Number.isFinite(t)&&t>0&&Number.isFinite(c)&&c>=0?Math.max(0,t-c):null;
   }
   return out;
 }
