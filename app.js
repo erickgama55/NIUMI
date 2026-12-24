@@ -613,7 +613,7 @@ async function initWeeklyMenu(){
  const addShopping=async gaps=>{
   if(weeklyShoppingSyncInProgress)return;
   weeklyShoppingSyncInProgress=true;
-  const profileId=activeProfileId;
+  if(!isCurrentProfile())return;
   try{
    const measured=gaps.rows||[],now=new Date().toISOString(),weekOf=date?.value||localDateKey(new Date()),originKey="weekly-menu:"+weekOf;
    const candidates=smartShoppingCandidates(gaps);
@@ -770,9 +770,9 @@ async function initWeeklyMenu(){
   if(recipeShoppingSyncInProgress)return;
   recipeShoppingSyncInProgress=true;
   const button=$("#recipeToShopping");if(button)button.disabled=true;
-  const profileId=activeProfileId;
+  if(!isCurrentProfile())return;
   try{
-   const recipe=recipes.find(r=>r.id===$("#shoppingRecipe")?.value),servings=Math.max(1,Number($("#shoppingServings")?.value)||1);
+   if(!isCurrentProfile())return;const recipe=recipes.find(r=>r.id===$("#shoppingRecipe")?.value),servings=Math.max(1,Number($("#shoppingServings")?.value)||1);
    if(!recipe||String(recipe.profileId||"owner")!==String(profileId)||!Array.isArray(recipe.data.ingredients)||!recipe.data.ingredients.length){toast("Selecciona una receta con ingredientes guardados de este perfil.");return;}
    const factor=servings/(Number(recipe.data.servings)||1),now=new Date().toISOString(),originKey="recipe:"+recipe.id,records=await allRecords(profileId);if(profileId!==activeProfileId)return;
    const equivalences=records.filter(row=>row.kind==="equivalenciasAlimentos"&&row.data?.confirmed===true);
