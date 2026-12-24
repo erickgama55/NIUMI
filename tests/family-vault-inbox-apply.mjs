@@ -92,6 +92,16 @@ const wrongProfileRuntime = {
 };
 await assert.rejects(() => applyFamilyVaultInbox({ runtime: wrongProfileRuntime }), /otro perfil/);
 
+const wrongInboxIdentityRuntime = {
+  state: "ready", activeProfileId: "owner",
+  getInboxAdapter: () => ({ listPendingInbox: async () => [recordUpsert] }),
+  authenticateInboxRows: async () => [{ ...recordUpsert, inboxOpId: "outbox:" + "f".repeat(64) }]
+};
+await assert.rejects(
+  () => applyFamilyVaultInbox({ runtime: wrongInboxIdentityRuntime }),
+  /identidad ajena o duplicada/
+);
+
 let firstCommit = true;
 const failingRuntime = {
   ...runtime,
