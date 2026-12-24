@@ -196,3 +196,9 @@ const repeatedSameDrinkDetails = repeatedSameDrink.items.find(item=>item.id==="b
 assert.equal(repeatedSameDrinkDetails.multipleBeverages,true);
 assert.equal(repeatedSameDrinkDetails.volumeMl,null);
 assert.ok(repeatedSameDrink.questions.some(question=>question.field==="multipleBeverages"));
+
+const addedSugarContradiction = parseNaturalFoodDescription("Tomé 350 ml de agua de jamaica sin azúcar añadida pero con 10 g de azúcar.");
+const addedSugarContradictionDetails = addedSugarContradiction.items.find(item=>item.id==="beverage").details;
+assert.equal(addedSugarContradictionDetails.conflict,true);
+assert.equal(addedSugarContradictionDetails.sweetenerAmount,10);
+assert.ok(addedSugarContradiction.questions.some(question=>question.field==="sweeteningConflict"));
