@@ -642,6 +642,10 @@ db.stores.get("vaultMeta").set("deviceUnlock",{id:"deviceUnlock",value:{stale:tr
 const oldRepositoryEnvelopes=[...db.stores.get("profileVaultRecords").values()].map(row=>structuredClone(row));
 const rotatedFamily=await rotateVaultDataEncryptionKey(family.vault,"family-runtime-test-long-passphrase");
 assert.notEqual(rotatedFamily.key,family.key,"A DEK rotation must produce a distinct WebCrypto key object.");
+const {encryptVaultValue,decryptVaultValue}=await import("../vault-crypto.mjs");
+const rotationKeyProbe=await encryptVaultValue(rotatedFamily.key,{probe:"new-dek"},"rotation-key-probe");
+await assert.rejects(()=>decryptVaultValue(family.key,rotationKeyProbe,"rotation-key-probe"),
+  /No se pudo autenticar|autenticar o descifrar/,"The generated DEK must be cryptographically distinct from the previous DEK.");
 const rotationResult=await runtime.rotateDataEncryptionKey({
   newFamilyVaultKey:rotatedFamily.key,newVaultDescriptor:rotatedFamily.vault
 });
