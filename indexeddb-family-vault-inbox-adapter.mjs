@@ -48,14 +48,20 @@ export function createIndexedDbFamilyVaultInboxAdapter(db) {
       await done;
       return row?.value ?? null;
     },
-    async acceptInboxAndCursor(profileId,rows,cursor,expectedCursor,expectedEpochId=null) {
+    async acceptInboxAndCursor(profileId,rows,cursor,expectedCursor,expectedEpoch=null) {
       assertProfile(profileId);
       if (!Array.isArray(rows) || rows.length > 100) throw new Error("Lote de inbox inválido.");
       if (cursor !== null && cursor !== undefined &&
           (typeof cursor !== "string" || cursor.length > 2048)) throw new Error("Cursor inválido.");
+      if(expectedEpoch!==null&&(!/^[0-9a-f]{64}$/.test(expectedEpoch?.manifest?.epochId||"")||
+          !Number.isSafeInteger(expectedEpoch?.manifest?.epochSequence)||expectedEpoch.manifest.epochSequence<1||
+          !/^[0-9a-f]{64}$/.test(expectedEpoch?.fingerprint||"")||
+          !expectedEpoch.manifest.profileIds?.includes(profileId))) {
+        throw new Error("Snapshot de época autenticada inválido para aceptar inbox.");
+      }
       for (const row of rows) {
         assertInboxRow(profileId,row);
-        if (expectedEpochId!==null&&row.epochId!==expectedEpochId) {
+        if (expectedEpoch!==null&&row.epochId!==expectedEpoch.manifest.epochId) {
           throw new Error("El inbox rechazó una operación de época antigua o sin época.");
         }
       }
@@ -64,6 +70,17 @@ export function createIndexedDbFamilyVaultInboxAdapter(db) {
       try {
         if (arguments.length < 4) {
           throw new Error("El cursor esperado es obligatorio para aceptar una página de inbox.");
+        }
+        if(expectedEpoch!==null) {
+          // The epoch check shares the readwrite transaction with inbox rows
+          // and cursor. A restore/profile-set change cannot slip between the
+          // preflight validation and durable acceptance of this remote page.
+          const epochRecord=await requestValue(meta.get("familyVaultEpoch"));
+          if(epochRecord?.value?.manifest?.epochId!==expectedEpoch.manifest.epochId||
+             epochRecord?.value?.manifest?.epochSequence!==expectedEpoch.manifest.epochSequence||
+             epochRecord?.value?.fingerprint!==expectedEpoch.fingerprint) {
+            throw new Error("La época activa cambió antes de aceptar el inbox; página rechazada sin avanzar cursor.");
+          }
         }
         {
           const current=await requestValue(meta.get(cursorId(profileId)));
