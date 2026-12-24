@@ -266,8 +266,10 @@ const sdk = {
   }
 };
 const runtime = { state: "ready", activeProfileId: "owner", base, db: fakeIndexedDb() };
+// Test fixture: epoch 1 represents the already-authenticated current anchor.
+// Production must resolve and verify this value from Firestore epochAnchor/current.
 const coordinator = createFamilyVaultSyncCoordinator({
-  enabled: true, runtime, firestoreDb: {}, uid: "uid-audit", sdk
+  enabled: true, runtime, firestoreDb: {}, uid: "uid-audit", sdk, epoch: 1
 });
 const transported = await coordinator.syncOnce();
 assert.equal(transported.status, "transported-not-applied");
