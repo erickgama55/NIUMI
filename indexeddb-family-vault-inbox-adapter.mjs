@@ -53,7 +53,12 @@ export function createIndexedDbFamilyVaultInboxAdapter(db) {
       if (!Array.isArray(rows) || rows.length > 100) throw new Error("Lote de inbox inválido.");
       if (cursor !== null && cursor !== undefined &&
           (typeof cursor !== "string" || cursor.length > 2048)) throw new Error("Cursor inválido.");
-      if(expectedEpoch!==null&&(!/^[0-9a-f]{64}$/.test(expectedEpoch?.manifest?.epochId||"")||
+      const expectedEpochId=typeof expectedEpoch==="string"?expectedEpoch:expectedEpoch?.manifest?.epochId;
+      if(expectedEpoch!==null&&typeof expectedEpoch==="string"&&!/^[0-9a-f]{64}$/.test(expectedEpoch)) {
+        throw new Error("Identificador de época esperado inválido para aceptar inbox.");
+      }
+      if(expectedEpoch!==null&&typeof expectedEpoch==="object"&&
+         (!/^[0-9a-f]{64}$/.test(expectedEpochId||"")||
           !Number.isSafeInteger(expectedEpoch?.manifest?.epochSequence)||expectedEpoch.manifest.epochSequence<1||
           !/^[0-9a-f]{64}$/.test(expectedEpoch?.fingerprint||"")||
           !expectedEpoch.manifest.profileIds?.includes(profileId))) {
@@ -61,7 +66,7 @@ export function createIndexedDbFamilyVaultInboxAdapter(db) {
       }
       for (const row of rows) {
         assertInboxRow(profileId,row);
-        if (expectedEpoch!==null&&row.epochId!==expectedEpoch.manifest.epochId) {
+        if (expectedEpoch!==null&&row.epochId!==expectedEpochId) {
           throw new Error("El inbox rechazó una operación de época antigua o sin época.");
         }
       }
@@ -71,7 +76,7 @@ export function createIndexedDbFamilyVaultInboxAdapter(db) {
         if (arguments.length < 4) {
           throw new Error("El cursor esperado es obligatorio para aceptar una página de inbox.");
         }
-        if(expectedEpoch!==null) {
+        if(expectedEpoch!==null&&typeof expectedEpoch==="object") {
           // The epoch check shares the readwrite transaction with inbox rows
           // and cursor. A restore/profile-set change cannot slip between the
           // preflight validation and durable acceptance of this remote page.
