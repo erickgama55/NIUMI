@@ -280,6 +280,16 @@ const sdk = {
   // the sync engine rescans from null and requires the cursor to advance
   // until an empty page, so returning every doc on each call loops forever.
   getDocs: async q => {
+    const basePath = q.baseRef?.path?.join("/") || "";
+    if (basePath.endsWith("/epochManifests")) {
+      const prefix = basePath + "/";
+      const rows = [...anchorDocs.entries()]
+        .filter(([key]) => key.startsWith(prefix))
+        .map(([key, data]) => ({ id: key.slice(prefix.length), data }))
+        .filter(row => row.data && Number.isSafeInteger(row.data.epoch))
+        .sort((a, b) => a.data.epoch - b.data.epoch);
+      return { docs: rows.map(row => ({ id: row.id, data: () => structuredClone(row.data) })) };
+    }
     const start = q.constraints.find(c => c.startAfter)?.startAfter;
     const epochFilter = q.constraints.find(c => c.where)?.where;
     const max = q.constraints.find(c => c.limit)?.limit ?? Infinity;
