@@ -224,7 +224,7 @@ function parseBeverage(text) {
   const mineralWater = mentioned(String.raw`\bagua\s+mineral\b`);
   const soda = mentioned(String.raw`\brefresco\b`);
   const juice = mentioned(String.raw`\bjugo\b`);
-  const flavoredWater = mentioned(String.raw`\bagua\s+de\s+(?:maracuya|jamaica|horchata|limon|sabor)\b`)
+  const flavoredWater = mentioned(String.raw`\bagua\s+(?:fresca\s+)?de\s+(?:maracuya|jamaica|horchata|limon|sabor)\b`)
     || (mentioned(String.raw`\bagua\b`) && /(sabor|bebida|endulzad)/.test(text) && !plainWater && !mineralWater);
   const anyWater = mentioned(String.raw`\bagua\b`);
   if (!plainWater && !mineralWater && !soda && !juice && !flavoredWater && !anyWater) return null;
