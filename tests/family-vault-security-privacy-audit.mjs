@@ -270,7 +270,7 @@ for (const forbidden of ["family-vault-sync-coordinator", "family-vault-inbox-ap
 }
 assert.ok(app.includes("assertLegacyCloudSyncAllowed"),
   "Legacy plaintext sync must stay blocked while a vault is configured");
-assert.equal((app.match(/new FamilyVaultRuntime\(\{db,deviceId:deviceId\(\)\}\)/g) || []).length, 2,
+assert.equal((app.split("new FamilyVaultRuntime({db,deviceId:deviceId()})").length-1), 2,
   "Every family runtime construction must pass a stable deviceId");
 assert.ok(!app.includes("new FamilyVaultRuntime({db})"));
 assert.ok(app.includes("la clave de datos no cambia"),

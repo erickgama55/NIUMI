@@ -48,6 +48,6 @@ assert.ok(app.includes('if (!isCurrentProfilePreferenceKey(d.id, activeProfileId
 assert.ok(app.includes('import { FamilyVaultRuntime } from "./family-vault-runtime.mjs";'), 'Application must load the isolated family runtime');
 assert.ok(app.includes('vaultRuntime=await createUnlockedVaultRuntime(key)'), 'Vault password and recovery unlocks must route through the selected runtime');
 assert.ok(!app.includes('new FamilyVaultRuntime({db})'), 'Family runtime must always receive a stable deviceId');
-assert.equal((app.match(/new FamilyVaultRuntime\(\{db,deviceId:deviceId\(\)\}\)/g)||[]).length,2,'Both family runtime constructions must pass deviceId');
+assert.equal((app.split("new FamilyVaultRuntime({db,deviceId:deviceId()})").length-1),2,'Both family runtime constructions must pass deviceId');
 assert.ok(app.includes('La restauración individual antigua no puede modificar la bóveda familiar'), 'Legacy single-profile restore must fail closed in family mode');
 assert.ok(app.includes('vaultRuntime instanceof FamilyVaultRuntime'), 'Family mode must block legacy destructive controls');
