@@ -229,11 +229,7 @@ const pendingAfterRestart=await applyFamilyVaultInbox({runtime:afterRestartA});
 assert.equal(pendingAfterRestart.applied,1,
   "A pending authenticated inbox operation must remain retryable after restart.");
 assert.deepEqual((await afterRestartA.getStorage().getRecord("restart-pending-record")).data,{value:88});
+assert.equal((await applyFamilyVaultInbox({runtime:afterRestartA})).processed,0,
+  "A completed pending operation must not be replayed after restart.");
 await afterRestartA.lock();
-assert.equal((await applyFamilyVaultInbox({runtime:reopenedA})).processed,0,
-  "Restart must not replay already-terminal conflict operations.");
-assert.equal((await applyFamilyVaultInbox({runtime:reopenedB})).processed,0,
-  "Restart must not replay already-terminal conflict operations.");
-await reopenedA.lock();
-await reopenedB.lock();
 console.log("NIÚMI family vault two-device encrypted sync/apply/restart roundtrip: PASS");
