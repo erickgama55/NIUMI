@@ -59,6 +59,21 @@ assert.equal(unknown.items[0].quantity,null);
 assert.equal(unknown.nutrition.status,"not_calculated");
 
 assert.equal(parseNaturalFoodDescription("").status,"empty");
+const freshJamaica = parseNaturalFoodDescription("Tomé 400 ml de agua fresca de jamaica sin azúcar.");
+const freshJamaicaDetails = freshJamaica.items.find(item=>item.id==="beverage").details;
+assert.equal(freshJamaicaDetails.type,"flavored-water");
+assert.equal(freshJamaicaDetails.name,"Agua de jamaica");
+assert.equal(freshJamaicaDetails.volumeMl,400);
+assert.equal(freshJamaicaDetails.sweetening,"unsweetened");
+assert.equal(freshJamaicaDetails.nutrition.status,"not_applicable");
+
+const freshHorchata = parseNaturalFoodDescription("Tomé 500 ml de agua fresca de horchata con 20 g de azúcar.");
+const freshHorchataDetails = freshHorchata.items.find(item=>item.id==="beverage").details;
+assert.equal(freshHorchataDetails.type,"flavored-water");
+assert.equal(freshHorchataDetails.name,"Agua de horchata");
+assert.equal(freshHorchataDetails.volumeMl,500);
+assert.equal(freshHorchataDetails.sweetenerAmount,20);
+assert.equal(freshHorchataDetails.nutrition.calories,80);
 console.log("NIÚMI conservative natural food parser: PASS");
 
 const commaLiterWater = parseNaturalFoodDescription("Tomé 1,5 litros de agua de limón sin azúcar.");
@@ -101,3 +116,101 @@ const mineralDetails = mineralWater.items.find(item=>item.id==="beverage").detai
 assert.equal(mineralDetails.type,"mineral-water");
 assert.equal(mineralDetails.sweetening,"unsweetened");
 assert.equal(mineralDetails.nutrition.status,"not_applicable");
+
+
+// Platos compuestos y medidas coloquiales: reconocer sin inventar gramajes.
+const pozoleBowl = parseNaturalFoodDescription("Un plato hondo de pozole con dos tostadas y un puño de rábanos.");
+const pozoleItems = Object.fromEntries(pozoleBowl.items.map(item => [item.id, item]));
+assert.equal(pozoleItems.pozole.quantity, 1);
+assert.equal(pozoleItems.pozole.unit, "plato hondo");
+assert.equal(pozoleItems.tostada.quantity, 2);
+assert.equal(pozoleItems.tostada.unit, "pieza");
+assert.equal(pozoleItems.radish.quantity, 1);
+assert.equal(pozoleItems.radish.unit, "puño");
+assert.equal(pozoleBowl.hasUnrecognized, false);
+assert.equal(pozoleBowl.nutrition.status, "not_calculated");
+
+const pozoleExplicit = parseNaturalFoodDescription("Un plato de pozole rojo, dos tostadas horneadas y 30 gramos de rábanos.");
+const pozoleExplicitItems = Object.fromEntries(pozoleExplicit.items.map(item => [item.id, item]));
+assert.equal(pozoleExplicitItems.pozole.quantity, 1);
+assert.equal(pozoleExplicitItems.pozole.unit, "plato");
+assert.equal(pozoleExplicitItems.tostada.quantity, 2);
+assert.equal(pozoleExplicitItems.radish.quantity, 30);
+assert.equal(pozoleExplicitItems.radish.unit, "g");
+
+const pozoleWithoutExtras = parseNaturalFoodDescription("Pozole con tostadas, sin crema ni aguacate.");
+const pozoleWithoutIds = new Set(pozoleWithoutExtras.items.map(item => item.id));
+assert.ok(pozoleWithoutIds.has("pozole"));
+assert.ok(pozoleWithoutIds.has("tostada"));
+assert.ok(!pozoleWithoutIds.has("cream"));
+assert.ok(!pozoleWithoutIds.has("avocado"));
+assert.ok(pozoleWithoutExtras.excluded.some(item => item.id === "cream"));
+assert.ok(pozoleWithoutExtras.excluded.some(item => item.id === "avocado"));
+assert.equal(pozoleWithoutExtras.hasUnrecognized, false);
+
+const radishOnly = parseNaturalFoodDescription("Comí dos tostadas y un puño de rábanos.");
+const radishOnlyItems = Object.fromEntries(radishOnly.items.map(item => [item.id, item]));
+assert.equal(radishOnlyItems.tostada.quantity, 2);
+assert.equal(radishOnlyItems.radish.quantity, 1);
+assert.equal(radishOnlyItems.radish.unit, "puño");
+
+// Bebidas múltiples y volúmenes inválidos: nunca asignar una cantidad por inferencia.
+const twoDrinks = parseNaturalFoodDescription("Tomé 300 ml de agua natural y 250 ml de refresco.");
+const twoDrinkDetails = twoDrinks.items.find(item=>item.id==="beverage").details;
+assert.equal(twoDrinkDetails.multipleBeverages,true);
+assert.equal(twoDrinkDetails.volumeMl,null);
+assert.equal(twoDrinkDetails.nutrition.status,"needs_confirmation");
+assert.ok(twoDrinks.questions.some(question=>question.field==="multipleBeverages"));
+
+const mixedWithoutSecondVolume = parseNaturalFoodDescription("Tomé 300 ml de agua natural y un refresco.");
+const mixedDetails = mixedWithoutSecondVolume.items.find(item=>item.id==="beverage").details;
+assert.equal(mixedDetails.multipleBeverages,true);
+assert.equal(mixedDetails.volumeMl,null);
+
+for (const invalidVolume of ["0 ml", "menos 250 ml", "25000 ml"]) {
+  const result = parseNaturalFoodDescription(`Tomé ${invalidVolume} de agua natural.`);
+  const details = result.items.find(item=>item.id==="beverage").details;
+  assert.equal(details.volumeMl,null,invalidVolume);
+  assert.equal(details.volumeInvalid,true,invalidVolume);
+  assert.equal(details.needsConfirmation,true,invalidVolume);
+  assert.ok(result.questions.some(question=>question.field==="volume"),invalidVolume);
+}
+
+const conflictingSugar = parseNaturalFoodDescription("Tomé 350 ml de agua de jamaica sin azúcar pero con 12 g de azúcar.");
+const conflictingSugarDetails = conflictingSugar.items.find(item=>item.id==="beverage").details;
+assert.equal(conflictingSugarDetails.conflict,true);
+assert.equal(conflictingSugarDetails.sweetening,"sweetened");
+assert.equal(conflictingSugarDetails.sweetenerAmount,12);
+assert.equal(conflictingSugarDetails.nutrition.status,"calculated");
+assert.ok(conflictingSugar.questions.some(question=>question.field==="sweeteningConflict"));
+
+const honeyWithoutAmount = parseNaturalFoodDescription("Tomé 400 ml de agua de limón con miel.");
+const honeyWithoutAmountDetails = honeyWithoutAmount.items.find(item=>item.id==="beverage").details;
+assert.equal(honeyWithoutAmountDetails.sweetenerType,"honey");
+assert.equal(honeyWithoutAmountDetails.sweetenerAmount,null);
+assert.equal(honeyWithoutAmountDetails.nutrition.status,"needs_confirmation");
+assert.ok(honeyWithoutAmount.questions.some(question=>question.field==="sweetenerAmount"));
+
+const repeatedSameDrink = parseNaturalFoodDescription("Tomé 300 ml de agua natural y después otro vaso de agua natural.");
+const repeatedSameDrinkDetails = repeatedSameDrink.items.find(item=>item.id==="beverage").details;
+assert.equal(repeatedSameDrinkDetails.multipleBeverages,true);
+assert.equal(repeatedSameDrinkDetails.volumeMl,null);
+assert.ok(repeatedSameDrink.questions.some(question=>question.field==="multipleBeverages"));
+
+const addedSugarContradiction = parseNaturalFoodDescription("Tomé 350 ml de agua de jamaica sin azúcar añadida pero con 10 g de azúcar.");
+const addedSugarContradictionDetails = addedSugarContradiction.items.find(item=>item.id==="beverage").details;
+assert.equal(addedSugarContradictionDetails.conflict,true);
+assert.equal(addedSugarContradictionDetails.sweetenerAmount,10);
+assert.ok(addedSugarContradiction.questions.some(question=>question.field==="sweeteningConflict"));
+
+const addedSugarAlone = parseNaturalFoodDescription("Tomé 400 ml de agua fresca de jamaica sin azúcar añadida.");
+const addedSugarAloneDetails = addedSugarAlone.items.find(item=>item.id==="beverage").details;
+assert.equal(addedSugarAloneDetails.sweetening,"unsweetened");
+assert.equal(addedSugarAloneDetails.conflict,false);
+assert.equal(addedSugarAloneDetails.nutrition.status,"not_applicable");
+
+const excludedSecondDrink = parseNaturalFoodDescription("Tomé 300 ml de agua natural; no tomé refresco.");
+const excludedSecondDrinkDetails = excludedSecondDrink.items.find(item=>item.id==="beverage").details;
+assert.equal(excludedSecondDrinkDetails.type,"plain-water");
+assert.equal(excludedSecondDrinkDetails.multipleBeverages,false);
+assert.equal(excludedSecondDrinkDetails.volumeMl,300);

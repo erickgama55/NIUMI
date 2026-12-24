@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { buildNextMealGuidance } from "../next-meal-guidance.mjs";
 import { summarizeDailyNutrition } from "../food-flow-engine.mjs";
+import { matchMealInventory } from "../smart-meals.mjs";
 const now=new Date(2026,11,18,13,0,0),targets={source:"confirmed-assessment",calories:2000,protein:150};
 const breakfast={id:"meal-1",kind:"nutricion",createdAt:new Date(2026,11,18,8,0,0).toISOString(),data:{meal:"Desayuno",calories:"500",protein:"40"}};
 test("no recomienda si las metas no están confirmadas",()=>assert.equal(buildNextMealGuidance({records:[breakfast],targets:{calories:2000,protein:150},now}).status,"targets_unconfirmed"));
@@ -38,4 +39,41 @@ test("next meal guidance excludes future records and records from other profiles
  assert.equal(result.status,"ready");
  assert.equal(result.consumed.calories,500);
  assert.equal(result.consumed.protein,40);
+});
+
+
+test("inventory match never counts expired, unavailable, zero or invalid stock",()=>{
+ const recipe={...personalRecipe,id:"inventory-edge",data:{...personalRecipe.data,ingredients:[{name:"Pechuga de pollo"},{name:"Mole artesanal especial"},{name:"Arroz"}]}};
+ const records=[
+  breakfast,recipe,
+  {id:"expired",kind:"inventario",profileId:"owner",createdAt:now.toISOString(),data:{product:"Pechuga de pollo",status:"Disponible",expiry:"2020-01-01",quantity:2,unit:"kg"}},
+  {id:"zero",kind:"inventario",profileId:"owner",createdAt:now.toISOString(),data:{product:"Mole artesanal especial",status:"Disponible",quantity:0,unit:"kg"}},
+  {id:"invalid",kind:"inventario",profileId:"owner",createdAt:now.toISOString(),data:{product:"Arroz",status:"Disponible",quantity:"no sé",unit:"kg"}}
+ ];
+ const result=buildNextMealGuidance({records,targets,now});
+ const match=matchMealInventory({ingredients:recipe.data.ingredients},records.filter(row=>row.kind==="inventario"));
+ assert.equal(match.matchedCount,0,"Expired, zero and invalid quantities never count as available ingredients.");
+ assert.equal(match.coverage,0);
+ assert.equal(result.status,"ready","Inventory availability must not invalidate a recipe or block guidance.");
+});
+
+test("next-meal guidance deduplicates repeated record ids and preserves profile isolation",()=>{
+ const duplicate={...breakfast,id:"same-meal"};
+ const repeated={...duplicate,data:{...duplicate.data,calories:900,protein:90}};
+ const foreign={...breakfast,id:"foreign-meal",profileId:"paty",data:{meal:"Comida",calories:700,protein:60}};
+ const result=buildNextMealGuidance({records:[duplicate,repeated,foreign],profileId:"owner",targets,now});
+ assert.equal(result.status,"ready");
+ assert.equal(result.mealCount,1);
+ assert.equal(result.consumed.calories,500);
+ assert.equal(result.consumed.protein,40);
+});
+
+test("inventoryAvailable uses the same expiry, status and quantity rules as stock matching",()=>{
+ const stock=(id,data)=>({id,kind:"inventario",profileId:"owner",createdAt:now.toISOString(),data:{product:"Pechuga de pollo",...data}});
+ const run=extra=>buildNextMealGuidance({records:[breakfast,...extra],targets,now});
+ assert.equal(run([stock("expired",{status:"Disponible",expiry:"2020-01-01",quantity:1})]).inventoryAvailable,false);
+ assert.equal(run([stock("unavailable",{status:"Agotado",quantity:1})]).inventoryAvailable,false);
+ assert.equal(run([stock("zero",{status:"Disponible",quantity:0})]).inventoryAvailable,false);
+ assert.equal(run([stock("invalid",{status:"Disponible",quantity:"no sé"})]).inventoryAvailable,false);
+ assert.equal(run([stock("valid",{status:"Disponible",quantity:1})]).inventoryAvailable,true);
 });

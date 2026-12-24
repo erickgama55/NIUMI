@@ -60,10 +60,10 @@ const beverage = result => result.items.find(item => item.id === "beverage")?.de
 // E. No reconocidos visibles y día parcial, nunca omisión silenciosa.
 {
   const result = parseNaturalFoodDescription("omelette de dos huevos, salchicha, quesillo, jitomate, cebolla, champiñones, tortilla y aguacate");
-  assert.equal(result.items.filter(item => item.id !== "beverage").length, 4);
+  assert.equal(result.items.filter(item => item.id !== "beverage").length, 5);
   assert.equal(result.hasUnrecognized, true);
   assert.equal(result.completeness, "partial");
-  assert.deepEqual(result.unrecognized.map(item => item.text), ["cebolla", "champinones", "tortilla", "aguacate"]);
+  assert.deepEqual(result.unrecognized.map(item => item.text), ["cebolla", "champinones", "tortilla"]);
   assert.ok(result.questions.some(question => question.field === "unrecognized"));
   assert.match(app, /Registro parcial:/);
   assert.match(app, /Cálculo parcial bloqueado/);

@@ -1,4 +1,5 @@
 import { selectDailyNutritionRecords, isEstimatedNutritionRecord } from "./food-flow-engine.mjs";
+import { bodyWeightKg } from "./body-weight.mjs";
 // NIÚMI 3.3 · reglas locales y deterministas para el centro de control.
 // No modifica objetivos: solo consume metas previamente confirmadas por el usuario.
 // Los datos ausentes permanecen como null y nunca se convierten en cero.
@@ -102,7 +103,11 @@ export function isRecordFresh(record, { now = new Date(), maxAgeHours = 36 } = {
 }
 export function buildDailySnapshot({records=[], nutritionTargets=null, waterGoal=null, now=new Date()}={}) {
   const today=dayKey(now),nowMs=new Date(now).getTime();
-  const validRecords=records.filter(r=>{const t=Date.parse(r?.createdAt||"");return Number.isFinite(t)&&t<=nowMs;});
+  // Duplicados de sync (mismo id) no duplican agua ni sesiones de hoy.
+  const seenIds=new Set();
+  const validRecords=records.filter(r=>{const t=Date.parse(r?.createdAt||"");return Number.isFinite(t)&&t<=nowMs;}).filter(r=>{
+    const id=String(r?.id??"").trim();if(!id)return true;
+    if(seenIds.has(id))return false;seenIds.add(id);return true;});
   const todays=validRecords.filter(r=>dayKey(r.createdAt)===today);
   const meals=selectDailyNutritionRecords(validRecords,{now});
   const targets=nutritionTargets?.confirmed===true || nutritionTargets?.status==="confirmed" ? (nutritionTargets.target||nutritionTargets.targets||nutritionTargets) : null;
@@ -254,10 +259,12 @@ export function chooseNextAction(snapshot, {assessment=null, recovery=null, pref
 }
 export function buildProgressSummary(records=[], {windowDays=28, now=new Date()}={}) {
   const cut=new Date(now).getTime()-windowDays*86400000;
-  const weights=records.filter(r=>r.kind==="progreso"&&/peso/i.test(String(r.data?.measure||""))&&n(r.data?.value)!==null&&Date.parse(r.createdAt)>=cut&&Date.parse(r.createdAt)<=new Date(now).getTime())
-    .map(r=>({date:r.createdAt,value:n(r.data.value)})).sort((a,b)=>Date.parse(a.date)-Date.parse(b.date));
+  const seenIds=new Set();
+  const weights=records.filter(r=>r.kind==="progreso"&&bodyWeightKg(r)!==null&&Date.parse(r.createdAt)>=cut&&Date.parse(r.createdAt)<=new Date(now).getTime())
+    .filter(r=>{const id=String(r?.id??"").trim();if(!id)return true;if(seenIds.has(id))return false;seenIds.add(id);return true;})
+    .map(r=>({date:r.createdAt,value:Math.round(bodyWeightKg(r)*10)/10})).sort((a,b)=>Date.parse(a.date)-Date.parse(b.date));
   if(weights.length<2)return {status:"insufficient_data",count:weights.length,first:null,last:null,change:null,trend:null};
-  const first=weights[0],last=weights[weights.length-1],change=last.value-first.value;
+  const first=weights[0],last=weights[weights.length-1],change=Math.round((last.value-first.value)*10)/10;
   return {status:"estimated_trend",count:weights.length,first,last,change,trend:change<0?"down":change>0?"up":"stable",windowDays};
 }
 export function buildConsistencySummary(records=[], {windowDays=7, now=new Date()}={}) {

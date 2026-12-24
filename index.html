@@ -3,7 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#14272d">
+<meta name="theme-color" content="#f3f8f5">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="NIÚMI">
+<script>try{var t=localStorage.getItem("niumi-ui-theme")==="dark"?"dark":"light";document.documentElement.dataset.theme=t;document.querySelector('meta[name="theme-color"]').content=t==="dark"?"#10191b":"#f3f8f5"}catch(e){}</script>
 <meta name="description" content="NIÚMI — Tu nuevo yo. Plataforma integral de salud y bienestar · versión 3.3.0 · acceso por invitación">
 <title>NIÚMI — Tu nuevo yo</title>
 <link rel="manifest" href="/manifest.json">
@@ -88,7 +93,7 @@
       <div class="crumb">NIÚMI <span>/</span> <b id="pageTitle">Inicio</b></div>
       <div class="top-actions"><span class="local-status"><i></i> Datos en este dispositivo</span><button class="avatar" id="accountBtn" aria-label="Cuenta"><img src="/assets/niumi-icon.svg?v=brand-3" alt=""></button></div>
     </header>
-    <div class="content" id="content">
+    <div class="content" id="content" tabindex="-1">
       <section class="hero">
         <div><p class="eyebrow">TU ESPACIO PERSONAL · <span id="todayLabel"></span></p><h1 id="heroTitle">Tu bienestar,<br><em>a tu ritmo.</em></h1><p class="hero-copy">Conócete, cuídate y evoluciona con información clara y decisiones sostenibles.</p></div>
         <div class="hero-seal"><img src="/assets/niumi-icon.svg?v=brand-3" alt="Emblema NIÚMI"><small>CONÓCETE<br>CUÍDATE<br>EVOLUCIONA</small></div>

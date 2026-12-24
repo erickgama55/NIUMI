@@ -25,7 +25,12 @@ const INGREDIENTS = Object.freeze([
   { id: "quesillo", name: "Quesillo", patterns: ["queso oaxaca", "quesillo"], unit: null },
   { id: "tomato", name: "Jitomate", patterns: ["tomate rojo", "jitomates", "jitomate"], unit: null },
   { id: "oil", name: "Aceite", patterns: ["aceites", "aceite"], unit: null },
-  { id: "butter", name: "Mantequilla", patterns: ["mantequilla"], unit: null }
+  { id: "butter", name: "Mantequilla", patterns: ["mantequilla"], unit: null },
+  { id: "pozole", name: "Pozole", patterns: ["pozole"], unit: null },
+  { id: "tostada", name: "Tostada", patterns: ["tostadas", "tostada"], unit: "pieza" },
+  { id: "radish", name: "Rábano", patterns: ["rabanos", "rábanos", "rabano", "rábano"], unit: null },
+  { id: "cream", name: "Crema", patterns: ["crema"], unit: null },
+  { id: "avocado", name: "Aguacate", patterns: ["aguacates", "aguacate"], unit: null }
 ]);
 const PREPARATION_WORDS = "revueltos?|revueltas?|fritos?|fritas?|cocidos?|cocidas?|hervidos?|hervidas?|asados?|asadas?|dorados?|doradas?|derretidos?|derretidas?|fundidos?|fundidas?|crudos?|crudas?|frescos?|frescas?|picados?|picadas?|estrellados?|pochados?";
 
@@ -105,12 +110,18 @@ function explicitQuantity(text, occurrence, occurrences) {
     grams = round(/^(kg|kilo)/.test(gramsAfter[2]) ? Number(gramsAfter[1]) * 1000 : Number(gramsAfter[1]));
   }
 
+  // Medidas coloquiales de plato/puño: conservar la unidad declarada sin convertirla a gramos.
+  if (grams === null) {
+    const colloquial = before.match(new RegExp(String.raw`\b(${NUMBER_TOKEN})\s+(plato(?:\s+hondo)?|puno)\s+(?:de\s+)?$`));
+    if (colloquial) return { quantity: tokenValue(colloquial[1]), unit: colloquial[2] === "puno" ? "puño" : colloquial[2], grams: null, ambiguous: null };
+  }
+
   // Medida casera explícita pegada al ingrediente: «2 rebanadas de
   // jitomate», «media cucharada de aceite», «1 pieza de salchicha»,
   // «jitomate: 2 rebanadas». Los gramos explícitos siguen mandando: si ya
   // hay gramos, la medida casera no los sustituye.
   if (grams === null) {
-    const householdPattern = String.raw`(?:\b(\d+)\s+(\d+)\s*/\s*(\d+)|\b(${NUMBER_TOKEN})\s+y\s+(?:media|medio)|\b(${NUMBER_TOKEN})|(\d+)\s*/\s*(\d+)|\b(medio|media|cuarto))\s+(piezas?|rebanadas?|cucharadas?|cucharaditas?|tazas?)`;
+    const householdPattern = String.raw`(?:\b(\d+)\s+(\d+)\s*/\s*(\d+)|\b(${NUMBER_TOKEN})\s+y\s+(?:media|medio)|\b(${NUMBER_TOKEN})|(\d+)\s*/\s*(\d+)|\b(medio|media|cuarto))\s+(piezas?|rebanadas?|cucharadas?|cucharaditas?|tazas?|platos?\s+(?:hondos?\s+)?|puños?)`;
     const householdBefore = before.match(new RegExp(householdPattern + String.raw`\s+(?:de\s+)?$`));
     const householdAfter = after.match(new RegExp(String.raw`^\s*(?::|=|x|por)\s*` + householdPattern + String.raw`\b`));
     const household = householdBefore || householdAfter;
@@ -176,7 +187,7 @@ function explicitQuantity(text, occurrence, occurrences) {
   return { quantity, unit, grams, ambiguous };
 }
 
-const STOPWORDS = new Set(("hoy ayer comi come comimos tome tomo bebi bebe desayune cene almorzamos prepare hice tambien un una uno unos unas el la los las de del con y e en a al mi mis su por para sin ni pero que es estaba estan muy poco mucha mucho vaso taza tazas plato porcion pieza piezas rebanada rebanadas cucharada cucharadas cucharadita cucharaditas gramos gramo g kg kilo kilos ml mililitros litro litros l x relleno rellena acompanado acompanada endulzado endulzada azucar miel stevia sucralosa edulcorante sabor natural mineral agua refresco jugo omelette omelet media medio cuarto revuelto revuelta revueltos revueltas frito frita fritos fritas cocido cocida cocidos cocidas hervido hervida hervidos hervidas asado asada asados asadas dorado dorada dorados doradas derretido derretida derretidos derretidas fundido fundida fundidos fundidas crudo cruda crudos crudas fresco fresca frescos frescas picado picada picados picadas estrellado estrellados pochado pochados").split(/\s+/));
+const STOPWORDS = new Set(("hoy ayer comi come comimos tome tomo bebi bebe desayune cene almorzamos prepare hice tambien un una uno unos unas el la los las de del con y e en a al mi mis su por para sin ni pero que es estaba estan muy poco mucha mucho vaso taza tazas plato porcion pieza piezas plato platos hondo hondos puño puños rebanada rebanadas cucharada cucharadas cucharadita cucharaditas gramos gramo g kg kilo kilos ml mililitros litro litros l x relleno rellena acompanado acompanada endulzado endulzada azucar miel stevia sucralosa edulcorante sabor natural mineral agua refresco jugo omelette omelet media medio cuarto revuelto revuelta revueltos revueltas frito frita fritos fritas cocido cocida cocidos cocidas hervido hervida hervidos hervidas asado asada asados asadas dorado dorada dorados doradas derretido derretida derretidos derretidas fundido fundida fundidos fundidas crudo cruda crudos crudas fresco fresca frescos frescas picado picada picados picadas estrellado estrellados pochado pochados").split(/\s+/));
 
 function findUnrecognized(text, occurrences) {
   const segments = text.split(/[,;.]+|\s+(?:y|con|ni|pero|tambien)\s+/);
@@ -213,11 +224,16 @@ function parseBeverage(text) {
   const mineralWater = mentioned(String.raw`\bagua\s+mineral\b`);
   const soda = mentioned(String.raw`\brefresco\b`);
   const juice = mentioned(String.raw`\bjugo\b`);
-  const flavoredWater = mentioned(String.raw`\bagua\s+de\s+(?:maracuya|jamaica|horchata|limon|sabor)\b`)
+  const flavoredWater = mentioned(String.raw`\bagua\s+(?:fresca\s+)?de\s+(?:maracuya|jamaica|horchata|limon|sabor)\b`)
     || (mentioned(String.raw`\bagua\b`) && /(sabor|bebida|endulzad)/.test(text) && !plainWater && !mineralWater);
   const anyWater = mentioned(String.raw`\bagua\b`);
   if (!plainWater && !mineralWater && !soda && !juice && !flavoredWater && !anyWater) return null;
   const beverageKinds = [soda, juice, plainWater, mineralWater, flavoredWater].filter(Boolean).length;
+  // Contar menciones positivas, no solo tipos distintos: «agua natural y otro vaso de agua natural»
+  // también requiere separar registros, aunque ambas bebidas sean del mismo tipo.
+  const beverageMentionPattern = /\b(?:refresco|jugo|agua\s+(?:natural|mineral)|agua\s+(?:fresca\s+)?de\s+(?:maracuya|jamaica|horchata|limon|sabor)|agua)\b/g;
+  const beverageMentions = [...text.matchAll(beverageMentionPattern)]
+    .filter(match => !isNegated(text, match.index)).length;
 
   const sugarMatch = text.match(/\b(\d+(?:\.\d+)?)\s*(g|gramos)\s*(?:de\s*)?azucar\b/);
   const sugarGramsRaw = sugarMatch ? Number(sugarMatch[1]) : null;
@@ -228,10 +244,10 @@ function parseBeverage(text) {
   const genericSweetened = /\bendulzad[oa]\b/.test(text) && !/\b(no|sin)\s+endulzad/.test(text);
   const explicitSweetener = explicitSugar || explicitHoney || explicitNonSugar || genericSweetened;
   const unsweetenedPhrase = /\bsin\s+azucar\b|\bsin\s+endulzar\b|\bno\s+endulzad/.test(text);
-  const noAddedSugar = /\bsin\s+azucar\s+anadida\b/.test(text);
   // El endulzante explícito manda sobre «natural/mineral/sin azúcar»; si la
-  // frase se contradice, se marca para confirmar en vez de forzar unsweetened.
-  const conflict = ((/\bsin\s+azucar\b/.test(text) && !noAddedSugar && (explicitSugar || explicitHoney))
+  // frase se contradice, incluso «sin azúcar añadida» junto a gramos explícitos,
+  // se marca para confirmar en vez de forzar una interpretación.
+  const conflict = ((/\bsin\s+azucar(?:\s+anadida)?\b/.test(text) && (explicitSugar || explicitHoney))
     || ((/\bsin\s+endulzar\b|\bno\s+endulzad/.test(text)) && explicitSweetener));
 
   // Volumen: «medio litro» = 500, «1 litro y medio» = 1500. Varios
@@ -239,7 +255,7 @@ function parseBeverage(text) {
   // volumen queda por confirmar en vez de asignar el del agua al refresco.
   const volumeMatches = [...text.matchAll(/\b(menos\s+)?(\d+(?:\.\d+)?)\s*(ml|mililitros|litros?|l)\b(\s+y\s+(?:medio|media))?/g)];
   const halfLitre = /\bmedio\s+litro\b/.test(text) && !volumeMatches.length;
-  const multipleBeverages = beverageKinds > 1 || volumeMatches.length > 1;
+  const multipleBeverages = beverageKinds > 1 || beverageMentions > 1 || volumeMatches.length > 1;
   let volumeMl = null, volumeInvalid = false;
   if (!multipleBeverages && volumeMatches.length === 1) {
     const [, negative, rawValue, unit, andHalf] = volumeMatches[0];

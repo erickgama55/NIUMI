@@ -13,6 +13,7 @@ const documentId = "op_" + "a".repeat(64);
 const operationId = "outbox:" + "b".repeat(64);
 const operation = {
   application: "NIUMI-FAMILY-SYNC", schemaVersion: 1, profileId, operationId,
+  epoch: 1,
   familyEncrypted: true,
   packet: {
     application: "NIUMI-FAMILY-DATA", version: 1, profileId,
@@ -32,6 +33,9 @@ try {
       await seed(doc(db, "groups/niumioax-main/members/" + uid),
         { uid, role: "member", status: "active" });
     }
+    const { setDoc: seedAnchor } = await import("firebase/firestore");
+    await seedAnchor(doc(db, "users/" + ownerUid + "/familyVaultProfiles/" + profileId + "/epochAnchor/current"),
+      { epoch: 1, status: "active", manifestHash: "manifest-v1", prevManifestHash: "genesis", updatedAt: "2026-12-20T12:00:00.000Z" });
   });
   const owner = env.authenticatedContext(ownerUid,
     { email: "owner@example.test", email_verified: true }).firestore();

@@ -18,7 +18,7 @@ const operation = {
 const packet = await encryptFamilyProfileValue("erick", "outbox", operationId, operation, profileKey);
 const row = {
   opId: operationId, profileId: "erick", kind: "family-outbox-v1",
-  familyEncrypted: true, packet, createdAt: "2026-12-20T12:00:00.000Z"
+  familyEncrypted: true, epoch: 1, packet, createdAt: "2026-12-20T12:00:00.000Z"
 };
 const envelope = await createFamilyVaultRemoteEnvelope(row);
 
