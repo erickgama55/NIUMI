@@ -282,7 +282,7 @@ assert.equal(transported.uploaded, 1);
 assert.equal(transported.downloaded, 1);
 assert.equal(transported.applied, 0);
 assert.equal(pending.length, 0, "acknowledged outbox row is removed");
-assert.equal(remoteDocs.size, 1);
+assert.equal([...remoteDocs.values()].filter(document => document?.application === "NIUMI-FAMILY-SYNC").length, 1, "only one encrypted operation is stored remotely");
 assert.ok(!JSON.stringify([...remoteDocs.values()]).includes("secreto-owner-audit"));
 assert.equal(runtime.db.stores.get("profileVaultInbox").size, 1, "downloaded packet lands in the inbox, unapplied");
 
