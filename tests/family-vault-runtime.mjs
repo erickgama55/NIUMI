@@ -662,7 +662,6 @@ for(const profileId of Object.keys(rotatedDescriptors)) {
   assert.ok(await probeKeyring.unlockProfile(profileId),"Every profile DEK must unwrap under the new family DEK.");
   probeKeyring.lock();
 }
-const {decryptVaultValue}=await import("../vault-crypto.mjs");
 const rotatedRowsById=new Map([...db.stores.get("profileVaultRecords").values()].map(row=>[row.id,row]));
 assert.equal(rotatedRowsById.size,oldRepositoryEnvelopes.length,
   "Rotation must preserve every repository row.");
