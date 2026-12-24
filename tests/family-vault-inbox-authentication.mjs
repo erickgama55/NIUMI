@@ -38,4 +38,21 @@ await assert.rejects(()=>authenticateFamilyVaultInboxRows({profileId:"owner",row
 const legacyOperation={...operation};delete legacyOperation.clock;delete legacyOperation.deviceId;
 const legacyPacket=await encryptFamilyProfileValue("owner","outbox",opId,legacyOperation,profileKey);
 await assert.rejects(()=>authenticateFamilyVaultInboxRows({profileId:"owner",rows:[{...row,packet:legacyPacket}],profileKey}),/esquema familiar/);
+
+for (const invalidPreferenceId of [
+  "profile:paty:theme",
+  "profile:owner:_admin",
+  "profile:owner:pendingDeletes",
+  "profile:owner:fitoCloudConsent",
+  "profile:owner:module:fitoCloudConsent"
+]) {
+  const invalidPreference={...operation,entity:"preference",action:"delete",id:invalidPreferenceId};
+  delete invalidPreference.payload;
+  const invalidPreferencePacket=await encryptFamilyProfileValue("owner","outbox",opId,invalidPreference,profileKey);
+  await assert.rejects(
+    ()=>authenticateFamilyVaultInboxRows({profileId:"owner",rows:[{...row,packet:invalidPreferencePacket}],profileKey}),
+    /perfil activo|reservada/
+  );
+}
+
 console.log("NIÚMI family inbox authenticated processing boundary: PASS");
