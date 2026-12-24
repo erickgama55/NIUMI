@@ -260,6 +260,7 @@ const sdk = {
     set: (ref, data) => remoteDocs.set(ref.id, structuredClone(data))
   }),
   query: (baseRef, ...constraints) => ({ baseRef, constraints }),
+  where: (...args) => ({ where: args }),
   orderBy: (...args) => ({ orderBy: args }),
   startAfter: (...args) => ({ startAfter: args }),
   limit: n => ({ limit: n }),
@@ -269,10 +270,12 @@ const sdk = {
   // until an empty page, so returning every doc on each call loops forever.
   getDocs: async q => {
     const start = q.constraints.find(c => c.startAfter)?.startAfter;
+    const epochFilter = q.constraints.find(c => c.where)?.where;
     const max = q.constraints.find(c => c.limit)?.limit ?? Infinity;
     const sorted = [...remoteDocs].sort((a, b) =>
       a[1].createdAt - b[1].createdAt || (a[0] < b[0] ? -1 : 1));
     const page = sorted
+      .filter(([id, data]) => !epochFilter || data.epoch === epochFilter[2])
       .filter(([id, data]) => !start ||
         data.createdAt > start[0] ||
         (data.createdAt === start[0] && id > start[1]))
