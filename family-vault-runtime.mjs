@@ -333,8 +333,9 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
      * intentionally a low-level primitive; callers must authenticate and stage
      * every replacement envelope before invoking it.
      */
-    async applyVaultRotation({puts=[],descriptor}={}) {
-      if(!Array.isArray(puts)||!descriptor||descriptor.application!=="NIUMI-VAULT"||
+    async applyVaultRotation({puts=[],descriptor,expected}={}) {
+      if(!Array.isArray(puts)||!expected||typeof expected!=="object"||
+         !descriptor||descriptor.application!=="NIUMI-VAULT"||
          descriptor.cipher!=="AES-256-GCM"||descriptor.version!==1) {
         throw new Error("Paquete de rotación de bóveda inválido.");
       }
@@ -352,6 +353,14 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
       if(expected.some(store=>!seen.has(store))) throw new Error("Almacén de rotación desconocido.");
       const tx=db.transaction([...expected,"vaultMeta"],"readwrite"),done=transactionDone(tx);
       try {
+        for(const storeName of expected) {
+          if(!Array.isArray(expected[storeName])) throw new Error("La instantánea de rotación está incompleta.");
+          const store=tx.objectStore(storeName);
+          const current=await requestValue(store.getAll());
+          if(stable(current)!==stable(expected[storeName])) {
+            throw new Error("La bóveda cambió durante la rotación; se canceló sin reemplazar datos.");
+          }
+        }
         for(const storeName of expected) {
           const store=tx.objectStore(storeName);
           store.clear();
