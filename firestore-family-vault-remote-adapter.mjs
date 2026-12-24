@@ -23,8 +23,13 @@ function assertDocument(documentId, data, profileId) {
   assertProfileId(profileId);
   if (typeof documentId !== "string" || !DOCUMENT_ID.test(documentId) ||
       !data || typeof data !== "object" || Array.isArray(data) ||
-      data.application !== "NIUMI-FAMILY-SYNC" || data.schemaVersion !== 1 ||
+      data.application !== "NIUMI-FAMILY-SYNC" ||
+      ![1, 2].includes(data.schemaVersion) ||
       data.profileId !== profileId || data.familyEncrypted !== true ||
+      (data.schemaVersion === 2 && (!Number.isSafeInteger(data.epoch) || data.epoch < 1 ||
+        data.epochSequence !== data.epoch || typeof data.epochId !== "string" ||
+        !/^[0-9a-f]{64}$/.test(data.epochId))) ||
+      (data.schemaVersion === 1 && ("epoch" in data || "epochSequence" in data || "epochId" in data)) ||
       !OPERATION_ID.test(data.operationId || "") ||
       data.packet?.application !== "NIUMI-FAMILY-DATA" ||
       data.packet?.version !== 1 || data.packet?.profileId !== profileId ||
@@ -43,23 +48,32 @@ function assertDocument(documentId, data, profileId) {
 }
 function assertSdk(sdk) {
   const methods = ["collection", "doc", "runTransaction",
-    "query", "orderBy", "startAfter", "limit", "getDocs", "documentId"];
+    "query", "where", "orderBy", "startAfter", "limit", "getDocs", "documentId"];
   for (const name of methods) if (typeof sdk?.[name] !== "function") {
     throw new TypeError(`Falta la función Firestore ${name}().`);
   }
 }
-function encodeCursor(createdAt, documentId) {
-  return JSON.stringify({ version: 1, createdAt, documentId });
+function encodeCursor(createdAt, documentId, activeEpoch = null) {
+  return JSON.stringify(activeEpoch
+    ? { version: 2, epochId: activeEpoch.epochId, epochSequence: activeEpoch.epochSequence, createdAt, documentId }
+    : { version: 1, createdAt, documentId });
 }
-function decodeCursor(cursor) {
+function decodeCursor(cursor, activeEpoch = null) {
   if (cursor === null || cursor === undefined) return null;
   if (typeof cursor !== "string" || cursor.length > 2048) throw new Error("Cursor de sincronización inválido.");
   let value;
   try { value = JSON.parse(cursor); } catch { throw new Error("Cursor de sincronización ilegible."); }
-  if (value?.version !== 1 || typeof value.createdAt !== "string" ||
-      !Number.isFinite(Date.parse(value.createdAt)) ||
-      typeof value.documentId !== "string" || !DOCUMENT_ID.test(value.documentId)) {
-    throw new Error("Cursor de sincronización incompatible.");
+  const validBase = typeof value?.createdAt === "string" &&
+    Number.isFinite(Date.parse(value.createdAt)) &&
+    typeof value.documentId === "string" && DOCUMENT_ID.test(value.documentId);
+  if (!validBase) throw new Error("Cursor de sincronización incompatible.");
+  if (activeEpoch) {
+    if (value.version !== 2 || value.epochId !== activeEpoch.epochId ||
+        value.epochSequence !== activeEpoch.epochSequence) {
+      throw new Error("El cursor remoto pertenece a otra época; se rechazó para evitar mezclar generaciones.");
+    }
+  } else if (value.version !== 1) {
+    throw new Error("El cursor remoto de época no puede reutilizarse sin una época activa.");
   }
   return value;
 }
@@ -91,14 +105,28 @@ export function createFirestoreFamilyVaultRemoteAdapter({ db, uid, sdk }) {
       });
     },
 
-    async listPage(profileId, cursor = null, pageLimit = 50) {
+    async listPage(profileId, cursor = null, pageLimit = 50, activeEpoch = null) {
       if (!Number.isInteger(pageLimit) || pageLimit < 1 || pageLimit > MAX_BATCH) {
         throw new RangeError("El tamaño de página debe estar entre 1 y 100.");
       }
-      const decoded = decodeCursor(cursor);
+      if (activeEpoch && (typeof activeEpoch.epochId !== "string" ||
+          !/^[0-9a-f]{64}$/.test(activeEpoch.epochId) ||
+          !Number.isSafeInteger(activeEpoch.epochSequence) || activeEpoch.epochSequence < 1)) {
+        throw new Error("La época activa para consultar Firestore no es válida.");
+      }
+      const decoded = decodeCursor(cursor, activeEpoch);
       const base = operations(profileId);
-      const constraints = [
-        sdk.orderBy("createdAt", "asc"),
+      const constraints = activeEpoch
+        ? [
+            sdk.where("schemaVersion", "==", 2),
+            sdk.where("epochId", "==", activeEpoch.epochId),
+            sdk.where("epochSequence", "==", activeEpoch.epochSequence),
+            sdk.orderBy("createdAt", "asc"),
+            sdk.orderBy(sdk.documentId(), "asc")
+          ]
+        : [
+            sdk.where("schemaVersion", "==", 1),
+            sdk.orderBy("createdAt", "asc"),
         sdk.orderBy(sdk.documentId(), "asc")
       ];
       if (decoded) constraints.push(sdk.startAfter
@@ -116,7 +144,7 @@ export function createFirestoreFamilyVaultRemoteAdapter({ db, uid, sdk }) {
       // Returning null here would make the sync engine retain the previous
       // cursor and re-download this same partial page on every later pass.
       const nextCursor = last
-        ? encodeCursor(last.data.createdAt, last.documentId)
+        ? encodeCursor(last.data.createdAt, last.documentId, activeEpoch)
         : null;
       return Object.freeze({ documents, nextCursor });
     }
@@ -127,7 +155,7 @@ export const FIRESTORE_FAMILY_VAULT_REMOTE = Object.freeze({
   version: 1,
   path: "users/{uid}/familyVaultProfiles/{profileId}/operations/{documentId}",
   writes: "immutable-create-if-absent",
-  pagination: "createdAt-and-documentId",
+  pagination: "epoch-filtered-createdAt-and-documentId",
   maxBatch: MAX_BATCH,
   maxDocumentBytes: MAX_DOCUMENT_BYTES,
   storesPlaintext: false,
