@@ -244,10 +244,10 @@ function parseBeverage(text) {
   const genericSweetened = /\bendulzad[oa]\b/.test(text) && !/\b(no|sin)\s+endulzad/.test(text);
   const explicitSweetener = explicitSugar || explicitHoney || explicitNonSugar || genericSweetened;
   const unsweetenedPhrase = /\bsin\s+azucar\b|\bsin\s+endulzar\b|\bno\s+endulzad/.test(text);
-  const noAddedSugar = /\bsin\s+azucar\s+anadida\b/.test(text);
   // El endulzante explícito manda sobre «natural/mineral/sin azúcar»; si la
-  // frase se contradice, se marca para confirmar en vez de forzar unsweetened.
-  const conflict = ((/\bsin\s+azucar\b/.test(text) && !noAddedSugar && (explicitSugar || explicitHoney))
+  // frase se contradice, incluso «sin azúcar añadida» junto a gramos explícitos,
+  // se marca para confirmar en vez de forzar una interpretación.
+  const conflict = ((/\bsin\s+azucar(?:\s+anadida)?\b/.test(text) && (explicitSugar || explicitHoney))
     || ((/\bsin\s+endulzar\b|\bno\s+endulzad/.test(text)) && explicitSweetener));
 
   // Volumen: «medio litro» = 500, «1 litro y medio» = 1500. Varios
