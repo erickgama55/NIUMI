@@ -16,11 +16,14 @@ const operation = {
   createdAt: "2026-12-20T12:00:00.000Z"
 };
 const packet = await encryptFamilyProfileValue("erick", "outbox", operationId, operation, profileKey);
+const epochId = "b".repeat(64);
+const epochSequence = 2;
+const activeEpoch = { manifest: { epochId, epochSequence, profileIds: ["erick"] } };
 const row = {
   opId: operationId, profileId: "erick", kind: "family-outbox-v1",
-  familyEncrypted: true, packet, createdAt: "2026-12-20T12:00:00.000Z"
+  familyEncrypted: true, packet, epochId, createdAt: "2026-12-20T12:00:00.000Z"
 };
-const envelope = await createFamilyVaultRemoteEnvelope(row);
+const envelope = await createFamilyVaultRemoteEnvelope(row, { epochId, epochSequence });
 
 class MemoryInboxAdapter {
   inbox = new Map();
@@ -53,7 +56,7 @@ class MemoryInboxAdapter {
 const adapter = new MemoryInboxAdapter();
 const accepted = await acceptFamilyVaultInboxPage({
   profileId: "erick", documents: [{ documentId: envelope.documentId, data: envelope.data }],
-  nextCursor: "cursor-1", expectedCursor: null, adapter
+  nextCursor: "cursor-1", expectedCursor: null, adapter, activeEpoch
 });
 assert.deepEqual(accepted, { profileId: "erick", accepted: 1, nextCursor: "cursor-1" });
 assert.equal((await listFamilyVaultInbox({ profileId: "erick", adapter })).length, 1);
@@ -62,7 +65,7 @@ assert.equal(JSON.stringify(await listFamilyVaultInbox({ profileId: "erick", ada
 // Replayed pages are idempotent and retain the same cursor.
 await acceptFamilyVaultInboxPage({
   profileId: "erick", documents: [{ documentId: envelope.documentId, data: envelope.data }],
-  nextCursor: "cursor-1", expectedCursor: "cursor-1", adapter
+  nextCursor: "cursor-1", expectedCursor: "cursor-1", adapter, activeEpoch
 });
 assert.equal((await listFamilyVaultInbox({ profileId: "erick", adapter })).length, 1);
 
@@ -70,7 +73,7 @@ assert.equal((await listFamilyVaultInbox({ profileId: "erick", adapter })).lengt
 const before = await adapter.getInboxCursor("erick");
 adapter.fail = true;
 await assert.rejects(() => acceptFamilyVaultInboxPage({
-  profileId: "erick", documents: [], nextCursor: "cursor-2", expectedCursor: "cursor-1", adapter
+  profileId: "erick", documents: [], nextCursor: "cursor-2", expectedCursor: "cursor-1", adapter, activeEpoch
 }), /simulated transaction failure/);
 assert.equal(await adapter.getInboxCursor("erick"), before);
 adapter.fail = false;
@@ -87,11 +90,18 @@ assert.equal(await adapter.getInboxCursor("erick"), "cursor-newer");
 assert.deepEqual(await listFamilyVaultInbox({ profileId: "paty", adapter }), [], "Profiles must never see another profile's inbox rows.");
 await assert.rejects(() => acceptFamilyVaultInboxPage({
   profileId: "paty", documents: [{ documentId: envelope.documentId, data: envelope.data }],
-  nextCursor: "x", expectedCursor: "cursor-1", adapter
-}), /no pertenece/);
+  nextCursor: "x", expectedCursor: "cursor-1", adapter, activeEpoch
+}), /perfil, protocolo o época activa/);
 await assert.rejects(() => acceptFamilyVaultInboxPage({
   profileId: "erick", documents: [{ documentId: "bad", data: envelope.data }],
-  nextCursor: "x", adapter
+  nextCursor: "x", adapter, activeEpoch
 }), /Documento remoto inválido/);
+
+
+await assert.rejects(() => acceptFamilyVaultInboxPage({
+  profileId: "erick", documents: [{ documentId: envelope.documentId, data: envelope.data }],
+  nextCursor: "cursor-bad-epoch", expectedCursor: "cursor-newer", adapter,
+  activeEpoch: { manifest: { epochId, epochSequence: 3, profileIds: ["erick"] } }
+}), /época activa/);
 
 console.log("NIÚMI family vault inbox persistence contract: PASS");
