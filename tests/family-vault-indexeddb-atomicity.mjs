@@ -371,6 +371,7 @@ const nextDescriptor={application:"NIUMI-VAULT",version:1,cipher:"AES-256-GCM",c
 }
 await assert.rejects(()=>adapter.applyVaultRotation({descriptor:nextDescriptor,puts:[
   {store:"vaultRecords",row:{id:"rotation-new-record",encrypted:true,envelope:{ciphertext:"new"},token:"rotation-collision"}},
+  {store:"vaultRecords",row:{id:"rotation-duplicate-record",encrypted:true,envelope:{ciphertext:"new-duplicate"},token:"rotation-collision"}},
   {store:"vaultPreferences",row:{id:"rotation-new-pref",encrypted:true,envelope:{ciphertext:"new"}}},
   {store:"vaultOutbox",row:{id:"rotation-new-outbox",encrypted:true,envelope:{ciphertext:"new"}}}
 ]}),/constraint|Constraint/i);
