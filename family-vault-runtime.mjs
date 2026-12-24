@@ -340,32 +340,44 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
          descriptor.cipher!=="AES-256-GCM"||descriptor.version!==1) {
         throw new Error("Paquete de rotación de bóveda inválido.");
       }
-      const allowedStores=new Set(Object.values(STORE_MAP));
-      const seen=new Map(Object.values(STORE_MAP).map(name=>[name,new Set()]));
-      for(const entry of puts) {
-        if(!allowedStores.has(entry?.store)||entry.row?.encrypted!==true||
+      // Repository names are logical (vaultRecords); the transaction uses
+      // physical profile namespace names (profileVaultRecords). Accept either
+      // form for this low-level adapter so its direct atomicity tests remain valid.
+      const logicalNames=Object.keys(storeMap);
+      const storeNames=logicalNames.map(name=>physical(name));
+      const expectedRows={};
+      for(let i=0;i<logicalNames.length;i++) {
+        const logical=logicalNames[i],physicalName=storeNames[i];
+        const rows=expected[logical]??expected[physicalName];
+        if(!Array.isArray(rows)) throw new Error("La instantánea de rotación está incompleta.");
+        expectedRows[physicalName]=rows;
+      }
+      const mappedPuts=puts.map(entry=>{
+        const target=storeMap[entry?.store]||entry?.store;
+        if(!storeNames.includes(target)||entry?.row?.encrypted!==true||
            typeof entry.row.id!=="string"||!entry.row.id||!entry.row.envelope) {
           throw new Error("La rotación solo admite sobres cifrados válidos.");
         }
+        return {store:target,row:entry.row};
+      });
+      const seen=new Map(storeNames.map(name=>[name,new Set()]));
+      for(const entry of mappedPuts) {
         if(seen.get(entry.store).has(entry.row.id)) throw new Error("La rotación contiene identificadores duplicados.");
         seen.get(entry.store).add(entry.row.id);
       }
-      const storeNames=[...allowedStores];
-      if(storeNames.some(store=>!seen.has(store))) throw new Error("Almacén de rotación desconocido.");
       const tx=db.transaction([...storeNames,"vaultMeta"],"readwrite"),done=transactionDone(tx);
       try {
         for(const storeName of storeNames) {
-          if(!Array.isArray(expected[storeName])) throw new Error("La instantánea de rotación está incompleta.");
           const store=tx.objectStore(storeName);
           const current=await requestValue(store.getAll());
-          if(stable(current)!==stable(expected[storeName])) {
+          if(stable(current)!==stable(expectedRows[storeName])) {
             throw new Error("La bóveda cambió durante la rotación; se canceló sin reemplazar datos.");
           }
         }
-        for(const storeName of expected) {
+        for(const storeName of storeNames) {
           const store=tx.objectStore(storeName);
           store.clear();
-          for(const entry of puts) if(entry.store===storeName) store.put(entry.row);
+          for(const entry of mappedPuts) if(entry.store===storeName) store.put(entry.row);
         }
         const meta=tx.objectStore("vaultMeta");
         meta.put({id:"descriptor",value:descriptor});
