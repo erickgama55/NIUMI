@@ -28,7 +28,7 @@ const INGREDIENTS = Object.freeze([
   { id: "butter", name: "Mantequilla", patterns: ["mantequilla"], unit: null },
   { id: "pozole", name: "Pozole", patterns: ["pozole"], unit: null },
   { id: "tostada", name: "Tostada", patterns: ["tostadas", "tostada"], unit: "pieza" },
-  { id: "radish", name: "Rábano", patterns: ["rábanos", "rabano", "rábano"], unit: null },
+  { id: "radish", name: "Rábano", patterns: ["rabanos", "rábanos", "rabano", "rábano"], unit: null },
   { id: "cream", name: "Crema", patterns: ["crema"], unit: null },
   { id: "avocado", name: "Aguacate", patterns: ["aguacates", "aguacate"], unit: null }
 ]);
@@ -108,6 +108,12 @@ function explicitQuantity(text, occurrence, occurrences) {
   const gramsAfter = after.match(new RegExp(String.raw`^\s*(?:(?:${PREPARATION_WORDS})\s+)?(?:de\s+)?(\d+(?:\.\d+)?)\s*(kg|kilos?|g|gramos)\b`));
   if (grams === null && gramsAfter) {
     grams = round(/^(kg|kilo)/.test(gramsAfter[2]) ? Number(gramsAfter[1]) * 1000 : Number(gramsAfter[1]));
+  }
+
+  // Medidas coloquiales de plato/puño: conservar la unidad declarada sin convertirla a gramos.
+  if (grams === null) {
+    const colloquial = before.match(new RegExp(String.raw`\b(${NUMBER_TOKEN})\s+(plato(?:\s+hondo)?|puño)\s+(?:de\s+)?$`));
+    if (colloquial) return { quantity: tokenValue(colloquial[1]), unit: colloquial[2], grams: null, ambiguous: null };
   }
 
   // Medida casera explícita pegada al ingrediente: «2 rebanadas de
