@@ -24,7 +24,7 @@ function assertDocument(documentId, data, profileId) {
   if (typeof documentId !== "string" || !DOCUMENT_ID.test(documentId) ||
       !data || typeof data !== "object" || Array.isArray(data) ||
       data.application !== "NIUMI-FAMILY-SYNC" || data.schemaVersion !== 1 ||
-      data.profileId !== profileId || data.familyEncrypted !== true ||
+      data.profileId !== profileId || !Number.isSafeInteger(data.epoch) || data.epoch < 1 || data.familyEncrypted !== true ||
       !OPERATION_ID.test(data.operationId || "") ||
       data.packet?.application !== "NIUMI-FAMILY-DATA" ||
       data.packet?.version !== 1 || data.packet?.profileId !== profileId ||
