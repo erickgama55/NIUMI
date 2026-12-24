@@ -756,6 +756,7 @@ export class FamilyVaultRuntime {
       getInboxCursor:async requestedProfileId=>{assertActive();if(requestedProfileId!==profileId)throw new Error("Acceso al inbox de otro perfil bloqueado.");return adapter.getInboxCursor(profileId);},
       acceptInboxAndCursor:async(requestedProfileId,rows,cursor,expectedCursor)=>{assertActive();if(requestedProfileId!==profileId)throw new Error("Acceso al inbox de otro perfil bloqueado.");return adapter.acceptInboxAndCursor(profileId,rows,cursor,expectedCursor);},
       listInbox:async(requestedProfileId,limit)=>{assertActive();if(requestedProfileId!==profileId)throw new Error("Acceso al inbox de otro perfil bloqueado.");return adapter.listInbox(profileId,limit);},
+      listPendingInbox:async(requestedProfileId,limit)=>{assertActive();if(requestedProfileId!==profileId)throw new Error("Acceso al inbox de otro perfil bloqueado.");return adapter.listPendingInbox(profileId,limit);},
       commitInboxMutation:async(requestedProfileId,{puts=[],deletes=[],opId,status}={})=>{
         assertActive();
         if(requestedProfileId!==profileId)throw new Error("Acceso al inbox de otro perfil bloqueado.");
