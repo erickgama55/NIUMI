@@ -152,5 +152,5 @@ await assert.rejects(() => adapter.publishEpochState(
 await assert.rejects(() => adapter.publishEpochState(
   remoteManifest({ vaultId: "vault-" + "b".repeat(32) }), "a".repeat(64)), /cambiar la identidad/);
 await assert.rejects(() => adapter.publishEpochState(
-  { ...advanced, epochSequence: 3 }, "b".repeat(64)), /Manifiesto remoto/);
+  { ...advanced, epochSequence: 3 }, "b".repeat(64)), /crecimiento remoto/);
 console.log("NIÚMI Firestore Family Vault adapter: PASS");
