@@ -280,7 +280,10 @@ const newRow = transportRow(epoch2.manifest.epochId, "a");
 const staleRow = transportRow(genesis.manifest.epochId, "b");
 const legacyRow = transportRow(null, "c");
 const legacyEnvelope = await createFamilyVaultRemoteEnvelope(legacyRow);
-const staleEnvelope = await createFamilyVaultRemoteEnvelope(staleRow, { epochId: genesis.manifest.epochId });
+const staleEnvelope = await createFamilyVaultRemoteEnvelope(staleRow, {
+  epochId: genesis.manifest.epochId,
+  epochSequence: genesis.manifest.epochSequence
+});
 const uploadedDocs = [];
 let pageCalls = 0;
 const syncResult = await syncFamilyVaultOnce({
