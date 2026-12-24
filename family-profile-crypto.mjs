@@ -48,7 +48,9 @@ function base64ToBytes(value) {
 async function importProfileKey(raw) {
   return subtle().importKey("raw", raw, { name: "AES-GCM", length: 256 }, false, ["encrypt", "decrypt"]);
 }
-const keyContext = profileId => `family-profile-key/v${VERSION}/${profileId}`;
+const keyContext = (profileId, descriptor) => descriptor?.version === 2
+  ? `family-profile-key/v2/${profileId}/${descriptor.keyGenerationId}`
+  : `family-profile-key/v${VERSION}/${profileId}`;
 const dataContext = (profileId, store, recordId) =>
   `family-profile-data/v${VERSION}/${profileId}/${store}/${encodeURIComponent(recordId)}`;
 
@@ -56,22 +58,22 @@ const dataContext = (profileId, store, recordId) =>
  * Generates a unique non-extractable key for one profile and wraps its raw
  * material inside the already-unlocked family vault. Persist only descriptor.
  */
-export async function createFamilyProfileDataKey(profileId, familyVaultKey) {
+export async function createFamilyProfileDataKey(profileId, familyVaultKey, { keyGenerationId = null } = {}) {
   assertProfileId(profileId);
   if (!familyVaultKey) throw new TypeError("La bóveda familiar debe estar desbloqueada.");
+  if (keyGenerationId !== null && !/^[0-9a-f]{64}$/.test(keyGenerationId)) {
+    throw new Error("Identidad de generación de claves de perfil inválida.");
+  }
+  const descriptor = keyGenerationId === null
+    ? { version: VERSION, profileId, cipher: CIPHER }
+    : { version: 2, profileId, cipher: CIPHER, keyGenerationId };
   const raw = crypto.getRandomValues(new Uint8Array(32));
   try {
     const key = await importProfileKey(raw);
-    const wrappedKey = await encryptVaultValue(familyVaultKey, bytesToBase64(raw), keyContext(profileId));
+    const wrappedKey = await encryptVaultValue(familyVaultKey, bytesToBase64(raw), keyContext(profileId, descriptor));
     return {
       key,
-      descriptor: {
-        version: VERSION,
-        profileId,
-        cipher: CIPHER,
-        wrappedKey,
-        createdAt: new Date().toISOString()
-      }
+      descriptor: { ...descriptor, wrappedKey, createdAt: new Date().toISOString() }
     };
   } finally {
     raw.fill(0);
@@ -82,11 +84,12 @@ export async function createFamilyProfileDataKey(profileId, familyVaultKey) {
 export async function unlockFamilyProfileDataKey(profileId, descriptor, familyVaultKey) {
   assertProfileId(profileId);
   if (!familyVaultKey) throw new TypeError("La bóveda familiar debe estar desbloqueada.");
-  if (!descriptor || descriptor.version !== VERSION || descriptor.profileId !== profileId ||
-      descriptor.cipher !== CIPHER || !descriptor.wrappedKey) {
+  if (!descriptor || ![VERSION, 2].includes(descriptor.version) || descriptor.profileId !== profileId ||
+      descriptor.cipher !== CIPHER || !descriptor.wrappedKey ||
+      (descriptor.version === 2 && !/^[0-9a-f]{64}$/.test(descriptor.keyGenerationId || ""))) {
     throw new Error("El descriptor de clave no corresponde a este perfil.");
   }
-  const encoded = await decryptVaultValue(familyVaultKey, descriptor.wrappedKey, keyContext(profileId));
+  const encoded = await decryptVaultValue(familyVaultKey, descriptor.wrappedKey, keyContext(profileId, descriptor));
   const raw = base64ToBytes(encoded);
   try {
     return await importProfileKey(raw);
@@ -144,10 +147,11 @@ export const FAMILY_PROFILE_CRYPTO_INFO = Object.freeze({
 export async function exportFamilyProfileDataKeyMaterial(profileId, descriptor, familyVaultKey) {
   assertProfileId(profileId);
   if (!familyVaultKey || !descriptor || descriptor.profileId !== profileId ||
-      descriptor.version !== VERSION || descriptor.cipher !== CIPHER || !descriptor.wrappedKey) {
+      ![VERSION, 2].includes(descriptor.version) || descriptor.cipher !== CIPHER || !descriptor.wrappedKey ||
+      (descriptor.version === 2 && !/^[0-9a-f]{64}$/.test(descriptor.keyGenerationId || ""))) {
     throw new Error("No se puede exportar una clave de perfil incompatible.");
   }
-  const encoded = await decryptVaultValue(familyVaultKey, descriptor.wrappedKey, keyContext(profileId));
+  const encoded = await decryptVaultValue(familyVaultKey, descriptor.wrappedKey, keyContext(profileId, descriptor));
   const raw = base64ToBytes(encoded);
   try {
     return bytesToBase64(raw);
@@ -180,4 +184,56 @@ export async function importFamilyProfileDataKeyMaterial(profileId, encodedRaw, 
   } finally {
     raw.fill(0);
   }
+}
+
+
+/**
+ * Prepares fresh, generation-bound profile keys for an entire authorized
+ * family. Every old descriptor is first authenticated with the old family
+ * key; every new descriptor is wrapped under the new family key. This is
+ * preparation only: callers must re-encrypt and verify all profile data
+ * before persisting descriptors or activating the new vault generation.
+ */
+export async function createFamilyProfileKeyRotationPlan({
+  profileIds, currentDescriptors, previousFamilyVaultKey, nextFamilyVaultKey,
+  keyGenerationId
+} = {}) {
+  if (!Array.isArray(profileIds) || !profileIds.length ||
+      !previousFamilyVaultKey || !nextFamilyVaultKey ||
+      !currentDescriptors || typeof currentDescriptors !== "object" ||
+      !/^[0-9a-f]{64}$/.test(keyGenerationId || "")) {
+    throw new TypeError("Faltan datos válidos para preparar la rotación de claves de perfil.");
+  }
+  const ids = [...profileIds];
+  if (ids.some(id => typeof id !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(id)) ||
+      new Set(ids).size !== ids.length) {
+    throw new Error("La lista de perfiles autorizados es inválida o contiene duplicados.");
+  }
+  const descriptorIds = Object.keys(currentDescriptors).sort();
+  const expectedIds = [...ids].sort();
+  if (descriptorIds.length !== expectedIds.length ||
+      descriptorIds.some((id, index) => id !== expectedIds[index])) {
+    throw new Error("Los descriptores no coinciden exactamente con los perfiles autorizados.");
+  }
+  const descriptors = {};
+  const keys = {};
+  for (const profileId of expectedIds) {
+    const previousDescriptor = currentDescriptors[profileId];
+    const previousKey = await unlockFamilyProfileDataKey(
+      profileId, previousDescriptor, previousFamilyVaultKey
+    );
+    if (!previousKey) throw new Error("No se pudo autenticar una clave de perfil anterior.");
+    const next = await createFamilyProfileDataKey(profileId, nextFamilyVaultKey, { keyGenerationId });
+    descriptors[profileId] = next.descriptor;
+    keys[profileId] = next.key;
+  }
+  return Object.freeze({
+    version: 1,
+    keyGenerationId,
+    profileIds: Object.freeze(expectedIds),
+    descriptors: Object.freeze(descriptors),
+    keys: Object.freeze(keys),
+    requiresFullDataReencryption: true,
+    activatesNothing: true
+  });
 }
