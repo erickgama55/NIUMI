@@ -106,6 +106,9 @@ Añadido en la rama de trabajo posterior:
 - El runtime deriva dentro de IndexedDB el resultado aplicado, ignorado o
   conflicto; el helper solo propone la operación autenticada. No está
   importado desde `app.js` y no activa sincronización.
+- La autenticación rechaza también preferencias de otro perfil y claves
+  reservadas de administración/consentimiento, aunque el sobre se haya
+  cifrado correctamente con la clave del perfil activo.
 
 Falta para activar:
 1. Validar la etapa de aplicación con pruebas de emulador de dos dispositivos,
