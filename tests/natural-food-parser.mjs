@@ -190,3 +190,9 @@ assert.equal(honeyWithoutAmountDetails.sweetenerType,"honey");
 assert.equal(honeyWithoutAmountDetails.sweetenerAmount,null);
 assert.equal(honeyWithoutAmountDetails.nutrition.status,"needs_confirmation");
 assert.ok(honeyWithoutAmount.questions.some(question=>question.field==="sweetenerAmount"));
+
+const repeatedSameDrink = parseNaturalFoodDescription("Tomé 300 ml de agua natural y después otro vaso de agua natural.");
+const repeatedSameDrinkDetails = repeatedSameDrink.items.find(item=>item.id==="beverage").details;
+assert.equal(repeatedSameDrinkDetails.multipleBeverages,true);
+assert.equal(repeatedSameDrinkDetails.volumeMl,null);
+assert.ok(repeatedSameDrink.questions.some(question=>question.field==="multipleBeverages"));
