@@ -397,9 +397,9 @@ await assert.rejects(()=>adapter.applyVaultRotation({descriptor:nextDescriptor,e
   await transactionDone(tx);
 }
 await adapter.applyVaultRotation({descriptor:nextDescriptor,expected:rotationSnapshot,puts:[
-  {store:"profileVaultRecords",row:{id:"rotation-old-record",encrypted:true,envelope:{ciphertext:"new"}}},
-  {store:"profileVaultPreferences",row:{id:"rotation-old-pref",encrypted:true,envelope:{ciphertext:"new"}}},
-  {store:"profileVaultOutbox",row:{id:"rotation-old-outbox",encrypted:true,envelope:{ciphertext:"new"}}}
+  ...rotationRecords.map(row=>({store:"profileVaultRecords",row:{...row,envelope:{ciphertext:"rotated"}}})),
+  ...rotationPreferences.map(row=>({store:"profileVaultPreferences",row:{...row,envelope:{ciphertext:"rotated"}}})),
+  ...rotationOutbox.map(row=>({store:"profileVaultOutbox",row:{...row,envelope:{ciphertext:"rotated"}}}))
 ]});
 {
   const tx=db.transaction(["vaultMeta","profileVaultRecords","profileVaultPreferences","profileVaultOutbox"],"readonly");
