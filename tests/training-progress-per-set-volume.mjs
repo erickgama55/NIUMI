@@ -25,8 +25,9 @@ const variableLoads = buildTrainingProgress({
       { load: 42.5, reps: 8, rir: 1 }
     ]
   }])],
-  profileId: "owner", now
+  profileId: "owner", now, exerciseName: "Press de banca"
 });
+assert.equal(variableLoads.history[0].reps, "10,8");
 assert.equal(variableLoads.week.sessions, 1);
 assert.equal(variableLoads.week.sets, 2);
 assert.equal(variableLoads.week.volume, 740);
