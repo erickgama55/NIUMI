@@ -326,7 +326,6 @@ console.log("NIÚMI vault rotation / per-profile backup / disabled encrypted tra
 
 // --- 15. Canonical remote epoch manifest integrity -------------------------
 const {
-  createFamilyVaultEpochManifest,
   verifyFamilyVaultEpochManifest,
   verifyFamilyVaultEpochChain,
   FAMILY_VAULT_EPOCH_MANIFEST
