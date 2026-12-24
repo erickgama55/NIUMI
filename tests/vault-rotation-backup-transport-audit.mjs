@@ -217,6 +217,7 @@ const sdk = {
     set: (ref, data) => remoteDocs.set(ref.id, structuredClone(data))
   }),
   query: (baseRef, ...constraints) => ({ baseRef, constraints }),
+  where: (...args) => ({ where: args }),
   orderBy: (...args) => ({ orderBy: args }),
   startAfter: (...args) => ({ startAfter: args }),
   limit: n => ({ limit: n }),
@@ -227,9 +228,12 @@ const sdk = {
   getDocs: async q => {
     const start = q.constraints.find(c => c.startAfter)?.startAfter;
     const max = q.constraints.find(c => c.limit)?.limit ?? Infinity;
+    const filters = q.constraints.filter(c => c.where).map(c => c.where);
     const sorted = [...remoteDocs].sort((a, b) =>
       a[1].createdAt - b[1].createdAt || (a[0] < b[0] ? -1 : 1));
     const page = sorted
+      .filter(([id, data]) => filters.every(([field, operator, value]) =>
+        operator === "==" && data[field] === value))
       .filter(([id, data]) => !start ||
         data.createdAt > start[0] ||
         (data.createdAt === start[0] && id > start[1]))
