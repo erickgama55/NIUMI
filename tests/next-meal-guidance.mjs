@@ -67,3 +67,13 @@ test("next-meal guidance deduplicates repeated record ids and preserves profile 
  assert.equal(result.consumed.calories,500);
  assert.equal(result.consumed.protein,40);
 });
+
+test("inventoryAvailable uses the same expiry, status and quantity rules as stock matching",()=>{
+ const stock=(id,data)=>({id,kind:"inventario",profileId:"owner",createdAt:now.toISOString(),data:{product:"Pechuga de pollo",...data}});
+ const run=extra=>buildNextMealGuidance({records:[breakfast,...extra],targets,now});
+ assert.equal(run([stock("expired",{status:"Disponible",expiry:"2020-01-01",quantity:1})]).inventoryAvailable,false);
+ assert.equal(run([stock("unavailable",{status:"Agotado",quantity:1})]).inventoryAvailable,false);
+ assert.equal(run([stock("zero",{status:"Disponible",quantity:0})]).inventoryAvailable,false);
+ assert.equal(run([stock("invalid",{status:"Disponible",quantity:"no sé"})]).inventoryAvailable,false);
+ assert.equal(run([stock("valid",{status:"Disponible",quantity:1})]).inventoryAvailable,true);
+});
