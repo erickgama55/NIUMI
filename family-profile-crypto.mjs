@@ -95,6 +95,25 @@ export async function unlockFamilyProfileDataKey(profileId, descriptor, familyVa
   }
 }
 
+/** Re-wraps an existing profile DEK under a newly rotated family DEK.
+ * The profile DEK itself is unchanged; only its master-key envelope changes.
+ * The caller must commit every descriptor and encrypted row atomically with
+ * the new family vault descriptor before replacing the in-memory keyring.
+ */
+export async function rewrapFamilyProfileDataKeyDescriptor(profileId,descriptor,oldFamilyVaultKey,newFamilyVaultKey) {
+  assertProfileId(profileId);
+  if(!oldFamilyVaultKey||!newFamilyVaultKey||!descriptor||descriptor.profileId!==profileId||
+     descriptor.version!==VERSION||descriptor.cipher!==CIPHER||!descriptor.wrappedKey) {
+    throw new Error("No se puede rotar un descriptor de perfil incompatible.");
+  }
+  const encoded=await decryptVaultValue(oldFamilyVaultKey,descriptor.wrappedKey,keyContext(profileId));
+  const raw=base64ToBytes(encoded);
+  try {
+    const wrappedKey=await encryptVaultValue(newFamilyVaultKey,bytesToBase64(raw),keyContext(profileId));
+    return {...descriptor,wrappedKey,rewrappedAt:new Date().toISOString()};
+  } finally { raw.fill(0); }
+}
+
 /** Encrypts a profile-owned payload with that profile's independent key. */
 export async function encryptFamilyProfileValue(profileId, store, recordId, value, profileKey) {
   assertProfileId(profileId);
