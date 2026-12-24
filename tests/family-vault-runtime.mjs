@@ -757,7 +757,7 @@ const beforeFailedPurge={
   clocks:[...db.stores.get("profileVaultClocks").entries()],
   active:await metaAdapter.readMeta("familyVaultActive"),
   cutover:await metaAdapter.readMeta("familyVaultCutover"),
-  tombstones:await metaAdapter.readMeta("familyVaultProfileTombstones")
+  tombstones:db.stores.get("vaultMeta").get("familyVaultProfileTombstones")?.value||null
 };
 db.failNextPutStore="vaultMeta";
 await assert.rejects(()=>runtime.removeProfile({profileId:purgeProfileId,masterPin:"135790"}),/Injected IndexedDB write failure|Transaction aborted/);
@@ -768,7 +768,7 @@ assert.deepEqual([...db.stores.get("profileVaultInbox").entries()],beforeFailedP
 assert.deepEqual([...db.stores.get("profileVaultClocks").entries()],beforeFailedPurge.clocks);
 assert.deepEqual(await metaAdapter.readMeta("familyVaultActive"),beforeFailedPurge.active);
 assert.deepEqual(await metaAdapter.readMeta("familyVaultCutover"),beforeFailedPurge.cutover);
-assert.deepEqual(await metaAdapter.readMeta("familyVaultProfileTombstones"),beforeFailedPurge.tombstones);
+assert.deepEqual(db.stores.get("vaultMeta").get("familyVaultProfileTombstones")?.value||null,beforeFailedPurge.tombstones);
 assert.ok(runtime.listProfiles().some(profile=>profile.id===purgeProfileId),
   "A failed atomic purge must leave the profile accessible.");
 const purgeResult=await runtime.removeProfile({profileId:purgeProfileId,masterPin:"135790"});
