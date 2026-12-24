@@ -139,6 +139,30 @@ await assert.rejects(
   /perfil activo cambió durante la autenticación/
 );
 
+// A cryptographic failure anywhere in the fetched batch must happen before
+// the first domain mutation; partial authentication is never sufficient.
+let commitsAfterAuthenticationFailure = 0;
+const authenticationFailureRuntime = {
+  state: "ready",
+  activeProfileId: "owner",
+  getInboxAdapter: () => ({
+    listPendingInbox: async () => [recordUpsert, preferenceUpsert],
+    commitInboxMutation: async () => {
+      commitsAfterAuthenticationFailure++;
+      return { status: "applied" };
+    }
+  }),
+  authenticateInboxRows: async () => {
+    throw new Error("injected authentication failure in second packet");
+  }
+};
+await assert.rejects(
+  () => applyFamilyVaultInbox({ runtime: authenticationFailureRuntime }),
+  /injected authentication failure in second packet/
+);
+assert.equal(commitsAfterAuthenticationFailure, 0,
+  "No operation may be committed unless the complete pending batch authenticates.");
+
 let midBatchCommits = 0;
 const switchingBetweenCommits = {
   state: "ready", activeProfileId: "owner",
