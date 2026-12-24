@@ -229,6 +229,11 @@ function parseBeverage(text) {
   const anyWater = mentioned(String.raw`\bagua\b`);
   if (!plainWater && !mineralWater && !soda && !juice && !flavoredWater && !anyWater) return null;
   const beverageKinds = [soda, juice, plainWater, mineralWater, flavoredWater].filter(Boolean).length;
+  // Contar menciones positivas, no solo tipos distintos: «agua natural y otro vaso de agua natural»
+  // también requiere separar registros, aunque ambas bebidas sean del mismo tipo.
+  const beverageMentionPattern = /\\b(?:refresco|jugo|agua\\s+(?:natural|mineral)|agua\\s+(?:fresca\\s+)?de\\s+(?:maracuya|jamaica|horchata|limon|sabor)|agua)\\b/g;
+  const beverageMentions = [...text.matchAll(beverageMentionPattern)]
+    .filter(match => !isNegated(text, match.index)).length;
 
   const sugarMatch = text.match(/\b(\d+(?:\.\d+)?)\s*(g|gramos)\s*(?:de\s*)?azucar\b/);
   const sugarGramsRaw = sugarMatch ? Number(sugarMatch[1]) : null;
@@ -250,7 +255,7 @@ function parseBeverage(text) {
   // volumen queda por confirmar en vez de asignar el del agua al refresco.
   const volumeMatches = [...text.matchAll(/\b(menos\s+)?(\d+(?:\.\d+)?)\s*(ml|mililitros|litros?|l)\b(\s+y\s+(?:medio|media))?/g)];
   const halfLitre = /\bmedio\s+litro\b/.test(text) && !volumeMatches.length;
-  const multipleBeverages = beverageKinds > 1 || volumeMatches.length > 1;
+  const multipleBeverages = beverageKinds > 1 || beverageMentions > 1 || volumeMatches.length > 1;
   let volumeMl = null, volumeInvalid = false;
   if (!multipleBeverages && volumeMatches.length === 1) {
     const [, negative, rawValue, unit, andHalf] = volumeMatches[0];
