@@ -703,7 +703,7 @@ export class FamilyVaultRuntime {
     await readDone;
     const staged=restoreMeta?.value;
     const tombstones=tombstoneMeta?.value;
-    if(tombstones!==undefined&&(!tombstones||tombstones.version!==1||!Array.isArray(tombstones.profiles)||
+    if(tombstones!==undefined&&tombstones!==null&&(tombstones.version!==1||!Array.isArray(tombstones.profiles)||
        tombstones.profiles.some(item=>typeof item?.profileId!=="string"||!item.profileId))) {
       throw new Error("Registro local de perfiles eliminados inválido; restauración bloqueada.");
     }
