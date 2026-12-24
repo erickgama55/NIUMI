@@ -57,13 +57,23 @@ jobs:
           done
       - name: Run remaining automated tests
         run: |
-          set -e
+          failures=0
           for test in tests/*.mjs; do
             case "$test" in
               tests/firebase-emulator-*.mjs|tests/ux-audit-paso4.mjs|tests/ui-consistency.mjs|tests/daily-food-flow.mjs|tests/hydration-nutrition-estimate.mjs|tests/hydration-summary.mjs|tests/meal-nutrition-integration.mjs|tests/meal-nutrition-stale-calculation.mjs|tests/natural-food-nutrition.mjs|tests/natural-food-parser.mjs|tests/nutrition-hydration-regressions.mjs|tests/profile-isolation.mjs|tests/training-live.mjs|tests/training-catalog.mjs|tests/training-recovery-insights.mjs|tests/modulos-app-integral.mjs|tests/modulos-inicio-entrenamiento.mjs|tests/modulos-menus-estadisticas.mjs) continue ;;
             esac
             echo "Running $test"
-            node "$test"
+            if node "$test"; then
+              echo "PASS: $test"
+            else
+              echo "::error::FAIL: $test"
+              failures=$((failures + 1))
+            fi
           done
+          if [ "$failures" -gt 0 ]; then
+            echo "::error::$failures remaining test(s) failed."
+            exit 1
+          fi
+          echo "All remaining automated tests passed."
       - name: Run Firestore security rules in emulator
         run: npx firebase emulators:exec --only firestore --project demo-niumi-family-vault "node tests/firebase-emulator-family-vault-transport.mjs"
