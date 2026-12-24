@@ -763,7 +763,7 @@ assert.ok(db.stores.get("profileVaultClocks").has(ownerKeepClockId),
 assert.ok(!db.stores.get("vaultMeta").has("familyVaultInboxCursor:"+purgeProfileId));
 assert.ok(db.stores.get("vaultMeta").has("familyVaultInboxCursor:owner"));
 assert.deepEqual((await metaAdapter.readMeta("familyVaultActive")).profileIds,["owner",added.id].sort());
-assert.deepEqual((await metaAdapter.readMeta("familyVaultCutover")).profileIds,["owner"]);
+assert.deepEqual((await metaAdapter.readMeta("familyVaultCutover")).profileIds,["owner",added.id].sort());
 
 const rollback=await runtime.rollbackActivation();
 assert.equal(rollback.status,"rolled-back");
