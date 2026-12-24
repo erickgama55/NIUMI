@@ -627,7 +627,7 @@ export class FamilyVaultRuntime {
     const nextAccessItem={...accessItem,value:nextState,updatedAt:new Date().toISOString()};
     try {
       const counts=await this.repository.rotateAll({
-        newKey:newFamilyVaultKey,newVaultDescriptor,
+        newKey:newFamilyVaultKey,descriptor:newVaultDescriptor,
         replacements:[{kind:"preferences",expected:accessItem,item:nextAccessItem}]
       });
       const previousKeyring=this.keyring;
