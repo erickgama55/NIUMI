@@ -389,7 +389,7 @@ await assert.rejects(()=>adapter.applyVaultRotation({descriptor:nextDescriptor,e
   assert.ok(await requestValue(tx.objectStore("profileVaultOutbox").get("rotation-old-outbox")));
   await transactionDone(tx);
 }
-await adapter.applyVaultRotation({descriptor:nextDescriptor,puts:[
+await adapter.applyVaultRotation({descriptor:nextDescriptor,expected:rotationSnapshot,puts:[
   {store:"profileVaultRecords",row:{id:"rotation-new-record",encrypted:true,envelope:{ciphertext:"new"}}},
   {store:"profileVaultPreferences",row:{id:"rotation-new-pref",encrypted:true,envelope:{ciphertext:"new"}}},
   {store:"profileVaultOutbox",row:{id:"rotation-new-outbox",encrypted:true,envelope:{ciphertext:"new"}}}
