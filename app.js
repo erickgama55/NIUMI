@@ -465,7 +465,7 @@ async function bindLocalFamilyAccess(){
       const profile=(state?.profiles||[]).find(item=>item.id===profileId);
       if(!profile){setFeedback("Selecciona un perfil disponible.");return;}
       if(action==="rename"&&!newName){setFeedback("Escribe el nuevo nombre.");return;}
-      if(action==="remove"&&!confirm(`Eliminar el perfil «${profile.name}» y todos sus datos en este dispositivo. Esta acción no se puede deshacer.`))return;
+      if(action==="remove"&&!confirm(`Eliminar el perfil «${profile.name}» y sus datos locales. Esta acción no se puede deshacer. Importante: el cambio de época impide aceptar operaciones antiguas, pero NO revoca criptográficamente claves o copias que otro dispositivo haya conservado. La rotación completa de claves aún no está implementada. ¿Deseas continuar?`))return;
       manage.dataset.busy="1";
       try{
         if(!(vaultRuntime instanceof FamilyVaultRuntime))throw new Error("Activa primero la bóveda familiar para administrar perfiles.");
