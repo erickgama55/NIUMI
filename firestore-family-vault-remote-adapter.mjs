@@ -43,7 +43,7 @@ function assertDocument(documentId, data, profileId) {
 }
 function assertSdk(sdk) {
   const methods = ["collection", "doc", "getDoc", "runTransaction",
-    "query", "orderBy", "startAfter", "limit", "getDocs", "documentId"];
+    "query", "where", "orderBy", "startAfter", "limit", "getDocs", "documentId"];
   for (const name of methods) if (typeof sdk?.[name] !== "function") {
     throw new TypeError(`Falta la función Firestore ${name}().`);
   }
@@ -124,13 +124,17 @@ export function createFirestoreFamilyVaultRemoteAdapter({ db, uid, sdk }) {
       });
     },
 
-    async listPage(profileId, cursor = null, pageLimit = 50) {
+    async listPage(profileId, cursor = null, pageLimit = 50, expectedEpoch) {
       if (!Number.isInteger(pageLimit) || pageLimit < 1 || pageLimit > MAX_BATCH) {
         throw new RangeError("El tamaño de página debe estar entre 1 y 100.");
+      }
+      if (!Number.isSafeInteger(expectedEpoch) || expectedEpoch < 1) {
+        throw new Error("La lectura remota requiere la época autenticada vigente.");
       }
       const decoded = decodeCursor(cursor);
       const base = operations(profileId);
       const constraints = [
+        sdk.where("epoch", "==", expectedEpoch),
         sdk.orderBy("createdAt", "asc"),
         sdk.orderBy(sdk.documentId(), "asc")
       ];
