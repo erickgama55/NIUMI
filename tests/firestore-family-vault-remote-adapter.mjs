@@ -159,11 +159,11 @@ const fork = remoteManifest({
   epochId: "8".repeat(64), epochSequence: 2, previousEpochId: genesis.epochId,
   profileIds: ["owner", "paty"]
 });
-await assert.rejects(() => adapter.publishEpochState(fork, await fingerprintOf(fork)), /exactamente una época/);
+await assert.rejects(async () => adapter.publishEpochState(fork, await fingerprintOf(fork)), /exactamente una época/);
 const otherVault = remoteManifest({ vaultId: "vault-" + "b".repeat(32) });
-await assert.rejects(() => adapter.publishEpochState(otherVault, await fingerprintOf(otherVault)), /cambiar la identidad/);
+await assert.rejects(async () => adapter.publishEpochState(otherVault, await fingerprintOf(otherVault)), /cambiar la identidad/);
 const invalidGrowth = { ...advanced, epochSequence: 3 };
-await assert.rejects(() => adapter.publishEpochState(invalidGrowth, await fingerprintOf(invalidGrowth)), /crecimiento remoto/);
+await assert.rejects(async () => adapter.publishEpochState(invalidGrowth, await fingerprintOf(invalidGrowth)), /crecimiento remoto/);
 await assert.rejects(() => adapter.publishEpochState(genesis, "a".repeat(64)), /huella SHA-256/);
 
 console.log("NIÚMI Firestore Family Vault adapter: PASS");
