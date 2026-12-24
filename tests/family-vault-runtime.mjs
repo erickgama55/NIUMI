@@ -647,8 +647,12 @@ assert.equal(rotationResult.rotated,true);
 assert.ok(rotationResult.counts.records>=1);
 assert.equal(db.stores.get("vaultMeta").has("deviceUnlock"),false,
   "A successful DEK rotation must invalidate remembered-device unlock.");
-assert.deepEqual((await runtime.getStorage().allRecords()).map(row=>row.profileId).sort(),
-  ["owner",state.profiles[0].id].sort(),"All profile records must remain readable after rotation.");
+assert.deepEqual((await runtime.getStorage().allRecords()).map(row=>row.profileId),
+  ["owner","owner","owner"],"Owner records must remain readable through the owner-scoped storage facade after rotation.");
+await runtime.unlockProfile({familyVaultKey:rotatedFamily.key,profileId:state.profiles[0].id,pin:"246810"});
+assert.ok((await runtime.getStorage().allRecords()).some(row=>row.profileId===state.profiles[0].id),
+  "The non-owner profile records must remain readable with that profile's own PIN after rotation.");
+await runtime.unlockProfile({familyVaultKey:rotatedFamily.key,profileId:"owner",pin:"135790"});
 const rotatedAccessState=await runtime.base.getPreference("_familyAccessState");
 const rotatedDescriptors=familyProfileDescriptorsFromState(rotatedAccessState);
 for(const profileId of Object.keys(rotatedDescriptors)) {
