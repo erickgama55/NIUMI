@@ -30,8 +30,13 @@ function assertOperation(operation,profileId) {
      Object.entries(operation.clock).some(([id,count])=>!/^[A-Za-z0-9_-]{8,128}$/.test(id)||!Number.isSafeInteger(count)||count<1)) {
     throw new Error("La operación descifrada no cumple el esquema familiar permitido.");
   }
-  if(operation.entity==="preference"&&!/^profile:[A-Za-z0-9_-]{1,128}:.+$/.test(operation.id)) {
-    throw new Error("La preferencia remota no pertenece a un espacio de perfil válido.");
+  if(operation.entity==="preference") {
+    const prefix=`profile:${profileId}:`;
+    const key=operation.id.startsWith(prefix)?operation.id.slice(prefix.length):"";
+    if(!key||operation.id.length>512||key.startsWith("_")||key==="pendingDeletes"||
+       key==="fitoCloudConsent"||key.endsWith(":fitoCloudConsent")) {
+      throw new Error("La preferencia remota no pertenece al perfil activo o está reservada.");
+    }
   }
   if(operation.action==="upsert") {
     const payload=operation.payload;
