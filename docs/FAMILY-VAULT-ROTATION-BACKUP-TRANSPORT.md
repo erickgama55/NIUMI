@@ -370,3 +370,57 @@ Limitaciones que siguen abiertas (no demostradas o no corregidas aquí):
   extraíble en IndexedDB, no en un llavero del sistema operativo; quien
   controle el perfil del navegador puede usarla hasta que venza, aunque
   la bóveda familiar sigue pidiendo el PIN maestro.
+
+## 18. Matriz de veredicto de seguridad y privacidad (paso 2)
+
+Esta matriz separa garantías probadas en el árbol candidato de #253,
+limitaciones conocidas y aspectos que no se deben presentar como protección
+absoluta. La ejecución de CI no sustituye una auditoría independiente del
+dispositivo, navegador ni código del mismo origen.
+
+| Área | Resultado | Evidencia y límite |
+|---|---|---|
+| Cifrado de datos | **Parcial: aprobado para el namespace familiar** | AES-256-GCM, DEK aleatoria, AAD ligada a contexto y claves de perfil independientes; pruebas de alteración y cruce de perfil/almacén/registro. No cubre las copias legacy en claro ni todos los namespaces de staging. |
+| Aislamiento de perfiles | **Aprobado dentro del modelo de amenazas declarado** | Un perfil no obtiene la clave de otro y los paquetes ligados a otro perfil/registro se rechazan. El administrador sí puede recuperar todos los perfiles por diseño; código JavaScript del mismo origen no queda aislado por los PIN. |
+| PIN | **Aprobado como control de acceso local, no como cifrado** | PIN de seis dígitos almacenado como verificador PBKDF2-SHA256 con salt y bloqueo progresivo. No es una defensa contra quien controla el dispositivo o el origen de la aplicación. |
+| Sesiones y bloqueo | **Aprobado en pruebas de ciclo de vida** | dispose() invalida llavero/repositorio; generación de sesión invalida capacidades inbox antiguas; referencias previas no pueden reactivar el objeto invalidado. La transición interna autenticada usa lock() suave y no debe exponerse como cierre terminal. |
+| Respaldos y restauración | **Aprobado para sobre cifrado y preflight** | Contraseña incorrecta y alteración se rechazan; se validan claves por perfil y filas cifradas; restore preflight no escribe ni activa. La restauración completa y el tratamiento de copias descargadas/staging siguen siendo responsabilidad explícita del usuario y del flujo de recuperación. |
+| Recuperación y revocación | **Limitación documentada; no equivale a revocación** | Cambiar contraseña o clave de recuperación re-envuelve la misma DEK. La rotación familiar real está en #253 pero no rota DEK individuales de perfil; no afirmar revocación de una clave de perfil filtrada. |
+| Inbox y sincronización | **Aprobado en pruebas de rama; no habilitado** | Autenticación exterior e interior, perfil/identidad, anti-repetición, frontera causal y commit atómico aplicado/ignorado/conflicto; pruebas de reintento/reinicio. No hay integración con app.js, onboarding real de segundo dispositivo ni sincronización de producción. |
+| Logs y metadatos | **Parcial** | Los módulos criptográficos/runtime auditados no contienen llamadas console.* y los errores no imprimen payloads. IDs, perfil, fechas, estados y parte de la frontera causal permanecen visibles como metadatos; no se ha probado una auditoría de telemetría/errores del navegador o del hosting. |
+| Eliminación | **Parcial; no es borrado total** | La purga actual elimina filas/cursor etiquetados del perfil; relojes legacy sin profileId, respaldos descargados y staging/copias legacy pueden permanecer. No prometer borrado criptográfico o físico completo. |
+| Permisos | **Aprobado dentro del modelo familiar declarado** | PIN individual no autentica como administrador y PIN maestro no autentica como perfil individual. El administrador conserva capacidades globales; no hay aislamiento contra el propietario del dispositivo o código del mismo origen. |
+
+### Hallazgos que impiden un cierre de privacidad sin reservas
+
+1. **Datos legacy en claro:** después de activar la bóveda familiar pueden seguir existiendo
+   registros, preferencias y outbox en stores anteriores, además de staging de
+   migración/restauración. La app no debe describir el dispositivo completo como
+   cifrado mientras esas copias no se hayan inventariado y eliminado con un
+   procedimiento seguro y probado.
+2. **Borrado incompleto por diseño:** los relojes causales antiguos sin
+   profileId no pueden atribuirse con seguridad y no se purgan automáticamente.
+   Los archivos descargados y copias externas no pueden borrarse desde la app.
+3. **Modelo de administrador:** la separación por PIN no protege frente al
+   administrador, al dueño del dispositivo ni a scripts del mismo origen.
+4. **Revocación:** no existe rotación de DEK individual de perfil. La rotación
+   familiar de #253 es código de rama, no una función disponible en la interfaz
+   ni una garantía de revocación por perfil.
+5. **Metadatos:** el cifrado protege el contenido, no todos los identificadores,
+   estados, tiempos y relaciones operativas.
+6. **Recuperación entre dispositivos:** no hay onboarding/recuperación de un
+   segundo dispositivo ni handoff de época causal validado de extremo a extremo.
+
+### Veredicto del paso 2
+
+**Auditoría automatizada de rama: PASS. Cierre integral de seguridad y
+privacidad: NO APROBADO todavía.**
+
+No se observan fallos críticos en las pruebas automatizadas actuales del
+alcance revisado, pero hay limitaciones de privacidad de impacto alto para
+quien espere que activar la bóveda cifre y borre todo rastro local. El uso
+local puede considerarse candidato a cierre solo si el usuario acepta
+explícitamente el modelo de administrador y la persistencia de copias legacy,
+o si se implementa y prueba una purga/migración específica antes de declararlo
+cerrado. No se activa sincronización ni se despliegan reglas como parte de
+este paso.
