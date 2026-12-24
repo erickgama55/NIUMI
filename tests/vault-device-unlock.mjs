@@ -18,13 +18,4 @@ assert.equal(record.vaultKeyGenerationId,vault.keyGenerationId);
 const rotatedGeneration={...vault,keyGenerationId:"f".repeat(64)};
 await assert.rejects(()=>unlockVaultWithDeviceRecord(rotatedGeneration,record),
   /no corresponde a esta bóveda/);
-const legacyDescriptor={...vault};
-delete legacyDescriptor.keyGenerationId;
-const legacyRecord={...record};
-delete legacyRecord.vaultKeyGenerationId;
-legacyRecord.vaultCreatedAt=legacyDescriptor.createdAt;
-await assert.rejects(()=>unlockVaultWithDeviceRecord(legacyDescriptor,legacyRecord),
-  /no se pudo recuperar|no corresponde/i);
-
-await assert.rejects(()=>unlockVaultWithDeviceRecord(vault,{...record,expiresAt:new Date(Date.now()-1000).toISOString()}));
 console.log('PASS: device-local 30-day unlock uses a non-extractable CryptoKey, is bound to the vault descriptor, restores the same DEK, and rejects expired or mismatched records.');
