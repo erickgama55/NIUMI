@@ -105,4 +105,20 @@ const replayedProcessed=(await adapter.listInbox("owner")).find(item=>item.opId=
 assert.equal(replayedProcessed.status,"applied","A replay must preserve terminal inbox status.");
 assert.equal(replayedProcessed.processedAt,"2026-12-21T12:00:00.000Z","A replay must preserve processing metadata.");
 
+// Epoch acceptance is checked inside the same transaction as inbox + cursor.
+const epochId="f".repeat(64), epochFingerprint="1".repeat(64);
+const activeEpoch={manifest:{epochId,epochSequence:7,profileIds:["owner"]},fingerprint:epochFingerprint};
+db.stores.get("vaultMeta").set("familyVaultEpoch",{id:"familyVaultEpoch",value:{manifest:{epochId,epochSequence:7},fingerprint:epochFingerprint}});
+const epochRow={...row,opId:"outbox:"+"9".repeat(64),epochId};
+await adapter.acceptInboxAndCursor("owner",[epochRow],"epoch-cursor-1",await adapter.getInboxCursor("owner"),activeEpoch);
+assert.equal(await adapter.getInboxCursor("owner"),"epoch-cursor-1");
+assert.equal((await adapter.listInbox("owner")).some(item=>item.opId===epochRow.opId),true);
+// Simulate a restore committing a newer epoch after the page was validated
+// but before its acceptance transaction starts. Neither inbox nor cursor moves.
+db.stores.get("vaultMeta").set("familyVaultEpoch",{id:"familyVaultEpoch",value:{manifest:{epochId:"2".repeat(64),epochSequence:8},fingerprint:"3".repeat(64)}});
+const staleEpochRow={...epochRow,opId:"outbox:"+"8".repeat(64)};
+await assert.rejects(()=>adapter.acceptInboxAndCursor("owner",[staleEpochRow],"epoch-cursor-2","epoch-cursor-1",activeEpoch),/época activa cambió/);
+assert.equal(await adapter.getInboxCursor("owner"),"epoch-cursor-1");
+assert.equal((await adapter.listInbox("owner")).some(item=>item.opId===staleEpochRow.opId),false);
+
 console.log("NIÚMI IndexedDB encrypted inbox adapter: PASS");
