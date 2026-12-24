@@ -147,6 +147,53 @@ export async function unlockVaultSessionWithRecovery(vault,recoveryKey) {
   const rawDek = await unwrap(vault.recoveryWrap,key,"recovery");
   return importSessionAndZeroizeDek(rawDek);
 }
+/**
+ * Prepare a fresh cryptographic generation after authenticating the current
+ * descriptor. This helper deliberately does NOT migrate or activate storage.
+ * Callers must re-encrypt and verify every dependent store before installing
+ * the returned descriptor. The old descriptor and old DEK remain valid for
+ * historical copies; this function does not revoke already-exported secrets.
+ */
+export async function createVaultRotationSession(vault, currentPassword) {
+  validateVault(vault);
+  const wrappingKey = await passwordKey(currentPassword, unb64(vault.passwordWrap.salt));
+  const authenticatedDek = await unwrap(vault.passwordWrap, wrappingKey, "password");
+  authenticatedDek.fill(0);
+
+  const rawDek = random(32);
+  const recoveryBytes = random(32);
+  try {
+    const nextVault = {
+      application: "NIUMI-VAULT",
+      version: VERSION,
+      cipher: "AES-256-GCM",
+      passwordWrap: await passwordWrapper(rawDek, currentPassword),
+      recoveryWrap: await recoveryWrapper(rawDek, recoveryBytes),
+      createdAt: vault.createdAt,
+      updatedAt: new Date().toISOString(),
+      keyGenerationId: hex(random(32))
+    };
+    if (nextVault.keyGenerationId === vaultKeyGenerationId(vault)) {
+      throw new Error("No se pudo generar una identidad criptográfica nueva.");
+    }
+    const key = await importDek(rawDek);
+    const epochKeyMaterial = await importFamilyVaultEpochKeyMaterial(rawDek);
+    return Object.freeze({
+      vault: nextVault,
+      key,
+      epochKeyMaterial,
+      recoveryKey: hex(recoveryBytes),
+      previousKeyGenerationId: vaultKeyGenerationId(vault),
+      keyGenerationId: nextVault.keyGenerationId,
+      requiresFullDataReencryption: true,
+      activatesNothing: true
+    });
+  } finally {
+    rawDek.fill(0);
+    recoveryBytes.fill(0);
+  }
+}
+
 export async function changeVaultPassword(vault, currentPassword, newPassword) {
   validateVault(vault); assertPassword(newPassword);
   const oldWrappingKey = await passwordKey(currentPassword, unb64(vault.passwordWrap.salt));
