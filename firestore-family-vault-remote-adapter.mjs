@@ -1,3 +1,5 @@
+import { verifyFamilyVaultEpochChain } from "./family-vault-epoch-manifest.mjs";
+
 /**
  * Firestore transport adapter for NIÚMI Family Vault.
  *
@@ -80,7 +82,7 @@ export function createFirestoreFamilyVaultRemoteAdapter({ db, uid, sdk }) {
   };
 
   return Object.freeze({
-    /** Reads the authenticated profile epoch anchor and its immutable manifest. */
+    /** Reads and cryptographically verifies the complete immutable epoch chain. */
     async readEpochAnchor(profileId) {
       assertProfileId(profileId);
       const profilePath = ["users", uid, "familyVaultProfiles", profileId];
@@ -91,24 +93,23 @@ export function createFirestoreFamilyVaultRemoteAdapter({ db, uid, sdk }) {
       const anchorKeys = ["epoch", "status", "manifestHash", "prevManifestHash", "updatedAt"];
       if (!anchor || Object.keys(anchor).sort().join("|") !== anchorKeys.sort().join("|") ||
           !Number.isSafeInteger(anchor.epoch) || anchor.epoch < 1 || anchor.status !== "active" ||
-          typeof anchor.manifestHash !== "string" || !anchor.manifestHash ||
-          typeof anchor.prevManifestHash !== "string" || !anchor.prevManifestHash ||
-          typeof anchor.updatedAt !== "string" || !Number.isFinite(Date.parse(anchor.updatedAt))) {
+          typeof anchor.manifestHash !== "string" || !/^[0-9a-f]{64}$/.test(anchor.manifestHash) ||
+          typeof anchor.prevManifestHash !== "string" ||
+          (anchor.epoch === 1 ? anchor.prevManifestHash !== "genesis" : !/^[0-9a-f]{64}$/.test(anchor.prevManifestHash)) ||
+          typeof anchor.updatedAt !== "string" || !Number.isFinite(Date.parse(anchor.updatedAt)) ||
+          new Date(anchor.updatedAt).toISOString() !== anchor.updatedAt) {
         throw new Error("El ancla de época está incompleta, inactiva o no es válida.");
       }
-      const manifestRef = sdk.doc(sdk.collection(db, ...profilePath, "epochManifests"), String(anchor.epoch));
-      const manifestSnapshot = await sdk.getDoc(manifestRef);
-      if (!manifestSnapshot.exists()) throw new Error("Falta el manifiesto inmutable de la época activa.");
-      const manifest = manifestSnapshot.data();
-      const manifestKeys = ["epoch", "prevEpoch", "manifestHash", "prevManifestHash", "keyVersion", "createdAt"];
-      if (!manifest || Object.keys(manifest).sort().join("|") !== manifestKeys.sort().join("|") ||
-          manifest.epoch !== anchor.epoch || manifest.prevEpoch !== anchor.epoch - 1 ||
-          manifest.manifestHash !== anchor.manifestHash ||
-          manifest.prevManifestHash !== anchor.prevManifestHash ||
-          !Number.isSafeInteger(manifest.keyVersion) || manifest.keyVersion < 1 ||
-          typeof manifest.createdAt !== "string" || !Number.isFinite(Date.parse(manifest.createdAt))) {
-        throw new Error("El manifiesto no coincide con el ancla de época vigente.");
-      }
+      const manifestCollection = sdk.collection(db, ...profilePath, "epochManifests");
+      const manifestSnapshot = await sdk.getDocs(sdk.query(manifestCollection, sdk.orderBy("epoch", "asc")));
+      const manifests = manifestSnapshot.docs.map(item => {
+        const manifest = item.data();
+        if (!manifest || String(manifest.epoch) !== item.id) {
+          throw new Error("El identificador del manifiesto no coincide con su época.");
+        }
+        return manifest;
+      });
+      await verifyFamilyVaultEpochChain(manifests, anchor);
       return Object.freeze({ epoch: anchor.epoch, status: anchor.status,
         manifestHash: anchor.manifestHash, prevManifestHash: anchor.prevManifestHash });
     },
