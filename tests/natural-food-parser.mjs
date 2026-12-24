@@ -101,3 +101,40 @@ const mineralDetails = mineralWater.items.find(item=>item.id==="beverage").detai
 assert.equal(mineralDetails.type,"mineral-water");
 assert.equal(mineralDetails.sweetening,"unsweetened");
 assert.equal(mineralDetails.nutrition.status,"not_applicable");
+
+
+// Platos compuestos y medidas coloquiales: reconocer sin inventar gramajes.
+const pozoleBowl = parseNaturalFoodDescription("Un plato hondo de pozole con dos tostadas y un puño de rábanos.");
+const pozoleItems = Object.fromEntries(pozoleBowl.items.map(item => [item.id, item]));
+assert.equal(pozoleItems.pozole.quantity, 1);
+assert.equal(pozoleItems.pozole.unit, "plato hondo");
+assert.equal(pozoleItems.tostada.quantity, 2);
+assert.equal(pozoleItems.tostada.unit, "pieza");
+assert.equal(pozoleItems.radish.quantity, 1);
+assert.equal(pozoleItems.radish.unit, "puño");
+assert.equal(pozoleBowl.hasUnrecognized, false);
+assert.equal(pozoleBowl.nutrition.status, "not_calculated");
+
+const pozoleExplicit = parseNaturalFoodDescription("Un plato de pozole rojo, dos tostadas horneadas y 30 gramos de rábanos.");
+const pozoleExplicitItems = Object.fromEntries(pozoleExplicit.items.map(item => [item.id, item]));
+assert.equal(pozoleExplicitItems.pozole.quantity, 1);
+assert.equal(pozoleExplicitItems.pozole.unit, "plato");
+assert.equal(pozoleExplicitItems.tostada.quantity, 2);
+assert.equal(pozoleExplicitItems.radish.quantity, 30);
+assert.equal(pozoleExplicitItems.radish.unit, "g");
+
+const pozoleWithoutExtras = parseNaturalFoodDescription("Pozole con tostadas, sin crema ni aguacate.");
+const pozoleWithoutIds = new Set(pozoleWithoutExtras.items.map(item => item.id));
+assert.ok(pozoleWithoutIds.has("pozole"));
+assert.ok(pozoleWithoutIds.has("tostada"));
+assert.ok(!pozoleWithoutIds.has("cream"));
+assert.ok(!pozoleWithoutIds.has("avocado"));
+assert.ok(pozoleWithoutExtras.excluded.some(item => item.id === "cream"));
+assert.ok(pozoleWithoutExtras.excluded.some(item => item.id === "avocado"));
+assert.equal(pozoleWithoutExtras.hasUnrecognized, false);
+
+const radishOnly = parseNaturalFoodDescription("Comí dos tostadas y un puño de rábanos.");
+const radishOnlyItems = Object.fromEntries(radishOnly.items.map(item => [item.id, item]));
+assert.equal(radishOnlyItems.tostada.quantity, 2);
+assert.equal(radishOnlyItems.radish.quantity, 1);
+assert.equal(radishOnlyItems.radish.unit, "puño");
