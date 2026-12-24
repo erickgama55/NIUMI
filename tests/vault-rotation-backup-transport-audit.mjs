@@ -7,7 +7,7 @@ import {
   rotateVaultRecoveryKey, rotateVaultDataEncryptionKey, encryptVaultValue, decryptVaultValue
 } from "../vault-crypto.mjs";
 import {
-  encryptFamilyProfileValue, decryptFamilyProfileValue
+  encryptFamilyProfileValue, decryptFamilyProfileValue, rewrapFamilyProfileDataKeyDescriptor
 } from "../family-profile-crypto.mjs";
 import {
   createFamilyAccessWithOwner, addFamilyProfileWithDataKey,
@@ -59,6 +59,21 @@ await assert.rejects(() => unlockVaultWithRecovery(dekRotation.vault, created.re
 let { state, keyring } = await createFamilyAccessWithOwner("135790", created.key);
 state = await addFamilyProfileWithDataKey(state, { name: "Paty", pin: "246810" }, keyring);
 const patyId = state.profiles[0].id;
+// Existing independent profile keys must be re-wrapped under the new DEK.
+const rotatedDescriptors = familyProfileDescriptorsFromState(state);
+const rewrappedDescriptors = {};
+for (const [profileId, descriptor] of Object.entries(rotatedDescriptors)) {
+  rewrappedDescriptors[profileId] = await rewrapFamilyProfileDataKeyDescriptor(
+    profileId, descriptor, created.key, dekRotation.key
+  );
+  await assert.rejects(() => unlockVaultWithPassword(created.vault, "contrasena-boveda-1").then(async oldKey => {
+    const probe = await import("../family-profile-crypto.mjs");
+    return probe.unlockFamilyProfileDataKey(profileId, rewrappedDescriptors[profileId], oldKey);
+  }));
+}
+const rotatedKeyring = new FamilyProfileKeyring({familyVaultKey:dekRotation.key,descriptors:rewrappedDescriptors});
+for (const profileId of Object.keys(rewrappedDescriptors)) assert.ok(await rotatedKeyring.unlockProfile(profileId));
+rotatedKeyring.lock();
 keyring = new FamilyProfileKeyring({
   familyVaultKey: created.key,
   descriptors: familyProfileDescriptorsFromState(state)
