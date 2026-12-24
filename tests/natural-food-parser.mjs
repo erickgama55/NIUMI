@@ -59,6 +59,21 @@ assert.equal(unknown.items[0].quantity,null);
 assert.equal(unknown.nutrition.status,"not_calculated");
 
 assert.equal(parseNaturalFoodDescription("").status,"empty");
+const freshJamaica = parseNaturalFoodDescription("Tomé 400 ml de agua fresca de jamaica sin azúcar.");
+const freshJamaicaDetails = freshJamaica.items.find(item=>item.id==="beverage").details;
+assert.equal(freshJamaicaDetails.type,"flavored-water");
+assert.equal(freshJamaicaDetails.name,"Agua de jamaica");
+assert.equal(freshJamaicaDetails.volumeMl,400);
+assert.equal(freshJamaicaDetails.sweetening,"unsweetened");
+assert.equal(freshJamaicaDetails.nutrition.status,"not_applicable");
+
+const freshHorchata = parseNaturalFoodDescription("Tomé 500 ml de agua fresca de horchata con 20 g de azúcar.");
+const freshHorchataDetails = freshHorchata.items.find(item=>item.id==="beverage").details;
+assert.equal(freshHorchataDetails.type,"flavored-water");
+assert.equal(freshHorchataDetails.name,"Agua de horchata");
+assert.equal(freshHorchataDetails.volumeMl,500);
+assert.equal(freshHorchataDetails.sweetenerAmount,20);
+assert.equal(freshHorchataDetails.nutrition.calories,80);
 console.log("NIÚMI conservative natural food parser: PASS");
 
 const commaLiterWater = parseNaturalFoodDescription("Tomé 1,5 litros de agua de limón sin azúcar.");
