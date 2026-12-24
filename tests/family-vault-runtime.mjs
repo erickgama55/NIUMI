@@ -762,7 +762,7 @@ assert.ok(db.stores.get("profileVaultClocks").has(ownerKeepClockId),
   "Profile purge must preserve another profile's causal clocks.");
 assert.ok(!db.stores.get("vaultMeta").has("familyVaultInboxCursor:"+purgeProfileId));
 assert.ok(db.stores.get("vaultMeta").has("familyVaultInboxCursor:owner"));
-assert.deepEqual((await metaAdapter.readMeta("familyVaultActive")).profileIds,["owner"]);
+assert.deepEqual((await metaAdapter.readMeta("familyVaultActive")).profileIds,["owner",added.id].sort());
 assert.deepEqual((await metaAdapter.readMeta("familyVaultCutover")).profileIds,["owner"]);
 
 const rollback=await runtime.rollbackActivation();
