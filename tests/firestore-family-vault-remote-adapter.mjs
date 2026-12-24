@@ -6,6 +6,10 @@ const db = {};
 const sdk = {
   collection(_db, ...parts) { return { path: parts.join("/") }; },
   doc(collectionRef, id) { return { path: collectionRef.path + "/" + id, id }; },
+  async getDoc(ref) {
+    const value = store.get(ref.path);
+    return { exists: () => value !== undefined, data: () => structuredClone(value) };
+  },
   async runTransaction(_db, callback) {
     const staged = new Map();
     const tx = {
@@ -42,6 +46,18 @@ const sdk = {
 const uid = "firebase-owner-uid";
 const adapter = createFirestoreFamilyVaultRemoteAdapter({ db, uid, sdk });
 const profileId = "owner";
+const profilePath = `users/${uid}/familyVaultProfiles/${profileId}`;
+store.set(profilePath + "/epochAnchor/current", {
+  epoch: 3, status: "active", manifestHash: "manifest-3",
+  prevManifestHash: "manifest-2", updatedAt: "2026-12-20T12:00:00.000Z"
+});
+store.set(profilePath + "/epochManifests/3", {
+  epoch: 3, prevEpoch: 2, manifestHash: "manifest-3",
+  prevManifestHash: "manifest-2", keyVersion: 3, createdAt: "2026-12-20T12:00:00.000Z"
+});
+assert.deepEqual(await adapter.readEpochAnchor(profileId), {
+  epoch: 3, status: "active", manifestHash: "manifest-3", prevManifestHash: "manifest-2"
+});
 const opId = "outbox:" + "a".repeat(64);
 const documentId = "op_" + "b".repeat(64);
 const data = {
@@ -88,4 +104,14 @@ assert.equal(exhausted.documents.length, 0);
 assert.equal(exhausted.nextCursor, null,
   "An empty page must not manufacture a new cursor.");
 await assert.rejects(() => adapter.listPage(profileId, null, 101), /página/);
+store.set(profilePath + "/epochAnchor/current", {
+  epoch: 4, status: "active", manifestHash: "manifest-4",
+  prevManifestHash: "manifest-3", updatedAt: "2026-12-20T12:00:00.000Z"
+});
+await assert.rejects(() => adapter.readEpochAnchor(profileId), /manifiesto/);
+store.set(profilePath + "/epochAnchor/current", {
+  epoch: 3, status: "migrating", manifestHash: "manifest-3",
+  prevManifestHash: "manifest-2", updatedAt: "2026-12-20T12:00:00.000Z"
+});
+await assert.rejects(() => adapter.readEpochAnchor(profileId), /inactiva/);
 console.log("NIÚMI Firestore Family Vault adapter: PASS");
