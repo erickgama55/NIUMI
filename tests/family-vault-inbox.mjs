@@ -97,7 +97,7 @@ assert.deepEqual(await listFamilyVaultInbox({ profileId: "paty", adapter }), [],
 await assert.rejects(() => acceptFamilyVaultInboxPage({
   profileId: "paty", documents: [{ documentId: envelope.documentId, data: envelope.data }],
   nextCursor: "x", expectedCursor: "cursor-1", adapter, activeEpoch
-}), /perfil, protocolo o época activa/);
+}), /época activa no incluye una secuencia válida para este perfil/);
 await assert.rejects(() => acceptFamilyVaultInboxPage({
   profileId: "erick", documents: [{ documentId: "bad", data: envelope.data }],
   nextCursor: "x", adapter, activeEpoch
