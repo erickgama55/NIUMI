@@ -143,6 +143,15 @@ const newMember=await runtime.unlockProfile({familyVaultKey:family.key,profileId
 assert.equal(newMember.profileId,added.id);
 assert.deepEqual(await runtime.getStorage().allRecords(),[]);
 await runtime.unlockProfile({familyVaultKey:family.key,profileId:"owner",pin:"135790"});
+// A user lock must cancel an unlock already waiting on IndexedDB/authentication.
+// The pending promise must not install a fresh profile session after lock().
+const pendingUnlockAfterLock=runtime.unlockProfile({
+  familyVaultKey:family.key,profileId:added.id,pin:"112233"
+});
+await runtime.lock();
+await assert.rejects(()=>pendingUnlockAfterLock,/La sesión cambió durante el desbloqueo/);
+assert.equal(runtime.state,"locked","A stale asynchronous unlock must not revive a locked runtime.");
+await runtime.unlockProfile({familyVaultKey:family.key,profileId:"owner",pin:"135790"});
 const inboxAdapter=runtime.getInboxAdapter();
 await inboxAdapter.acceptInboxAndCursor("owner",[],"owner-cursor",null);
 assert.equal(await inboxAdapter.getInboxCursor("owner"),"owner-cursor");
