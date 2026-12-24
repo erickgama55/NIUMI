@@ -234,6 +234,10 @@ const sdk = {
     const sorted = [...remoteDocs].sort((a, b) =>
       a[1].createdAt - b[1].createdAt || (a[0] < b[0] ? -1 : 1));
     const page = sorted
+      // Firestore queries are collection-scoped. This shared fake map also
+      // contains the family head document ("current"), so exclude non-manifest
+      // IDs when exercising the epoch-manifest collection query.
+      .filter(([id]) => /^[0-9a-f]{64}$/.test(id))
       .filter(([id, data]) => filters.every(([field, operator, value]) =>
         operator === "==" && data[field] === value))
       .filter(([id, data]) => !start ||
