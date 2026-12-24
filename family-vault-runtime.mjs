@@ -349,11 +349,11 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
         if(seen.get(entry.store).has(entry.row.id)) throw new Error("La rotación contiene identificadores duplicados.");
         seen.get(entry.store).add(entry.row.id);
       }
-      const expected=[...allowedStores];
-      if(expected.some(store=>!seen.has(store))) throw new Error("Almacén de rotación desconocido.");
-      const tx=db.transaction([...expected,"vaultMeta"],"readwrite"),done=transactionDone(tx);
+      const storeNames=[...allowedStores];
+      if(storeNames.some(store=>!seen.has(store))) throw new Error("Almacén de rotación desconocido.");
+      const tx=db.transaction([...storeNames,"vaultMeta"],"readwrite"),done=transactionDone(tx);
       try {
-        for(const storeName of expected) {
+        for(const storeName of storeNames) {
           if(!Array.isArray(expected[storeName])) throw new Error("La instantánea de rotación está incompleta.");
           const store=tx.objectStore(storeName);
           const current=await requestValue(store.getAll());
