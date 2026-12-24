@@ -789,6 +789,20 @@ const tombstones=db.stores.get("vaultMeta").get("familyVaultProfileTombstones")?
 assert.deepEqual(tombstones.profiles.map(item=>item.profileId),[purgeProfileId],
   "A successful purge must persist a local anti-resurrection tombstone.");
 assert.ok(tombstones.profiles[0].removedAt);
+// A malformed local anti-resurrection ledger must fail closed before a
+// second profile purge can mutate any active data or metadata.
+db.stores.get("vaultMeta").set("familyVaultProfileTombstones",{
+  id:"familyVaultProfileTombstones",value:{version:1,profiles:"corrupt"}
+});
+await assert.rejects(
+  ()=>runtime.removeProfile({profileId:added.id,masterPin:"135790"}),
+  /Registro local de perfiles eliminados inválido/
+);
+assert.ok(runtime.listProfiles().some(profile=>profile.id===added.id),
+  "A malformed tombstone ledger must not permit another profile purge.");
+db.stores.get("vaultMeta").set("familyVaultProfileTombstones",{
+  id:"familyVaultProfileTombstones",value:tombstones
+});
 db.stores.get("vaultMeta").set("familyVaultRestore",{id:"familyVaultRestore",value:{
   status:"verified-not-activated",version:1,sourceFingerprint:"old-backup-containing-deleted-profile",
   profileIds:["owner",purgeProfileId],counts:{records:0,preferences:0,outbox:0},total:0
