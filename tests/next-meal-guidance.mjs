@@ -39,3 +39,30 @@ test("next meal guidance excludes future records and records from other profiles
  assert.equal(result.consumed.calories,500);
  assert.equal(result.consumed.protein,40);
 });
+
+
+test("inventory match never counts expired, unavailable, zero or invalid stock",()=>{
+ const recipe={...personalRecipe,id:"inventory-edge",data:{...personalRecipe.data,ingredients:[{name:"Pechuga de pollo"},{name:"Mole artesanal especial"},{name:"Arroz"}]}};
+ const records=[
+  breakfast,recipe,
+  {id:"expired",kind:"inventario",profileId:"owner",createdAt:now.toISOString(),data:{product:"Pechuga de pollo",status:"Disponible",expiry:"2020-01-01",quantity:2,unit:"kg"}},
+  {id:"zero",kind:"inventario",profileId:"owner",createdAt:now.toISOString(),data:{product:"Mole artesanal especial",status:"Disponible",quantity:0,unit:"kg"}},
+  {id:"invalid",kind:"inventario",profileId:"owner",createdAt:now.toISOString(),data:{product:"Arroz",status:"Disponible",quantity:"no sé",unit:"kg"}}
+ ];
+ const result=buildNextMealGuidance({records,targets,now});
+ const option=result.options.find(item=>item.id==="inventory-edge");
+ assert.ok(option,"The recipe remains a valid option; inventory availability does not erase the recipe.");
+ assert.equal(option.stockMatch.matchedCount,0,"Expired, zero and invalid quantities never count as available ingredients.");
+ assert.equal(option.stockMatch.coverage,0);
+});
+
+test("next-meal guidance deduplicates repeated record ids and preserves profile isolation",()=>{
+ const duplicate={...breakfast,id:"same-meal"};
+ const repeated={...duplicate,data:{...duplicate.data,calories:900,protein:90}};
+ const foreign={...breakfast,id:"foreign-meal",profileId:"paty",data:{meal:"Comida",calories:700,protein:60}};
+ const result=buildNextMealGuidance({records:[duplicate,repeated,foreign],profileId:"owner",targets,now});
+ assert.equal(result.status,"ready");
+ assert.equal(result.mealCount,1);
+ assert.equal(result.consumed.calories,500);
+ assert.equal(result.consumed.protein,40);
+});
