@@ -720,6 +720,51 @@ assert.equal(runtime.activeProfileId,state.profiles[0].id);
 assert.deepEqual((await runtime.getStorage().allRecords()).map(x=>x.data.privateFor),[state.profiles[0].id]);
 await assert.rejects(()=>runtime.getStorage().getPreference("_familyAccessState"),/reservada al perfil propietario/);
 assert.equal(db.stores.get("profileVaultRecords").size,4,"Activation and unlock must not move or rewrite staged rows.");
+// A family-profile purge is scoped to the selected profile and is atomic
+// across active rows, inbox packets, causal clocks and the inbox cursor.
+const purgeProfileId=state.profiles[0].id;
+const purgeOpId="outbox:"+"a".repeat(64);
+const ownerKeepOpId="outbox:"+"b".repeat(64);
+db.stores.get("profileVaultInbox").set(purgeProfileId+"::"+purgeOpId,{
+  id:purgeProfileId+"::"+purgeOpId,profileId:purgeProfileId,opId:purgeOpId,
+  kind:"family-outbox-v1",familyEncrypted:true,packet:{ciphertext:"opaque"}
+});
+db.stores.get("profileVaultInbox").set("owner::"+ownerKeepOpId,{
+  id:"owner::"+ownerKeepOpId,profileId:"owner",opId:ownerKeepOpId,
+  kind:"family-outbox-v1",familyEncrypted:true,packet:{ciphertext:"opaque"}
+});
+const purgeClockId=await familyVaultClockKey(purgeProfileId,"record:purge-probe");
+const ownerKeepClockId=await familyVaultClockKey("owner","record:keep-probe");
+db.stores.get("profileVaultClocks").set(purgeClockId,{
+  id:purgeClockId,profileId:purgeProfileId,clock:{"device-peer-0001":1},version:1
+});
+db.stores.get("profileVaultClocks").set(ownerKeepClockId,{
+  id:ownerKeepClockId,profileId:"owner",clock:{"device-owner-0001":1},version:1
+});
+db.stores.get("vaultMeta").set("familyVaultInboxCursor:"+purgeProfileId,{
+  id:"familyVaultInboxCursor:"+purgeProfileId,value:"purge-cursor"
+});
+db.stores.get("vaultMeta").set("familyVaultInboxCursor:owner",{
+  id:"familyVaultInboxCursor:owner",value:"owner-cursor"
+});
+await runtime.unlockProfile({familyVaultKey:rotatedFamily.key,profileId:"owner",pin:"135790"});
+const purgeResult=await runtime.removeProfile({profileId:purgeProfileId,masterPin:"135790"});
+assert.equal(purgeResult.removed,true);
+assert.ok(!runtime.listProfiles().some(profile=>profile.id===purgeProfileId));
+assert.ok([...db.stores.get("profileVaultRecords").values()].every(row=>row.profileId!=="paty"));
+assert.ok(!db.stores.get("profileVaultInbox").has(purgeProfileId+"::"+purgeOpId),
+  "Profile purge must remove that profile's pending inbox packets.");
+assert.ok(db.stores.get("profileVaultInbox").has("owner::"+ownerKeepOpId),
+  "Profile purge must preserve another profile's inbox packets.");
+assert.ok(!db.stores.get("profileVaultClocks").has(purgeClockId),
+  "Profile purge must remove tagged causal clocks for the deleted profile.");
+assert.ok(db.stores.get("profileVaultClocks").has(ownerKeepClockId),
+  "Profile purge must preserve another profile's causal clocks.");
+assert.ok(!db.stores.get("vaultMeta").has("familyVaultInboxCursor:"+purgeProfileId));
+assert.ok(db.stores.get("vaultMeta").has("familyVaultInboxCursor:owner"));
+assert.deepEqual((await metaAdapter.readMeta("familyVaultActive")).profileIds,["owner"]);
+assert.deepEqual((await metaAdapter.readMeta("familyVaultCutover")).profileIds,["owner"]);
+
 const rollback=await runtime.rollbackActivation();
 assert.equal(rollback.status,"rolled-back");
 assert.equal((await metaAdapter.readMeta("familyVaultCutover")).status,"verified-not-activated");
