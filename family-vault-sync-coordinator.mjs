@@ -48,7 +48,8 @@ export function createFamilyVaultSyncCoordinator({
   firestoreDb = null,
   uid = null,
   sdk = null,
-  limit = 50
+  limit = 50,
+  epoch = null
 } = {}) {
   const isEnabled = enabled === true;
   return Object.freeze({
@@ -68,10 +69,13 @@ export function createFamilyVaultSyncCoordinator({
           !runtime.base || !runtime.db) {
         throw new Error("La bóveda familiar debe estar desbloqueada para sincronizar.");
       }
+      if (!Number.isInteger(epoch) || epoch < 1) {
+        throw new Error("La sincronización requiere una época de bóveda autenticada y vigente.");
+      }
       const profileId = runtime.activeProfileId;
       const local = createFamilyVaultSyncLocalAdapter({ base: runtime.base, db: runtime.db });
       const remote = createFirestoreFamilyVaultRemoteAdapter({ db: firestoreDb, uid, sdk });
-      const result = await syncFamilyVaultOnce({ profileId, local, remote, limit });
+      const result = await syncFamilyVaultOnce({ profileId, local, remote, limit, epoch });
       if (runtime.state !== "ready" || runtime.activeProfileId !== profileId) {
         throw new Error("El perfil activo cambió durante la sincronización.");
       }
