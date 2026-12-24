@@ -738,7 +738,7 @@ async function initWeeklyMenu(){
     const existingConsumption=findPlannedMealConsumption(current,planId);
     if(existingConsumption){
      if(!planned.nutritionRecordId||!planned.completedAt){if(!isCurrentProfile())return;await saveRecord({...plan,profileId,data:{...planned,completedAt:existingConsumption.createdAt||new Date().toISOString(),nutritionRecordId:existingConsumption.id,status:"completed"},updatedAt:new Date().toISOString()},profileId);if(!isCurrentProfile())return;}
-     toast("El consumo ya existía; se recuperó el vínculo sin duplicarlo.");await renderBoard();loadHistory("nutricion");loadHistory("plansemanal");refreshDashboard();return;
+     toast("El consumo ya existía; se recuperó el vínculo sin duplicarlo.");await renderBoard();if(!isCurrentProfile())return;loadHistory("nutricion");loadHistory("plansemanal");refreshDashboard();return;
     }
     // Legacy completion flags are not proof of consumption. If no linked nutrition record exists, allow the user to register it now.
     const servings=Math.max(1,Number(planned.servings)||1),recipe=current.find(r=>r.id===planned.recipeId&&r.kind==="recetas"),snapshot=planned.nutritionSnapshot||null,recipeData=planned.recipeSnapshot||recipe?.data||null;
@@ -756,7 +756,7 @@ async function initWeeklyMenu(){
     nutrition.plannedMealId=planId;
     if(!isCurrentProfile())return;await saveRecord({id:nutritionId,kind:"nutricion",profileId,data:nutrition,createdAt:timestamp,updatedAt:timestamp,source:"planned-meal"},profileId);if(!isCurrentProfile())return;
     await saveRecord({...plan,profileId,data:{...planned,completedAt:timestamp,nutritionRecordId:nutritionId,status:"completed"},updatedAt:timestamp,source:plan.source||"local"},profileId);if(!isCurrentProfile())return;
-    toast("Consumo registrado desde el menú semanal.");await renderBoard();loadHistory("nutricion");loadHistory("plansemanal");refreshDashboard();
+    toast("Consumo registrado desde el menú semanal.");await renderBoard();if(!isCurrentProfile())return;loadHistory("nutricion");loadHistory("plansemanal");refreshDashboard();
    }catch(error){console.error("NIÚMI: no se pudo registrar la comida planeada",error);toast("No se pudo registrar. La comida sigue pendiente.");}
    finally{completingPlans.delete(planId);}
    return;
@@ -776,9 +776,9 @@ async function initWeeklyMenu(){
    const equivalences=records.filter(row=>row.kind==="equivalenciasAlimentos"&&row.data?.confirmed===true);
    const candidates=recipe.data.ingredients.map(ing=>{const resolved=resolveRecipeIngredientGrams(ing,equivalences),grams=resolved.ok?resolved.grams*factor:null;return {item:ing.name,category:"Otro",quantity:grams!==null?Number(grams.toFixed(2))+" g":"Cantidad por definir",status:"Pendiente",priority:"Media",fromRecipe:recipe.data.name,...(resolved.ok&&resolved.method==="user-confirmed"?{equivalenceId:resolved.equivalenceId,quantityResolution:"equivalencia confirmada"}:{})};});
    const reconciled=reconcileShoppingItems(records,candidates,originKey,profileId);
-   for(const update of reconciled.updates){if(profileId!==activeProfileId)return;await saveRecord({...update.record,data:update.data,updatedAt:now},profileId);}
+   for(const update of reconciled.updates){if(!isCurrentProfile())return;await saveRecord({...update.record,data:update.data,updatedAt:now},profileId);if(!isCurrentProfile())return;}
    for(const data of reconciled.additions){if(profileId!==activeProfileId)return;await saveRecord({id:crypto.randomUUID?crypto.randomUUID():String(Date.now()+Math.random()),kind:"listaCompras",profileId,data,createdAt:now,updatedAt:now,source:"recipe-to-shopping"},profileId);if(!isCurrentProfile())return;}
-   $("#shoppingFeedback").textContent="Lista de "+recipe.data.name+": "+reconciled.additions.length+" ingredientes nuevos, "+reconciled.updates.length+" cantidades actualizadas y "+reconciled.preserved.length+" artículos comprados/no disponibles protegidos.";toast("Lista de compras sincronizada.");
+   if(!isCurrentProfile())return;$("#shoppingFeedback").textContent="Lista de "+recipe.data.name+": "+reconciled.additions.length+" ingredientes nuevos, "+reconciled.updates.length+" cantidades actualizadas y "+reconciled.preserved.length+" artículos comprados/no disponibles protegidos.";toast("Lista de compras sincronizada.");
   }catch(error){console.error("NIÚMI: no se pudo sincronizar la lista desde la receta",error);toast("No se pudo sincronizar la lista. Tus registros anteriores se conservaron.");}
   finally{recipeShoppingSyncInProgress=false;if(button)button.disabled=false;}
  });
