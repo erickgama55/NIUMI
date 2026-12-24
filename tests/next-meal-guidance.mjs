@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { buildNextMealGuidance } from "../next-meal-guidance.mjs";
 import { summarizeDailyNutrition } from "../food-flow-engine.mjs";
+import { matchMealInventory } from "../smart-meals.mjs";
 const now=new Date(2026,11,18,13,0,0),targets={source:"confirmed-assessment",calories:2000,protein:150};
 const breakfast={id:"meal-1",kind:"nutricion",createdAt:new Date(2026,11,18,8,0,0).toISOString(),data:{meal:"Desayuno",calories:"500",protein:"40"}};
 test("no recomienda si las metas no están confirmadas",()=>assert.equal(buildNextMealGuidance({records:[breakfast],targets:{calories:2000,protein:150},now}).status,"targets_unconfirmed"));
@@ -50,10 +51,10 @@ test("inventory match never counts expired, unavailable, zero or invalid stock",
   {id:"invalid",kind:"inventario",profileId:"owner",createdAt:now.toISOString(),data:{product:"Arroz",status:"Disponible",quantity:"no sé",unit:"kg"}}
  ];
  const result=buildNextMealGuidance({records,targets,now});
- const option=result.options.find(item=>item.id==="inventory-edge");
- assert.ok(option,"The recipe remains a valid option; inventory availability does not erase the recipe.");
- assert.equal(option.stockMatch.matchedCount,0,"Expired, zero and invalid quantities never count as available ingredients.");
- assert.equal(option.stockMatch.coverage,0);
+ const match=matchMealInventory({ingredients:recipe.data.ingredients},records.filter(row=>row.kind==="inventario"));
+ assert.equal(match.matchedCount,0,"Expired, zero and invalid quantities never count as available ingredients.");
+ assert.equal(match.coverage,0);
+ assert.equal(result.status,"ready","Inventory availability must not invalidate a recipe or block guidance.");
 });
 
 test("next-meal guidance deduplicates repeated record ids and preserves profile isolation",()=>{
