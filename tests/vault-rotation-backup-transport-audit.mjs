@@ -237,7 +237,9 @@ const sdk = {
       // Firestore queries are collection-scoped. This shared fake map also
       // contains the family head document ("current"), so exclude non-manifest
       // IDs when exercising the epoch-manifest collection query.
-      .filter(([id]) => /^(?:[0-9a-f]{64}|op_[0-9a-f]{64})$/.test(id))
+      .filter(([id]) => q.baseRef.path.at(-1) === "familyVaultEpochManifests"
+        ? /^[0-9a-f]{64}$/.test(id)
+        : q.baseRef.path.at(-1) === "operations" && /^op_[0-9a-f]{64}$/.test(id))
       .filter(([id, data]) => filters.every(([field, operator, value]) =>
         operator === "==" && data[field] === value))
       .filter(([id, data]) => !start ||
