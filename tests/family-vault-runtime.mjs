@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
 globalThis.crypto ||= webcrypto;
-import { createVault } from "../vault-crypto.mjs";
+import { createVault, rotateVaultDataEncryptionKey } from "../vault-crypto.mjs";
 import { createFamilyAccessWithOwner, addFamilyProfileWithDataKey, familyProfileDescriptorsFromState } from "../family-profile-keyring.mjs";
 import { encryptFamilyProfileValue } from "../family-profile-crypto.mjs";
 import { EncryptedVaultRepository } from "../vault-repository.mjs";
@@ -635,14 +635,47 @@ assert.equal(restored.restored,true);
 assert.equal(runtime.listProfiles().length,3);
 assert.equal((await restoreTarget.metaAdapter.readMeta("familyVaultRestore")).status,"active");
 
+// A real DEK rotation re-encrypts all outer repository envelopes, re-wraps
+// every profile data key, and atomically replaces the descriptor/device unlock.
+db.stores.get("vaultMeta").set("descriptor",{id:"descriptor",value:family.vault});
+db.stores.get("vaultMeta").set("deviceUnlock",{id:"deviceUnlock",value:{stale:true}});
+const rotatedFamily=await rotateVaultDataEncryptionKey(family.vault,"family-runtime-test-long-passphrase");
+const rotationResult=await runtime.rotateDataEncryptionKey({
+  newFamilyVaultKey:rotatedFamily.key,newVaultDescriptor:rotatedFamily.vault
+});
+assert.equal(rotationResult.rotated,true);
+assert.ok(rotationResult.counts.records>=1);
+assert.equal(db.stores.get("vaultMeta").has("deviceUnlock"),false,
+  "A successful DEK rotation must invalidate remembered-device unlock.");
+assert.deepEqual((await runtime.getStorage().allRecords()).map(row=>row.profileId).sort(),
+  ["owner",state.profiles[0].id].sort(),"All profile records must remain readable after rotation.");
+const rotatedAccessState=await runtime.base.getPreference("_familyAccessState");
+const rotatedDescriptors=familyProfileDescriptorsFromState(rotatedAccessState);
+for(const profileId of Object.keys(rotatedDescriptors)) {
+  const probeKeyring=new adminKeyring({familyVaultKey:rotatedFamily.key,descriptors:rotatedDescriptors});
+  assert.ok(await probeKeyring.unlockProfile(profileId),"Every profile DEK must unwrap under the new family DEK.");
+  probeKeyring.lock();
+}
+const oldOuterRow=[...db.stores.get("profileVaultRecords").values()][0];
+await assert.rejects(async()=>{
+  const {decryptVaultValue}=await import("../vault-crypto.mjs");
+  return decryptVaultValue(family.key,oldOuterRow.envelope,
+    "repository/vaultRecords/"+encodeURIComponent(oldOuterRow.id));
+},"Old family DEK must not decrypt re-encrypted repository rows.");
+await runtime.lock();
+await assert.rejects(()=>runtime.unlockProfile({
+  familyVaultKey:family.key,profileId:"owner",pin:"135790"
+}),/autenticar|descifrar|integridad/,"The old family DEK must no longer unlock the rotated vault.");
+await runtime.unlockProfile({familyVaultKey:rotatedFamily.key,profileId:"owner",pin:"135790"});
+
 const ownerProfileId=runtime.activeProfileId;
-await assert.rejects(()=>runtime.unlockProfile({familyVaultKey:family.key,profileId:state.profiles[0].id,pin:"000000"}),/PIN incorrecto/);
+await assert.rejects(()=>runtime.unlockProfile({familyVaultKey:rotatedFamily.key,profileId:state.profiles[0].id,pin:"000000"}),/PIN incorrecto/);
 assert.equal(runtime.activeProfileId,ownerProfileId,"A failed profile switch must preserve the currently unlocked profile.");
 assert.deepEqual((await runtime.getStorage().allRecords()).map(x=>x.data.privateFor).filter(Boolean),["owner"]);
 runtime.lock();
 assert.throws(()=>runtime.getStorage(),/bloqueada/);
 await assert.rejects(()=>runtime.unlockProfile({familyVaultKey:family.key,profileId:state.profiles[0].id,pin:"000000"}),/PIN incorrecto/);
-const paty=await runtime.unlockProfile({familyVaultKey:family.key,profileId:state.profiles[0].id,pin:"246810"});
+const paty=await runtime.unlockProfile({familyVaultKey:rotatedFamily.key,profileId:state.profiles[0].id,pin:"246810"});
 assert.equal(paty.profileId,state.profiles[0].id);
 assert.equal(runtime.activeProfileId,state.profiles[0].id);
 assert.deepEqual((await runtime.getStorage().allRecords()).map(x=>x.data.privateFor),[state.profiles[0].id]);
