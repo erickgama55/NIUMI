@@ -866,7 +866,7 @@ export class FamilyVaultRuntime {
       this.base.allRecords(),this.base.allPreferences(),this.base.allOutbox(),
       readMeta(this.db,META_CUTOVER),readMeta(this.db,META_ACTIVE),
       readMeta(this.db,"familyVaultProfileTombstones")]);
-    if(tombstones!==undefined&&(!tombstones||tombstones.version!==1||
+    if(tombstones!==null&&(tombstones.version!==1||
        !Array.isArray(tombstones.profiles)||tombstones.profiles.some(item=>
          typeof item?.profileId!=="string"||!item.profileId||
          typeof item.removedAt!=="string"||!item.removedAt))) {
