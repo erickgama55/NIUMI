@@ -46,14 +46,17 @@ export async function applyFamilyVaultInbox({ runtime, limit = 50 } = {}) {
 
   const profileId = runtime.activeProfileId;
   const adapter = runtime.getInboxAdapter();
-  const rows = await adapter.listInbox(profileId, limit);
-  if (!Array.isArray(rows) || rows.length > limit) {
-    throw new Error("El inbox devolvió un lote inválido.");
+  if (typeof adapter.listPendingInbox !== "function") {
+    throw new Error("El adaptador no permite recuperar operaciones pendientes sin omitirlas por paginación.");
   }
-  const pending = rows.filter(row => !row.status || row.status === "pending");
+  const pending = await adapter.listPendingInbox(profileId, limit);
+  if (!Array.isArray(pending) || pending.length > limit ||
+      pending.some(row => row?.status && row.status !== "pending")) {
+    throw new Error("El inbox devolvió un lote pendiente inválido.");
+  }
   if (!pending.length) {
     return Object.freeze({ profileId, authenticated: 0, applied: 0, ignored: 0,
-      conflicts: 0, alreadyProcessed: rows.length, processed: 0 });
+      conflicts: 0, alreadyProcessed: 0, processed: 0 });
   }
 
   // Authenticate the entire pending batch before the first domain write.
@@ -94,7 +97,7 @@ export async function applyFamilyVaultInbox({ runtime, limit = 50 } = {}) {
     applied: counts.applied,
     ignored: counts.ignored,
     conflicts: counts.conflict,
-    alreadyProcessed: rows.length - pending.length,
+    alreadyProcessed: 0,
     processed: counts.applied + counts.ignored + counts.conflict
   });
 }
