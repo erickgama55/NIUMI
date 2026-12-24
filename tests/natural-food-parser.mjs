@@ -202,3 +202,15 @@ const addedSugarContradictionDetails = addedSugarContradiction.items.find(item=>
 assert.equal(addedSugarContradictionDetails.conflict,true);
 assert.equal(addedSugarContradictionDetails.sweetenerAmount,10);
 assert.ok(addedSugarContradiction.questions.some(question=>question.field==="sweeteningConflict"));
+
+const addedSugarAlone = parseNaturalFoodDescription("Tomé 400 ml de agua fresca de jamaica sin azúcar añadida.");
+const addedSugarAloneDetails = addedSugarAlone.items.find(item=>item.id==="beverage").details;
+assert.equal(addedSugarAloneDetails.sweetening,"unsweetened");
+assert.equal(addedSugarAloneDetails.conflict,false);
+assert.equal(addedSugarAloneDetails.nutrition.status,"not_applicable");
+
+const excludedSecondDrink = parseNaturalFoodDescription("Tomé 300 ml de agua natural; no tomé refresco.");
+const excludedSecondDrinkDetails = excludedSecondDrink.items.find(item=>item.id==="beverage").details;
+assert.equal(excludedSecondDrinkDetails.type,"plain-water");
+assert.equal(excludedSecondDrinkDetails.multipleBeverages,false);
+assert.equal(excludedSecondDrinkDetails.volumeMl,300);
