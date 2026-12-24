@@ -666,7 +666,7 @@ for(const oldRow of oldRepositoryEnvelopes) {
   const rotatedRow=rotatedRowsById.get(oldRow.id);
   assert.ok(rotatedRow,"Every previous row must have a rotated replacement.");
   assert.notDeepEqual(rotatedRow.envelope,oldRow.envelope,
-    "Every repository envelope must be freshly encrypted during DEK rotation.");
+    `Every repository envelope must be freshly encrypted during DEK rotation: ${oldRow.id}`);
   await assert.rejects(
     ()=>decryptVaultValue(family.key,rotatedRow.envelope,
       "repository/vaultRecords/"+encodeURIComponent(rotatedRow.id)),
