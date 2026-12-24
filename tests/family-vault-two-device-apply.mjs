@@ -8,6 +8,7 @@ import { persistFamilyVaultCutoverPlan, createIndexedDbFamilyVaultCutoverAdapter
 import { FamilyVaultRuntime } from "../family-vault-runtime.mjs";
 import { syncFamilyVaultOnce } from "../family-vault-sync-engine.mjs";
 import { applyFamilyVaultInbox } from "../family-vault-inbox-apply.mjs";
+import { familyVaultClockKey } from "../family-vault-vector-clock-store.mjs";
 
 class Request {}
 class FakeDB {
