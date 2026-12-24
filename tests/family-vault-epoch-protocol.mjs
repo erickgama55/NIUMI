@@ -265,7 +265,7 @@ await assert.rejects(() => authenticateFamilyVaultInboxRows({
   profileKey, activeEpoch: epoch2, epochOperationVerifier: verifier
 }), /no pertenece a la época/);
 
-// ---------- (9) Sync quarantine: stale upload/download never move ----------
+// ---------- (9) Sync fail-closed: invalid/stale claims never move cursor ----------
 function transportRow(epochId, suffix) {
   const opId = `outbox:${suffix.repeat(64).slice(0, 64)}`;
   return {
@@ -286,14 +286,17 @@ const staleEnvelope = await createFamilyVaultRemoteEnvelope(staleRow, {
 });
 const uploadedDocs = [];
 let pageCalls = 0;
-const syncResult = await syncFamilyVaultOnce({
+let cursor = null;
+let inboxAcceptCalls = 0;
+await assert.rejects(() => syncFamilyVaultOnce({
   profileId: "owner", activeEpoch: epoch2,
   local: {
     listPending: async () => [staleRow, legacyRow, newRow],
     markUploaded: async () => {},
-    getCursor: async () => null,
-    acceptInboxAndCursor: async (profileId, rows) => {
-      assert.ok(rows.every(row => row.epochId === epoch2.manifest.epochId));
+    getCursor: async () => cursor,
+    acceptInboxAndCursor: async (profileId, rows, nextCursor) => {
+      inboxAcceptCalls++;
+      cursor = nextCursor;
     }
   },
   remote: {
@@ -307,11 +310,11 @@ const syncResult = await syncFamilyVaultOnce({
       return { documents: [], nextCursor: null };
     }
   }
-});
-assert.equal(syncResult.uploaded, 1);
-assert.equal(syncResult.quarantinedUploads, 2);
-assert.equal(syncResult.quarantinedDownloads, 2);
-assert.equal(syncResult.downloaded, 0);
+}), /campos no permitidos o incompletos|no pertenece al perfil, protocolo o época activa/);
+assert.equal(inboxAcceptCalls, 0, "invalid remote page must not be committed to the inbox");
+assert.equal(cursor, null, "invalid remote page must not advance the durable cursor");
+assert.equal(pageCalls, 1, "scan must stop on the first invalid remote page");
+assert.equal(uploadedDocs.length, 1, "only the active-epoch local operation is uploaded");
 assert.equal(uploadedDocs[0].epochId, epoch2.manifest.epochId);
 assert.equal(uploadedDocs[0].schemaVersion, 2);
 
