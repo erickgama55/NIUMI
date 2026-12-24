@@ -277,6 +277,18 @@ assert.ok(app.includes("la clave de datos no cambia"),
   "Recovery rotation UI must keep stating the DEK does not change");
 assert.ok(app.includes("copias anteriores de migración o restauración no se borran"),
   "Profile deletion UI must declare backup/staging copies survive");
+const purgeStart = app.indexOf("async function purgePlaintextVaultCopies()");
+const purgeEnd = app.indexOf("async function stageLocalVaultMigration()", purgeStart);
+assert.ok(purgeStart >= 0 && purgeEnd > purgeStart, "Legacy plaintext purge implementation must remain auditable.");
+const purgeSource = app.slice(purgeStart, purgeEnd);
+assert.ok(purgeSource.includes("vaultRuntime instanceof FamilyVaultRuntime"),
+  "Family mode must fail closed until its dedicated all-profile purge proof exists.");
+assert.ok(purgeSource.includes("tx.objectStore(STORE).clear();tx.objectStore(PREF).clear();tx.objectStore(OUTBOX).clear();"),
+  "The legacy purge may clear only the three identified plaintext stores.");
+for (const forbiddenStore of ["profileVaultRecords", "profileVaultPreferences", "profileVaultOutbox",
+  "familyVaultRecords", "familyRestoreVaultRecords", "vaultRecords"]) {
+  assert.ok(!purgeSource.includes(forbiddenStore), `Legacy purge must never clear ${forbiddenStore}.`);
+}
 for (const moduleName of ["vault-crypto.mjs", "family-profile-crypto.mjs",
   "family-vault-runtime.mjs", "family-vault-inbox-authentication.mjs",
   "family-vault-backup.mjs", "backup-crypto.mjs"]) {
