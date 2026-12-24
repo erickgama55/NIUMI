@@ -8,6 +8,7 @@ import { EncryptedVaultRepository } from "../vault-repository.mjs";
 import { persistFamilyVaultCutoverPlan } from "../family-vault-cutover-persistence.mjs";
 import { createIndexedDbFamilyVaultCutoverAdapter } from "../family-vault-cutover-persistence.mjs";
 import { FamilyVaultRuntime } from "../family-vault-runtime.mjs";
+import { applyFamilyVaultInbox } from "../family-vault-inbox-apply.mjs";
 import { createFamilyVaultBackupEnvelope, prepareFamilyVaultBackupRestore } from "../family-vault-backup.mjs";
 import { persistFamilyVaultRestorePlan, createIndexedDbFamilyVaultRestoreRepository } from "../family-vault-restore-persistence.mjs";
 import { familyVaultClockKey } from "../family-vault-vector-clock-store.mjs";
@@ -179,10 +180,9 @@ assert.equal(authenticatedInbound[0].inboxOpId,inboundOpId);
 await assert.rejects(()=>inboxAdapter.commitInboxMutation("owner",{
   puts:[{kind:"records",item:{...inboundStored,logicalId:"forged-record"}}],opId:inboundOpId,status:"applied"
 }),/no coincide exactamente/,"Authenticated inbox capabilities must reject caller-substituted payloads.");
-const commitResult=await inboxAdapter.commitInboxMutation("owner",{
-  puts:[{kind:"records",item:inboundStored}],opId:inboundOpId,status:"applied"
-});
-assert.equal(commitResult.status,"applied");
+const applyResult=await applyFamilyVaultInbox({runtime});
+assert.equal(applyResult.applied,1,"The apply stage must use the real profile runtime and atomic inbox adapter.");
+assert.equal(applyResult.processed,1);
 const specialClockKey=await familyVaultClockKey("owner","record:"+inboundRecord.id);
 const specialClock=db.stores.get("profileVaultClocks").get(specialClockKey).clock;
 assert.equal(Object.hasOwn(specialClock,"__proto__"),true,
@@ -214,14 +214,11 @@ async function deliverCausalMutation({mutationId,clock,action="upsert",value=100
   const expectedCursor=await inboxAdapter.getInboxCursor("owner");
   await inboxAdapter.acceptInboxAndCursor("owner",[{opId,profileId:"owner",kind:"family-outbox-v1",
     familyEncrypted:true,packet}],"causal-"+mutationId,expectedCursor);
-  await runtime.authenticateInboxRows(await inboxAdapter.listInbox("owner"));
-  const mutation=action==="delete"
-    ? {deletes:[{kind:"records",id:"owner::"+encodeURIComponent(inboundRecord.id)}]}
-    : {puts:[{kind:"records",item:stored}]};
   if(failStore) db.failNextPutStore=failStore;
   let result;
   try {
-    result=await inboxAdapter.commitInboxMutation("owner",{...mutation,opId,status:"applied"});
+    const applied=await applyFamilyVaultInbox({runtime});
+    result={status:applied.applied===1?"applied":applied.ignored===1?"ignored":applied.conflicts===1?"conflict":undefined};
   } catch(error) {
     result={error};
   }
