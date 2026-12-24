@@ -866,6 +866,12 @@ export class FamilyVaultRuntime {
       this.base.allRecords(),this.base.allPreferences(),this.base.allOutbox(),
       readMeta(this.db,META_CUTOVER),readMeta(this.db,META_ACTIVE),
       readMeta(this.db,"familyVaultProfileTombstones")]);
+    if(tombstones!==undefined&&(!tombstones||tombstones.version!==1||
+       !Array.isArray(tombstones.profiles)||tombstones.profiles.some(item=>
+         typeof item?.profileId!=="string"||!item.profileId||
+         typeof item.removedAt!=="string"||!item.removedAt))) {
+      throw new Error("Registro local de perfiles eliminados inválido; no se puede eliminar otro perfil.");
+    }
     if(cutover?.status!=="active"||active?.status!=="active"||active.namespace!=="profileVault"||
        cutover.sourceFingerprint!==active.sourceFingerprint||stable(cutover.profileIds)!==stable(active.profileIds)) {
       throw new Error("La bóveda activa no tiene metadatos íntegros; no se puede eliminar el perfil.");
