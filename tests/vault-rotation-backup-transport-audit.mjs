@@ -253,10 +253,24 @@ const runtime = {
         epochSequence: 1,
         profileIds: ["owner"]
       },
-      fingerprint: "audit-authenticated-epoch-v1"
+      fingerprint: "c".repeat(64)
     };
   }
 };
+// Mirror the authenticated epoch authority persisted by FamilyVaultRuntime.
+// The IndexedDB adapter re-checks this record inside the inbox+cursor write
+// transaction, so the transport fixture must seed the same manifest/fingerprint.
+runtime.db.stores.get("vaultMeta").set("familyVaultEpoch", {
+  id: "familyVaultEpoch",
+  value: {
+    manifest: {
+      epochId: "a".repeat(64),
+      epochSequence: 1,
+      profileIds: ["owner"]
+    },
+    fingerprint: "c".repeat(64)
+  }
+});
 const coordinator = createFamilyVaultSyncCoordinator({
   enabled: true, runtime, firestoreDb: {}, uid: "uid-audit", sdk
 });
