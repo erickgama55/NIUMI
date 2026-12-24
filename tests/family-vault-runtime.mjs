@@ -674,7 +674,7 @@ assert.equal(runtime.activeProfileId,ownerProfileId,"A failed profile switch mus
 assert.deepEqual((await runtime.getStorage().allRecords()).map(x=>x.data.privateFor).filter(Boolean),["owner"]);
 runtime.lock();
 assert.throws(()=>runtime.getStorage(),/bloqueada/);
-await assert.rejects(()=>runtime.unlockProfile({familyVaultKey:family.key,profileId:state.profiles[0].id,pin:"000000"}),/PIN incorrecto/);
+await assert.rejects(()=>runtime.unlockProfile({familyVaultKey:rotatedFamily.key,profileId:state.profiles[0].id,pin:"000000"}),/PIN incorrecto/);
 const paty=await runtime.unlockProfile({familyVaultKey:rotatedFamily.key,profileId:state.profiles[0].id,pin:"246810"});
 assert.equal(paty.profileId,state.profiles[0].id);
 assert.equal(runtime.activeProfileId,state.profiles[0].id);
