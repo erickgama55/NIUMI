@@ -750,8 +750,21 @@ export class FamilyVaultRuntime {
       writeTx.objectStore("vaultMeta").put({id:"familyVaultRestore",value:{...staged,status:"active",
         activatedAt:active.activatedAt,activeStoresReplaced:true}});
       await writeFinished;
-      this.lock();
-      this.#install(prepared,profileId);
+      // The verified staging repository is read-only input for promotion. Once
+      // active stores have been replaced, discard that staging-bound runtime
+      // and reopen the newly promoted profileVault namespace before installing.
+      prepared.keyring.lock();
+      prepared.repository.lock();
+      const activePrepared=await this.#prepare(familyVaultKey,STORE_MAP);
+      try {
+        await activePrepared.keyring.unlockProfile(profileId);
+        this.lock();
+        this.#install(activePrepared,profileId);
+      } catch(error) {
+        activePrepared.keyring.lock();
+        activePrepared.repository.lock();
+        throw error;
+      }
       return {state:this.state,profileId,counts,restored:true};
     } catch(error) { prepared.keyring.lock(); prepared.repository.lock(); throw error; }
   }
