@@ -115,7 +115,7 @@ function explicitQuantity(text, occurrence, occurrences) {
   // «jitomate: 2 rebanadas». Los gramos explícitos siguen mandando: si ya
   // hay gramos, la medida casera no los sustituye.
   if (grams === null) {
-    const householdPattern = String.raw`(?:\b(\d+)\s+(\d+)\s*/\s*(\d+)|\b(${NUMBER_TOKEN})\s+y\s+(?:media|medio)|\b(${NUMBER_TOKEN})|(\d+)\s*/\s*(\d+)|\b(medio|media|cuarto))\s+(piezas?|rebanadas?|cucharadas?|cucharaditas?|tazas?|platos?\\s+(?:hondos?\\s+)?|puños?)`;
+    const householdPattern = String.raw`(?:\b(\d+)\s+(\d+)\s*/\s*(\d+)|\b(${NUMBER_TOKEN})\s+y\s+(?:media|medio)|\b(${NUMBER_TOKEN})|(\d+)\s*/\s*(\d+)|\b(medio|media|cuarto))\s+(piezas?|rebanadas?|cucharadas?|cucharaditas?|tazas?|platos?\s+(?:hondos?\s+)?|puños?)`;
     const householdBefore = before.match(new RegExp(householdPattern + String.raw`\s+(?:de\s+)?$`));
     const householdAfter = after.match(new RegExp(String.raw`^\s*(?::|=|x|por)\s*` + householdPattern + String.raw`\b`));
     const household = householdBefore || householdAfter;
