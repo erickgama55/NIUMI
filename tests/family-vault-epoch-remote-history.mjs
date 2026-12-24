@@ -55,10 +55,12 @@ await assert.rejects(() => verifyFamilyVaultRemoteEpochHistory({
   remote, epochState: { head: { ...head, manifestFingerprint: "f".repeat(64) }, manifest: next },
   epochKeyMaterial: material, expectedVaultId: vaultId
 }), /huella/);
+const wrongMaterial = await crypto.subtle.importKey(
+  "raw", crypto.getRandomValues(new Uint8Array(32)), "HKDF", false, ["deriveKey"]
+);
 await assert.rejects(() => verifyFamilyVaultRemoteEpochHistory({
   remote, epochState: { head, manifest: next },
-  epochKeyMaterial: await crypto.subtle.importKey("raw", crypto.getRandomValues(new Uint8Array(32)), "HKDF", false, ["deriveKey"]),
-  expectedVaultId: vaultId
+  epochKeyMaterial: wrongMaterial, expectedVaultId: vaultId
 }), /autenticación/);
 
 const missingRemote = {
