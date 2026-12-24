@@ -524,6 +524,38 @@ export class FamilyVaultRuntime {
       profileIds,restoreFingerprint:sourceFingerprint
     });
   }
+  /**
+   * Return a freshly re-authenticated snapshot of the active family epoch.
+   * Never trust the mutable in-memory `this.epoch` reference as the
+   * coordinator's authority: re-read the persisted manifest with session
+   * key material, bind it to the unlocked profile set, and detect epoch or
+   * profile changes while verification is in flight.
+   */
+  async getAuthenticatedEpochForSync() {
+    if(this.state!=="ready"||!this.activeProfileId||!this.keyring) {
+      throw new Error("Desbloquea primero la bóveda familiar.");
+    }
+    if(!this.epoch||!this.epochKeyMaterial||!this.vaultId) {
+      throw new Error("La bóveda no tiene una época autenticada disponible para sincronizar.");
+    }
+    const profileId=this.activeProfileId;
+    const expectedFingerprint=this.epoch.fingerprint;
+    const profileIds=this.profiles.map(profile=>profile.id).sort();
+    const verified=await readAuthenticatedFamilyVaultEpoch(this.db,{
+      epochKeyMaterial:this.epochKeyMaterial,
+      expectedVaultId:this.vaultId,
+      expectedProfileIds:profileIds
+    });
+    if(!verified||verified.fingerprint!==expectedFingerprint||
+       !verified.manifest.profileIds.includes(profileId)) {
+      throw new Error("La época persistida cambió o no incluye el perfil activo; sincronización bloqueada.");
+    }
+    if(this.state!=="ready"||this.activeProfileId!==profileId||
+       this.epoch?.fingerprint!==expectedFingerprint) {
+      throw new Error("El perfil o la época activa cambió durante la autenticación.");
+    }
+    return verified;
+  }
   async activate({familyVaultKey,masterPin,profileId="owner",pin}) {
     this.lock();
     const status=await readMeta(this.db,META_CUTOVER);
