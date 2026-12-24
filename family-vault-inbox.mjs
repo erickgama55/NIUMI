@@ -38,9 +38,16 @@ function assertAdapter(adapter) {
  * - reject an existing operation ID with different content;
  * - persist nextCursor in the same transaction as inbox insertion.
  */
-export async function acceptFamilyVaultInboxPage({ profileId, documents, nextCursor, expectedCursor, adapter }) {
+export async function acceptFamilyVaultInboxPage({ profileId, documents, nextCursor, expectedCursor, adapter, activeEpoch = null }) {
   assertProfileId(profileId);
   assertAdapter(adapter);
+  const epochId = activeEpoch?.manifest?.epochId ?? null;
+  const epochSequence = activeEpoch?.manifest?.epochSequence ?? null;
+  if (activeEpoch && (!/^[0-9a-f]{64}$/.test(epochId || "") ||
+      !Number.isSafeInteger(epochSequence) || epochSequence < 1 ||
+      !activeEpoch.manifest.profileIds?.includes(profileId))) {
+    throw new Error("La época activa no incluye una secuencia válida para este perfil; inbox bloqueado.");
+  }
   if (!Array.isArray(documents) || documents.length > MAX_PAGE) {
     throw new Error("La página remota excede el límite permitido.");
   }
@@ -53,7 +60,8 @@ export async function acceptFamilyVaultInboxPage({ profileId, documents, nextCur
   const seen = new Map();
   for (const document of documents) {
     const row = await validateFamilyVaultRemoteEnvelope(
-      document?.documentId, document?.data, profileId
+      document?.documentId, document?.data, profileId,
+      { epochId, epochSequence }
     );
     const serialized = stable(row);
     if (seen.has(row.opId) && seen.get(row.opId) !== serialized) {
