@@ -109,11 +109,8 @@ function localFor(runtime) {
   const inbox=runtime.getInboxAdapter(),uploaded=new Set();
   return {
     async listPending(profileId,limit) {
-      // This isolated fixture starts at the protocol's first vault epoch.
-      // Production rows must carry their authenticated, persisted epoch.
       return (await runtime.base.allOutbox())
-        .filter(row=>row.profileId===profileId&&!uploaded.has(profileId+"::"+row.opId))
-        .slice(0,limit).map(row=>({...row,epoch:1}));
+        .filter(row=>row.profileId===profileId&&!uploaded.has(profileId+"::"+row.opId)).slice(0,limit);
     },
     async markUploaded(profileId,opId) {uploaded.add(profileId+"::"+opId);},
     async getCursor(profileId) {return inbox.getInboxCursor(profileId);},
@@ -128,9 +125,9 @@ function localFor(runtime) {
 const localA=localFor(deviceA),localB=localFor(deviceB);
 await deviceA.getStorage().saveRecord({id:"device-a-record",profileId:"owner",
   kind:"nutrition",data:{origin:"A",value:41}});
-const uploadA=await syncFamilyVaultOnce({profileId:"owner",local:localA,remote,limit:10});
+const uploadA=await syncFamilyVaultOnce({profileId:"owner",local:localA,remote,limit:10,epoch:1});
 assert.equal(uploadA.uploaded,1,"Device A must upload its encrypted outbox operation.");
-const receiveA=await syncFamilyVaultOnce({profileId:"owner",local:localB,remote,limit:10});
+const receiveA=await syncFamilyVaultOnce({profileId:"owner",local:localB,remote,limit:10,epoch:1});
 assert.equal(receiveA.downloaded,1,"Device B must receive A's remote envelope.");
 const applyA=await applyFamilyVaultInbox({runtime:deviceB});
 assert.equal(applyA.applied,1,"Device B must authenticate and apply A's operation.");
@@ -138,15 +135,15 @@ assert.deepEqual((await deviceB.getStorage().getRecord("device-a-record")).data,
 
 await deviceB.getStorage().saveRecord({id:"device-b-record",profileId:"owner",
   kind:"nutrition",data:{origin:"B",value:73}});
-const uploadB=await syncFamilyVaultOnce({profileId:"owner",local:localB,remote,limit:10});
+const uploadB=await syncFamilyVaultOnce({profileId:"owner",local:localB,remote,limit:10,epoch:1});
 assert.equal(uploadB.uploaded,1,"Device B must publish its independent operation.");
-const receiveB=await syncFamilyVaultOnce({profileId:"owner",local:localA,remote,limit:10});
+const receiveB=await syncFamilyVaultOnce({profileId:"owner",local:localA,remote,limit:10,epoch:1});
 assert.ok(receiveB.downloaded>=1,"Device A must rescan and receive B's operation.");
 const applyB=await applyFamilyVaultInbox({runtime:deviceA});
 assert.equal(applyB.applied,1,"Device A must authenticate and apply B's operation.");
 assert.deepEqual((await deviceA.getStorage().getRecord("device-b-record")).data,{origin:"B",value:73});
 
-const repeated=await syncFamilyVaultOnce({profileId:"owner",local:localA,remote,limit:10});
+const repeated=await syncFamilyVaultOnce({profileId:"owner",local:localA,remote,limit:10,epoch:1});
 assert.equal(repeated.uploaded,0,"A repeated scan must not re-upload an acknowledged local operation.");
 assert.equal((await deviceA.getStorage().getRecord("device-b-record")).data.value,73);
 assert.equal((await deviceB.getStorage().getRecord("device-a-record")).data.value,41);
