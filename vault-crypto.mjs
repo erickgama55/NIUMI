@@ -2,13 +2,16 @@
  * Browser WebCrypto only. Password/recovery material never leaves the device.
  * The data-encryption key (DEK) is random; credentials only wrap the DEK.
  *
- * Rotation semantics (audited 2026-12-22): rotateVaultRecoveryKey() and
- * changeVaultPassword() only re-wrap the SAME DEK. The old credential no
- * longer opens the new descriptor, but an old credential combined with a
- * copied old descriptor still recovers the DEK and therefore decrypts data
- * written after the rotation. True DEK rotation (new DEK + re-encrypting
- * every row, profile-key descriptor and device-unlock record) does not
- * exist yet; do not present re-wrapping as revocation of a leaked DEK.
+ * Rotation semantics (audited 2026-12-22, step 2 on 2026-12-24):
+ * rotateVaultRecoveryKey() and changeVaultPassword() only re-wrap the SAME
+ * DEK. The old credential no longer opens the new descriptor, but an old
+ * credential combined with a copied old descriptor still recovers the DEK
+ * and therefore decrypts data written after the rotation; do not present
+ * re-wrapping as revocation of a leaked DEK. rotateVaultDataEncryptionKey()
+ * below (draft PR #253 only, not in main, not wired to the UI) prepares a
+ * genuinely new family DEK, but the caller must re-encrypt every row and
+ * re-wrap every profile descriptor atomically. Per-profile DEK rotation
+ * still does not exist: a leaked profile key cannot be revoked yet.
  */
 const VERSION = 1;
 const ITERATIONS = 310000;
@@ -99,9 +102,9 @@ export async function rotateVaultDataEncryptionKey(vault,password) {
   const previousDek=await unwrap(vault.passwordWrap,wrappingKey,"password");
   const nextDek=random(32),recoveryBytes=random(32);
   try {
-    // Authenticate the current descriptor through both credential paths before
-    // preparing a replacement; the old recovery credential must be supplied
-    // separately by the caller if it is to be verified.
+    // Authenticate the current descriptor through the password path before
+    // preparing a replacement. The old recovery credential is not verified
+    // here; it stops opening the new descriptor once rotation commits.
     const nextVault={application:"NIUMI-VAULT",version:VERSION,cipher:"AES-256-GCM",
       passwordWrap:await passwordWrapper(nextDek,password),
       recoveryWrap:await recoveryWrapper(nextDek,recoveryBytes),
@@ -115,7 +118,8 @@ export async function rotateVaultDataEncryptionKey(vault,password) {
 export async function unlockVaultWithPassword(vault,password) {
   validateVault(vault);
   const key = await passwordKey(password,unb64(vault.passwordWrap.salt));
-  return importDek(await unwrap(vault.passwordWrap,key,"password"));
+  const rawDek = await unwrap(vault.passwordWrap,key,"password");
+  try { return await importDek(rawDek); } finally { rawDek.fill(0); }
 }
 export async function rotateVaultRecoveryKey(vault,password) {
   validateVault(vault);
@@ -132,7 +136,8 @@ export async function unlockVaultWithRecovery(vault,recoveryKey) {
   const raw = unhex(recoveryKey);
   const key = await subtle().importKey("raw",raw,{name:"AES-GCM"},false,["encrypt","decrypt"]);
   raw.fill(0);
-  return importDek(await unwrap(vault.recoveryWrap,key,"recovery"));
+  const rawDek = await unwrap(vault.recoveryWrap,key,"recovery");
+  try { return await importDek(rawDek); } finally { rawDek.fill(0); }
 }
 export async function changeVaultPassword(vault, currentPassword, newPassword) {
   validateVault(vault); assertPassword(newPassword);

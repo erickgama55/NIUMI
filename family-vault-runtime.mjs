@@ -217,7 +217,7 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
                entry.opId!==causalRow?.lastApplied?.opId));
             retained.push(localEntry);
             if(retained.length>256) throw new Error("La frontera causal excede el límite de operaciones.");
-            clocks.put({...causalRow,id:causalKey,version:1,
+            clocks.put({...causalRow,id:causalKey,profileId:operation.profileId,version:1,
               clock:mergeCausalClocks(causalRow?.clock,localEntry.clock),
               lastApplied:localEntry,frontier:retained});
           }
@@ -305,13 +305,13 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
           }
           finalStatus=derivedStatus;
           if(finalStatus==="applied") {
-            clocks.put({...causalRow,id:causalStateUpdate.id,version:1,clock:mergeClocks(incoming.clock),
+            clocks.put({...causalRow,id:causalStateUpdate.id,profileId:causalStateUpdate.profileId,version:1,clock:mergeClocks(incoming.clock),
               lastApplied:appliedEntry,frontier:[appliedEntry]});
           } else if(finalStatus==="conflict") {
             const retained=frontier.filter(entry=>compare(incoming.clock,entry.clock)!=="after");
             if(!retained.some(entry=>entry.opId===incoming.opId)) retained.push(appliedEntry);
             if(retained.length>256) throw new Error("La frontera causal excede el límite de operaciones.");
-            clocks.put({...causalRow,id:causalStateUpdate.id,version:1,
+            clocks.put({...causalRow,id:causalStateUpdate.id,profileId:causalStateUpdate.profileId,version:1,
               clock:mergeClocks(...retained.map(entry=>entry.clock)),frontier:retained});
           }
         }
@@ -417,8 +417,12 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
         for(const entry of mappedDeletes) tx.objectStore(entry.store).delete(entry.id);
         for(const entry of metaPuts) tx.objectStore("vaultMeta").put(entry);
         if(purgeProfileId) {
-          // Same transaction: a removed profile leaves no inbox packets or
-          // causal clocks that could resurrect it on a later sync.
+          // Same transaction: a removed profile leaves no inbox packets,
+          // causal clocks or inbox cursor that could resurrect it on a
+          // later sync. Clock rows written before profile tagging existed
+          // carry no profileId and cannot be attributed safely; they are
+          // metadata-only and remain until a dedicated migration.
+          tx.objectStore("vaultMeta").delete("familyVaultInboxCursor:"+purgeProfileId);
           for(const storeName of ["profileVaultInbox","profileVaultClocks"]) {
             const store=tx.objectStore(storeName);
             const rows=await requestValue(store.getAll());
@@ -524,12 +528,12 @@ export class FamilyVaultRuntime {
     const [records,preferences,outbox]=await Promise.all([base.allRecords(),base.allPreferences(),base.allOutbox()]);
     const familyAccessState=await base.getPreference("_familyAccessState");
     if(!familyAccessState||!Array.isArray(familyAccessState.profiles)||!familyAccessState.ownerDataKey) {
-      repository.lock(); throw new Error("Falta el manifiesto de acceso familiar cifrado.");
+      repository.dispose(); throw new Error("Falta el manifiesto de acceso familiar cifrado.");
     }
     const descriptors=familyProfileDescriptorsFromState(familyAccessState);
     const profileIds=Object.keys(descriptors).sort();
     if(!profileIds.includes("owner")||new Set(profileIds).size!==profileIds.length) {
-      repository.lock(); throw new Error("El manifiesto de perfiles es inválido.");
+      repository.dispose(); throw new Error("El manifiesto de perfiles es inválido.");
     }
     return {repository,base,records,preferences,outbox,familyAccessState,descriptors,profileIds,
       keyring:new FamilyProfileKeyring({familyVaultKey,descriptors})};
@@ -570,7 +574,7 @@ export class FamilyVaultRuntime {
       if(marker?.status!=="active"||marker.sourceFingerprint!==status.sourceFingerprint) throw new Error("No se pudo confirmar el marcador de activación.");
       this.#install(prepared,profileId);
       return {state:this.state,profileId,counts};
-    } catch(error) { prepared.keyring.lock(); prepared.repository.lock(); throw error; }
+    } catch(error) { prepared.keyring.dispose(); prepared.repository.dispose(); throw error; }
   }
   async unlockProfile({familyVaultKey,profileId,pin}) {
     const marker=await readMeta(this.db,META_ACTIVE);
@@ -597,7 +601,7 @@ export class FamilyVaultRuntime {
       this.lock();
       this.#install(prepared,profileId);
       return {state:this.state,profileId};
-    } catch(error) { prepared.keyring.lock(); prepared.repository.lock(); throw error; }
+    } catch(error) { prepared.keyring.dispose(); prepared.repository.dispose(); throw error; }
   }
   #install(prepared,profileId) {
     this.sessionGeneration++;
@@ -654,15 +658,13 @@ export class FamilyVaultRuntime {
         replacements:[{kind:"preferences",expected:accessItem,item:nextAccessItem}]
       });
       const previousKeyring=this.keyring;
-      previousKeyring.lock();
-      previousKeyring.familyVaultKey=null;
+      previousKeyring.dispose();
       this.keyring=nextKeyring;
       this.familyVaultKey=newFamilyVaultKey;
       this.authenticatedInboxOps.clear();
       return {rotated:true,profileId:"owner",counts};
     } catch(error) {
-      nextKeyring.lock();
-      nextKeyring.familyVaultKey=null;
+      nextKeyring.dispose();
       throw error;
     }
   }
@@ -756,20 +758,20 @@ export class FamilyVaultRuntime {
       // The verified staging repository is read-only input for promotion. Once
       // active stores have been replaced, discard that staging-bound runtime
       // and reopen the newly promoted profileVault namespace before installing.
-      prepared.keyring.lock();
-      prepared.repository.lock();
+      prepared.keyring.dispose();
+      prepared.repository.dispose();
       const activePrepared=await this.#prepare(familyVaultKey,STORE_MAP);
       try {
         await activePrepared.keyring.unlockProfile(profileId);
         this.lock();
         this.#install(activePrepared,profileId);
       } catch(error) {
-        activePrepared.keyring.lock();
-        activePrepared.repository.lock();
+        activePrepared.keyring.dispose();
+        activePrepared.repository.dispose();
         throw error;
       }
       return {state:this.state,profileId,counts,restored:true};
-    } catch(error) { prepared.keyring.lock(); prepared.repository.lock(); throw error; }
+    } catch(error) { prepared.keyring.dispose(); prepared.repository.dispose(); throw error; }
   }
   async addProfile({name,pin,masterPin}) {
     if(this.state!=="ready"||this.activeProfileId!=="owner") throw new Error("Solo el perfil principal puede incorporar integrantes.");
@@ -781,7 +783,7 @@ export class FamilyVaultRuntime {
     const [cutover,active]=await Promise.all([readMeta(this.db,META_CUTOVER),readMeta(this.db,META_ACTIVE)]);
     if(cutover?.status!=="active"||active?.status!=="active"||active.namespace!=="profileVault"||
        cutover.sourceFingerprint!==active.sourceFingerprint||stable(cutover.profileIds)!==stable(active.profileIds)) {
-      this.keyring.lock();
+      this.lock();
       throw new Error("La bóveda activa no tiene metadatos íntegros; no se puede ampliar el grupo.");
     }
     const updatedAt=new Date().toISOString();
@@ -875,7 +877,10 @@ export class FamilyVaultRuntime {
   }
   lock() {
     this.sessionGeneration++;
-    this.keyring?.lock(); this.repository?.lock();
+    // Terminal: stale keyring/repository/storage references held by callers
+    // must not revive keys or data after this boundary. The soft keyring
+    // lock is reserved for in-flight PIN-authenticated transitions.
+    this.keyring?.dispose(); this.repository?.dispose();
     this.authenticatedInboxOps.clear();
     this.repository=null; this.base=null; this.keyring=null; this.storage=null;
     this.familyVaultKey=null; this.activeProfileId=null; this.profiles=[]; this.state="locked";

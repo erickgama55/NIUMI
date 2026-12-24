@@ -26,8 +26,13 @@ export class FamilyProfileKeyring {
     this.keys = new Map();
     this.activeProfileId = null;
     this.adminAccess = false;
+    this.disposed = false;
+  }
+  #assertUsable() {
+    if (this.disposed) throw new Error("La sesión de claves fue invalidada; desbloquea de nuevo con tu credencial.");
   }
   async create(profileId) {
+    this.#assertUsable();
     if (this.descriptors.has(profileId)) throw new Error("El perfil ya tiene una clave independiente.");
     const created = await createFamilyProfileDataKey(profileId,this.familyVaultKey);
     this.descriptors.set(profileId,created.descriptor);
@@ -38,10 +43,12 @@ export class FamilyProfileKeyring {
     return created.descriptor;
   }
   register(profileId,descriptor) {
+    this.#assertUsable();
     if (!descriptor || descriptor.profileId !== profileId) throw new Error("Descriptor de clave incompatible.");
     this.descriptors.set(profileId,descriptor);
   }
   async unlockProfile(profileId) {
+    this.#assertUsable();
     const descriptor=this.descriptors.get(profileId);
     if (!descriptor) throw new Error("Este perfil todavía no tiene una clave de datos.");
     const key=await unlockFamilyProfileDataKey(profileId,descriptor,this.familyVaultKey);
@@ -52,6 +59,7 @@ export class FamilyProfileKeyring {
     return key;
   }
   async unlockAllForAdministrator() {
+    this.#assertUsable();
     const unlocked=new Map();
     for(const [profileId,descriptor] of this.descriptors) {
       unlocked.set(profileId,await unlockFamilyProfileDataKey(profileId,descriptor,this.familyVaultKey));
@@ -62,16 +70,31 @@ export class FamilyProfileKeyring {
     return [...unlocked.keys()];
   }
   getKey(profileId) {
+    this.#assertUsable();
     if(!this.keys.has(profileId)) throw new Error("La clave de este perfil no está desbloqueada.");
     if(!this.adminAccess && this.activeProfileId!==profileId) throw new Error("La clave solicitada no pertenece al perfil activo.");
     return this.keys.get(profileId);
   }
   getDescriptor(profileId) { return this.descriptors.get(profileId) || null; }
   exportDescriptors() { return Object.fromEntries(this.descriptors.entries()); }
+  // Soft lock: drops loaded profile keys but keeps the family key and
+  // descriptors so an in-flight, already PIN-authenticated transition
+  // (administrator validation -> destination profile) can unlock exactly
+  // one profile. It is NOT a session boundary by itself.
   lock() {
     this.keys.clear();
     this.activeProfileId=null;
     this.adminAccess=false;
+  }
+  // Terminal invalidation for a session boundary (runtime lock, failed
+  // activation, rotation). A stale reference can never revive profile keys
+  // from this object again: the family key reference and every descriptor
+  // are dropped and every unlock path fails closed.
+  dispose() {
+    this.lock();
+    this.familyVaultKey=null;
+    this.descriptors.clear();
+    this.disposed=true;
   }
 }
 

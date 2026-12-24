@@ -80,6 +80,21 @@ export async function authenticateFamilyVaultInboxRows({profileId,rows,profileKe
     seen.add(row.opId);
     const operation=await decryptFamilyProfileValue(profileId,"outbox",row.opId,row.packet,profileKey);
     assertOperation(operation,profileId);
+    // Authenticate the inner domain packet too. An outer-valid operation
+    // carrying an undecryptable, tampered or foreign-profile inner packet
+    // must never be stored: it would poison every later profile read
+    // (allRecords/allPreferences fail closed on that row).
+    if(operation.action==="upsert"&&operation.entity==="record") {
+      const value=await decryptFamilyProfileValue(profileId,"records",operation.id,
+        operation.payload.data.__niumiFamilyEncryptedV1,profileKey);
+      if(!value||value.id!==operation.id||value.profileId!==profileId) {
+        throw new Error("El registro remoto no coincide con su identidad cifrada interna.");
+      }
+    }
+    if(operation.action==="upsert"&&operation.entity==="preference") {
+      await decryptFamilyProfileValue(profileId,"preferences",operation.id,
+        operation.payload.value.packet,profileKey);
+    }
     if(await physicalOperationId(profileId,operation.opId)!==row.opId) {
       throw new Error("La identidad de la operación no coincide con el sobre cifrado.");
     }

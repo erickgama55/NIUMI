@@ -11,10 +11,12 @@ const mutationId="mutation:12345678-1234-4234-8234-123456789abc";
 const physicalBytes=new TextEncoder().encode(`niumi-profile-outbox/v1/owner/${mutationId}`);
 const digest=new Uint8Array(await crypto.subtle.digest("SHA-256",physicalBytes));
 const opId=`outbox:${Array.from(digest,x=>x.toString(16).padStart(2,"0")).join("")}`;
+const innerRecord={id:"record-1",profileId:"owner",kind:"nutrition",data:{value:1}};
+const innerPacket=await encryptFamilyProfileValue("owner","records","record-1",innerRecord,profileKey);
 const operation={
   opId:mutationId,entity:"record",action:"upsert",id:"record-1",profileId:"owner",
   payload:{id:"owner::record-1",logicalId:"record-1",kind:"family-encrypted-v1",profileId:"owner",
-    familyEncrypted:true,data:{__niumiFamilyEncryptedV1:{opaque:true}}},
+    familyEncrypted:true,data:{__niumiFamilyEncryptedV1:innerPacket}},
   deviceId:"device-owner-0001",clock:{"device-owner-0001":1},
   createdAt:"2026-12-20T12:00:00.000Z"
 };

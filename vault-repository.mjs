@@ -20,11 +20,19 @@ export class EncryptedVaultRepository {
   constructor({adapter,key}) {
     if(!adapter || !key) throw new TypeError('Se requiere adaptador y bóveda desbloqueada.');
     for(const method of ['get','getAll','put','delete','clear']) if(typeof adapter[method]!=='function') throw new TypeError(`Falta adapter.${method}().`);
-    this.adapter=adapter; this.key=key;
+    this.adapter=adapter; this.key=key; this.disposed=false;
   }
   lock(){ this.key=null; }
-  unlock(key){ if(!key) throw new TypeError('Clave de bóveda inválida.'); this.key=key; }
-  #assert(){ if(!this.key) throw new Error('La bóveda está bloqueada.'); }
+  // Terminal invalidation: a stale repository/storage reference cannot be
+  // revived by re-supplying a retained CryptoKey after a session boundary.
+  dispose(){ this.key=null; this.adapter=null; this.disposed=true; }
+  unlock(key){
+    if(this.disposed) throw new Error('La sesión de la bóveda fue invalidada; desbloquea de nuevo con tu credencial.');
+    if(!key) throw new TypeError('Clave de bóveda inválida.'); this.key=key;
+  }
+  #assert(){
+    if(this.disposed||!this.key||!this.adapter) throw new Error('La bóveda está bloqueada.');
+  }
   #id(kind,item){ if(!ALLOWED.has(kind)) throw new Error('Tipo de almacén no permitido.'); const id=item?.[KEY[kind]]; if(typeof id!=='string'||!id.trim()||id.length>512) throw new Error('Identificador inválido.'); return id; }
   async put(kind,item){
     this.#assert(); const id=this.#id(kind,item); const envelope=await encryptVaultValue(this.key,item,context(kind,id));

@@ -302,3 +302,71 @@ Este criterio sustituye la lista de protocolo exhaustivo de la sección 15
 como hoja de ruta inmediata. Los puntos de auditoría permanecen documentados
 como riesgos conocidos, no como tareas obligatorias que deban implementarse
 ahora.
+
+## 17. Auditoría de seguridad y privacidad, paso 2 (2026-12-24)
+
+Alcance: árbol candidato del PR #253 (main `73d2f908` + su diff), en
+borrador, sin fusionar, sin activar sincronización y sin desplegar reglas.
+Prueba ejecutable: `tests/family-vault-security-privacy-audit.mjs` (CI la
+corre como parte de `tests/*.mjs`). Lo que solo existe en esta rama y no en
+main: aplicación autenticada del inbox, rotación de la DEK familiar,
+verificador canónico de manifiestos de época y las correcciones de esta
+sección. Nada de eso está cableado a `app.js` ni a la interfaz.
+
+Correcciones hechas en la rama:
+
+- **Sesiones:** `FamilyProfileKeyring.dispose()` y
+  `EncryptedVaultRepository.dispose()` invalidan terminalmente una sesión.
+  Antes, una referencia vieja al llavero conservaba la clave familiar y los
+  descriptores y podía volver a desbloquear perfiles tras `runtime.lock()`
+  sin PIN; el bloqueo suave (`lock()`) queda solo para la transición
+  interna ya autenticada con PIN. El respaldo familiar ya no revive el
+  llavero si la bóveda se bloqueó durante la exportación.
+- **Inbox:** la autenticación ahora descifra también el paquete interno de
+  registro/preferencia. Antes un sobre externo válido con paquete interno
+  ilegible o de otro registro se almacenaba y rompía todas las lecturas
+  posteriores del perfil.
+- **Eliminación de perfil:** las filas nuevas de reloj causal llevan
+  `profileId` y la purga elimina también el cursor de inbox. Antes los
+  relojes (id con hash, sin perfil) y el cursor sobrevivían a la
+  eliminación. Las filas de reloj anteriores sin `profileId` no se pueden
+  atribuir con seguridad y permanecen como metadatos hasta una migración.
+  La interfaz ahora declara que respaldos descargados y copias de
+  migración/restauración no se borran al eliminar un perfil.
+- **Activación familiar:** una construcción de `FamilyVaultRuntime` en
+  `app.js` no pasaba `deviceId` y la activación desde migración lanzaba
+  siempre; corregido y cubierto por prueba.
+- **Textos honestos:** rotar la clave de recuperación declara que el
+  recuerdo del dispositivo sigue vigente; la cabecera de `vault-crypto`
+  ya no afirma que la rotación de DEK no existe, y declara que la rotación
+  de DEK por perfil sigue sin existir.
+
+Limitaciones que siguen abiertas (no demostradas o no corregidas aquí):
+
+- PBKDF2-SHA256 con 310 000 iteraciones y contraseña de bóveda mínima de
+  8 caracteres (respaldo: 12). Subir a la recomendación actual exige
+  migración de descriptores/verificadores; no se hizo en esta auditoría.
+- Las copias heredadas en texto claro (`records`/`prefs`/`outbox`) y los
+  namespaces de staging de migración/restauración conservan datos tras
+  activar la bóveda familiar; la purga en modo familiar sigue bloqueada a
+  propósito hasta una revisión específica. «Datos cifrados» no describe
+  todo el dispositivo mientras esas copias existan.
+- Metadatos en claro locales y remotos: id físico de registro
+  (`perfil::id-lógico`), nombre de clave de preferencia por perfil,
+  `profileId`/`createdAt`/estado en inbox-outbox, frontera causal
+  (entidad, acción, dispositivo, hora) y, si algún día se activa el
+  transporte, `profileId`/`epoch`/`createdAt`/tamaño en Firestore.
+- El administrador puede, por diseño, desbloquear todas las claves de
+  perfil, restablecer PIN, crear el respaldo familiar completo y eliminar
+  perfiles. `runtime.base`/`keyring`/`familyVaultKey` son campos públicos:
+  la separación admin/perfil es de aplicación y PIN, no una frontera
+  contra código del mismo origen.
+- Sin rotación de DEK por perfil, sin onboarding real de segundo
+  dispositivo, sin resolución de conflictos en interfaz, sin handoff de
+  época causal (restaurar con historial causal sigue bloqueado) y sin
+  verificación del hash de manifiesto en `readEpochAnchor()`/reglas
+  (dependencia del PR #252 y de una migración coordinada).
+- El desbloqueo recordado de 30 días envuelve la DEK con una clave no
+  extraíble en IndexedDB, no en un llavero del sistema operativo; quien
+  controle el perfil del navegador puede usarla hasta que venza, aunque
+  la bóveda familiar sigue pidiendo el PIN maestro.
