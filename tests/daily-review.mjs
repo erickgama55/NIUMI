@@ -58,3 +58,36 @@ assert.match(estimatedReview.areas.find(x=>x.id==="nutrition").detail,/estimados
 assert.equal(estimatedReview.nutrition.estimatedEntries,1);
 assert.equal(estimatedReview.nutrition.caloriesComplete,false);
 console.log("NIÚMI estimated nutrition provenance: PASS");
+
+
+// Robustez: revisión diaria excluye futuros, deduplica sync y no suma valores inválidos.
+const boundaryRecords = [
+ {id:"meal-duplicate",profileId:"p1",kind:"nutricion",createdAt:"2026-12-18T08:00:00",data:{calories:400,protein:25}},
+ {id:"meal-duplicate",profileId:"p1",kind:"nutricion",createdAt:"2026-12-18T08:00:00",data:{calories:400,protein:25}},
+ {id:"meal-future",profileId:"p1",kind:"nutricion",createdAt:"2026-12-18T19:00:00",data:{calories:900,protein:60}},
+ {id:"meal-other-profile",profileId:"p2",kind:"nutricion",createdAt:"2026-12-18T11:00:00",data:{calories:700,protein:40}},
+ {id:"water-negative",profileId:"p1",kind:"hidratacion",createdAt:"2026-12-18T09:00:00",data:{amount:-500}},
+ {id:"water-valid",profileId:"p1",kind:"hidratacion",createdAt:"2026-12-18T10:00:00",data:{amount:600}},
+ {id:"sleep-valid",profileId:"p1",kind:"sueno",createdAt:"2026-12-18T06:00:00",data:{hours:7,quality:4}},
+ {id:"sleep-invalid-newer",profileId:"p1",kind:"sueno",createdAt:"2026-12-18T07:00:00",data:{hours:30,quality:1}},
+ {id:"recovery-future",profileId:"p1",kind:"recuperacion",createdAt:"2026-12-18T19:30:00",data:{fatigue:9}},
+];
+const boundaryReview=buildDailyReview({records:boundaryRecords,profileId:"p1",date:"2026-12-18",now});
+assert.equal(boundaryReview.nutrition.meals,1,"Future and foreign-profile meals are excluded; sync duplicate counts once.");
+assert.equal(boundaryReview.nutrition.caloriesKnown,400);
+assert.equal(boundaryReview.hydration.entries,2,"Invalid amount remains visible as an entry requiring correction.");
+assert.equal(boundaryReview.hydration.ml,600,"Negative hydration is never added to the daily total.");
+assert.equal(boundaryReview.hydration.missingEntries,1);
+assert.equal(boundaryReview.sleep.hours,7,"Newest invalid sleep must not hide an earlier valid same-day record.");
+assert.equal(boundaryReview.sleep.source,"same_day");
+assert.equal(boundaryReview.recovery,null,"Future recovery is not used in the daily review.");
+
+const futureOnly=buildDailyReview({records:[
+ {id:"future-only",profileId:"p1",kind:"nutricion",createdAt:"2026-12-18T19:00:00",data:{calories:500,protein:20}},
+ {id:"future-water",profileId:"p1",kind:"hidratacion",createdAt:"2026-12-18T19:01:00",data:{amount:500}}
+],profileId:"p1",date:"2026-12-18",now});
+assert.equal(futureOnly.nutrition.meals,0);
+assert.equal(futureOnly.hydration.entries,0);
+assert.equal(futureOnly.nutrition.caloriesKnown,null);
+assert.equal(futureOnly.hydration.ml,null);
+console.log("NIÚMI daily review boundaries and invalid values: PASS");
