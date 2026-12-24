@@ -244,3 +244,25 @@ Hasta que ese protocolo esté implementado y validado, la rotación DEK local
 debe considerarse independiente del transporte remoto. La sincronización
 continúa desactivada y la restauración con historial causal sigue fallando
 cerrada.
+
+### Implementación incremental: verificador canónico aislado
+
+Se añadió `family-vault-epoch-manifest.mjs` con:
+
+- Serialización JSON UTF-8 de campos fijos y orden fijo.
+- SHA-256 mediante WebCrypto, sin aceptar campos extra.
+- Verificación del hash del manifiesto antes de confiar en sus metadatos.
+- Verificación de cadena continua desde `genesis`, sin saltos de época,
+  con enlace exacto al hash del manifiesto anterior.
+- Comparación final con el ancla activa.
+
+Se añadieron pruebas de hash válido, modificación de contenido, enlace
+anterior incorrecto y ancla divergente. La suite completa y el emulador
+Firestore pasan en CI #1594.
+
+**Límite deliberado:** el verificador todavía no está conectado a
+`readEpochAnchor()` ni a las reglas Firestore. El esquema remoto actual no
+incluye el campo `version` del nuevo cuerpo canónico y las reglas no exigen
+aún ese hash calculado. Conectarlo sin una migración coordinada rompería
+compatibilidad con manifiestos ya existentes. La publicación de manifiestos,
+el avance del ancla y el handoff siguen deshabilitados.
