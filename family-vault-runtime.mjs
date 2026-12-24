@@ -398,7 +398,7 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
       }
     },
     async applyBatchWithMeta({puts=[],deletes=[],metaPuts=[],purgeProfileId=null}={}) {
-      if(!Array.isArray(metaPuts)||metaPuts.some(entry=>!["familyVaultCutover","familyVaultActive"].includes(entry?.id)||!entry.value)) {
+      if(!Array.isArray(metaPuts)||metaPuts.some(entry=>!["familyVaultCutover","familyVaultActive","familyVaultProfileTombstones"].includes(entry?.id)||!entry.value)) {
         throw new Error("Metadatos familiares no permitidos.");
       }
       const mappedPuts=puts.map(entry=>{
@@ -698,8 +698,18 @@ export class FamilyVaultRuntime {
     const txRead=this.db.transaction("vaultMeta","readonly");
     const readDone=transactionDone(txRead);
     const restoreRequest=txRead.objectStore("vaultMeta").get("familyVaultRestore");
-    const restoreMeta=await requestValue(restoreRequest); await readDone;
+    const tombstoneRequest=txRead.objectStore("vaultMeta").get("familyVaultProfileTombstones");
+    const [restoreMeta,tombstoneMeta]=await Promise.all([requestValue(restoreRequest),requestValue(tombstoneRequest)]);
+    await readDone;
     const staged=restoreMeta?.value;
+    const tombstones=tombstoneMeta?.value;
+    if(tombstones!==undefined&&(!tombstones||tombstones.version!==1||!Array.isArray(tombstones.profiles)||
+       tombstones.profiles.some(item=>typeof item?.profileId!=="string"||!item.profileId))) {
+      throw new Error("Registro local de perfiles eliminados inválido; restauración bloqueada.");
+    }
+    const tombstonedIds=new Set((tombstones?.profiles||[]).map(item=>item.profileId));
+    const resurrected=(staged?.profileIds||[]).filter(id=>tombstonedIds.has(id));
+    if(resurrected.length) throw new Error("Restauración bloqueada: el respaldo contiene perfiles eliminados en este dispositivo. La restauración no puede reactivar esos perfiles.");
     if(staged?.status!=="verified-not-activated"||staged.version!==1||!staged.sourceFingerprint) {
       throw new Error("No existe una restauración familiar verificada y pendiente de activación.");
     }
@@ -852,9 +862,10 @@ export class FamilyVaultRuntime {
     const state=await this.#adminState(masterPin);
     const result=await removeFamilyProfileFromState(state,profileId,masterPin);
     if(!result.removed) { await this.base.setPreference("_familyAccessState",result.state); throw new Error("PIN maestro incorrecto."); }
-    const [records,preferences,outbox,cutover,active]=await Promise.all([
+    const [records,preferences,outbox,cutover,active,tombstones]=await Promise.all([
       this.base.allRecords(),this.base.allPreferences(),this.base.allOutbox(),
-      readMeta(this.db,META_CUTOVER),readMeta(this.db,META_ACTIVE)]);
+      readMeta(this.db,META_CUTOVER),readMeta(this.db,META_ACTIVE),
+      readMeta(this.db,"familyVaultProfileTombstones")]);
     if(cutover?.status!=="active"||active?.status!=="active"||active.namespace!=="profileVault"||
        cutover.sourceFingerprint!==active.sourceFingerprint||stable(cutover.profileIds)!==stable(active.profileIds)) {
       throw new Error("La bóveda activa no tiene metadatos íntegros; no se puede eliminar el perfil.");
@@ -877,7 +888,11 @@ export class FamilyVaultRuntime {
       purgeProfileId:profileId,
       metaPuts:[
         {id:META_CUTOVER,value:{...cutover,profileIds,counts,updatedAt}},
-        {id:META_ACTIVE,value:{...active,profileIds,counts,updatedAt}}
+        {id:META_ACTIVE,value:{...active,profileIds,counts,updatedAt}},
+        {id:"familyVaultProfileTombstones",value:{version:1,profiles:[
+          ...((tombstones?.profiles)||[]).filter(item=>item.profileId!==profileId),
+          {profileId,removedAt:updatedAt}
+        ]}}
       ]
     });
     await this.#reinstallOwner();
