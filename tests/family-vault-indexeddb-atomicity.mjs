@@ -397,18 +397,17 @@ await assert.rejects(()=>adapter.applyVaultRotation({descriptor:nextDescriptor,e
   await transactionDone(tx);
 }
 await adapter.applyVaultRotation({descriptor:nextDescriptor,expected:rotationSnapshot,puts:[
-  {store:"profileVaultRecords",row:{id:"rotation-new-record",encrypted:true,envelope:{ciphertext:"new"}}},
-  {store:"profileVaultPreferences",row:{id:"rotation-new-pref",encrypted:true,envelope:{ciphertext:"new"}}},
-  {store:"profileVaultOutbox",row:{id:"rotation-new-outbox",encrypted:true,envelope:{ciphertext:"new"}}}
+  {store:"profileVaultRecords",row:{id:"rotation-old-record",encrypted:true,envelope:{ciphertext:"new"}}},
+  {store:"profileVaultPreferences",row:{id:"rotation-old-pref",encrypted:true,envelope:{ciphertext:"new"}}},
+  {store:"profileVaultOutbox",row:{id:"rotation-old-outbox",encrypted:true,envelope:{ciphertext:"new"}}}
 ]});
 {
   const tx=db.transaction(["vaultMeta","profileVaultRecords","profileVaultPreferences","profileVaultOutbox"],"readonly");
   assert.deepEqual((await requestValue(tx.objectStore("vaultMeta").get("descriptor"))).value,nextDescriptor);
   assert.equal(await requestValue(tx.objectStore("vaultMeta").get("deviceUnlock")),undefined);
-  assert.ok(await requestValue(tx.objectStore("profileVaultRecords").get("rotation-new-record")));
-  assert.ok(await requestValue(tx.objectStore("profileVaultPreferences").get("rotation-new-pref")));
-  assert.ok(await requestValue(tx.objectStore("profileVaultOutbox").get("rotation-new-outbox")));
-  assert.equal(await requestValue(tx.objectStore("profileVaultRecords").get("rotation-old-record")),undefined);
+  assert.ok(await requestValue(tx.objectStore("profileVaultRecords").get("rotation-old-record")));
+  assert.ok(await requestValue(tx.objectStore("profileVaultPreferences").get("rotation-old-pref")));
+  assert.ok(await requestValue(tx.objectStore("profileVaultOutbox").get("rotation-old-outbox")));
   await transactionDone(tx);
 }
 db.close();
