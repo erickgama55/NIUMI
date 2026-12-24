@@ -177,7 +177,11 @@ export function createFirestoreFamilyVaultRemoteAdapter({ db, uid, sdk }) {
      * state before attempting a transition. No production wiring is enabled.
      */
     async publishEpochState(manifest, fingerprint) {
-      await assertEpochManifest(manifest, fingerprint);
+      if (!manifest || typeof manifest !== "object" || Array.isArray(manifest)) {
+        throw new Error("Manifiesto remoto de época inválido.");
+      }
+      const { authenticated: _authenticated, ...storedManifest } = manifest;
+      await assertEpochManifest(storedManifest, fingerprint);
       const headRef = epochHeadRef();
       const manifestRef = epochManifestRef(fingerprint);
       return sdk.runTransaction(db, async transaction => {
@@ -191,17 +195,17 @@ export function createFirestoreFamilyVaultRemoteAdapter({ db, uid, sdk }) {
         if (currentHead && !currentManifest) throw new Error("El head remoto actual no tiene manifiesto; transición bloqueada.");
         if (manifestSnapshot.exists()) {
           const existing = manifestSnapshot.data();
-          if (stable(existing) !== stable(manifest)) throw new Error("La huella remota ya existe con otro manifiesto; posible colisión o manipulación.");
-          if (currentHead?.manifestFingerprint === fingerprint && currentHead.epochId === manifest.epochId &&
-              currentHead.epochSequence === manifest.epochSequence) return Object.freeze({ status: "already-published", fingerprint });
+          if (stable(existing) !== stable(storedManifest)) throw new Error("La huella remota ya existe con otro manifiesto; posible colisión o manipulación.");
+          if (currentHead?.manifestFingerprint === fingerprint && currentHead.epochId === storedManifest.epochId &&
+              currentHead.epochSequence === storedManifest.epochSequence) return Object.freeze({ status: "already-published", fingerprint });
         }
-        const transition = assertEpochTransition(currentManifest, manifest);
-        if (!manifestSnapshot.exists()) transaction.set(manifestRef, manifest);
+        const transition = assertEpochTransition(currentManifest, storedManifest);
+        if (!manifestSnapshot.exists()) transaction.set(manifestRef, storedManifest);
         transaction.set(headRef, {
           application: "NIUMI-FAMILY-EPOCH-HEAD", version: 1,
-          vaultId: manifest.vaultId, epochId: manifest.epochId,
-          epochSequence: manifest.epochSequence, previousEpochId: manifest.previousEpochId,
-          manifestFingerprint: fingerprint, updatedAt: manifest.createdAt
+          vaultId: storedManifest.vaultId, epochId: manifest.epochId,
+          epochSequence: manifest.epochSequence, previousEpochId: storedManifest.previousEpochId,
+          manifestFingerprint: fingerprint, updatedAt: storedManifest.createdAt
         });
         return Object.freeze({ status: "published", transition, fingerprint });
       });
