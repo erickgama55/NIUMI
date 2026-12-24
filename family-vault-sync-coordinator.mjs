@@ -71,9 +71,20 @@ export function createFamilyVaultSyncCoordinator({
       const profileId = runtime.activeProfileId;
       const local = createFamilyVaultSyncLocalAdapter({ base: runtime.base, db: runtime.db });
       const remote = createFirestoreFamilyVaultRemoteAdapter({ db: firestoreDb, uid, sdk });
-      const result = await syncFamilyVaultOnce({ profileId, local, remote, limit });
+      if (typeof runtime.getAuthenticatedEpochForSync !== "function") {
+        throw new Error("El runtime no expone una época autenticada; sincronización bloqueada.");
+      }
+      const activeEpoch = await runtime.getAuthenticatedEpochForSync();
+      if (!activeEpoch?.manifest?.epochId || !activeEpoch?.fingerprint) {
+        throw new Error("No se pudo autenticar la época activa; sincronización bloqueada.");
+      }
+      const result = await syncFamilyVaultOnce({ profileId, local, remote, limit, activeEpoch });
       if (runtime.state !== "ready" || runtime.activeProfileId !== profileId) {
         throw new Error("El perfil activo cambió durante la sincronización.");
+      }
+      const confirmedEpoch = await runtime.getAuthenticatedEpochForSync();
+      if (confirmedEpoch.fingerprint !== activeEpoch.fingerprint) {
+        throw new Error("La época cambió durante la sincronización; los datos recibidos no se aplicarán.");
       }
       return Object.freeze({
         ...result,
