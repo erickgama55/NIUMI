@@ -89,6 +89,9 @@ const data = {
 assert.deepEqual(await adapter.createIfAbsent(profileId, documentId, data), data);
 assert.deepEqual(await adapter.createIfAbsent(profileId, documentId, data), data,
   "same operation retry must be idempotent");
+store.set(`users/${uid}/familyVaultProfiles/${profileId}/operations/op_${"c".repeat(64)}`, {
+  ...data, operationId: "outbox:" + "d".repeat(64), epoch: 2
+});
 await assert.rejects(
   () => adapter.createIfAbsent(profileId, documentId, { ...data, operationId: "outbox:" + "c".repeat(64) }),
   /protocolo E2EE/
@@ -98,7 +101,8 @@ await assert.rejects(
   /protocolo E2EE/
 );
 const page = await adapter.listPage(profileId, null, 10, 3);
-assert.equal(page.documents.length, 1);
+assert.equal(page.documents.length, 1, "old-epoch operations must not block the active-epoch scan");
+assert.equal(page.documents[0].data.epoch, 3);
 assert.equal(page.documents[0].documentId, documentId);
 assert.equal(typeof page.nextCursor, "string",
   "A short non-empty final page must advance the durable cursor.");
