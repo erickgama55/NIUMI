@@ -1,6 +1,7 @@
 // NIÚMI · Recomendación determinista basada en consumo real y recetas del perfil activo.
 import { rankMealOptions, matchMealInventory, remainingTargets } from "./smart-meals.mjs";
 import { summarizeDailyNutrition } from "./food-flow-engine.mjs";
+import { inventoryAvailability } from "./inventory-units.mjs";
 const numeric=value=>value!==null&&value!==undefined&&value!==""&&Number.isFinite(Number(value));
 const localDay=value=>{const date=value instanceof Date?value:new Date(value);return Number.isNaN(date.getTime())?null:date.getFullYear()+"-"+String(date.getMonth()+1).padStart(2,"0")+"-"+String(date.getDate()).padStart(2,"0");};
 const normalize=value=>String(value??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("es-MX").trim();
@@ -56,10 +57,10 @@ export function buildNextMealGuidance({records=[],profileId="owner",targets=null
  if(!mealType)return {status:"all_meals_logged",consumed,remaining,mealCount,estimatedEntries};
  const hard=assessment?.confirmed===true?assessment.evaluation?.hardConstraints||{}:{};
  // Registros completos: matchMealInventory excluye caducado/no disponible.
- const inventory=scopedRecords.filter(record=>record?.kind==="inventario").map(record=>record.data).filter(Boolean);
+ const inventory=scopedRecords.filter(record=>record?.kind==="inventario"&&record.data);
  const library=rankMealOptions(mealType,remaining,Infinity,"",costOverrides,hard).map(meal=>({...meal,origin:"library",stockMatch:matchMealInventory(meal,inventory)}));
  const personal=personalRecipeOptions(scopedRecords,remaining,inventory,hard);
  const ranked=[...library,...personal].sort((a,b)=>b.stockMatch.matchedCount-a.stockMatch.matchedCount||a.score-b.score).slice(0,2);
  if(!ranked.length)return {status:"no_options",mealType,consumed,remaining,mealCount,estimatedEntries};
- return {status:"ready",mealType,consumed,remaining,mealCount,estimatedEntries,options:ranked,inventoryAvailable:inventory.some(item=>String(item?.status||"").trim().toLocaleLowerCase("es-MX")==="disponible"&&(item?.quantity===undefined||Number(String(item.quantity).replace(",","."))>0))};
+ return {status:"ready",mealType,consumed,remaining,mealCount,estimatedEntries,options:ranked,inventoryAvailable:inventory.some(record=>inventoryAvailability(record,current)==="available"&&(record.data.quantity===undefined||(Number.isFinite(Number(String(record.data.quantity).replace(",",".")))&&Number(String(record.data.quantity).replace(",","."))>0)))};
 }
