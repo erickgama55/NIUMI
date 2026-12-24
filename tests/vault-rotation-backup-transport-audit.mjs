@@ -51,10 +51,9 @@ assert.ok(await unlockVaultWithPassword(dekRotation.vault, "contrasena-boveda-1"
 assert.ok(await unlockVaultWithRecovery(dekRotation.vault, dekRotation.recoveryKey));
 await assert.rejects(() => unlockVaultWithRecovery(dekRotation.vault, created.recoveryKey));
 
-// NOTE (documented limitation, not asserted as desirable): rotation only
-// re-wraps the same DEK, so old credential + copied old descriptor still
-// decrypts new data. True DEK rotation is pending; see
-// docs/FAMILY-VAULT-ROTATION-BACKUP-TRANSPORT.md.
+// Recovery-key rotation and password changes above only re-wrap the same
+// DEK. The separate full DEK-rotation runtime path is covered by
+// family-vault-runtime.mjs; it is not wired into the production UI.
 
 let { state, keyring } = await createFamilyAccessWithOwner("135790", created.key);
 state = await addFamilyProfileWithDataKey(state, { name: "Paty", pin: "246810" }, keyring);
