@@ -370,12 +370,17 @@ const nextDescriptor={application:"NIUMI-VAULT",version:1,cipher:"AES-256-GCM",c
   await transactionDone(tx);
 }
 const snapshotTx=db.transaction(["profileVaultRecords","profileVaultPreferences","profileVaultOutbox"],"readonly");
-const rotationSnapshot={
-  profileVaultRecords:await requestValue(snapshotTx.objectStore("profileVaultRecords").getAll()),
-  profileVaultPreferences:await requestValue(snapshotTx.objectStore("profileVaultPreferences").getAll()),
-  profileVaultOutbox:await requestValue(snapshotTx.objectStore("profileVaultOutbox").getAll())
-};
+const [rotationRecords,rotationPreferences,rotationOutbox]=await Promise.all([
+  requestValue(snapshotTx.objectStore("profileVaultRecords").getAll()),
+  requestValue(snapshotTx.objectStore("profileVaultPreferences").getAll()),
+  requestValue(snapshotTx.objectStore("profileVaultOutbox").getAll())
+]);
 await transactionDone(snapshotTx);
+const rotationSnapshot={
+  profileVaultRecords:rotationRecords,
+  profileVaultPreferences:rotationPreferences,
+  profileVaultOutbox:rotationOutbox
+};
 await assert.rejects(()=>adapter.applyVaultRotation({descriptor:nextDescriptor,expected:rotationSnapshot,puts:[
   {store:"profileVaultRecords",row:{id:"rotation-new-record",encrypted:true,envelope:{ciphertext:"new"},token:"rotation-collision"}},
   {store:"profileVaultRecords",row:{id:"rotation-duplicate-record",encrypted:true,envelope:{ciphertext:"new-duplicate"},token:"rotation-collision"}},
