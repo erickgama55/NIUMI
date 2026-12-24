@@ -312,3 +312,39 @@ assert.equal(remoteDocs.size, docsBefore);
 assert.ok(!JSON.stringify([...remoteDocs.values()]).includes("secreto-owner-audit"));
 
 console.log("NIÚMI vault rotation / per-profile backup / disabled encrypted transport audit: PASS");
+
+// --- 15. Canonical remote epoch manifest integrity -------------------------
+const {
+  createFamilyVaultEpochManifest,
+  verifyFamilyVaultEpochManifest,
+  verifyFamilyVaultEpochChain,
+  FAMILY_VAULT_EPOCH_MANIFEST
+} = await import("../family-vault-epoch-manifest.mjs");
+const epoch1 = await createFamilyVaultEpochManifest({
+  epoch: 1, prevEpoch: 0, prevManifestHash: "genesis",
+  keyVersion: 1, createdAt: "2026-12-22T00:00:00.000Z"
+});
+const epoch2 = await createFamilyVaultEpochManifest({
+  epoch: 2, prevEpoch: 1, prevManifestHash: epoch1.manifestHash,
+  keyVersion: 2, createdAt: "2026-12-23T00:00:00.000Z"
+});
+assert.equal(await verifyFamilyVaultEpochManifest(epoch1), true);
+assert.equal(await verifyFamilyVaultEpochManifest(epoch2), true);
+assert.deepEqual(await verifyFamilyVaultEpochChain([epoch2, epoch1], {
+  epoch: 2, status: "active", manifestHash: epoch2.manifestHash,
+  prevManifestHash: epoch2.prevManifestHash
+}), { verifiedEpochs: 2, manifestHash: epoch2.manifestHash });
+await assert.rejects(() => verifyFamilyVaultEpochManifest({
+  ...epoch2, keyVersion: 99
+}), /hash criptográfico/);
+await assert.rejects(() => verifyFamilyVaultEpochChain([epoch1, {
+  ...epoch2, prevManifestHash: "0".repeat(64)
+}], {
+  epoch: 2, status: "active", manifestHash: epoch2.manifestHash,
+  prevManifestHash: epoch2.prevManifestHash
+}), /salto o enlace/);
+await assert.rejects(() => verifyFamilyVaultEpochChain([epoch1, epoch2], {
+  epoch: 3, status: "active", manifestHash: epoch2.manifestHash,
+  prevManifestHash: epoch2.prevManifestHash
+}), /ancla/);
+assert.equal(FAMILY_VAULT_EPOCH_MANIFEST.remotePublicationEnabled, false);
