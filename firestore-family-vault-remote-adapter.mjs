@@ -203,8 +203,8 @@ export function createFirestoreFamilyVaultRemoteAdapter({ db, uid, sdk }) {
         if (!manifestSnapshot.exists()) transaction.set(manifestRef, storedManifest);
         transaction.set(headRef, {
           application: "NIUMI-FAMILY-EPOCH-HEAD", version: 1,
-          vaultId: storedManifest.vaultId, epochId: manifest.epochId,
-          epochSequence: manifest.epochSequence, previousEpochId: storedManifest.previousEpochId,
+          vaultId: storedManifest.vaultId, epochId: storedManifest.epochId,
+          epochSequence: storedManifest.epochSequence, previousEpochId: storedManifest.previousEpochId,
           manifestFingerprint: fingerprint, updatedAt: storedManifest.createdAt
         });
         return Object.freeze({ status: "published", transition, fingerprint });
