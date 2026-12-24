@@ -142,6 +142,9 @@ assert.equal(publishedGenesis.manifest.epochId, genesis.epochId);
 assert.deepEqual(await adapter.publishEpochState(genesis, fp1),
   { status: "already-published", fingerprint: fp1 },
   "publishing the exact current state again must be idempotent");
+assert.deepEqual(await adapter.publishEpochState({ ...genesis, authenticated: true }, fp1),
+  { status: "already-published", fingerprint: fp1 },
+  "runtime-only authentication marker must not enter the canonical remote manifest");
 
 const grown = remoteManifest({ profileIds: ["owner", "paty"] });
 const fp2 = await fingerprintOf(grown);
