@@ -24,6 +24,7 @@ const sdk = {
     return result;
   },
   query(base, ...constraints) { return { base, constraints }; },
+  where(field, operator, value) { return { type: "where", field, operator, value }; },
   orderBy(field, direction) { return { type: "orderBy", field, direction }; },
   startAfter(createdAt, id) { return { type: "startAfter", createdAt, id }; },
   limit(value) { return { type: "limit", value }; },
@@ -33,6 +34,7 @@ const sdk = {
     const rows = [...store.entries()]
       .filter(([path]) => path.startsWith(prefix))
       .map(([path, data]) => ({ id: path.slice(prefix.length), data }))
+      .filter(row => query.constraints.filter(x => x.type === "where").every(x => row.data[x.field] === x.value))
       .sort((a, b) => a.data.createdAt.localeCompare(b.data.createdAt) || a.id.localeCompare(b.id));
     const after = query.constraints.find(x => x.type === "startAfter");
     const filtered = after ? rows.filter(row =>
@@ -95,16 +97,16 @@ await assert.rejects(
   () => adapter.createIfAbsent("paty", documentId, data),
   /protocolo E2EE/
 );
-const page = await adapter.listPage(profileId, null, 10);
+const page = await adapter.listPage(profileId, null, 10, 3);
 assert.equal(page.documents.length, 1);
 assert.equal(page.documents[0].documentId, documentId);
 assert.equal(typeof page.nextCursor, "string",
   "A short non-empty final page must advance the durable cursor.");
-const exhausted = await adapter.listPage(profileId, page.nextCursor, 10);
+const exhausted = await adapter.listPage(profileId, page.nextCursor, 10, 3);
 assert.equal(exhausted.documents.length, 0);
 assert.equal(exhausted.nextCursor, null,
   "An empty page must not manufacture a new cursor.");
-await assert.rejects(() => adapter.listPage(profileId, null, 101), /página/);
+await assert.rejects(() => adapter.listPage(profileId, null, 101, 3), /página/);
 store.set(profilePath + "/epochAnchor/current", {
   epoch: 4, status: "active", manifestHash: "manifest-4",
   prevManifestHash: "manifest-3", updatedAt: "2026-12-20T12:00:00.000Z"
