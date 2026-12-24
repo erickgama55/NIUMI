@@ -756,7 +756,8 @@ const beforeFailedPurge={
   inbox:[...db.stores.get("profileVaultInbox").entries()],
   clocks:[...db.stores.get("profileVaultClocks").entries()],
   active:await metaAdapter.readMeta("familyVaultActive"),
-  cutover:await metaAdapter.readMeta("familyVaultCutover")
+  cutover:await metaAdapter.readMeta("familyVaultCutover"),
+  tombstones:await metaAdapter.readMeta("familyVaultProfileTombstones")
 };
 db.failNextPutStore="vaultMeta";
 await assert.rejects(()=>runtime.removeProfile({profileId:purgeProfileId,masterPin:"135790"}),/Injected IndexedDB write failure|Transaction aborted/);
@@ -767,6 +768,7 @@ assert.deepEqual([...db.stores.get("profileVaultInbox").entries()],beforeFailedP
 assert.deepEqual([...db.stores.get("profileVaultClocks").entries()],beforeFailedPurge.clocks);
 assert.deepEqual(await metaAdapter.readMeta("familyVaultActive"),beforeFailedPurge.active);
 assert.deepEqual(await metaAdapter.readMeta("familyVaultCutover"),beforeFailedPurge.cutover);
+assert.deepEqual(await metaAdapter.readMeta("familyVaultProfileTombstones"),beforeFailedPurge.tombstones);
 assert.ok(runtime.listProfiles().some(profile=>profile.id===purgeProfileId),
   "A failed atomic purge must leave the profile accessible.");
 const purgeResult=await runtime.removeProfile({profileId:purgeProfileId,masterPin:"135790"});
@@ -783,6 +785,19 @@ assert.ok(db.stores.get("profileVaultClocks").has(ownerKeepClockId),
   "Profile purge must preserve another profile's causal clocks.");
 assert.ok(!db.stores.get("vaultMeta").has("familyVaultInboxCursor:"+purgeProfileId));
 assert.ok(db.stores.get("vaultMeta").has("familyVaultInboxCursor:owner"));
+const tombstones=await metaAdapter.readMeta("familyVaultProfileTombstones");
+assert.deepEqual(tombstones.profiles.map(item=>item.profileId),[purgeProfileId],
+  "A successful purge must persist a local anti-resurrection tombstone.");
+assert.ok(tombstones.profiles[0].removedAt);
+db.stores.get("vaultMeta").set("familyVaultRestore",{id:"familyVaultRestore",value:{
+  status:"verified-not-activated",version:1,sourceFingerprint:"old-backup-containing-deleted-profile",
+  profileIds:["owner",purgeProfileId],counts:{records:0,preferences:0,outbox:0},total:0
+}});
+await assert.rejects(()=>runtime.activateRestore({
+  familyVaultKey:rotatedFamily.key,authorizationPin:"135790",masterPin:"135790",profileId:"owner",pin:"135790"
+}),/perfiles eliminados en este dispositivo/);
+assert.ok(!runtime.listProfiles().some(profile=>profile.id===purgeProfileId),
+  "A stale portable backup must not silently reactivate a locally purged profile.");
 assert.deepEqual((await metaAdapter.readMeta("familyVaultActive")).profileIds,["owner",added.id].sort());
 assert.deepEqual((await metaAdapter.readMeta("familyVaultCutover")).profileIds,["owner",added.id].sort());
 
