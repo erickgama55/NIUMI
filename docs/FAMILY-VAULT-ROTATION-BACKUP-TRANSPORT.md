@@ -177,3 +177,70 @@ Cómo desbloquearlo sin activar reglas de producción:
    (`firebase deploy --only firestore:rules` o consola) es un paso manual
    posterior y separado que requiere decisión explícita. Hasta ese paso,
    producción sigue con las reglas que tenga publicadas hoy.
+
+## 15. Épocas remotas: auditoría y bloqueo de handoff
+
+La rama PR #253 añade un ancla autenticada y manifiestos inmutables, y el
+transporte ahora pagina solo documentos cuyo `epoch` coincide con el ancla
+activa. Las operaciones de épocas anteriores permanecen en Firestore y no
+entran en el inbox vigente. El motor vuelve a validar el epoch de cada
+documento, por lo que una respuesta remota manipulada no puede introducir
+una operación obsoleta.
+
+Esto resuelve el bloqueo del escaneo por documentos históricos, pero **no**
+implementa migración ni handoff de historial entre épocas.
+
+Hallazgos que impiden declarar completa la rotación remota:
+
+1. `FamilyVaultRuntime.rotateDataEncryptionKey()` rota localmente la DEK
+   familiar y re-cifra los stores IndexedDB, pero no actualiza el ancla
+   remota, no crea un manifiesto remoto y no vuelve a cifrar operaciones
+   históricas almacenadas en Firestore. La rotación local y la época remota
+   todavía no forman una única operación coordinada.
+2. `readEpochAnchor()` comprueba que el manifiesto actual coincida con los
+   campos del ancla, pero no calcula criptográficamente `manifestHash`,
+   ni recorre y verifica toda la cadena de manifiestos anteriores. Hoy es
+   una comprobación de consistencia de metadatos, no una prueba criptográfica
+   de continuidad.
+3. Las reglas Firestore exigen manifiestos inmutables y avance monotónico del
+   ancla, y las operaciones nuevas deben usar la época activa. Sin embargo,
+   la regla de creación del ancla no exige la existencia del manifiesto 1;
+   la creación de un manifiesto no comprueba que corresponda al estado de
+   migración vigente; y el avance del ancla no comprueba con `getAfter()`
+   que el manifiesto de destino exista y coincida. La lectura cliente detecta
+   parte de esos estados incompletos, pero no sustituye las garantías de
+   escritura del servidor.
+4. El ancla puede avanzar como máximo una época por actualización, pero la
+   regla permite mantener el mismo epoch y cambiar el estado. No existe aún
+   una máquina de estados formal que vincule `active → migrating → active`
+   con un handoff completado y verificable.
+
+Por tanto, no se debe incrementar el ancla como consecuencia automática de
+una rotación local, ni eliminar, re-etiquetar o volver a cifrar documentos
+históricos de forma oportunista.
+
+### Protocolo requerido antes de habilitar handoff
+
+- Definir un manifiesto versionado con hash determinista calculado sobre un
+  conjunto exacto de campos canónicos; validar el hash con WebCrypto y no
+  aceptar cadenas arbitrarias como prueba de integridad.
+- Verificar la cadena completa desde el manifiesto inicial hasta la época
+  activa, incluyendo continuidad de epoch y enlace de hashes.
+- Hacer que las reglas Firestore exijan, mediante `existsAfter()` y
+  `getAfter()`, que el manifiesto de destino exista en la misma transacción
+  que publica el ancla; restringir los cambios de estado y evitar saltos,
+  retrocesos o reactivaciones incompletas.
+- Definir un handoff explícito: detener escrituras de la época anterior,
+  autenticar y descifrar localmente todo el material que se migrará, re-cifrar
+  bajo las claves de destino, publicar manifiesto y ancla de forma atómica,
+  y conservar el historial anterior como archivo de solo lectura.
+- Probar interrupciones y reintentos en cada fase, dos dispositivos
+  concurrentes, dispositivo atrasado, restauración de respaldo y pérdida de
+  conectividad. Un dispositivo atrasado debe poder recuperar un snapshot
+  autenticado o quedar bloqueado con un diagnóstico claro; nunca debe
+  reinterpretar paquetes de una época anterior como actuales.
+
+Hasta que ese protocolo esté implementado y validado, la rotación DEK local
+debe considerarse independiente del transporte remoto. La sincronización
+continúa desactivada y la restauración con historial causal sigue fallando
+cerrada.
