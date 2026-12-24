@@ -241,7 +241,21 @@ const sdk = {
     return { docs: page.map(([id, data]) => ({ id, data: () => structuredClone(data) })) };
   }
 };
-const runtime = { state: "ready", activeProfileId: "owner", base, db: fakeIndexedDb() };
+const runtime = {
+  state: "ready", activeProfileId: "owner", base, db: fakeIndexedDb(),
+  // The enabled coordinator now requires an authenticated epoch snapshot.
+  // Keep this transport-only fixture explicit and deterministic.
+  async getAuthenticatedEpochForSync() {
+    return {
+      manifest: {
+        epochId: "a".repeat(64),
+        epochSequence: 1,
+        profileIds: ["owner"]
+      },
+      fingerprint: "audit-authenticated-epoch-v1"
+    };
+  }
+};
 const coordinator = createFamilyVaultSyncCoordinator({
   enabled: true, runtime, firestoreDb: {}, uid: "uid-audit", sdk
 });
