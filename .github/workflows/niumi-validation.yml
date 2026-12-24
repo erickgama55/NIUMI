@@ -6,6 +6,7 @@ on:
       - main
       - feature/niumi-3.3-integral-wellbeing
       - feat/family-vault-atomic-inbox-commit
+      - integration/family-vault-epoch-e2ee-firestore-v2
   pull_request:
     branches:
       - main
