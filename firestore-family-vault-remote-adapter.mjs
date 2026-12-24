@@ -171,6 +171,22 @@ export function createFirestoreFamilyVaultRemoteAdapter({ db, uid, sdk }) {
     },
 
     /**
+     * Finds one immutable predecessor manifest by epoch identity. Results are
+     * untrusted: callers must verify the canonical fingerprint and HMAC, then
+     * walk previousEpochId until the authenticated genesis is reached.
+     */
+    async readEpochManifestByEpochId(epochId) {
+      if (!HEX_256.test(epochId || "")) throw new Error("Identidad de época remota inválida.");
+      const collectionRef = sdk.collection(db, "users", uid, MANIFEST_PATH);
+      const snapshot = await sdk.getDocs(sdk.query(
+        collectionRef, sdk.where("epochId", "==", epochId), sdk.limit(2)
+      ));
+      if (snapshot.docs.length > 1) throw new Error("Hay más de un manifiesto remoto para la misma época; posible bifurcación.");
+      if (!snapshot.docs.length) return null;
+      return Object.freeze({ fingerprint: snapshot.docs[0].id, manifest: Object.freeze(snapshot.docs[0].data()) });
+    },
+
+    /**
      * Publishes an immutable manifest and advances the single family head in
      * one Firestore transaction. This is transport only: the caller must pass
      * a locally authenticated manifest and independently verify any remote
