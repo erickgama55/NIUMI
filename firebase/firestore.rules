@@ -132,12 +132,31 @@ service cloud.firestore {
     function manifestPublishable(uid, data) {
       let headPath = epochHeadPath(uid);
       let head = exists(headPath) ? get(headPath).data : null;
-      return (head == null && data.epochSequence == 1)
+      let oldManifestPath = head == null ? headPath
+        : epochManifestPath(uid, head.manifestFingerprint);
+      let oldManifest = head == null || !exists(oldManifestPath)
+        ? null : get(oldManifestPath).data;
+      return (head == null && data.epochSequence == 1 && data.previousEpochId == null)
         || (head != null
           && validEpochHead(head)
           && head.vaultId == data.vaultId
-          && (data.epochSequence == head.epochSequence
-            || data.epochSequence == head.epochSequence + 1));
+          && oldManifest != null
+          && validEpochManifest(oldManifest)
+          && (
+            // Profile growth must strictly extend the currently published
+            // set and preserve all immutable epoch identity fields.
+            (data.epochId == head.epochId
+              && data.epochSequence == head.epochSequence
+              && data.previousEpochId == head.previousEpochId
+              && data.restoreFingerprint == oldManifest.restoreFingerprint
+              && data.createdAt == oldManifest.createdAt
+              && data.profileIds.hasAll(oldManifest.profileIds)
+              && data.profileIds.size() > oldManifest.profileIds.size())
+            // A new generation must point exactly to the current head.
+            || (data.epochId != head.epochId
+              && data.epochSequence == head.epochSequence + 1
+              && data.previousEpochId == head.epochId)
+          ));
     }
     // Same-epoch growth mirrors assertFamilyVaultEpochTransition in #238:
     // epoch identity fields (restoreFingerprint, createdAt) are immutable
