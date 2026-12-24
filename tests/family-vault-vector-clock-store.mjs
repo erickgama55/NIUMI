@@ -59,8 +59,11 @@ assert.deepEqual(db.rows.get(overflowKey),beforeOverflow,
   "A rejected clock union must not persist a vector clock above the 64-device bound.");
 for(const row of db.rows.values()) {
   assert.match(row.id,/^clock:[0-9a-f]{64}$/);
-  assert.equal(Object.hasOwn(row,"entityId"),false);
-  assert.equal(Object.hasOwn(row,"profileId"),false);
+  assert.equal(Object.hasOwn(row,"entityId"),false,
+    "Entity identifiers must stay hashed in clock rows");
+  // profileId is tagged (as it already is in inbox/outbox rows) so profile
+  // deletion can purge exactly that profile's clocks; see audit step 2.
+  if(row.id!==overflowKey) assert.equal(typeof row.profileId,"string");
 }
 await assert.rejects(()=>reserveFamilyVaultVectorClock(db,{profileId:"owner",entityId:"",deviceId:deviceA}),/inválida/);
 await assert.rejects(()=>reserveFamilyVaultVectorClock(db,{profileId:"owner",entityId:"record:x",deviceId:"bad"}),/inválida/);
