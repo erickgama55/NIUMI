@@ -125,6 +125,8 @@ export async function validateFamilyVaultRemoteEnvelope(documentId, data, expect
   if (epochId !== null) {
     assertEpochId(epochId);
     if (!Number.isSafeInteger(epochSequence) || epochSequence < 1) throw new Error("Secuencia numérica de época inválida.");
+  } else if (data.schemaVersion === 2) {
+    throw new Error("El documento remoto requiere protocolo v2 y época activa.");
   }
   assertExactKeys(data, epochId
     ? ["application", "schemaVersion", "profileId", "operationId", "epoch", "epochSequence", "epochId",
