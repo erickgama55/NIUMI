@@ -424,3 +424,74 @@ explícitamente el modelo de administrador y la persistencia de copias legacy,
 o si se implementa y prueba una purga/migración específica antes de declararlo
 cerrado. No se activa sincronización ni se despliegan reglas como parte de
 este paso.
+
+## 19. Inventario de copias locales y decisión sobre la purga familiar
+
+La revisión del flujo de migración de `app.js`, la activación de
+`FamilyVaultRuntime` y los adaptadores de IndexedDB distingue estos grupos:
+
+| Almacenes IndexedDB | Contenido/función | Decisión |
+|---|---|---|
+| `records`, `prefs`, `outbox` | Almacenes heredados de la aplicación; pueden contener datos y operaciones en claro anteriores a la bóveda. | **Candidatos a purga**, pero solo tras verificar migración familiar y una copia cifrada recuperable. |
+| `vaultRecords`, `vaultPreferences`, `vaultOutbox` | Repositorio de la bóveda anterior; el repositorio exige sobres cifrados. | No clasificarlos como texto claro ni borrarlos en la purga legacy. Requieren política de retención/migración separada. |
+| `familyVaultRecords`, `familyVaultPreferences`, `familyVaultOutbox` | Staging de migración familiar; recibe filas cifradas y se conserva para auditoría/cutover. | No purgar junto con los stores legacy. |
+| `familyRestoreVaultRecords`, `familyRestoreVaultPreferences`, `familyRestoreVaultOutbox` | Staging de restauración familiar validada, cifrado antes de promoción. | No purgar junto con los stores legacy; su limpieza requiere una política explícita de retención y recuperación. |
+| `profileVaultRecords`, `profileVaultPreferences`, `profileVaultOutbox` | Namespace familiar activo; solo admite sobres cifrados y está protegido por marcadores de activación. | Nunca incluir en una purga de copias legacy. |
+| `profileVaultInbox`, `profileVaultClocks` | Inbox cifrado y metadatos de frontera causal. | Nunca incluir en una purga de copias legacy. |
+
+### Estado del procedimiento actual
+
+- `purgePlaintextVaultCopies()` en `app.js` borra únicamente
+  `records`, `prefs` y `outbox`, y escribe el marcador
+  `plaintextPurged` dentro de la transacción. No borra el store de metadatos
+  completo ni los namespaces cifrados.
+- Ese procedimiento **rechaza explícitamente** la ejecución cuando el runtime
+  es `FamilyVaultRuntime`. Por tanto, el botón deshabilitado en modalidad
+  familiar es una protección deliberada, no una purga ya disponible.
+- La activación familiar comprueba el staging cifrado, las claves y los
+  marcadores de conteo antes de cambiar al namespace `profileVault`. No
+  constituye por sí sola una prueba de que una copia externa descargada se
+  pueda restaurar; esa comprobación debe realizarse aparte.
+- El staging cifrado no equivale a texto claro, pero tampoco debe confundirse
+  con una copia de seguridad independiente: comparte el mismo dispositivo y
+  el mismo contexto de almacenamiento.
+
+### Condiciones mínimas para habilitar una purga en modo familiar
+
+1. Exigir runtime activo y perfil principal desbloqueado; validar en una misma
+   lectura que `familyVaultCutover` y `familyVaultActive` están activos,
+   coinciden en fingerprint, lista de perfiles y conteos, y que el runtime
+   corresponde al namespace activo.
+2. Comprobar que cada perfil del manifiesto está presente y que los datos
+   cifrados activos pueden leerse con sus claves individuales. Una verificación
+   hecha solo con el perfil principal no basta.
+3. Exigir un respaldo familiar portable recién exportado y una restauración
+   de prueba en staging aislado que valide contraseña, integridad, todos los
+   perfiles y conteos. La mera existencia de un archivo o un clic de descarga
+   no demuestra que sea recuperable.
+4. Antes de borrar, enumerar y mostrar al administrador solo los stores que se
+   eliminarán: `records`, `prefs`, `outbox`. No borrar stores de bóveda,
+   staging, restore, inbox, relojes ni metadatos.
+5. Hacer la purga de esos tres stores y escribir `plaintextPurged=true`
+   en una única transacción IndexedDB. Ante cualquier fallo, abortar la
+   transacción completa y conservar los datos.
+6. Después de la transacción, bloquear y volver a abrir la bóveda familiar;
+   comprobar todos los perfiles, registros, preferencias y outbox, y confirmar
+   que no se intenta volver a importar desde los stores legacy.
+7. Mantener el aviso de que respaldos descargados, exportaciones individuales
+   y copias fuera de IndexedDB no se eliminan con esta operación.
+
+### Decisión de esta auditoría
+
+**La purga familiar no se habilita en #253.** La implementación actual carece
+de una verificación de restauración portable reciente y de una prueba de
+lectura integral de todos los perfiles inmediatamente antes de borrar. Añadir
+solo un `clear()` condicionado al estado del runtime sería insuficiente y
+podría eliminar la única copia recuperable de un perfil.
+
+Se conserva el bloqueo fail-closed. Los stores legacy pueden seguir ocupando
+espacio y contienen potencialmente datos en claro; por ello el cierre local
+queda condicionado a que Erick acepte conscientemente esa retención o autorice
+un trabajo separado que implemente y pruebe el procedimiento anterior. No se
+borró ningún dato local ni se cambió el comportamiento de producción en esta
+auditoría.
