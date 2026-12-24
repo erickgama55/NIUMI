@@ -38,7 +38,7 @@ export const FAMILY_VAULT_SYNC_COORDINATOR = Object.freeze({
  *          base, db). Only the active profile is ever synced.
  * firestoreDb / uid / sdk: injected Firebase modular Firestore pieces. The
  *          SDK must provide collection, doc, runTransaction, query, orderBy,
- *          startAfter, limit, getDocs and documentId (app.js does not
+ *          startAfter, limit, getDocs, getDoc and documentId (app.js does not
  *          destructure all of these yet, which is part of the remaining
  *          app-integration work).
  */
@@ -48,8 +48,7 @@ export function createFamilyVaultSyncCoordinator({
   firestoreDb = null,
   uid = null,
   sdk = null,
-  limit = 50,
-  epoch = null
+  limit = 50
 } = {}) {
   const isEnabled = enabled === true;
   return Object.freeze({
@@ -69,13 +68,14 @@ export function createFamilyVaultSyncCoordinator({
           !runtime.base || !runtime.db) {
         throw new Error("La bóveda familiar debe estar desbloqueada para sincronizar.");
       }
-      if (!Number.isInteger(epoch) || epoch < 1) {
-        throw new Error("La sincronización requiere una época de bóveda autenticada y vigente.");
-      }
       const profileId = runtime.activeProfileId;
       const local = createFamilyVaultSyncLocalAdapter({ base: runtime.base, db: runtime.db });
       const remote = createFirestoreFamilyVaultRemoteAdapter({ db: firestoreDb, uid, sdk });
-      const result = await syncFamilyVaultOnce({ profileId, local, remote, limit, epoch });
+      const anchor = await remote.readEpochAnchor(profileId);
+      if (runtime.state !== "ready" || runtime.activeProfileId !== profileId) {
+        throw new Error("El perfil activo cambió durante la lectura del ancla de época.");
+      }
+      const result = await syncFamilyVaultOnce({ profileId, local, remote, limit, epoch: anchor.epoch });
       if (runtime.state !== "ready" || runtime.activeProfileId !== profileId) {
         throw new Error("El perfil activo cambió durante la sincronización.");
       }
