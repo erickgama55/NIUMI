@@ -751,7 +751,7 @@ await runtime.unlockProfile({familyVaultKey:rotatedFamily.key,profileId:"owner",
 const purgeResult=await runtime.removeProfile({profileId:purgeProfileId,masterPin:"135790"});
 assert.equal(purgeResult.removed,true);
 assert.ok(!runtime.listProfiles().some(profile=>profile.id===purgeProfileId));
-assert.ok([...db.stores.get("profileVaultRecords").values()].every(row=>row.profileId!=="paty"));
+assert.ok([...db.stores.get("profileVaultRecords").values()].every(row=>row.profileId!==purgeProfileId));
 assert.ok(!db.stores.get("profileVaultInbox").has(purgeProfileId+"::"+purgeOpId),
   "Profile purge must remove that profile's pending inbox packets.");
 assert.ok(db.stores.get("profileVaultInbox").has("owner::"+ownerKeepOpId),
