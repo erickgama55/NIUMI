@@ -10,6 +10,9 @@ const DOCUMENT_ID = /^op_[0-9a-f]{64}$/;
 const OPERATION_ID = /^outbox:[0-9a-f]{64}$/;
 const MAX_BATCH = 100;
 const MAX_DOCUMENT_BYTES = 700_000;
+const HEX_256 = /^[0-9a-f]{64}$/;
+const MANIFEST_PATH = "familyVaultEpochManifests";
+const HEAD_PATH = "familyVaultEpochHead";
 
 function assertProfileId(value) {
   if (typeof value !== "string" || !PROFILE_ID.test(value)) throw new Error("Identificador de perfil inválido.");
@@ -45,6 +48,46 @@ function assertDocument(documentId, data, profileId) {
   }
   const bytes = new TextEncoder().encode(JSON.stringify(data)).byteLength;
   if (bytes > MAX_DOCUMENT_BYTES) throw new Error("El documento cifrado excede el límite permitido.");
+}
+function assertEpochManifest(manifest, fingerprint) {
+  if (!manifest || typeof manifest !== "object" || Array.isArray(manifest) ||
+      manifest.application !== "NIUMI-FAMILY-EPOCH" || manifest.version !== 1 ||
+      manifest.algorithm !== "HKDF-SHA256-HMAC-SHA256" ||
+      typeof manifest.vaultId !== "string" || !/^vault-[0-9a-f]{32}$/.test(manifest.vaultId) ||
+      !HEX_256.test(manifest.epochId || "") ||
+      !Number.isSafeInteger(manifest.epochSequence) || manifest.epochSequence < 1 ||
+      !(manifest.previousEpochId === null || HEX_256.test(manifest.previousEpochId || "")) ||
+      !HEX_256.test(manifest.restoreFingerprint || "") ||
+      !Array.isArray(manifest.profileIds) || manifest.profileIds.length < 1 ||
+      manifest.profileIds.length > 129 || !manifest.profileIds.includes("owner") ||
+      new Set(manifest.profileIds).size !== manifest.profileIds.length ||
+      manifest.profileIds.some(id => typeof id !== "string" || !PROFILE_ID.test(id)) ||
+      typeof manifest.createdAt !== "string" || !Number.isFinite(Date.parse(manifest.createdAt)) ||
+      new Date(manifest.createdAt).toISOString() !== manifest.createdAt ||
+      typeof manifest.authenticator !== "string" || !/^[A-Za-z0-9+/]{43}=$/.test(manifest.authenticator) ||
+      !HEX_256.test(fingerprint || "")) {
+    throw new Error("Manifiesto remoto de época inválido.");
+  }
+}
+function assertEpochTransition(current, next) {
+  if (!current) {
+    if (next.epochSequence !== 1 || next.previousEpochId !== null) throw new Error("La época génesis debe iniciar en secuencia 1.");
+    return "genesis";
+  }
+  if (next.vaultId !== current.vaultId) throw new Error("La transición remota no puede cambiar la identidad de bóveda.");
+  if (next.epochId === current.epochId) {
+    const before = [...current.profileIds].sort(), after = [...next.profileIds].sort();
+    if (next.epochSequence !== current.epochSequence || next.previousEpochId !== current.previousEpochId ||
+        next.restoreFingerprint !== current.restoreFingerprint || next.createdAt !== current.createdAt ||
+        after.length <= before.length || before.some(id => !after.includes(id))) {
+      throw new Error("El crecimiento remoto debe ampliar estrictamente los perfiles sin alterar la época.");
+    }
+    return "profile-growth";
+  }
+  if (next.previousEpochId !== current.epochId || next.epochSequence !== current.epochSequence + 1) {
+    throw new Error("La transición remota debe avanzar exactamente una época desde el head actual.");
+  }
+  return "advance";
 }
 function assertSdk(sdk) {
   const methods = ["collection", "doc", "runTransaction",
@@ -88,12 +131,78 @@ export function createFirestoreFamilyVaultRemoteAdapter({ db, uid, sdk }) {
   if (!db) throw new TypeError("Falta la instancia Firestore.");
   if (typeof uid !== "string" || !uid.trim()) throw new TypeError("Falta el UID autenticado.");
   assertSdk(sdk);
+  const epochManifestRef = fingerprint => sdk.doc(
+    sdk.collection(db, "users", uid, MANIFEST_PATH), fingerprint);
+  const epochHeadRef = () => sdk.doc(
+    sdk.collection(db, "users", uid, HEAD_PATH), "current");
   const operations = profileId => {
     assertProfileId(profileId);
     return sdk.collection(db, "users", uid, "familyVaultProfiles", profileId, "operations");
   };
 
   return Object.freeze({
+    /**
+     * Reads one untrusted remote head+manifest snapshot atomically. The caller
+     * MUST verify the manifest MAC, fingerprint and predecessor chain locally;
+     * Firestore rules only enforce shape and compare-and-swap transitions.
+     */
+    async readEpochState() {
+      const headRef = epochHeadRef();
+      return sdk.runTransaction(db, async transaction => {
+        const headSnapshot = await transaction.get(headRef);
+        if (!headSnapshot.exists()) return null;
+        const head = headSnapshot.data();
+        if (!HEX_256.test(head?.manifestFingerprint || "")) {
+          throw new Error("El head remoto no contiene una huella de manifiesto válida.");
+        }
+        const manifestSnapshot = await transaction.get(epochManifestRef(head.manifestFingerprint));
+        if (!manifestSnapshot.exists()) throw new Error("El head remoto apunta a un manifiesto inexistente; sincronización bloqueada.");
+        const manifest = manifestSnapshot.data();
+        if (manifest.epochId !== head.epochId || manifest.epochSequence !== head.epochSequence ||
+            manifest.previousEpochId !== head.previousEpochId || manifest.vaultId !== head.vaultId) {
+          throw new Error("El head y el manifiesto remoto no coinciden; sincronización bloqueada.");
+        }
+        return Object.freeze({ head: Object.freeze(head), manifest: Object.freeze(manifest) });
+      });
+    },
+
+    /**
+     * Publishes an immutable manifest and advances the single family head in
+     * one Firestore transaction. This is transport only: the caller must pass
+     * a locally authenticated manifest and independently verify any remote
+     * state before attempting a transition. No production wiring is enabled.
+     */
+    async publishEpochState(manifest, fingerprint) {
+      assertEpochManifest(manifest, fingerprint);
+      const headRef = epochHeadRef();
+      const manifestRef = epochManifestRef(fingerprint);
+      return sdk.runTransaction(db, async transaction => {
+        const [headSnapshot, manifestSnapshot] = await Promise.all([
+          transaction.get(headRef), transaction.get(manifestRef)
+        ]);
+        const currentHead = headSnapshot.exists() ? headSnapshot.data() : null;
+        const currentManifestSnapshot = currentHead
+          ? await transaction.get(epochManifestRef(currentHead.manifestFingerprint)) : null;
+        const currentManifest = currentManifestSnapshot?.exists() ? currentManifestSnapshot.data() : null;
+        if (currentHead && !currentManifest) throw new Error("El head remoto actual no tiene manifiesto; transición bloqueada.");
+        if (manifestSnapshot.exists()) {
+          const existing = manifestSnapshot.data();
+          if (stable(existing) !== stable(manifest)) throw new Error("La huella remota ya existe con otro manifiesto; posible colisión o manipulación.");
+          if (currentHead?.manifestFingerprint === fingerprint && currentHead.epochId === manifest.epochId &&
+              currentHead.epochSequence === manifest.epochSequence) return Object.freeze({ status: "already-published", fingerprint });
+        }
+        const transition = assertEpochTransition(currentManifest, manifest);
+        if (!manifestSnapshot.exists()) transaction.set(manifestRef, manifest);
+        transaction.set(headRef, {
+          application: "NIUMI-FAMILY-EPOCH-HEAD", version: 1,
+          vaultId: manifest.vaultId, epochId: manifest.epochId,
+          epochSequence: manifest.epochSequence, previousEpochId: manifest.previousEpochId,
+          manifestFingerprint: fingerprint, updatedAt: manifest.createdAt
+        });
+        return Object.freeze({ status: "published", transition, fingerprint });
+      });
+    },
+
     async createIfAbsent(profileId, documentId, data) {
       assertDocument(documentId, data, profileId);
       const ref = sdk.doc(operations(profileId), documentId);
