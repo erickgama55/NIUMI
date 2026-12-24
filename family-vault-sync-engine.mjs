@@ -50,13 +50,12 @@ export async function syncFamilyVaultOnce({profileId,local,remote,limit=50,activ
   if(typeof page.nextCursor!=="string"||page.nextCursor===remoteCursor)throw new Error("La página remota no avanzó su cursor; se detuvo el escaneo.");
   const rows=[];
   for(const document of page.documents){
-   try{rows.push(await validateFamilyVaultRemoteEnvelope(document?.documentId,document?.data,profileId,{epochId,epochSequence}));}
-   catch(error){
-    // With an active epoch, legacy v1 and stale-epoch documents are
-    // quarantined (cursor still advances) instead of entering the inbox.
-    if(!epochId)throw error;
-    quarantinedDownloads++;
-   }
+   // Transport metadata is not cryptographic proof of an old epoch. Do not
+   // silently quarantine a malformed or tampered document based only on its
+   // claimed epochId: the transport codec cannot authenticate that claim.
+   // Until a retained historical epoch verifier can prove staleness, every
+   // validation failure stops the scan and leaves the durable cursor unchanged.
+   rows.push(await validateFamilyVaultRemoteEnvelope(document?.documentId,document?.data,profileId,{epochId,epochSequence}));
   }
   await local.acceptInboxAndCursor(profileId,rows,page.nextCursor,expectedCursor??null);
   expectedCursor=page.nextCursor;lastDurableCursor=page.nextCursor;
