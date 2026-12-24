@@ -174,6 +174,32 @@ assert.deepEqual((await deviceA.getStorage().getRecord("shared-conflict-record")
 assert.deepEqual((await deviceB.getStorage().getRecord("shared-conflict-record")).data,
   {origin:"B",value:3},"A concurrent remote edit must not silently overwrite device B's local value.");
 
+const conflictClockKey=await familyVaultClockKey("owner","record:shared-conflict-record");
+assert.equal(dbA.stores.get("profileVaultClocks").get(conflictClockKey).frontier.length,2,
+  "Device A must persist both causal branches before restart.");
+assert.equal(dbB.stores.get("profileVaultClocks").get(conflictClockKey).frontier.length,2,
+  "Device B must persist both causal branches before restart.");
 await deviceA.lock();
 await deviceB.lock();
-console.log("NIÚMI family vault two-device encrypted sync/apply roundtrip: PASS");
+
+const reopenedDbA=new FakeDB(dbA);
+const reopenedDbB=new FakeDB(dbB);
+const reopenedA=new FamilyVaultRuntime({db:reopenedDbA,deviceId:"device-test-A0001"});
+const reopenedB=new FamilyVaultRuntime({db:reopenedDbB,deviceId:"device-test-B0002"});
+await reopenedA.unlockProfile({familyVaultKey:family.key,profileId:"owner",pin:"135790"});
+await reopenedB.unlockProfile({familyVaultKey:family.key,profileId:"owner",pin:"135790"});
+assert.deepEqual((await reopenedA.getStorage().getRecord("shared-conflict-record")).data,
+  {origin:"A",value:2},"Device A must retain its local branch after restart.");
+assert.deepEqual((await reopenedB.getStorage().getRecord("shared-conflict-record")).data,
+  {origin:"B",value:3},"Device B must retain its local branch after restart.");
+assert.equal(reopenedDbA.stores.get("profileVaultClocks").get(conflictClockKey).frontier.length,2,
+  "Device A must restore both unresolved branches after restart.");
+assert.equal(reopenedDbB.stores.get("profileVaultClocks").get(conflictClockKey).frontier.length,2,
+  "Device B must restore both unresolved branches after restart.");
+assert.equal((await applyFamilyVaultInbox({runtime:reopenedA})).processed,0,
+  "Restart must not replay already-terminal conflict operations.");
+assert.equal((await applyFamilyVaultInbox({runtime:reopenedB})).processed,0,
+  "Restart must not replay already-terminal conflict operations.");
+await reopenedA.lock();
+await reopenedB.lock();
+console.log("NIÚMI family vault two-device encrypted sync/apply/restart roundtrip: PASS");
