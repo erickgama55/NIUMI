@@ -58,7 +58,7 @@ export async function syncFamilyVaultOnce({profileId,local,remote,limit=50,activ
    // validation failure stops the scan and leaves the durable cursor unchanged.
    rows.push(await validateFamilyVaultRemoteEnvelope(document?.documentId,document?.data,profileId,{epochId,epochSequence}));
   }
-  await local.acceptInboxAndCursor(profileId,rows,page.nextCursor,expectedCursor??null);
+  await local.acceptInboxAndCursor(profileId,rows,page.nextCursor,expectedCursor??null,activeEpoch);
   expectedCursor=page.nextCursor;lastDurableCursor=page.nextCursor;
   downloaded+=rows.length;remoteCursor=page.nextCursor;
  }
