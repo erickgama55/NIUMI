@@ -370,10 +370,10 @@ const nextDescriptor={application:"NIUMI-VAULT",version:1,cipher:"AES-256-GCM",c
   await transactionDone(tx);
 }
 await assert.rejects(()=>adapter.applyVaultRotation({descriptor:nextDescriptor,puts:[
-  {store:"vaultRecords",row:{id:"rotation-new-record",encrypted:true,envelope:{ciphertext:"new"},token:"rotation-collision"}},
-  {store:"vaultRecords",row:{id:"rotation-duplicate-record",encrypted:true,envelope:{ciphertext:"new-duplicate"},token:"rotation-collision"}},
-  {store:"vaultPreferences",row:{id:"rotation-new-pref",encrypted:true,envelope:{ciphertext:"new"}}},
-  {store:"vaultOutbox",row:{id:"rotation-new-outbox",encrypted:true,envelope:{ciphertext:"new"}}}
+  {store:"profileVaultRecords",row:{id:"rotation-new-record",encrypted:true,envelope:{ciphertext:"new"},token:"rotation-collision"}},
+  {store:"profileVaultRecords",row:{id:"rotation-duplicate-record",encrypted:true,envelope:{ciphertext:"new-duplicate"},token:"rotation-collision"}},
+  {store:"profileVaultPreferences",row:{id:"rotation-new-pref",encrypted:true,envelope:{ciphertext:"new"}}},
+  {store:"profileVaultOutbox",row:{id:"rotation-new-outbox",encrypted:true,envelope:{ciphertext:"new"}}}
 ]}),error=>error instanceof Error);
 {
   const tx=db.transaction(["vaultMeta","profileVaultRecords","profileVaultPreferences","profileVaultOutbox"],"readonly");
@@ -385,9 +385,9 @@ await assert.rejects(()=>adapter.applyVaultRotation({descriptor:nextDescriptor,p
   await transactionDone(tx);
 }
 await adapter.applyVaultRotation({descriptor:nextDescriptor,puts:[
-  {store:"vaultRecords",row:{id:"rotation-new-record",encrypted:true,envelope:{ciphertext:"new"}}},
-  {store:"vaultPreferences",row:{id:"rotation-new-pref",encrypted:true,envelope:{ciphertext:"new"}}},
-  {store:"vaultOutbox",row:{id:"rotation-new-outbox",encrypted:true,envelope:{ciphertext:"new"}}}
+  {store:"profileVaultRecords",row:{id:"rotation-new-record",encrypted:true,envelope:{ciphertext:"new"}}},
+  {store:"profileVaultPreferences",row:{id:"rotation-new-pref",encrypted:true,envelope:{ciphertext:"new"}}},
+  {store:"profileVaultOutbox",row:{id:"rotation-new-outbox",encrypted:true,envelope:{ciphertext:"new"}}}
 ]});
 {
   const tx=db.transaction(["vaultMeta","profileVaultRecords","profileVaultPreferences","profileVaultOutbox"],"readonly");
