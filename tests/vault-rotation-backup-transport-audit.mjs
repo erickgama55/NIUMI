@@ -24,6 +24,7 @@ import {
 } from "../family-vault-sync-coordinator.mjs";
 import { FAMILY_VAULT_SYNC_ENGINE } from "../family-vault-sync-engine.mjs";
 import { FAMILY_VAULT_REMOTE_PROTOCOL } from "../family-vault-remote-transport.mjs";
+import { createFamilyVaultEpochManifest } from "../family-vault-epoch-manifest.mjs";
 
 // --- 11. Recovery rotation and PIN recovery ---------------------------------
 const created = await createVault("contrasena-boveda-1");
@@ -237,15 +238,16 @@ function fakeIndexedDb() {
   };
 }
 const remoteDocs = new Map();
+const auditEpoch1 = await createFamilyVaultEpochManifest({
+  epoch: 1, prevEpoch: 0, prevManifestHash: "genesis", keyVersion: 1,
+  createdAt: "2026-12-22T00:00:00.000Z"
+});
 const anchorDocs = new Map([
   ["users/uid-audit/familyVaultProfiles/owner/epochAnchor/current", {
-    epoch: 1, status: "active", manifestHash: "audit-manifest-1",
+    epoch: 1, status: "active", manifestHash: auditEpoch1.manifestHash,
     prevManifestHash: "genesis", updatedAt: "2026-12-22T00:00:00.000Z"
   }],
-  ["users/uid-audit/familyVaultProfiles/owner/epochManifests/1", {
-    epoch: 1, prevEpoch: 0, manifestHash: "audit-manifest-1",
-    prevManifestHash: "genesis", keyVersion: 1, createdAt: "2026-12-22T00:00:00.000Z"
-  }]
+  ["users/uid-audit/familyVaultProfiles/owner/epochManifests/1", auditEpoch1]
 ]);
 const sdk = {
   collection: (db, ...path) => ({ path }),
@@ -254,6 +256,15 @@ const sdk = {
     const key = [...ref.path, ref.id].join("/");
     const value = anchorDocs.get(key);
     return { exists: () => value !== undefined, data: () => structuredClone(value) };
+  },
+  getDocs: async query => {
+    const prefix = query.baseRef.path.join("/") + "/";
+    const rows = [...anchorDocs.entries()]
+      .filter(([key]) => key.startsWith(prefix))
+      .map(([key, data]) => ({ id: key.slice(prefix.length), data }))
+      .filter(row => row.data && Number.isSafeInteger(row.data.epoch))
+      .sort((a, b) => a.data.epoch - b.data.epoch);
+    return { docs: rows.map(row => ({ id: row.id, data: () => structuredClone(row.data) })) };
   },
   runTransaction: async (db, fn) => fn({
     get: async ref => ({ exists: () => remoteDocs.has(ref.id), data: () => structuredClone(remoteDocs.get(ref.id)) }),
