@@ -68,9 +68,9 @@ async function recoveryWrapper(rawDek, recoveryBytes) {
   const key = await subtle().importKey("raw", recoveryBytes, {name:"AES-GCM"}, false, ["encrypt","decrypt"]);
   return {...(await wrap(rawDek,key,"recovery"))};
 }
-function validateVault(vault) {
+function vaultKeyGenerationId(vault) {\n  // Legacy descriptors retain a deterministic compatibility identity. New\n  // descriptors always carry a random generation ID independent of createdAt.\n  return typeof vault?.keyGenerationId === "string" ? vault.keyGenerationId : `legacy:${vault?.createdAt}`;\n}\nfunction validateVault(vault) {
   if (!vault || vault.application !== "NIUMI-VAULT" || vault.version !== VERSION ||
-      vault.cipher !== "AES-256-GCM" || vault.passwordWrap?.kdf !== "PBKDF2-SHA256" ||
+      vault.cipher !== "AES-256-GCM" ||\n      (vault.keyGenerationId !== undefined && !/^[0-9a-f]{64}$/.test(vault.keyGenerationId)) ||\n      vault.passwordWrap?.kdf !== "PBKDF2-SHA256" ||
       vault.passwordWrap.iterations !== ITERATIONS || !vault.recoveryWrap) throw new Error("Formato de bóveda no compatible.");
   const salt = unb64(vault.passwordWrap.salt);
   if (salt.length !== 16) throw new Error("Salt de bóveda inválido.");
@@ -90,7 +90,7 @@ export async function createVaultSession(password) {
   try {
     const vault = {application:"NIUMI-VAULT",version:VERSION,cipher:"AES-256-GCM",
       passwordWrap:await passwordWrapper(rawDek,password), recoveryWrap:await recoveryWrapper(rawDek,recoveryBytes),
-      createdAt:new Date().toISOString()};
+      createdAt:new Date().toISOString(),keyGenerationId:hex(random(32))};
     const key = await importDek(rawDek);
     const epochKeyMaterial = await importFamilyVaultEpochKeyMaterial(rawDek);
     return {vault,key,epochKeyMaterial,recoveryKey:hex(recoveryBytes)};
@@ -175,7 +175,7 @@ export async function createDeviceUnlock(vault,password,days=30) {
     const iv=random(12);
     const aad=encoder.encode(`NIUMI-DEVICE-UNLOCK:${VERSION}:${vault.createdAt}`);
     const data=await subtle().encrypt({name:"AES-GCM",iv,additionalData:aad},deviceKey,rawDek);
-    return {id:"deviceUnlock",version:VERSION,vaultCreatedAt:vault.createdAt,deviceKey,
+    return {id:"deviceUnlock",version:VERSION,vaultCreatedAt:vault.createdAt,\n      vaultKeyGenerationId:vaultKeyGenerationId(vault),deviceKey,
       iv:b64(iv),data:b64(new Uint8Array(data)),createdAt:new Date().toISOString(),
       expiresAt:new Date(Date.now()+days*86400000).toISOString()};
   } finally { rawDek.fill(0); }
@@ -186,7 +186,7 @@ export async function unlockVaultWithDeviceRecord(vault,record) {
 export async function unlockVaultSessionWithDeviceRecord(vault,record) {
   validateVault(vault);
   if(!record||record.id!=="deviceUnlock"||record.version!==VERSION||
-     record.vaultCreatedAt!==vault.createdAt||!record.deviceKey||
+     record.vaultCreatedAt!==vault.createdAt||\n     (record.vaultKeyGenerationId??`legacy:${record.vaultCreatedAt}`)!==vaultKeyGenerationId(vault)||!record.deviceKey||
      !Number.isFinite(Date.parse(record.expiresAt))||Date.parse(record.expiresAt)<=Date.now())
     throw new Error("El desbloqueo recordado no existe, venció o no corresponde a esta bóveda.");
   try {
