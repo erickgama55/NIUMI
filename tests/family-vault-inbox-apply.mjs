@@ -161,3 +161,41 @@ assert.equal(midBatchCommits, 1, "A profile switch must stop the batch before it
 assert.equal(FAMILY_VAULT_INBOX_APPLY.atomicDomainAndInboxCommit, true);
 assert.equal(FAMILY_VAULT_INBOX_APPLY.causalDecisionOwnedByRuntime, true);
 console.log("NIÚMI family vault inbox apply stage: PASS");
+
+
+// A failure halfway through a batch must leave only the uncommitted operation
+// pending. Retrying must not apply the first operation twice.
+const retryPending = [recordUpsert, preferenceUpsert];
+let retryCalls = 0;
+let failSecondOnce = true;
+const retryRuntime = {
+  state: "ready",
+  activeProfileId: "owner",
+  getInboxAdapter: () => ({
+    listPendingInbox: async (_profileId, limit) => retryPending.slice(0, limit),
+    commitInboxMutation: async (_profileId, mutation) => {
+      retryCalls++;
+      if (mutation.opId === preferenceUpsert.inboxOpId && failSecondOnce) {
+        failSecondOnce = false;
+        throw new Error("injected second-operation failure");
+      }
+      const index = retryPending.findIndex(row => row.opId === mutation.opId);
+      if (index >= 0) retryPending.splice(index, 1);
+      return { status: "applied" };
+    }
+  }),
+  authenticateInboxRows: async pending => pending.map(row => row.opId === recordUpsert.opId
+    ? recordUpsert : preferenceUpsert)
+};
+await assert.rejects(
+  () => applyFamilyVaultInbox({ runtime: retryRuntime }),
+  /injected second-operation failure/
+);
+assert.deepEqual(retryPending.map(row => row.opId), [preferenceUpsert.opId],
+  "A successful first operation must be terminal while the failed second operation remains pending.");
+const retried = await applyFamilyVaultInbox({ runtime: retryRuntime });
+assert.equal(retried.applied, 1);
+assert.equal(retried.processed, 1);
+assert.equal(retryPending.length, 0);
+assert.equal(retryCalls, 3,
+  "Retry must apply only the previously failed operation, not duplicate the successful first operation.");
