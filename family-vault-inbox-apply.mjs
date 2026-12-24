@@ -67,6 +67,15 @@ export async function applyFamilyVaultInbox({ runtime, limit = 50 } = {}) {
   if (!Array.isArray(authenticated) || authenticated.length !== pending.length) {
     throw new Error("La autenticación del inbox no devolvió el lote completo.");
   }
+  const pendingIds = new Set(pending.map(row => row?.opId));
+  const authenticatedIds = new Set();
+  for (const item of authenticated) {
+    if (!item || typeof item.inboxOpId !== "string" ||
+        !pendingIds.has(item.inboxOpId) || authenticatedIds.has(item.inboxOpId)) {
+      throw new Error("La autenticación devolvió una identidad ajena o duplicada al lote pendiente.");
+    }
+    authenticatedIds.add(item.inboxOpId);
+  }
 
   const counts = { applied: 0, ignored: 0, conflict: 0 };
   for (const item of authenticated) {
