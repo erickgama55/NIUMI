@@ -928,7 +928,6 @@ export class FamilyVaultRuntime {
         assertActive();
         const result=await this.base.applyProfileMutationWithInbox({puts,deletes,inboxUpdate:{id:profileId+"::"+opId,expectedOpId:opId,expectedProfileId:profileId,expectedPacketFingerprint:capability.fingerprint,status},causalStateUpdate});
         assertActive();
-        this.authenticatedInboxOps.delete(profileId+"::"+opId);
         return result;
       }
     });
