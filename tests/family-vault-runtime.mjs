@@ -658,12 +658,21 @@ for(const profileId of Object.keys(rotatedDescriptors)) {
   assert.ok(await probeKeyring.unlockProfile(profileId),"Every profile DEK must unwrap under the new family DEK.");
   probeKeyring.lock();
 }
-const oldOuterRow=[...db.stores.get("profileVaultRecords").values()][0];
-await assert.rejects(async()=>{
-  const {decryptVaultValue}=await import("../vault-crypto.mjs");
-  return decryptVaultValue(family.key,oldOuterRow.envelope,
-    "repository/vaultRecords/"+encodeURIComponent(oldOuterRow.id));
-},/No se pudo autenticar|autenticar o descifrar/,"Old family DEK must not decrypt re-encrypted repository rows.");
+const {decryptVaultValue}=await import("../vault-crypto.mjs");
+const rotatedRowsById=new Map([...db.stores.get("profileVaultRecords").values()].map(row=>[row.id,row]));
+assert.equal(rotatedRowsById.size,oldRepositoryEnvelopes.length,
+  "Rotation must preserve every repository row.");
+for(const oldRow of oldRepositoryEnvelopes) {
+  const rotatedRow=rotatedRowsById.get(oldRow.id);
+  assert.ok(rotatedRow,"Every previous row must have a rotated replacement.");
+  assert.notDeepEqual(rotatedRow.envelope,oldRow.envelope,
+    "Every repository envelope must be freshly encrypted during DEK rotation.");
+  await assert.rejects(
+    ()=>decryptVaultValue(family.key,rotatedRow.envelope,
+      "repository/vaultRecords/"+encodeURIComponent(rotatedRow.id)),
+    /No se pudo autenticar|autenticar o descifrar/,
+    "Old family DEK must not decrypt any re-encrypted repository row.");
+}
 await runtime.lock();
 await assert.rejects(()=>runtime.unlockProfile({
   familyVaultKey:family.key,profileId:"owner",pin:"135790"
