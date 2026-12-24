@@ -661,7 +661,7 @@ await assert.rejects(async()=>{
   const {decryptVaultValue}=await import("../vault-crypto.mjs");
   return decryptVaultValue(family.key,oldOuterRow.envelope,
     "repository/vaultRecords/"+encodeURIComponent(oldOuterRow.id));
-},"Old family DEK must not decrypt re-encrypted repository rows.");
+},/No se pudo autenticar|autenticar o descifrar/,"Old family DEK must not decrypt re-encrypted repository rows.");
 await runtime.lock();
 await assert.rejects(()=>runtime.unlockProfile({
   familyVaultKey:family.key,profileId:"owner",pin:"135790"
