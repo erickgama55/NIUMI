@@ -49,7 +49,7 @@ function assertDocument(documentId, data, profileId) {
   const bytes = new TextEncoder().encode(JSON.stringify(data)).byteLength;
   if (bytes > MAX_DOCUMENT_BYTES) throw new Error("El documento cifrado excede el límite permitido.");
 }
-function assertEpochManifest(manifest, fingerprint) {
+async function assertEpochManifest(manifest, fingerprint) {
   if (!manifest || typeof manifest !== "object" || Array.isArray(manifest) ||
       manifest.application !== "NIUMI-FAMILY-EPOCH" || manifest.version !== 1 ||
       manifest.algorithm !== "HKDF-SHA256-HMAC-SHA256" ||
@@ -68,6 +68,10 @@ function assertEpochManifest(manifest, fingerprint) {
       !HEX_256.test(fingerprint || "")) {
     throw new Error("Manifiesto remoto de época inválido.");
   }
+  const canonicalBytes = new TextEncoder().encode(stable(manifest));
+  const digest = new Uint8Array(await globalThis.crypto.subtle.digest("SHA-256", canonicalBytes));
+  const actualFingerprint = Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("");
+  if (actualFingerprint !== fingerprint) throw new Error("La huella SHA-256 remota no corresponde al manifiesto canónico.");
 }
 function assertEpochTransition(current, next) {
   if (!current) {
@@ -173,7 +177,7 @@ export function createFirestoreFamilyVaultRemoteAdapter({ db, uid, sdk }) {
      * state before attempting a transition. No production wiring is enabled.
      */
     async publishEpochState(manifest, fingerprint) {
-      assertEpochManifest(manifest, fingerprint);
+      await assertEpochManifest(manifest, fingerprint);
       const headRef = epochHeadRef();
       const manifestRef = epochManifestRef(fingerprint);
       return sdk.runTransaction(db, async transaction => {
