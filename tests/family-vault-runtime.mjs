@@ -540,6 +540,22 @@ await runtime.base.deleteRecord("owner::"+encodeURIComponent("inbox-auth-runtime
 
 await assert.rejects(()=>runtime.authenticateInboxRows([{...encryptedOutboxRows[0],profileId:"paty"}]),/otro perfil|sin cifrado/);
 
+// Adapters and authenticated capabilities are bound to one unlock session,
+// not merely to a profile ID. Re-unlocking the same profile must invalidate
+// every adapter captured before the lock boundary.
+const staleSessionAdapter=runtime.getInboxAdapter();
+await runtime.lock();
+await runtime.unlockProfile({familyVaultKey:family.key,profileId:"owner",pin:"135790"});
+await assert.rejects(
+  ()=>staleSessionAdapter.listInbox("owner",10),
+  /sesión del perfil cambió/,
+  "A stale owner adapter must remain invalid after the same profile is unlocked again."
+);
+await assert.rejects(
+  ()=>inboxAdapter.getInboxCursor("owner"),
+  /sesión del perfil cambió/,
+  "Previously issued adapters must not revive when profile IDs match again."
+);
 
 assert.equal(activated.counts.records,2);
 assert.deepEqual((await runtime.getStorage().allRecords()).filter(x=>x.logicalId!=="inbox-atomic-record" && x.data?.privateFor !== undefined).map(x=>x.data.privateFor),["owner"]);
