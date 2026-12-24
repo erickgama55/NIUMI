@@ -748,6 +748,27 @@ db.stores.get("vaultMeta").set("familyVaultInboxCursor:owner",{
   id:"familyVaultInboxCursor:owner",value:"owner-cursor"
 });
 await runtime.unlockProfile({familyVaultKey:rotatedFamily.key,profileId:"owner",pin:"135790"});
+// An injected metadata write failure must roll back every purge mutation.
+const beforeFailedPurge={
+  records:[...db.stores.get("profileVaultRecords").entries()],
+  preferences:[...db.stores.get("profileVaultPreferences").entries()],
+  outbox:[...db.stores.get("profileVaultOutbox").entries()],
+  inbox:[...db.stores.get("profileVaultInbox").entries()],
+  clocks:[...db.stores.get("profileVaultClocks").entries()],
+  active:await metaAdapter.readMeta("familyVaultActive"),
+  cutover:await metaAdapter.readMeta("familyVaultCutover")
+};
+db.failNextPutStore="vaultMeta";
+await assert.rejects(()=>runtime.removeProfile({profileId:purgeProfileId,masterPin:"135790"}),/Injected IndexedDB write failure|Transaction aborted/);
+assert.deepEqual([...db.stores.get("profileVaultRecords").entries()],beforeFailedPurge.records);
+assert.deepEqual([...db.stores.get("profileVaultPreferences").entries()],beforeFailedPurge.preferences);
+assert.deepEqual([...db.stores.get("profileVaultOutbox").entries()],beforeFailedPurge.outbox);
+assert.deepEqual([...db.stores.get("profileVaultInbox").entries()],beforeFailedPurge.inbox);
+assert.deepEqual([...db.stores.get("profileVaultClocks").entries()],beforeFailedPurge.clocks);
+assert.deepEqual(await metaAdapter.readMeta("familyVaultActive"),beforeFailedPurge.active);
+assert.deepEqual(await metaAdapter.readMeta("familyVaultCutover"),beforeFailedPurge.cutover);
+assert.ok(runtime.listProfiles().some(profile=>profile.id===purgeProfileId),
+  "A failed atomic purge must leave the profile accessible.");
 const purgeResult=await runtime.removeProfile({profileId:purgeProfileId,masterPin:"135790"});
 assert.equal(purgeResult.removed,true);
 assert.ok(!runtime.listProfiles().some(profile=>profile.id===purgeProfileId));
