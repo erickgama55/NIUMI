@@ -171,19 +171,39 @@ export function createFirestoreFamilyVaultRemoteAdapter({ db, uid, sdk }) {
     },
 
     /**
-     * Finds one immutable predecessor manifest by epoch identity. Results are
-     * untrusted: callers must verify the canonical fingerprint and HMAC, then
-     * walk previousEpochId until the authenticated genesis is reached.
+     * Lists immutable manifests for one epoch identity. Profile-set growth
+     * legitimately creates several manifests with the same epochId, so the
+     * result is paginated rather than treated as a unique predecessor. Every
+     * item is untrusted: callers must verify fingerprint, HMAC and chain.
      */
-    async readEpochManifestByEpochId(epochId) {
+    async readEpochManifestsByEpochId(epochId, cursor = null, pageLimit = 100) {
       if (!HEX_256.test(epochId || "")) throw new Error("Identidad de época remota inválida.");
+      if (!Number.isInteger(pageLimit) || pageLimit < 1 || pageLimit > MAX_BATCH) {
+        throw new RangeError("El tamaño de página de manifiestos debe estar entre 1 y 100.");
+      }
+      let decoded = null;
+      if (cursor !== null && cursor !== undefined) {
+        try { decoded = JSON.parse(cursor); } catch { throw new Error("Cursor de manifiestos remoto ilegible."); }
+        if (decoded?.version !== 1 || decoded.epochId !== epochId ||
+            typeof decoded.createdAt !== "string" || !DOCUMENT_ID.test(decoded.documentId || "") &&
+            !/^[0-9a-f]{64}$/.test(decoded.documentId || "")) {
+          throw new Error("Cursor de manifiestos remoto incompatible con la época.");
+        }
+      }
       const collectionRef = sdk.collection(db, "users", uid, MANIFEST_PATH);
-      const snapshot = await sdk.getDocs(sdk.query(
-        collectionRef, sdk.where("epochId", "==", epochId), sdk.limit(2)
-      ));
-      if (snapshot.docs.length > 1) throw new Error("Hay más de un manifiesto remoto para la misma época; posible bifurcación.");
-      if (!snapshot.docs.length) return null;
-      return Object.freeze({ fingerprint: snapshot.docs[0].id, manifest: Object.freeze(snapshot.docs[0].data()) });
+      const constraints = [sdk.where("epochId", "==", epochId),
+        sdk.orderBy("createdAt", "asc"), sdk.orderBy(sdk.documentId(), "asc")];
+      if (decoded) constraints.push(sdk.startAfter(decoded.createdAt, decoded.documentId));
+      constraints.push(sdk.limit(pageLimit));
+      const snapshot = await sdk.getDocs(sdk.query(collectionRef, ...constraints));
+      const documents = snapshot.docs.map(item => Object.freeze({
+        fingerprint: item.id, manifest: Object.freeze(item.data())
+      }));
+      const last = documents.at(-1);
+      const nextCursor = documents.length === pageLimit && last
+        ? JSON.stringify({ version: 1, epochId, createdAt: last.manifest.createdAt, documentId: last.fingerprint })
+        : null;
+      return Object.freeze({ documents, nextCursor });
     },
 
     /**
