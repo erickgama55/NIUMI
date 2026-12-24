@@ -26,6 +26,27 @@ function parseRepetitions(value,sets){
 }
 function exerciseRows(record){
  const data=record?.data||{};
+ // Las sesiones nuevas guardan cada serie en exerciseSets. Usar ese detalle
+ // conserva volumen cuando la carga cambia entre series; el resumen legacy
+ // (data.exercises) puede tener load=null en ese caso.
+ if(Array.isArray(data.exerciseSets)){
+  return data.exerciseSets.map(item=>{
+   const sets=Array.isArray(item?.sets)?item.sets:[];
+   const validReps=sets.map(set=>positiveInt(set?.reps));
+   const validLoads=sets.map(set=>nonNegative(set?.load));
+   const allStrengthSets=sets.length>0&&validReps.every(value=>value!==null)&&validLoads.every(value=>value!==null);
+   const totalReps=allStrengthSets?validReps.reduce((sum,value)=>sum+value,0):null;
+   const volume=allStrengthSets?sets.reduce((sum,set,index)=>sum+validLoads[index]*validReps[index],0):null;
+   const loads=[...new Set(validLoads.filter(value=>value!==null))];
+   return {
+    name:String(item?.name||"").trim(),
+    sets:sets.length?sets.length:null,
+    reps:allStrengthSets?String(totalReps):null,
+    load:loads.length===1?loads[0]:null,
+    volume,volumeKnown:allStrengthSets
+   };
+  }).filter(item=>item.name);
+ }
  if(Array.isArray(data.exercises)){
   return data.exercises.map(item=>({
    name:String(item?.name||"").trim(),sets:positiveInt(item?.sets),reps:item?.reps??null,load:nonNegative(item?.load)
@@ -56,7 +77,7 @@ export function buildTrainingProgress({records=[],profileId="owner",now=new Date
   const exercises=exerciseRows(record).map(item=>{
    const parsed=parseRepetitions(item.reps,item.sets);
    const sets=item.sets??parsed.derivedSets;
-   const volume=item.load!==null&&parsed.total!==null?item.load*parsed.total:null;
+   const volume=item.volumeKnown===true?item.volume:(item.load!==null&&parsed.total!==null?item.load*parsed.total:null);
    return {...item,sets,repsTotal:parsed.total,volume,repScheme:normalizeReps(item.reps)};
   });
   return {id:record.id||null,date:record.createdAt,at,exercises};
