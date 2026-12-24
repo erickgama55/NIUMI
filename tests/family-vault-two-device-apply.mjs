@@ -197,6 +197,39 @@ assert.equal(reopenedDbA.stores.get("profileVaultClocks").get(conflictClockKey).
   "Device A must restore both unresolved branches after restart.");
 assert.equal(reopenedDbB.stores.get("profileVaultClocks").get(conflictClockKey).frontier.length,2,
   "Device B must restore both unresolved branches after restart.");
+
+// Persist a still-pending encrypted inbox row, lock the runtime, and make a
+// second fresh runtime authenticate and apply it after reopening the database.
+const pendingMutationId="mutation:abababab-abab-4aba-8aba-abababababab";
+const pendingOpId="outbox:"+Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",
+  new TextEncoder().encode("niumi-profile-outbox/v1/owner/"+pendingMutationId))),
+  byte=>byte.toString(16).padStart(2,"0")).join("");
+const pendingRecord={id:"restart-pending-record",profileId:"owner",kind:"nutrition",data:{value:88}};
+const pendingStoredPacket=await encryptFamilyProfileValue("owner","records",pendingRecord.id,pendingRecord,
+  reopenedA.keyring.getKey("owner"));
+const pendingStored={id:"owner::restart-pending-record",logicalId:pendingRecord.id,
+  kind:"family-encrypted-v1",profileId:"owner",familyEncrypted:true,
+  data:{__niumiFamilyEncryptedV1:pendingStoredPacket},
+  createdAt:"2026-12-24T12:00:00.000Z",updatedAt:"2026-12-24T12:00:00.000Z",source:"profile-encrypted"};
+const pendingOperation={opId:pendingMutationId,entity:"record",action:"upsert",id:pendingRecord.id,
+  profileId:"owner",payload:pendingStored,deviceId:"device-peer-0001",clock:{"device-peer-0001":1}};
+const pendingPacket=await encryptFamilyProfileValue("owner","outbox",pendingOpId,pendingOperation,
+  reopenedA.keyring.getKey("owner"));
+const pendingAdapter=reopenedA.getInboxAdapter();
+await pendingAdapter.acceptInboxAndCursor("owner",[{opId:pendingOpId,profileId:"owner",
+  kind:"family-outbox-v1",familyEncrypted:true,packet:pendingPacket}],
+  "restart-pending-cursor",await pendingAdapter.getInboxCursor("owner"));
+await reopenedA.lock();
+await reopenedB.lock();
+
+const afterRestartDbA=new FakeDB(reopenedDbA);
+const afterRestartA=new FamilyVaultRuntime({db:afterRestartDbA,deviceId:"device-test-A0001"});
+await afterRestartA.unlockProfile({familyVaultKey:family.key,profileId:"owner",pin:"135790"});
+const pendingAfterRestart=await applyFamilyVaultInbox({runtime:afterRestartA});
+assert.equal(pendingAfterRestart.applied,1,
+  "A pending authenticated inbox operation must remain retryable after restart.");
+assert.deepEqual((await afterRestartA.getStorage().getRecord("restart-pending-record")).data,{value:88});
+await afterRestartA.lock();
 assert.equal((await applyFamilyVaultInbox({runtime:reopenedA})).processed,0,
   "Restart must not replay already-terminal conflict operations.");
 assert.equal((await applyFamilyVaultInbox({runtime:reopenedB})).processed,0,
