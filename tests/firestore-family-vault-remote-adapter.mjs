@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { createFirestoreFamilyVaultRemoteAdapter } from "../firestore-family-vault-remote-adapter.mjs";
+import { createFamilyVaultEpochManifest } from "../family-vault-epoch-manifest.mjs";
 
 const store = new Map();
 const db = {};
@@ -35,12 +36,16 @@ const sdk = {
       .filter(([path]) => path.startsWith(prefix))
       .map(([path, data]) => ({ id: path.slice(prefix.length), data }))
       .filter(row => query.constraints.filter(x => x.type === "where").every(x => row.data[x.field] === x.value))
-      .sort((a, b) => a.data.createdAt.localeCompare(b.data.createdAt) || a.id.localeCompare(b.id));
+      .sort((a, b) => {
+        const epochOrder = query.constraints.some(x => x.type === "orderBy" && x.field === "epoch");
+        return epochOrder ? a.data.epoch - b.data.epoch :
+          a.data.createdAt.localeCompare(b.data.createdAt) || a.id.localeCompare(b.id);
+      });
     const after = query.constraints.find(x => x.type === "startAfter");
     const filtered = after ? rows.filter(row =>
       row.data.createdAt > after.createdAt ||
       (row.data.createdAt === after.createdAt && row.id > after.id)) : rows;
-    const count = query.constraints.find(x => x.type === "limit").value;
+    const count = query.constraints.find(x => x.type === "limit")?.value ?? filtered.length;
     return { docs: filtered.slice(0, count).map(row => ({ id: row.id, data: () => structuredClone(row.data) })) };
   }
 };
@@ -49,17 +54,33 @@ const uid = "firebase-owner-uid";
 const adapter = createFirestoreFamilyVaultRemoteAdapter({ db, uid, sdk });
 const profileId = "owner";
 const profilePath = `users/${uid}/familyVaultProfiles/${profileId}`;
-store.set(profilePath + "/epochAnchor/current", {
-  epoch: 3, status: "active", manifestHash: "manifest-3",
-  prevManifestHash: "manifest-2", updatedAt: "2026-12-20T12:00:00.000Z"
+const epoch1 = await createFamilyVaultEpochManifest({
+  epoch: 1, prevEpoch: 0, prevManifestHash: "genesis", keyVersion: 1,
+  createdAt: "2026-12-18T12:00:00.000Z"
 });
-store.set(profilePath + "/epochManifests/3", {
-  epoch: 3, prevEpoch: 2, manifestHash: "manifest-3",
-  prevManifestHash: "manifest-2", keyVersion: 3, createdAt: "2026-12-20T12:00:00.000Z"
+const epoch2 = await createFamilyVaultEpochManifest({
+  epoch: 2, prevEpoch: 1, prevManifestHash: epoch1.manifestHash, keyVersion: 2,
+  createdAt: "2026-12-19T12:00:00.000Z"
+});
+const epoch3 = await createFamilyVaultEpochManifest({
+  epoch: 3, prevEpoch: 2, prevManifestHash: epoch2.manifestHash, keyVersion: 3,
+  createdAt: "2026-12-20T12:00:00.000Z"
+});
+for (const manifest of [epoch1, epoch2, epoch3]) {
+  store.set(profilePath + "/epochManifests/" + manifest.epoch, manifest);
+}
+store.set(profilePath + "/epochAnchor/current", {
+  epoch: 3, status: "active", manifestHash: epoch3.manifestHash,
+  prevManifestHash: epoch3.prevManifestHash, updatedAt: "2026-12-20T12:00:00.000Z"
 });
 assert.deepEqual(await adapter.readEpochAnchor(profileId), {
-  epoch: 3, status: "active", manifestHash: "manifest-3", prevManifestHash: "manifest-2"
+  epoch: 3, status: "active", manifestHash: epoch3.manifestHash,
+  prevManifestHash: epoch3.prevManifestHash
 });
+const tamperedEpoch2 = { ...epoch2, keyVersion: 99 };
+store.set(profilePath + "/epochManifests/2", tamperedEpoch2);
+await assert.rejects(() => adapter.readEpochAnchor(profileId), /hash criptográfico/);
+store.set(profilePath + "/epochManifests/2", epoch2);
 const opId = "outbox:" + "a".repeat(64);
 const documentId = "op_" + "b".repeat(64);
 const data = {
@@ -112,13 +133,13 @@ assert.equal(exhausted.nextCursor, null,
   "An empty page must not manufacture a new cursor.");
 await assert.rejects(() => adapter.listPage(profileId, null, 101, 3), /página/);
 store.set(profilePath + "/epochAnchor/current", {
-  epoch: 4, status: "active", manifestHash: "manifest-4",
-  prevManifestHash: "manifest-3", updatedAt: "2026-12-20T12:00:00.000Z"
+  epoch: 4, status: "active", manifestHash: "f".repeat(64),
+  prevManifestHash: epoch3.manifestHash, updatedAt: "2026-12-20T12:00:00.000Z"
 });
 await assert.rejects(() => adapter.readEpochAnchor(profileId), /manifiesto/);
 store.set(profilePath + "/epochAnchor/current", {
-  epoch: 3, status: "migrating", manifestHash: "manifest-3",
-  prevManifestHash: "manifest-2", updatedAt: "2026-12-20T12:00:00.000Z"
+  epoch: 3, status: "migrating", manifestHash: epoch3.manifestHash,
+  prevManifestHash: epoch3.prevManifestHash, updatedAt: "2026-12-20T12:00:00.000Z"
 });
 await assert.rejects(() => adapter.readEpochAnchor(profileId), /inactiva/);
 console.log("NIÚMI Firestore Family Vault adapter: PASS");
