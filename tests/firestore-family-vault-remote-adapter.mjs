@@ -65,6 +65,7 @@ const data = {
   schemaVersion: 1,
   profileId,
   operationId: opId,
+  epoch: 3,
   familyEncrypted: true,
   packet: {
     application: "NIUMI-FAMILY-DATA",
