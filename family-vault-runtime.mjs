@@ -577,8 +577,19 @@ export class FamilyVaultRuntime {
     } catch(error) { prepared.keyring.dispose(); prepared.repository.dispose(); throw error; }
   }
   async unlockProfile({familyVaultKey,profileId,pin}) {
+    // A pending unlock must never install a session after an explicit lock.
+    // Capture the lifecycle generation before the first asynchronous read and
+    // re-check it after every await that could otherwise outlive the lock.
+    const sessionGeneration=this.sessionGeneration;
+    const assertSessionCurrent=()=>{
+      if(this.sessionGeneration!==sessionGeneration) {
+        throw new Error("La sesión cambió durante el desbloqueo; vuelve a intentarlo.");
+      }
+    };
     const marker=await readMeta(this.db,META_ACTIVE);
+    assertSessionCurrent();
     const status=await readMeta(this.db,META_CUTOVER);
+    assertSessionCurrent();
     if(marker?.status!=="active"||marker.namespace!=="profileVault"||
        status?.status!=="active"||marker.sourceFingerprint!==status.sourceFingerprint||
        stable(marker.profileIds)!==stable(status.profileIds) ||
@@ -587,6 +598,7 @@ export class FamilyVaultRuntime {
     }
     const prepared=await this.#prepare(familyVaultKey);
     try {
+      assertSessionCurrent();
       const actualCounts={records:prepared.records.length,preferences:prepared.preferences.length,outbox:prepared.outbox.length};
       if(stable(actualCounts)!==stable(marker.counts)) throw new Error("Los conteos del namespace activo cambiaron; acceso bloqueado.");
       if(stable(prepared.profileIds)!==stable([...marker.profileIds].sort())) throw new Error("El manifiesto activo no coincide con las claves disponibles.");
@@ -594,10 +606,13 @@ export class FamilyVaultRuntime {
       const access=profileId==="owner"
         ? await authenticateFamilyAdmin(prepared.familyAccessState,pin)
         : await authenticateFamilyProfile(prepared.familyAccessState,profileId,pin);
+      assertSessionCurrent();
       await prepared.base.setPreference("_familyAccessState",access.state);
+      assertSessionCurrent();
       if(!access.authenticated) throw new Error(access.reason==="locked"?"Acceso temporalmente bloqueado.":"PIN incorrecto.");
       prepared.familyAccessState=access.state;
       await prepared.keyring.unlockProfile(profileId);
+      assertSessionCurrent();
       this.lock();
       this.#install(prepared,profileId);
       return {state:this.state,profileId};
