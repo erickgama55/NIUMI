@@ -327,6 +327,45 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
         throw (error&&error.message!=="Transaction aborted")?error:((doneError&&doneError.message!=="Transaction aborted")?doneError:(tx.error||error));
       }
     },
+    /** Atomically swaps every encrypted vault row and the primary descriptor.
+     * The old device-unlock record is deleted in the same transaction. This is
+     * intentionally a low-level primitive; callers must authenticate and stage
+     * every replacement envelope before invoking it.
+     */
+    async applyVaultRotation({puts=[],descriptor}={}) {
+      if(!Array.isArray(puts)||!descriptor||descriptor.application!=="NIUMI-VAULT"||
+         descriptor.cipher!=="AES-256-GCM"||descriptor.version!==1) {
+        throw new Error("Paquete de rotación de bóveda inválido.");
+      }
+      const allowedStores=new Set(Object.values(STORE_MAP));
+      const seen=new Map(Object.values(STORE_MAP).map(name=>[name,new Set()]));
+      for(const entry of puts) {
+        if(!allowedStores.has(entry?.store)||entry.row?.encrypted!==true||
+           typeof entry.row.id!=="string"||!entry.row.id||!entry.row.envelope) {
+          throw new Error("La rotación solo admite sobres cifrados válidos.");
+        }
+        if(seen.get(entry.store).has(entry.row.id)) throw new Error("La rotación contiene identificadores duplicados.");
+        seen.get(entry.store).add(entry.row.id);
+      }
+      const expected=[...allowedStores];
+      if(expected.some(store=>!seen.has(store))) throw new Error("Almacén de rotación desconocido.");
+      const tx=db.transaction([...expected,"vaultMeta"],"readwrite"),done=transactionDone(tx);
+      try {
+        for(const storeName of expected) {
+          const store=tx.objectStore(storeName);
+          store.clear();
+          for(const entry of puts) if(entry.store===storeName) store.put(entry.row);
+        }
+        const meta=tx.objectStore("vaultMeta");
+        meta.put({id:"descriptor",value:descriptor});
+        meta.delete("deviceUnlock");
+        await done;
+      } catch(error) {
+        try{tx.abort();}catch{}
+        try{await done;}catch{}
+        throw error;
+      }
+    },
     async applyBatchWithMeta({puts=[],deletes=[],metaPuts=[],purgeProfileId=null}={}) {
       if(!Array.isArray(metaPuts)||metaPuts.some(entry=>!["familyVaultCutover","familyVaultActive"].includes(entry?.id)||!entry.value)) {
         throw new Error("Metadatos familiares no permitidos.");
