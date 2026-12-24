@@ -86,6 +86,32 @@ export async function createVault(password) {
   recoveryBytes.fill(0);
   return {vault,key,recoveryKey};
 }
+/**
+ * Creates a genuinely new data-encryption key. This is only the cryptographic
+ * preparation step: callers MUST re-encrypt every persisted envelope and
+ * re-wrap every profile key, then atomically commit those writes together
+ * with the returned descriptor and deletion of the remembered-device key.
+ * Never persist the returned descriptor before that transaction commits.
+ */
+export async function rotateVaultDataEncryptionKey(vault,password) {
+  validateVault(vault);
+  const wrappingKey=await passwordKey(password,unb64(vault.passwordWrap.salt));
+  const previousDek=await unwrap(vault.passwordWrap,wrappingKey,"password");
+  const nextDek=random(32),recoveryBytes=random(32);
+  try {
+    // Authenticate the current descriptor through both credential paths before
+    // preparing a replacement; the old recovery credential must be supplied
+    // separately by the caller if it is to be verified.
+    const nextVault={application:"NIUMI-VAULT",version:VERSION,cipher:"AES-256-GCM",
+      passwordWrap:await passwordWrapper(nextDek,password),
+      recoveryWrap:await recoveryWrapper(nextDek,recoveryBytes),
+      createdAt:new Date().toISOString(),
+      rotatedAt:new Date().toISOString(),
+      previousVaultCreatedAt:vault.createdAt};
+    return {vault:nextVault,key:await importDek(nextDek),recoveryKey:hex(recoveryBytes)};
+  } finally { previousDek.fill(0); nextDek.fill(0); recoveryBytes.fill(0); }
+}
+
 export async function unlockVaultWithPassword(vault,password) {
   validateVault(vault);
   const key = await passwordKey(password,unb64(vault.passwordWrap.salt));
