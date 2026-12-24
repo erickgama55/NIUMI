@@ -98,17 +98,22 @@ Añadido por esta auditoría, desactivado:
   sobres opacos al inbox y no aplica nada (`transported-not-applied`).
   `app.js` no lo importa: producción sigue sin sync cifrado.
 
-Falta para activar (en orden, ninguno hecho aquí):
+Añadido en la rama de trabajo posterior:
+- `family-vault-inbox-apply.mjs` autentica el lote pendiente completo antes
+  de cualquier escritura y después envía cada mutación al límite atómico del
+  runtime. La lectura de pendientes excluye filas terminales para evitar que
+  el historial procesado bloquee operaciones nuevas.
+- El runtime deriva dentro de IndexedDB el resultado aplicado, ignorado o
+  conflicto; el helper solo propone la operación autenticada. No está
+  importado desde `app.js` y no activa sincronización.
 
-1. Aplicación del inbox con decisión causal: la frontera causal atómica
-   (#196+#199) ya está en main desde el 2026-12-22, pero la etapa que
-   aplica el inbox usándola aún no está cableada. Sin esa etapa, aplicar
-   operaciones remotas concurrentes puede sobrescribir ediciones locales
-   sin conflicto. El coordinador se limita a transportar por esa razón.
-2. Cableado en `app.js`: importar el coordinador tras un flag apagado,
-   desestructurar `query/orderBy/startAfter/limit/documentId` del SDK,
-   disparadores (desbloqueo/online/manual), estado en UI y precache en
-   `sw.js` de los módulos nuevos.
+Falta para activar:
+1. Validar la etapa de aplicación con pruebas de emulador de dos dispositivos,
+   reintentos, escrituras concurrentes y cambio de perfil durante la operación.
+2. Cableado en `app.js`: importar el coordinador y la etapa de aplicación
+   tras un flag apagado, desestructurar `query/orderBy/startAfter/limit/documentId`
+   del SDK, disparadores (desbloqueo/online/manual), estado en UI y precache
+   en `sw.js` de los módulos nuevos.
 3. Ida y vuelta real entre dos dispositivos/perfiles con emulador y luego
    decisión explícita de Erick para desplegar reglas y encender el flag.
    Nada de esto activa facturación.
