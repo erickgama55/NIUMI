@@ -5,6 +5,12 @@ const STORE = Object.freeze({records:'vaultRecords',preferences:'vaultPreference
 const KEY = Object.freeze({records:'id',preferences:'key',outbox:'opId'});
 const context = (kind,id) => `repository/${STORE[kind]}/${encodeURIComponent(id)}`;
 
+const stable = value => {
+  if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`;
+  if (value && typeof value === "object") return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${stable(value[key])}`).join(",")}}`;
+  return JSON.stringify(value);
+};
+
 /**
  * Encrypted repository core. The adapter must persist opaque envelopes only.
  * Contract: get(store,id), getAll(store), put(store,row), delete(store,id),
@@ -80,6 +86,50 @@ export class EncryptedVaultRepository {
     const committed=await this.adapter.applyBatchWithInbox({puts:encryptedPuts,deletes:safeDeletes,inboxUpdate,causalStateUpdate});
     return {puts:encryptedPuts.length,deletes:safeDeletes.length,status:committed?.status||inboxUpdate.status,
       idempotent:committed?.idempotent===true};
+  }
+  /**
+   * Re-encrypts every persisted repository row with a replacement DEK.
+   * A storage snapshot is compared inside the final IndexedDB transaction so
+   * concurrent writes cannot be silently lost during the staging interval.
+   */
+  async rotateAll({newKey,descriptor,replacements=[]}={}) {
+    this.#assert();
+    if(!newKey||!Array.isArray(replacements)||typeof this.adapter.applyVaultRotation!=="function") {
+      throw new Error("El adaptador no admite rotación completa de la bóveda.");
+    }
+    const replacementMap=new Map();
+    for(const entry of replacements) {
+      const kind=entry?.kind,item=entry?.item,id=this.#id(kind,item);
+      if(!entry.expected||this.#id(kind,entry.expected)!==id||replacementMap.has(kind+"\\0"+id)||
+         stable(entry.expected)===undefined) throw new Error("Reemplazo de rotación inválido.");
+      replacementMap.set(kind+"\\0"+id,entry);
+    }
+    const puts=[],expected={};
+    for(const kind of ALLOWED) {
+      const store=STORE[kind],rows=await this.adapter.getAll(store);
+      expected[store]=rows;
+      for(const row of rows) {
+        if(row?.encrypted!==true||!row.envelope||typeof row.id!=="string") {
+          throw new Error("La bóveda contiene una fila no cifrada; se cancela la rotación.");
+        }
+        const original=await decryptVaultValue(this.key,row.envelope,context(kind,row.id));
+        if(this.#id(kind,original)!==row.id) throw new Error("La identidad de una fila no coincide durante la rotación.");
+        const replacement=replacementMap.get(kind+"\\0"+row.id);
+        if(replacement&&!replacementMap.delete(kind+"\\0"+row.id)) throw new Error("Reemplazo de rotación duplicado.");
+        if(replacement&&stable(original)!==stable(replacement.expected)) {
+          throw new Error("Los datos cambiaron durante la preparación de la rotación.");
+        }
+        const item=replacement?replacement.item:original;
+        if(this.#id(kind,item)!==row.id) throw new Error("La rotación no puede cambiar identificadores.");
+        const envelope=await encryptVaultValue(newKey,item,context(kind,row.id));
+        puts.push({store,row:{id:row.id,envelope,encrypted:true,schemaVersion:row.schemaVersion||1}});
+      }
+    }
+    if(replacementMap.size) throw new Error("Un reemplazo de rotación no existe en el repositorio.");
+    await this.adapter.applyVaultRotation({puts,descriptor,expected});
+    this.key=newKey;
+    return {records:expected[STORE.records].length,preferences:expected[STORE.preferences].length,
+      outbox:expected[STORE.outbox].length};
   }
   async get(kind,id){
     this.#assert(); if(!ALLOWED.has(kind)||typeof id!=='string') throw new Error('Consulta inválida.');
