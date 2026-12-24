@@ -59,6 +59,12 @@ const accepted = await acceptFamilyVaultInboxPage({
   nextCursor: "cursor-1", expectedCursor: null, adapter, activeEpoch
 });
 assert.deepEqual(accepted, { profileId: "erick", accepted: 1, nextCursor: "cursor-1" });
+
+// A v2 document is never accepted through the legacy no-epoch inbox path.
+await assert.rejects(() => acceptFamilyVaultInboxPage({
+  profileId: "erick", documents: [{ documentId: envelope.documentId, data: envelope.data }],
+  nextCursor: "legacy-path", expectedCursor: "cursor-1", adapter
+}), /protocolo o época activa/);
 assert.equal((await listFamilyVaultInbox({ profileId: "erick", adapter })).length, 1);
 assert.equal(JSON.stringify(await listFamilyVaultInbox({ profileId: "erick", adapter })).includes("dato privado"), false);
 
