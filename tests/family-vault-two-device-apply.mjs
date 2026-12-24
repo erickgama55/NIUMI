@@ -147,6 +147,32 @@ const repeated=await syncFamilyVaultOnce({profileId:"owner",local:localA,remote,
 assert.equal(repeated.uploaded,0,"A repeated scan must not re-upload an acknowledged local operation.");
 assert.equal((await deviceA.getStorage().getRecord("device-b-record")).data.value,73);
 assert.equal((await deviceB.getStorage().getRecord("device-a-record")).data.value,41);
+// Exercise a real concurrent edit through the two-device transport. Both
+// devices start from the same record, edit it independently, and must retain
+// their local value while recording the remote branch as a conflict.
+await deviceA.getStorage().saveRecord({id:"shared-conflict-record",profileId:"owner",
+  kind:"nutrition",data:{origin:"baseline",value:1}});
+await syncFamilyVaultOnce({profileId:"owner",local:localA,remote,limit:10,epoch:1});
+await syncFamilyVaultOnce({profileId:"owner",local:localB,remote,limit:10,epoch:1});
+const baselineApply=await applyFamilyVaultInbox({runtime:deviceB});
+assert.equal(baselineApply.applied,1,"Device B must apply the shared baseline before concurrent edits.");
+await deviceA.getStorage().saveRecord({id:"shared-conflict-record",profileId:"owner",
+  kind:"nutrition",data:{origin:"A",value:2}});
+await deviceB.getStorage().saveRecord({id:"shared-conflict-record",profileId:"owner",
+  kind:"nutrition",data:{origin:"B",value:3}});
+await syncFamilyVaultOnce({profileId:"owner",local:localA,remote,limit:10,epoch:1});
+await syncFamilyVaultOnce({profileId:"owner",local:localB,remote,limit:10,epoch:1});
+await syncFamilyVaultOnce({profileId:"owner",local:localA,remote,limit:10,epoch:1});
+await syncFamilyVaultOnce({profileId:"owner",local:localB,remote,limit:10,epoch:1});
+const conflictOnA=await applyFamilyVaultInbox({runtime:deviceA});
+const conflictOnB=await applyFamilyVaultInbox({runtime:deviceB});
+assert.equal(conflictOnA.conflicts,1,"Device A must retain B's concurrent branch as a conflict.");
+assert.equal(conflictOnB.conflicts,1,"Device B must retain A's concurrent branch as a conflict.");
+assert.deepEqual((await deviceA.getStorage().getRecord("shared-conflict-record")).data,
+  {origin:"A",value:2},"A concurrent remote edit must not silently overwrite device A's local value.");
+assert.deepEqual((await deviceB.getStorage().getRecord("shared-conflict-record")).data,
+  {origin:"B",value:3},"A concurrent remote edit must not silently overwrite device B's local value.");
+
 await deviceA.lock();
 await deviceB.lock();
 console.log("NIÚMI family vault two-device encrypted sync/apply roundtrip: PASS");
