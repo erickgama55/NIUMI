@@ -93,8 +93,9 @@ function persistedFrontier(causalRow) {
 }
 const transactionDone = tx => new Promise((resolve,reject) => {
   tx.oncomplete = resolve;
+  // Request errors bubble to the transaction before its abort event. Wait
+  // for abort/complete so callers can reliably observe the final atomic outcome.
   tx.onabort = () => reject(tx.error || new Error("Transacción IndexedDB abortada."));
-  tx.onerror = () => reject(tx.error || new Error("Error de transacción IndexedDB."));
 });
 
 export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
