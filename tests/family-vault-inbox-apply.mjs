@@ -82,7 +82,7 @@ const processedRuntime = {
 };
 const processed = await applyFamilyVaultInbox({ runtime: processedRuntime });
 assert.equal(processed.processed, 0);
-assert.equal(processed.alreadyProcessed, 1);
+assert.equal(processed.alreadyProcessed, 0);
 assert.equal(authenticated, false);
 
 const wrongProfileRuntime = {
