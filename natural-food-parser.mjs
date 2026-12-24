@@ -25,7 +25,12 @@ const INGREDIENTS = Object.freeze([
   { id: "quesillo", name: "Quesillo", patterns: ["queso oaxaca", "quesillo"], unit: null },
   { id: "tomato", name: "Jitomate", patterns: ["tomate rojo", "jitomates", "jitomate"], unit: null },
   { id: "oil", name: "Aceite", patterns: ["aceites", "aceite"], unit: null },
-  { id: "butter", name: "Mantequilla", patterns: ["mantequilla"], unit: null }
+  { id: "butter", name: "Mantequilla", patterns: ["mantequilla"], unit: null },
+  { id: "pozole", name: "Pozole", patterns: ["pozole"], unit: null },
+  { id: "tostada", name: "Tostada", patterns: ["tostadas", "tostada"], unit: "pieza" },
+  { id: "radish", name: "Rábano", patterns: ["rábanos", "rabano", "rábano"], unit: null },
+  { id: "cream", name: "Crema", patterns: ["crema"], unit: null },
+  { id: "avocado", name: "Aguacate", patterns: ["aguacates", "aguacate"], unit: null }
 ]);
 const PREPARATION_WORDS = "revueltos?|revueltas?|fritos?|fritas?|cocidos?|cocidas?|hervidos?|hervidas?|asados?|asadas?|dorados?|doradas?|derretidos?|derretidas?|fundidos?|fundidas?|crudos?|crudas?|frescos?|frescas?|picados?|picadas?|estrellados?|pochados?";
 
@@ -110,7 +115,7 @@ function explicitQuantity(text, occurrence, occurrences) {
   // «jitomate: 2 rebanadas». Los gramos explícitos siguen mandando: si ya
   // hay gramos, la medida casera no los sustituye.
   if (grams === null) {
-    const householdPattern = String.raw`(?:\b(\d+)\s+(\d+)\s*/\s*(\d+)|\b(${NUMBER_TOKEN})\s+y\s+(?:media|medio)|\b(${NUMBER_TOKEN})|(\d+)\s*/\s*(\d+)|\b(medio|media|cuarto))\s+(piezas?|rebanadas?|cucharadas?|cucharaditas?|tazas?)`;
+    const householdPattern = String.raw`(?:\b(\d+)\s+(\d+)\s*/\s*(\d+)|\b(${NUMBER_TOKEN})\s+y\s+(?:media|medio)|\b(${NUMBER_TOKEN})|(\d+)\s*/\s*(\d+)|\b(medio|media|cuarto))\s+(piezas?|rebanadas?|cucharadas?|cucharaditas?|tazas?|platos?\\s+(?:hondos?\\s+)?|puños?)`;
     const householdBefore = before.match(new RegExp(householdPattern + String.raw`\s+(?:de\s+)?$`));
     const householdAfter = after.match(new RegExp(String.raw`^\s*(?::|=|x|por)\s*` + householdPattern + String.raw`\b`));
     const household = householdBefore || householdAfter;
@@ -176,7 +181,7 @@ function explicitQuantity(text, occurrence, occurrences) {
   return { quantity, unit, grams, ambiguous };
 }
 
-const STOPWORDS = new Set(("hoy ayer comi come comimos tome tomo bebi bebe desayune cene almorzamos prepare hice tambien un una uno unos unas el la los las de del con y e en a al mi mis su por para sin ni pero que es estaba estan muy poco mucha mucho vaso taza tazas plato porcion pieza piezas rebanada rebanadas cucharada cucharadas cucharadita cucharaditas gramos gramo g kg kilo kilos ml mililitros litro litros l x relleno rellena acompanado acompanada endulzado endulzada azucar miel stevia sucralosa edulcorante sabor natural mineral agua refresco jugo omelette omelet media medio cuarto revuelto revuelta revueltos revueltas frito frita fritos fritas cocido cocida cocidos cocidas hervido hervida hervidos hervidas asado asada asados asadas dorado dorada dorados doradas derretido derretida derretidos derretidas fundido fundida fundidos fundidas crudo cruda crudos crudas fresco fresca frescos frescas picado picada picados picadas estrellado estrellados pochado pochados").split(/\s+/));
+const STOPWORDS = new Set(("hoy ayer comi come comimos tome tomo bebi bebe desayune cene almorzamos prepare hice tambien un una uno unos unas el la los las de del con y e en a al mi mis su por para sin ni pero que es estaba estan muy poco mucha mucho vaso taza tazas plato porcion pieza piezas plato platos hondo hondos puño puños rebanada rebanadas cucharada cucharadas cucharadita cucharaditas gramos gramo g kg kilo kilos ml mililitros litro litros l x relleno rellena acompanado acompanada endulzado endulzada azucar miel stevia sucralosa edulcorante sabor natural mineral agua refresco jugo omelette omelet media medio cuarto revuelto revuelta revueltos revueltas frito frita fritos fritas cocido cocida cocidos cocidas hervido hervida hervidos hervidas asado asada asados asadas dorado dorada dorados doradas derretido derretida derretidos derretidas fundido fundida fundidos fundidas crudo cruda crudos crudas fresco fresca frescos frescas picado picada picados picadas estrellado estrellados pochado pochados").split(/\s+/));
 
 function findUnrecognized(text, occurrences) {
   const segments = text.split(/[,;.]+|\s+(?:y|con|ni|pero|tambien)\s+/);
