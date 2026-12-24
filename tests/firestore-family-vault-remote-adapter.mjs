@@ -171,8 +171,14 @@ const secondManifestPage = await adapter.readEpochManifestsByEpochId(
   genesis.epochId, firstManifestPage.nextCursor, 1
 );
 assert.equal(secondManifestPage.documents.length, 1);
-assert.equal(secondManifestPage.nextCursor, null);
+assert.equal(typeof secondManifestPage.nextCursor, "string",
+  "a full page may require one final empty read to confirm exhaustion");
 assert.notEqual(firstManifestPage.documents[0].fingerprint, secondManifestPage.documents[0].fingerprint);
+const finalManifestPage = await adapter.readEpochManifestsByEpochId(
+  genesis.epochId, secondManifestPage.nextCursor, 1
+);
+assert.equal(finalManifestPage.documents.length, 0);
+assert.equal(finalManifestPage.nextCursor, null);
 await assert.rejects(() => adapter.readEpochManifestsByEpochId(
   "f".repeat(64), firstManifestPage.nextCursor, 1
 ), /incompatible/);
