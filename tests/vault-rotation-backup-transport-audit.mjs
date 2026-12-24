@@ -24,6 +24,7 @@ import {
 } from "../family-vault-sync-coordinator.mjs";
 import { FAMILY_VAULT_SYNC_ENGINE } from "../family-vault-sync-engine.mjs";
 import { FAMILY_VAULT_REMOTE_PROTOCOL } from "../family-vault-remote-transport.mjs";
+import { createFamilyVaultEpochManifest, familyVaultEpochManifestFingerprint } from "../family-vault-epoch-crypto.mjs";
 
 // --- 11. Recovery rotation and PIN recovery ---------------------------------
 const created = await createVault("contrasena-boveda-1");
@@ -242,35 +243,30 @@ const sdk = {
     return { docs: page.map(([id, data]) => ({ id, data: () => structuredClone(data) })) };
   }
 };
+const epochRoot = crypto.getRandomValues(new Uint8Array(32));
+const epochKeyMaterial = await crypto.subtle.importKey("raw", epochRoot, "HKDF", false, ["deriveKey"]);
+const vaultId = "vault-" + "d".repeat(32);
+const localManifest = await createFamilyVaultEpochManifest({
+  epochKeyMaterial, vaultId, epochSequence: 1, previousEpochId: null,
+  restoreFingerprint: "e".repeat(64), profileIds: ["owner"],
+  createdAt: "2026-12-22T00:00:00.000Z"
+});
+const localFingerprint = await familyVaultEpochManifestFingerprint(localManifest);
 const runtime = {
   state: "ready", activeProfileId: "owner", base, db: fakeIndexedDb(),
-  // The enabled coordinator now requires an authenticated epoch snapshot.
-  // Keep this transport-only fixture explicit and deterministic.
+  epochKeyMaterial, vaultId,
   async getAuthenticatedEpochForSync() {
-    return {
-      manifest: {
-        epochId: "a".repeat(64),
-        epochSequence: 1,
-        profileIds: ["owner"]
-      },
-      fingerprint: "c".repeat(64)
-    };
+    return { manifest: { ...localManifest, authenticated: true }, fingerprint: localFingerprint };
   }
 };
 // Mirror the authenticated epoch authority persisted by FamilyVaultRuntime.
-// The IndexedDB adapter re-checks this record inside the inbox+cursor write
-// transaction, so the transport fixture must seed the same manifest/fingerprint.
 runtime.db.stores.get("vaultMeta").set("familyVaultEpoch", {
   id: "familyVaultEpoch",
-  value: {
-    manifest: {
-      epochId: "a".repeat(64),
-      epochSequence: 1,
-      profileIds: ["owner"]
-    },
-    fingerprint: "c".repeat(64)
-  }
+  value: { manifest: localManifest, fingerprint: localFingerprint }
 });
+const remoteAdapter = (await import("../firestore-family-vault-remote-adapter.mjs"))
+  .createFirestoreFamilyVaultRemoteAdapter({ db: {}, uid: "uid-audit", sdk });
+await remoteAdapter.publishEpochState(localManifest, localFingerprint);
 const coordinator = createFamilyVaultSyncCoordinator({
   enabled: true, runtime, firestoreDb: {}, uid: "uid-audit", sdk
 });
