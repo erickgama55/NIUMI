@@ -31,12 +31,30 @@ jobs:
         run: npm install --no-save --package-lock=false firebase@^12 @firebase/rules-unit-testing@^5 firebase-tools@^14 ip-address@10.7.6 fake-indexeddb@^6 playwright@^1.58.0
       - name: Install Chromium for native IndexedDB tests
         run: npx playwright install --with-deps chromium
-      - name: Run automated tests
+      - name: Run focused nutrition and UX tests first
+        run: |
+          set -e
+          for test in \
+            tests/ux-audit-paso4.mjs \
+            tests/ui-consistency.mjs \
+            tests/daily-food-flow.mjs \
+            tests/hydration-nutrition-estimate.mjs \
+            tests/hydration-summary.mjs \
+            tests/meal-nutrition-integration.mjs \
+            tests/meal-nutrition-stale-calculation.mjs \
+            tests/natural-food-nutrition.mjs \
+            tests/natural-food-parser.mjs \
+            tests/nutrition-hydration-regressions.mjs \
+            tests/profile-isolation.mjs; do
+            echo "Running focused check: $test"
+            node "$test"
+          done
+      - name: Run remaining automated tests
         run: |
           set -e
           for test in tests/*.mjs; do
             case "$test" in
-              tests/firebase-emulator-*.mjs) continue ;;
+              tests/firebase-emulator-*.mjs|tests/ux-audit-paso4.mjs|tests/ui-consistency.mjs|tests/daily-food-flow.mjs|tests/hydration-nutrition-estimate.mjs|tests/hydration-summary.mjs|tests/meal-nutrition-integration.mjs|tests/meal-nutrition-stale-calculation.mjs|tests/natural-food-nutrition.mjs|tests/natural-food-parser.mjs|tests/nutrition-hydration-regressions.mjs|tests/profile-isolation.mjs) continue ;;
             esac
             echo "Running $test"
             node "$test"
