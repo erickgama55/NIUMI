@@ -4,7 +4,7 @@ import { webcrypto } from "node:crypto";
 globalThis.crypto ||= webcrypto;
 import {
   createVault, unlockVaultWithPassword, unlockVaultWithRecovery,
-  rotateVaultRecoveryKey, encryptVaultValue, decryptVaultValue
+  rotateVaultRecoveryKey, rotateVaultDataEncryptionKey, encryptVaultValue, decryptVaultValue
 } from "../vault-crypto.mjs";
 import {
   encryptFamilyProfileValue, decryptFamilyProfileValue
@@ -37,6 +37,20 @@ assert.deepEqual(await decryptVaultValue(recoveredKey, afterRotation, "audit/1")
 await assert.rejects(() => unlockVaultWithRecovery(rotated.vault, "00".repeat(32)));
 await assert.rejects(() => rotateVaultRecoveryKey(created.vault, "contrasena-incorrecta"));
 await assert.rejects(() => unlockVaultWithPassword(rotated.vault, "contrasena-incorrecta"));
+// True DEK rotation primitive: the replacement descriptor opens a different
+// key, and data re-encrypted under it is not readable with the previous key.
+const dekRotation = await rotateVaultDataEncryptionKey(created.vault, "contrasena-boveda-1");
+const oldCiphertext = await encryptVaultValue(created.key, { secret: "antes-de-rotar" }, "rotation/record");
+const newCiphertext = await encryptVaultValue(dekRotation.key, { secret: "despues-de-rotar" }, "rotation/record");
+await assert.rejects(() => decryptVaultValue(dekRotation.key, oldCiphertext, "rotation/record"));
+await assert.rejects(() => decryptVaultValue(created.key, newCiphertext, "rotation/record"));
+assert.deepEqual(await decryptVaultValue(dekRotation.key, newCiphertext, "rotation/record"), { secret: "despues-de-rotar" });
+assert.notEqual(dekRotation.vault.createdAt, created.vault.createdAt, "rotation invalidates device-unlock records bound to the old vault identity");
+assert.notEqual(dekRotation.vault.passwordWrap.data, created.vault.passwordWrap.data);
+assert.ok(await unlockVaultWithPassword(dekRotation.vault, "contrasena-boveda-1"));
+assert.ok(await unlockVaultWithRecovery(dekRotation.vault, dekRotation.recoveryKey));
+await assert.rejects(() => unlockVaultWithRecovery(dekRotation.vault, created.recoveryKey));
+
 // NOTE (documented limitation, not asserted as desirable): rotation only
 // re-wraps the same DEK, so old credential + copied old descriptor still
 // decrypts new data. True DEK rotation is pending; see
