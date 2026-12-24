@@ -42,7 +42,7 @@ function assertDocument(documentId, data, profileId) {
   if (bytes > MAX_DOCUMENT_BYTES) throw new Error("El documento cifrado excede el límite permitido.");
 }
 function assertSdk(sdk) {
-  const methods = ["collection", "doc", "runTransaction",
+  const methods = ["collection", "doc", "getDoc", "runTransaction",
     "query", "orderBy", "startAfter", "limit", "getDocs", "documentId"];
   for (const name of methods) if (typeof sdk?.[name] !== "function") {
     throw new TypeError(`Falta la función Firestore ${name}().`);
@@ -80,6 +80,39 @@ export function createFirestoreFamilyVaultRemoteAdapter({ db, uid, sdk }) {
   };
 
   return Object.freeze({
+    /** Reads the authenticated profile epoch anchor and its immutable manifest. */
+    async readEpochAnchor(profileId) {
+      assertProfileId(profileId);
+      const profilePath = ["users", uid, "familyVaultProfiles", profileId];
+      const anchorRef = sdk.doc(sdk.collection(db, ...profilePath, "epochAnchor"), "current");
+      const anchorSnapshot = await sdk.getDoc(anchorRef);
+      if (!anchorSnapshot.exists()) throw new Error("No existe un ancla de época autenticada para este perfil.");
+      const anchor = anchorSnapshot.data();
+      const anchorKeys = ["epoch", "status", "manifestHash", "prevManifestHash", "updatedAt"];
+      if (!anchor || Object.keys(anchor).sort().join("|") !== anchorKeys.sort().join("|") ||
+          !Number.isSafeInteger(anchor.epoch) || anchor.epoch < 1 || anchor.status !== "active" ||
+          typeof anchor.manifestHash !== "string" || !anchor.manifestHash ||
+          typeof anchor.prevManifestHash !== "string" || !anchor.prevManifestHash ||
+          typeof anchor.updatedAt !== "string" || !Number.isFinite(Date.parse(anchor.updatedAt))) {
+        throw new Error("El ancla de época está incompleta, inactiva o no es válida.");
+      }
+      const manifestRef = sdk.doc(sdk.collection(db, ...profilePath, "epochManifests"), String(anchor.epoch));
+      const manifestSnapshot = await sdk.getDoc(manifestRef);
+      if (!manifestSnapshot.exists()) throw new Error("Falta el manifiesto inmutable de la época activa.");
+      const manifest = manifestSnapshot.data();
+      const manifestKeys = ["epoch", "prevEpoch", "manifestHash", "prevManifestHash", "keyVersion", "createdAt"];
+      if (!manifest || Object.keys(manifest).sort().join("|") !== manifestKeys.sort().join("|") ||
+          manifest.epoch !== anchor.epoch || manifest.prevEpoch !== anchor.epoch - 1 ||
+          manifest.manifestHash !== anchor.manifestHash ||
+          manifest.prevManifestHash !== anchor.prevManifestHash ||
+          !Number.isSafeInteger(manifest.keyVersion) || manifest.keyVersion < 1 ||
+          typeof manifest.createdAt !== "string" || !Number.isFinite(Date.parse(manifest.createdAt))) {
+        throw new Error("El manifiesto no coincide con el ancla de época vigente.");
+      }
+      return Object.freeze({ epoch: anchor.epoch, status: anchor.status,
+        manifestHash: anchor.manifestHash, prevManifestHash: anchor.prevManifestHash });
+    },
+
     async createIfAbsent(profileId, documentId, data) {
       assertDocument(documentId, data, profileId);
       const ref = sdk.doc(operations(profileId), documentId);
