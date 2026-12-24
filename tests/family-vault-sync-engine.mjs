@@ -254,5 +254,16 @@ const explicitEpochRemote={
 };
 await syncFamilyVaultOnce({profileId:"erick",local:explicitEpochLocal,remote:explicitEpochRemote,epoch:2});
 assert.equal(explicitEpochDocument.epoch,2,"An authenticated coordinator epoch must be attached to real outbox rows.");
+const staleEpochRemote = {
+  async createIfAbsent(_profileId,_documentId,data){return data;},
+  async listPage(){return {documents:[{documentId:lateEnvelope.documentId,data:lateEnvelope.data}],nextCursor:"stale-page"};}
+};
+await assert.rejects(
+  () => syncFamilyVaultOnce({profileId:"erick",local:{
+    async listPending(){return [];}, async markUploaded(){}, async getCursor(){return null;},
+    async acceptInboxAndCursor(){assert.fail("Stale epoch must not reach inbox commit.");}
+  },remote:staleEpochRemote,epoch:2}),
+  /no coincide con la época esperada/
+);
 
 console.log("NIÚMI family-vault sync engine: PASS");
