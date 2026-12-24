@@ -611,9 +611,8 @@ async function initWeeklyMenu(){
  };
  let weeklyShoppingSyncInProgress=false;
  const addShopping=async gaps=>{
-  if(weeklyShoppingSyncInProgress)return;
+  if(weeklyShoppingSyncInProgress||!isCurrentProfile())return;
   weeklyShoppingSyncInProgress=true;
-  if(!isCurrentProfile())return;
   try{
    const measured=gaps.rows||[],now=new Date().toISOString(),weekOf=date?.value||localDateKey(new Date()),originKey="weekly-menu:"+weekOf;
    const candidates=smartShoppingCandidates(gaps);
@@ -767,10 +766,9 @@ async function initWeeklyMenu(){
  });
  let recipeShoppingSyncInProgress=false;
  $("#recipeToShopping")?.addEventListener("click",async()=>{
-  if(recipeShoppingSyncInProgress)return;
+  if(recipeShoppingSyncInProgress||!isCurrentProfile())return;
   recipeShoppingSyncInProgress=true;
   const button=$("#recipeToShopping");if(button)button.disabled=true;
-  if(!isCurrentProfile())return;
   try{
    if(!isCurrentProfile())return;const recipe=recipes.find(r=>r.id===$("#shoppingRecipe")?.value),servings=Math.max(1,Number($("#shoppingServings")?.value)||1);
    if(!recipe||String(recipe.profileId||"owner")!==String(profileId)||!Array.isArray(recipe.data.ingredients)||!recipe.data.ingredients.length){toast("Selecciona una receta con ingredientes guardados de este perfil.");return;}
