@@ -3,6 +3,7 @@ import { webcrypto } from "node:crypto";
 globalThis.crypto ||= webcrypto;
 import { createVault } from "../vault-crypto.mjs";
 import { createFamilyAccessWithOwner } from "../family-profile-keyring.mjs";
+import { encryptFamilyProfileValue } from "../family-profile-crypto.mjs";
 import { EncryptedVaultRepository } from "../vault-repository.mjs";
 import { persistFamilyVaultCutoverPlan, createIndexedDbFamilyVaultCutoverAdapter } from "../family-vault-cutover-persistence.mjs";
 import { FamilyVaultRuntime } from "../family-vault-runtime.mjs";
