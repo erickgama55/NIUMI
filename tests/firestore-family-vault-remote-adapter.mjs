@@ -20,6 +20,7 @@ const sdk = {
     return result;
   },
   query(base, ...constraints) { return { base, constraints }; },
+  where(field, operator, value) { return { type: "where", field, operator, value }; },
   orderBy(field, direction) { return { type: "orderBy", field, direction }; },
   startAfter(createdAt, id) { return { type: "startAfter", createdAt, id }; },
   limit(value) { return { type: "limit", value }; },
@@ -30,10 +31,13 @@ const sdk = {
       .filter(([path]) => path.startsWith(prefix))
       .map(([path, data]) => ({ id: path.slice(prefix.length), data }))
       .sort((a, b) => a.data.createdAt.localeCompare(b.data.createdAt) || a.id.localeCompare(b.id));
+    const filteredByEpoch = rows.filter(row => query.constraints
+      .filter(x => x.type === "where")
+      .every(x => x.operator === "==" && row.data[x.field] === x.value));
     const after = query.constraints.find(x => x.type === "startAfter");
-    const filtered = after ? rows.filter(row =>
+    const filtered = after ? filteredByEpoch.filter(row =>
       row.data.createdAt > after.createdAt ||
-      (row.data.createdAt === after.createdAt && row.id > after.id)) : rows;
+      (row.data.createdAt === after.createdAt && row.id > after.id)) : filteredByEpoch;
     const count = query.constraints.find(x => x.type === "limit").value;
     return { docs: filtered.slice(0, count).map(row => ({ id: row.id, data: () => structuredClone(row.data) })) };
   }
@@ -88,4 +92,28 @@ assert.equal(exhausted.documents.length, 0);
 assert.equal(exhausted.nextCursor, null,
   "An empty page must not manufacture a new cursor.");
 await assert.rejects(() => adapter.listPage(profileId, null, 101), /página/);
+
+// Epoch v2 documents are accepted and queries are constrained to the active
+// epoch before pagination, so stale rows cannot poison the active scan.
+const epochId = "c".repeat(64);
+const epochData = {
+  ...data,
+  schemaVersion: 2,
+  epoch: 3,
+  epochSequence: 3,
+  epochId
+};
+const epochDocumentId = "op_" + "d".repeat(64);
+await adapter.createIfAbsent(profileId, epochDocumentId, epochData);
+const activePage = await adapter.listPage(profileId, null, 10, { epochId, epochSequence: 3 });
+assert.equal(activePage.documents.length, 1);
+assert.equal(activePage.documents[0].documentId, epochDocumentId);
+assert.equal(activePage.documents[0].data.epochId, epochId);
+assert.equal(typeof activePage.nextCursor, "string");
+await assert.rejects(
+  () => adapter.listPage(profileId, activePage.nextCursor, 10, { epochId: "e".repeat(64), epochSequence: 4 }),
+  /otra época/
+);
+const nextEpoch = await adapter.listPage(profileId, null, 10, { epochId: "e".repeat(64), epochSequence: 4 });
+assert.equal(nextEpoch.documents.length, 0, "A stale epoch document must not enter a new epoch page.");
 console.log("NIÚMI Firestore Family Vault adapter: PASS");
