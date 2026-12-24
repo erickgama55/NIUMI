@@ -237,9 +237,24 @@ function fakeIndexedDb() {
   };
 }
 const remoteDocs = new Map();
+const anchorDocs = new Map([
+  ["users/uid-audit/familyVaultProfiles/owner/epochAnchor/current", {
+    epoch: 1, status: "active", manifestHash: "audit-manifest-1",
+    prevManifestHash: "genesis", updatedAt: "2026-12-22T00:00:00.000Z"
+  }],
+  ["users/uid-audit/familyVaultProfiles/owner/epochManifests/1", {
+    epoch: 1, prevEpoch: 0, manifestHash: "audit-manifest-1",
+    prevManifestHash: "genesis", keyVersion: 1, createdAt: "2026-12-22T00:00:00.000Z"
+  }]
+]);
 const sdk = {
   collection: (db, ...path) => ({ path }),
   doc: (coll, id) => ({ path: coll.path, id }),
+  getDoc: async ref => {
+    const key = [...ref.path, ref.id].join("/");
+    const value = anchorDocs.get(key);
+    return { exists: () => value !== undefined, data: () => structuredClone(value) };
+  },
   runTransaction: async (db, fn) => fn({
     get: async ref => ({ exists: () => remoteDocs.has(ref.id), data: () => structuredClone(remoteDocs.get(ref.id)) }),
     set: (ref, data) => remoteDocs.set(ref.id, structuredClone(data))
@@ -269,7 +284,7 @@ const runtime = { state: "ready", activeProfileId: "owner", base, db: fakeIndexe
 // Test fixture: epoch 1 represents the already-authenticated current anchor.
 // Production must resolve and verify this value from Firestore epochAnchor/current.
 const coordinator = createFamilyVaultSyncCoordinator({
-  enabled: true, runtime, firestoreDb: {}, uid: "uid-audit", sdk, epoch: 1
+  enabled: true, runtime, firestoreDb: {}, uid: "uid-audit", sdk
 });
 const transported = await coordinator.syncOnce();
 assert.equal(transported.status, "transported-not-applied");
