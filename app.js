@@ -581,15 +581,17 @@ async function loadSmartShopping(){
 function weeklyMenuPanel(){return '<article class="module-card"><h3>Menú semanal inteligente</h3><p>Combina tus recetas guardadas con propuestas de la biblioteca mexicana de NIÚMI. Respeta las restricciones confirmadas del perfil, prioriza existencias y estima costos cuando hay precios registrados. Planificar no descuenta inventario.</p><div class="form-grid"><div class="field"><label for="smartWeekServings">Personas / porciones</label><input id="smartWeekServings" type="number" min="1" max="30" value="1"></div><div class="field"><label for="smartWeekBudget">Presupuesto semanal (MXN, opcional)</label><input id="smartWeekBudget" type="number" min="0" max="50000" step="10" placeholder="Sin límite definido"></div><div class="field"><label for="smartWeekPattern">Preferencia alimentaria</label><select id="smartWeekPattern"><option value="">Sin filtro</option><option value="vegetarian">Vegetariana</option><option value="vegan">Vegana</option></select></div><div class="field"><label for="smartWeekAvoid">Ingredientes a evitar</label><input id="smartWeekAvoid" maxlength="200" placeholder="Separados por coma"></div><div class="field full"><span class="field-label">Comidas</span><div class="form-grid"><label class="stock-choice"><input type="checkbox" data-week-meal value="Desayuno" checked> Desayuno</label><label class="stock-choice"><input type="checkbox" data-week-meal value="Comida" checked> Comida</label><label class="stock-choice"><input type="checkbox" data-week-meal value="Cena" checked> Cena</label></div></div><div class="field full"><span class="field-label">Días</span><div class="form-grid">'+["Lunes","Martes","Miércoles","Jueves","Viernes","Sábado","Domingo"].map(day=>'<label class="stock-choice"><input type="checkbox" data-week-day value="'+day+'" checked> '+day+'</label>').join("")+'</div></div></div><div class="btn-row"><button class="btn btn-gold" id="generateWeeklyDraft" type="button">Generar menú semanal</button></div><div id="smartWeeklyContext" class="notice">Se usarán los datos del perfil activo. Las metas solo se aplican si están confirmadas.</div><div id="smartWeeklyDraft" class="list-stack">Configura los días y comidas para generar una propuesta.</div><div id="smartWeeklyGaps" class="notice">Los faltantes aparecerán al generar el menú.</div><div class="btn-row"><button class="btn btn-gold" id="saveSmartWeekDraft" type="button" disabled>Guardar borrador en mi plan</button><button class="btn btn-outline" id="smartWeekShopping" type="button" disabled>Crear lista de compras</button></div><p class="medical-note">Las equivalencias desconocidas se marcan para revisión. No se inventan cantidades ni se modifica el inventario.</p></article><article class="module-card"><h3>Menú de emergencia</h3><p>Busca recetas guardadas que puedas preparar con cantidades verificadas de tu inventario disponible.</p><div class="field"><label for="emergencyWeekServings">Porciones necesarias</label><input id="emergencyWeekServings" type="number" min="1" max="30" value="1"></div><div class="btn-row"><button class="btn btn-outline" id="buildEmergencyWeekly" type="button">Buscar comidas posibles</button></div><div id="emergencyWeeklyResults" class="list-stack">Las opciones aparecerán aquí.</div></article><article class="module-card"><h3>Planificador manual y revisión de inventario</h3><p>Agrega recetas guardadas y revisa los faltantes de tu semana.</p><div class="form-grid"><div class="field"><label for="menuDay">Día</label><select id="menuDay"><option>Lunes</option><option>Martes</option><option>Miércoles</option><option>Jueves</option><option>Viernes</option><option>Sábado</option><option>Domingo</option></select></div><div class="field"><label for="menuMeal">Tiempo de comida</label><select id="menuMeal"><option>Desayuno</option><option>Colación</option><option>Comida</option><option>Cena</option></select></div><div class="field full"><label for="menuRecipe">Receta guardada</label><select id="menuRecipe"><option value="">Selecciona una receta…</option></select></div><div class="field"><label for="menuServings">Porciones planeadas</label><input id="menuServings" type="number" min="1" step="1" value="1"></div><div class="field"><label for="menuDate">Fecha de la semana (lunes)</label><input id="menuDate" type="date"></div></div><div class="btn-row"><button class="btn btn-gold" id="menuAdd" type="button">Agregar al menú</button></div><section id="weeklyMenuProgress" class="weekly-menu-progress" aria-live="polite"><div class="weekly-menu-progress-head"><b>Avance de la semana</b><strong id="weeklyMenuPercent">0%</strong></div><div class="weekly-menu-progress-track"><span id="weeklyMenuProgressBar"></span></div><div id="weeklyMenuCounts" class="weekly-menu-counts">Cargando resumen…</div></section><div class="weekly-menu-filters" role="group" aria-label="Filtrar comidas planeadas"><button type="button" class="active" data-menu-filter="all" aria-pressed="true">Todas</button><button type="button" data-menu-filter="pending" aria-pressed="false">Pendientes</button><button type="button" data-menu-filter="completed" aria-pressed="false">Realizadas</button></div><div id="weeklyMenuBoard" class="list-stack">Cargando planificación…</div><div class="btn-row"><button class="btn btn-outline" id="auditWeeklyMenu" type="button">Revisar inventario y faltantes</button></div><div id="weeklyShoppingGaps" class="notice">Agrega recetas con ingredientes y existencias.</div><div class="btn-row"><button class="btn btn-outline" id="createShoppingFromAudit" type="button" disabled>Crear lista con faltantes</button></div></article><article class="module-card"><h3>Lista de compras desde una receta</h3><p>Escala los ingredientes según las porciones necesarias.</p><div class="field"><label for="shoppingRecipe">Receta</label><select id="shoppingRecipe"><option value="">Selecciona una receta…</option></select></div><div class="field"><label for="shoppingServings">Porciones necesarias</label><input id="shoppingServings" type="number" min="1" value="1"></div><div class="btn-row"><button class="btn btn-outline" id="recipeToShopping" type="button">Enviar ingredientes a compras</button></div><div id="shoppingFeedback" class="notice">Los artículos se agregarán a Lista de compras.</div></article>'}
 function routineLibraryPanel(){return `<article class="module-card"><h3>Biblioteca de ejercicios</h3><p>Organiza ejercicios por patrón, grupo muscular y equipo. Las instrucciones son recordatorios generales; adapta la ejecución a tu experiencia y a cualquier indicación profesional.</p><div class="form-grid"><div class="field"><label for="libExerciseName">Nombre</label><input id="libExerciseName" placeholder="Ej. Sentadilla goblet"></div><div class="field"><label for="libMuscle">Grupo / patrón</label><input id="libMuscle" placeholder="Ej. Cuádriceps · sentadilla"></div><div class="field"><label for="libEquipment">Equipo</label><input id="libEquipment" placeholder="Ej. Mancuerna"></div><div class="field full"><label for="libInstructions">Notas de ejecución</label><textarea id="libInstructions" placeholder="Puntos técnicos que quieras recordar…"></textarea></div></div><div class="btn-row"><button class="btn btn-outline" id="saveLibraryExercise" type="button">Guardar ejercicio</button></div><div id="exerciseLibraryList" class="list-stack">Cargando biblioteca…</div></article><article class="module-card"><h3>Constructor de rutina</h3><div class="form-grid"><div class="field full"><label for="routineName">Nombre de rutina</label><input id="routineName" placeholder="Ej. Tren inferior A"></div><div class="field"><label for="routineGoal">Objetivo</label><select id="routineGoal"><option>Fuerza</option><option>Hipertrofia</option><option>Resistencia</option><option>Movilidad</option><option>General</option></select></div><div class="field"><label for="routineFrequency">Días por semana</label><input id="routineFrequency" type="number" min="1" max="7" value="3"></div><div class="field full"><label for="routineExercise">Ejercicio</label><select id="routineExercise"><option value="">Selecciona de tu biblioteca…</option></select></div><div class="field"><label for="routineSets">Series</label><input id="routineSets" type="number" min="1" value="3"></div><div class="field"><label for="routineReps">Repeticiones / tiempo</label><input id="routineReps" placeholder="Ej. 8–12"></div><div class="field"><label for="routineRest">Descanso (seg)</label><input id="routineRest" type="number" min="0" value="90"></div><div class="field"><label for="routineLoad">Carga inicial (kg, opcional)</label><input id="routineLoad" type="number" min="0" step="any"></div></div><div class="btn-row"><button class="btn btn-outline" id="routineAddExercise" type="button">Añadir ejercicio</button></div><div id="routineDraftList" class="list-stack">Aún no agregas ejercicios.</div><div class="btn-row"><button class="btn btn-gold" id="saveStructuredRoutine" type="button">Guardar rutina completa</button></div><div id="savedRoutines" class="list-stack">Cargando rutinas…</div></article>`}
 async function initWeeklyMenu(){
- const all=await allRecords(),recipes=all.filter(r=>r.kind==="recetas"),libraryCandidates=buildSmartMealCandidates(SMART_MEALS),menuCandidates=[...recipes,...libraryCandidates];
+ const profileId=activeProfileId,isCurrentProfile=()=>profileId===activeProfileId;
+ const all=await allRecords(profileId);if(!isCurrentProfile())return;
+ const recipes=all.filter(r=>r.kind==="recetas"),libraryCandidates=buildSmartMealCandidates(SMART_MEALS),menuCandidates=[...recipes,...libraryCandidates];
  const options='<option value="">Selecciona una receta…</option>'+recipes.map(r=>'<option value="'+esc(r.id)+'">'+esc(r.data.name||"Receta")+'</option>').join("");
  ["#menuRecipe","#shoppingRecipe"].forEach(q=>{const el=$(q);if(el)el.innerHTML=options;});
  const date=$("#menuDate");
  if(date&&!date.value){const d=new Date(),offset=(d.getDay()+6)%7;d.setDate(d.getDate()-offset);date.value=localDateKey(d);}
  let lastAuditGaps=[],lastDraft=[],menuFilter="all",editingPlanId=null;
  const renderBoard=async()=>{
-  const boardRecords=await allRecords();
-  const weeklySummary=buildWeeklyFoodSummary({records:boardRecords,weekOf:date?.value,profileId:activeProfileId,now:new Date()});
+  const boardRecords=await allRecords(profileId);if(!isCurrentProfile())return;
+  const weeklySummary=buildWeeklyFoodSummary({records:boardRecords,weekOf:date?.value,profileId,now:new Date()});
   const rows=weeklySummary.plans;
   const dayOrder=["lunes","martes","miércoles","jueves","viernes","sábado","domingo"];
   rows.sort((a,b)=>{const da=dayOrder.indexOf(String(a.data.day||"").toLocaleLowerCase("es-MX")),db=dayOrder.indexOf(String(b.data.day||"").toLocaleLowerCase("es-MX"));return (da<0?99:da)-(db<0?99:db)||String(a.data.meal||"").localeCompare(String(b.data.meal||""));});
@@ -609,51 +611,51 @@ async function initWeeklyMenu(){
  };
  let weeklyShoppingSyncInProgress=false;
  const addShopping=async gaps=>{
-  if(weeklyShoppingSyncInProgress)return;
+  if(weeklyShoppingSyncInProgress||!isCurrentProfile())return;
   weeklyShoppingSyncInProgress=true;
-  const profileId=activeProfileId;
   try{
    const measured=gaps.rows||[],now=new Date().toISOString(),weekOf=date?.value||localDateKey(new Date()),originKey="weekly-menu:"+weekOf;
    const candidates=smartShoppingCandidates(gaps);
    const current=await allRecords(profileId);if(profileId!==activeProfileId)return;
    const reconciled=reconcileShoppingItems(current,candidates,originKey,profileId);
-   for(const update of reconciled.updates){if(profileId!==activeProfileId)return;await saveRecord({...update.record,data:update.data,updatedAt:now},profileId);}
-   for(const data of reconciled.additions){if(profileId!==activeProfileId)return;await saveRecord({id:crypto.randomUUID?crypto.randomUUID():String(Date.now()+Math.random()),kind:"listaCompras",profileId,data,createdAt:now,updatedAt:now,source:"weekly-menu"},profileId);}
+   for(const update of reconciled.updates){if(profileId!==activeProfileId)return;await saveRecord({...update.record,data:update.data,updatedAt:now},profileId);if(!isCurrentProfile())return;}
+   for(const data of reconciled.additions){if(profileId!==activeProfileId)return;await saveRecord({id:crypto.randomUUID?crypto.randomUUID():String(Date.now()+Math.random()),kind:"listaCompras",profileId,data,createdAt:now,updatedAt:now,source:"weekly-menu"},profileId);if(!isCurrentProfile())return;}
    const changed=reconciled.additions.length+reconciled.updates.length;
    toast(changed?"Lista de compras sincronizada: "+reconciled.additions.length+" nuevos y "+reconciled.updates.length+" cantidades actualizadas. "+reconciled.preserved.length+" ya comprados/no disponibles se conservaron.":measured.length?"La lista ya estaba sincronizada; no se duplicaron artículos.":"No hay faltantes medibles; revisa las equivalencias pendientes.");
   }finally{weeklyShoppingSyncInProgress=false;}
  };
  const audit=async()=>{
-  const rows=await allRecords();
-  lastAuditGaps=buildSmartShoppingList({records:rows,profileId:activeProfileId,weekOf:date?.value||null,now:new Date()});
+  const rows=await allRecords(profileId);if(!isCurrentProfile())return;
+  lastAuditGaps=buildSmartShoppingList({records:rows,profileId,weekOf:date?.value||null,now:new Date()});
   showGaps(lastAuditGaps,$("#weeklyShoppingGaps"));
    const btn=$("#createShoppingFromAudit");if(btn)btn.disabled=!lastAuditGaps.rows.length;
  };
  $("#auditWeeklyMenu")?.addEventListener("click",audit);
  $("#createShoppingFromAudit")?.addEventListener("click",()=>addShopping(lastAuditGaps));
- const saved=await getPref("weeklyMenuPreferences")||{};
+ const saved=await getPref("weeklyMenuPreferences",profileId)||{};if(!isCurrentProfile())return;
  if($("#smartWeekServings"))$("#smartWeekServings").value=saved.servings||1;
  if($("#smartWeekBudget")&&saved.budget!=null)$("#smartWeekBudget").value=saved.budget;
  if($("#smartWeekPattern"))$("#smartWeekPattern").value=saved.foodPattern||"";
  if($("#smartWeekAvoid"))$("#smartWeekAvoid").value=saved.avoidIngredients||"";
  const generate=async()=>{
+  if(!isCurrentProfile())return;
   const servings=Math.max(1,Math.min(30,Number($("#smartWeekServings")?.value)||1));
   const budgetText=$("#smartWeekBudget")?.value||"",budget=budgetText===""?null:Number(budgetText);
   if(budget!==null&&(!Number.isFinite(budget)||budget<0||budget>50000)){toast("El presupuesto debe estar entre $0 y $50,000 MXN.");return;}
   const days=[...document.querySelectorAll("[data-week-day]:checked")].map(x=>x.value),meals=[...document.querySelectorAll("[data-week-meal]:checked")].map(x=>x.value);
   if(!days.length||!meals.length){toast("Selecciona al menos un día y un tiempo de comida.");return;}
-  const foodPattern=assessment.foodPattern&&assessment.foodPattern!=="unknown"?assessment.foodPattern:($("#smartWeekPattern")?.value||""),avoid=$("#smartWeekAvoid")?.value||"";
-  await setPref("weeklyMenuPreferences",{servings,budget,foodPattern,avoidIngredients:avoid});
-  const current=await allRecords(),stock=current.filter(r=>r.kind==="inventario"),equivalences=current.filter(r=>r.kind==="equivalenciasAlimentos"&&r.data?.confirmed===true);
-  const config=await getPref("personalizationConfig")||{},assessment=config.confirmed===true?config.evaluation?.hardConstraints||{}:{},storedTargets=await getPref("nutritionTargets")||{},targetsUsable=isNutritionTargetUsable(storedTargets,{profileId:activeProfileId,personalizationConfig:config}),targets=targetsUsable?storedTargets:{},confirmed=targetsUsable&&targets.source==="confirmed-assessment",targetsPerMeal={};
+  const responses=await getPref("assessmentResponses",profileId);if(!isCurrentProfile())return;const foodPattern=responses?.foodPattern&&responses.foodPattern!=="unknown"?responses.foodPattern:($("#smartWeekPattern")?.value||""),avoid=$("#smartWeekAvoid")?.value||"";
+  if(!isCurrentProfile())return;await setPref("weeklyMenuPreferences",{servings,budget,foodPattern,avoidIngredients:avoid},profileId);if(!isCurrentProfile())return;
+  const current=await allRecords(profileId);if(!isCurrentProfile())return;const stock=current.filter(r=>r.kind==="inventario"),equivalences=current.filter(r=>r.kind==="equivalenciasAlimentos"&&r.data?.confirmed===true);
+  const config=await getPref("personalizationConfig",profileId)||{};if(!isCurrentProfile())return;const hardConstraints=config.confirmed===true?config.evaluation?.hardConstraints||{}:{},storedTargets=await getPref("nutritionTargets",profileId)||{};if(!isCurrentProfile())return;const targetsUsable=isNutritionTargetUsable(storedTargets,{profileId,personalizationConfig:config}),targets=targetsUsable?storedTargets:{},confirmed=targetsUsable&&targets.source==="confirmed-assessment",targetsPerMeal={};
   if(confirmed)for(const meal of meals)targetsPerMeal[meal]=Object.fromEntries(["calories","protein","carbs","fat"].map(key=>{const value=targets[key];return [key,value!==null&&value!==undefined&&value!==""&&Number.isFinite(Number(value))?Number(value)/meals.length:null];}));
-  const result=generateWeeklyMenu({recipes:menuCandidates,inventory:stock,days,mealTypes:meals,servings,budgetPerDay:budget===null?null:budget/7,targetsPerMeal,equivalences,preferences:{avoidIngredients:avoid.split(",").map(x=>x.trim()).filter(Boolean),foodPattern,allergies:assessment.allergies||[],intolerances:assessment.intolerances||[],dislikedFoods:assessment.dislikedFoods||[],maxCookingMinutes:assessment.maxCookingMinutes}});
+  const result=generateWeeklyMenu({recipes:menuCandidates,inventory:stock,days,mealTypes:meals,servings,budgetPerDay:budget===null?null:budget/7,targetsPerMeal,equivalences,preferences:{avoidIngredients:avoid.split(",").map(x=>x.trim()).filter(Boolean),foodPattern,allergies:hardConstraints.allergies||[],intolerances:hardConstraints.intolerances||[],dislikedFoods:hardConstraints.dislikedFoods||[],maxCookingMinutes:hardConstraints.maxCookingMinutes}});
   lastDraft=result.draft;
   const context=$("#smartWeeklyContext");if(context)context.textContent=confirmed?"Objetivos nutricionales confirmados aplicados.":"No hay metas confirmadas; se priorizan inventario, preferencias y presupuesto.";
   const host=$("#smartWeeklyDraft");
   if(host)host.innerHTML=lastDraft.length?lastDraft.map(x=>'<div class="list-item"><div><b>'+esc(x.day)+' · '+esc(x.meal)+' — '+esc(x.dish)+'</b><small>'+(x.source==="niumi-library"?"Sugerencia de biblioteca NIÚMI":"Receta personal")+' · '+x.servings+' porciones · inventario medible '+x.inventoryCoverage+'% · '+(x.estimatedCost===null?"costo sin datos":"≈ $"+x.estimatedCost.toFixed(2)+" MXN")+(x.quantityVerificationNeeded?" · cantidades por verificar":"")+'</small><small>'+(x.nutritionPerServing.calories===null?"Energía sin datos":Math.round(x.nutritionPerServing.calories)+" kcal")+' · P '+(x.nutritionPerServing.protein===null?"—":x.nutritionPerServing.protein.toFixed(1)+" g")+' · C '+(x.nutritionPerServing.carbs===null?"—":x.nutritionPerServing.carbs.toFixed(1)+" g")+' · G '+(x.nutritionPerServing.fat===null?"—":x.nutritionPerServing.fat.toFixed(1)+" g")+'</small><details class="menu-recipe-details"><summary>Ver ingredientes y preparación</summary><ul>'+(x.recipeDetails?.ingredients||[]).map(i=>'<li>'+esc(i.name)+' — '+esc(i.quantityLabel)+(i.verified?'':' <em>(por verificar)</em>')+'</li>').join("")+'</ul><p><b>Preparación:</b> '+esc(x.recipeDetails?.steps||"Instrucciones pendientes de completar.")+'</p><small>'+(x.recipeDetails?.prepMinutes?x.recipeDetails.prepMinutes+" min · ":"")+"Valores nutricionales estimados por porción."+'</small></details></div></div>').join(""):'<div class="empty-inline">No hay recetas guardadas con ingredientes. Completa tu biblioteca de recetas para generar el menú.</div>';
-  const preview=lastDraft.map((x,i)=>({id:"draft-"+i,kind:"plansemanal",profileId:activeProfileId,data:{day:x.day,meal:x.meal,dish:x.dish,recipeId:x.recipeId,servings:x.servings,recipeSnapshot:x.recipeSnapshot||null}}));
-  const gaps=buildSmartShoppingList({records:current,plans:preview,recipes:menuCandidates,profileId:activeProfileId,now:new Date()});showGaps(gaps,$("#smartWeeklyGaps"));
+  const preview=lastDraft.map((x,i)=>({id:"draft-"+i,kind:"plansemanal",profileId,data:{day:x.day,meal:x.meal,dish:x.dish,recipeId:x.recipeId,servings:x.servings,recipeSnapshot:x.recipeSnapshot||null}}));
+  const gaps=buildSmartShoppingList({records:current,plans:preview,recipes:menuCandidates,profileId,now:new Date()});showGaps(gaps,$("#smartWeeklyGaps"));
   if($("#saveSmartWeekDraft"))$("#saveSmartWeekDraft").disabled=!lastDraft.length;
   if($("#smartWeekShopping"))$("#smartWeekShopping").disabled=!gaps.rows.length;
   if(context&&result.estimatedTotalCost!==null)context.textContent+=" · Costo estimado total: $"+result.estimatedTotalCost.toFixed(2)+" MXN.";
@@ -663,20 +665,20 @@ async function initWeeklyMenu(){
  $("#saveSmartWeekDraft")?.addEventListener("click",async()=>{
   if(savingSmartDraft)return;savingSmartDraft=true;const saveButton=$("#saveSmartWeekDraft");if(saveButton)saveButton.disabled=true;
   try{
-  if(!lastDraft.length)return;const week=date?.value||localDateKey(new Date()),now=new Date().toISOString(),current=await allRecords();
-  const candidates=lastDraft.map(item=>({kind:"plansemanal",profileId:activeProfileId,data:{day:item.day,meal:item.meal,dish:item.dish,recipeId:item.recipeId,recipeSnapshot:item.recipeSnapshot||null,nutritionSnapshot:buildPlannedNutritionSnapshot({data:item.recipeSnapshot||{}},item.servings),servings:item.servings,weekOf:week,plannedBy:"smart-weekly-menu",estimatedCost:item.estimatedCost}}));
-  const filtered=filterDuplicateWeeklyPlans(current,candidates,activeProfileId);
-  for(const candidate of filtered.accepted)await saveRecord({id:crypto.randomUUID?crypto.randomUUID():String(Date.now()+Math.random()),...candidate,createdAt:now,updatedAt:now,source:"local"});
-  await renderBoard();loadHistory("plansemanal");
+  if(!isCurrentProfile())return;if(!lastDraft.length)return;const week=date?.value||localDateKey(new Date()),now=new Date().toISOString(),current=await allRecords(profileId);if(!isCurrentProfile())return;
+  const candidates=lastDraft.map(item=>({kind:"plansemanal",profileId,data:{day:item.day,meal:item.meal,dish:item.dish,recipeId:item.recipeId,recipeSnapshot:item.recipeSnapshot||null,nutritionSnapshot:buildPlannedNutritionSnapshot({data:item.recipeSnapshot||{}},item.servings),servings:item.servings,weekOf:week,plannedBy:"smart-weekly-menu",estimatedCost:item.estimatedCost}}));
+  const filtered=filterDuplicateWeeklyPlans(current,candidates,profileId);
+  for(const candidate of filtered.accepted){if(!isCurrentProfile())return;await saveRecord({id:crypto.randomUUID?crypto.randomUUID():String(Date.now()+Math.random()),...candidate,createdAt:now,updatedAt:now,source:"local"},profileId);if(!isCurrentProfile())return;}
+  await renderBoard();if(!isCurrentProfile())return;loadHistory("plansemanal");
   toast(filtered.accepted.length?("Se guardaron "+filtered.accepted.length+" comidas nuevas"+(filtered.duplicates.length?"; se omitieron "+filtered.duplicates.length+" duplicadas.":"." )+" El inventario permanece intacto."):"Este borrador ya estaba en el menú; no se crearon comidas duplicadas.");
   }finally{savingSmartDraft=false;if(saveButton)saveButton.disabled=!lastDraft.length;}
  });
  $("#smartWeekShopping")?.addEventListener("click",async()=>{
-  const current=await allRecords(),gaps=buildSmartShoppingList({records:current,plans:lastDraft.map((x,i)=>({id:"draft-"+i,kind:"plansemanal",profileId:activeProfileId,data:{day:x.day,meal:x.meal,dish:x.dish,recipeId:x.recipeId,servings:x.servings,recipeSnapshot:x.recipeSnapshot||null}})),recipes,profileId:activeProfileId,now:new Date()});
+  if(!isCurrentProfile())return;const current=await allRecords(profileId);if(!isCurrentProfile())return;const gaps=buildSmartShoppingList({records:current,plans:lastDraft.map((x,i)=>({id:"draft-"+i,kind:"plansemanal",profileId,data:{day:x.day,meal:x.meal,dish:x.dish,recipeId:x.recipeId,servings:x.servings,recipeSnapshot:x.recipeSnapshot||null}})),recipes,profileId,now:new Date()});
   await addShopping(gaps);
  });
  $("#buildEmergencyWeekly")?.addEventListener("click",async()=>{
-  const current=await allRecords(),count=Math.max(1,Math.min(30,Number($("#emergencyWeekServings")?.value)||1)),equivalences=current.filter(r=>r.kind==="equivalenciasAlimentos"&&r.data?.confirmed===true);
+  if(!isCurrentProfile())return;const current=await allRecords(profileId);if(!isCurrentProfile())return;const count=Math.max(1,Math.min(30,Number($("#emergencyWeekServings")?.value)||1)),equivalences=current.filter(r=>r.kind==="equivalenciasAlimentos"&&r.data?.confirmed===true);
   const choices=buildEmergencyWeeklyMeals({recipes,inventory:current.filter(r=>r.kind==="inventario"),servings:count,equivalences}),host=$("#emergencyWeeklyResults");
   if(host)host.innerHTML=choices.length?choices.map(x=>'<div class="list-item"><div><b>'+esc(x.name)+'</b><small>'+x.servings+' porciones · '+x.ingredients.map(i=>esc(i.name)+" "+Math.ceil(i.requiredGrams)+" g").join(" · ")+'</small></div></div>').join(""):'<div class="empty-inline">No hay recetas que puedan prepararse con cantidades verificadas. Revisa equivalencias y existencias.</div>';
  });
@@ -687,11 +689,11 @@ async function initWeeklyMenu(){
   if(!recipe){toast("Selecciona una receta guardada.");return;}
   addingManualPlan=true;const addButton=$("#menuAdd");if(addButton)addButton.disabled=true;
   try{
-   const now=new Date().toISOString(),current=await allRecords(),candidate={kind:"plansemanal",profileId:activeProfileId,data:{day:$("#menuDay").value,meal:$("#menuMeal").value,dish:recipe.data.name,recipeId:recipe.id,recipeSnapshot:{...recipe.data},nutritionSnapshot:buildPlannedNutritionSnapshot(recipe,servings),servings,weekOf:date?.value||localDateKey(new Date())}};
-   const filtered=filterDuplicateWeeklyPlans(current,[candidate],activeProfileId);
+   const now=new Date().toISOString(),current=await allRecords(profileId);if(!isCurrentProfile())return;const candidate={kind:"plansemanal",profileId,data:{day:$("#menuDay").value,meal:$("#menuMeal").value,dish:recipe.data.name,recipeId:recipe.id,recipeSnapshot:{...recipe.data},nutritionSnapshot:buildPlannedNutritionSnapshot(recipe,servings),servings,weekOf:date?.value||localDateKey(new Date())}};
+   const filtered=filterDuplicateWeeklyPlans(current,[candidate],profileId);
    if(!filtered.accepted.length){toast("Esta receta ya está agregada en ese día y comida de la semana.");return;}
-   await saveRecord({id:crypto.randomUUID?crypto.randomUUID():String(Date.now()),...candidate,createdAt:now,updatedAt:now,source:"local"});
-   await renderBoard();loadHistory("plansemanal");toast("Comida agregada al menú.");
+   if(!isCurrentProfile())return;await saveRecord({id:crypto.randomUUID?crypto.randomUUID():String(Date.now()),...candidate,createdAt:now,updatedAt:now,source:"local"},profileId);if(!isCurrentProfile())return;
+   await renderBoard();if(!isCurrentProfile())return;loadHistory("plansemanal");toast("Comida agregada al menú.");
   }finally{addingManualPlan=false;if(addButton)addButton.disabled=false;}
  });
  $("#weeklyMenuBoard")?.parentElement?.addEventListener("click",e=>{const filter=e.target.closest("[data-menu-filter]");if(filter){menuFilter=filter.dataset.menuFilter||"all";renderBoard();}});
@@ -707,7 +709,7 @@ async function initWeeklyMenu(){
    if(savingPlanEdits.has(planId))return;
    savingPlanEdits.add(planId);saveEdit.disabled=true;
    try{
-    const current=await allRecords(),plan=current.find(r=>r.id===planId&&r.kind==="plansemanal");
+    if(!isCurrentProfile())return;const current=await allRecords(profileId);if(!isCurrentProfile())return;const plan=current.find(r=>r.id===planId&&r.kind==="plansemanal");
     if(!plan){toast("La comida planeada ya no está disponible.");editingPlanId=null;await renderBoard();return;}
     if(findPlannedMealConsumption(current,planId)){toast("Esta comida ya tiene un registro real de consumo y no puede editarse.");editingPlanId=null;await renderBoard();return;}
     const recipe=current.find(r=>r.id===plan.data?.recipeId&&r.kind==="recetas");
@@ -717,10 +719,10 @@ async function initWeeklyMenu(){
      servings:$("#weeklyMenuBoard [data-menu-edit-servings]")?.value
     },recipe);
     if(!updated){toast("Revisa el día, tipo de comida y porciones (1–30).");return;}
-    const collision=filterDuplicateWeeklyPlans(current.filter(r=>r.id!==planId),[updated],activeProfileId);
+    const collision=filterDuplicateWeeklyPlans(current.filter(r=>r.id!==planId),[updated],profileId);
     if(!collision.accepted.length){toast("Ya existe esa misma receta en el día y comida seleccionados.");return;}
-    await saveRecord({...updated,updatedAt:new Date().toISOString()});
-    editingPlanId=null;toast("Comida planeada actualizada. Se conservaron sus datos originales.");await renderBoard();loadHistory("plansemanal");
+    if(!isCurrentProfile())return;await saveRecord({...updated,profileId,updatedAt:new Date().toISOString()},profileId);if(!isCurrentProfile())return;
+    editingPlanId=null;toast("Comida planeada actualizada. Se conservaron sus datos originales.");await renderBoard();if(!isCurrentProfile())return;loadHistory("plansemanal");
    }catch(error){console.error("NIÚMI: no se pudo editar la comida planeada",error);toast("No se pudieron guardar los cambios.");}
    finally{savingPlanEdits.delete(planId);}
    return;
@@ -730,13 +732,13 @@ async function initWeeklyMenu(){
    const planId=completeButton.dataset.menuComplete;if(completingPlans.has(planId))return;
    completingPlans.add(planId);completeButton.disabled=true;
    try{
-    const current=await allRecords(),plan=current.find(r=>r.id===planId&&r.kind==="plansemanal");
+    if(!isCurrentProfile())return;const current=await allRecords(profileId);if(!isCurrentProfile())return;const plan=current.find(r=>r.id===planId&&r.kind==="plansemanal");
     if(!plan){toast("La comida planeada ya no está disponible.");await renderBoard();return;}
     const planned=plan.data||{};
     const existingConsumption=findPlannedMealConsumption(current,planId);
     if(existingConsumption){
-     if(!planned.nutritionRecordId||!planned.completedAt)await saveRecord({...plan,data:{...planned,completedAt:existingConsumption.createdAt||new Date().toISOString(),nutritionRecordId:existingConsumption.id,status:"completed"},updatedAt:new Date().toISOString()});
-     toast("El consumo ya existía; se recuperó el vínculo sin duplicarlo.");await renderBoard();loadHistory("nutricion");loadHistory("plansemanal");refreshDashboard();return;
+     if(!planned.nutritionRecordId||!planned.completedAt){if(!isCurrentProfile())return;await saveRecord({...plan,profileId,data:{...planned,completedAt:existingConsumption.createdAt||new Date().toISOString(),nutritionRecordId:existingConsumption.id,status:"completed"},updatedAt:new Date().toISOString()},profileId);if(!isCurrentProfile())return;}
+     toast("El consumo ya existía; se recuperó el vínculo sin duplicarlo.");await renderBoard();if(!isCurrentProfile())return;loadHistory("nutricion");loadHistory("plansemanal");refreshDashboard();return;
     }
     // Legacy completion flags are not proof of consumption. If no linked nutrition record exists, allow the user to register it now.
     const servings=Math.max(1,Number(planned.servings)||1),recipe=current.find(r=>r.id===planned.recipeId&&r.kind==="recetas"),snapshot=planned.nutritionSnapshot||null,recipeData=planned.recipeSnapshot||recipe?.data||null;
@@ -752,36 +754,35 @@ async function initWeeklyMenu(){
     }
     const timestamp=new Date().toISOString(),nutritionId="planned-meal:"+planId;
     nutrition.plannedMealId=planId;
-    await saveRecord({id:nutritionId,kind:"nutricion",profileId:activeProfileId,data:nutrition,createdAt:timestamp,updatedAt:timestamp,source:"planned-meal"});
-    await saveRecord({...plan,data:{...planned,completedAt:timestamp,nutritionRecordId:nutritionId,status:"completed"},updatedAt:timestamp,source:plan.source||"local"});
-    toast("Consumo registrado desde el menú semanal.");await renderBoard();loadHistory("nutricion");loadHistory("plansemanal");refreshDashboard();
+    if(!isCurrentProfile())return;await saveRecord({id:nutritionId,kind:"nutricion",profileId,data:nutrition,createdAt:timestamp,updatedAt:timestamp,source:"planned-meal"},profileId);if(!isCurrentProfile())return;
+    await saveRecord({...plan,profileId,data:{...planned,completedAt:timestamp,nutritionRecordId:nutritionId,status:"completed"},updatedAt:timestamp,source:plan.source||"local"},profileId);if(!isCurrentProfile())return;
+    toast("Consumo registrado desde el menú semanal.");await renderBoard();if(!isCurrentProfile())return;loadHistory("nutricion");loadHistory("plansemanal");refreshDashboard();
    }catch(error){console.error("NIÚMI: no se pudo registrar la comida planeada",error);toast("No se pudo registrar. La comida sigue pendiente.");}
    finally{completingPlans.delete(planId);}
    return;
   }
   const removeButton=e.target.closest("[data-menu-delete]");
-  if(removeButton){await deleteRecord(removeButton.dataset.menuDelete,"plansemanal");await renderBoard();}
+  if(removeButton){if(!isCurrentProfile())return;await deleteRecord(removeButton.dataset.menuDelete,"plansemanal",profileId);if(!isCurrentProfile())return;await renderBoard();}
  });
  let recipeShoppingSyncInProgress=false;
  $("#recipeToShopping")?.addEventListener("click",async()=>{
-  if(recipeShoppingSyncInProgress)return;
+  if(recipeShoppingSyncInProgress||!isCurrentProfile())return;
   recipeShoppingSyncInProgress=true;
   const button=$("#recipeToShopping");if(button)button.disabled=true;
-  const profileId=activeProfileId;
   try{
-   const recipe=recipes.find(r=>r.id===$("#shoppingRecipe")?.value),servings=Math.max(1,Number($("#shoppingServings")?.value)||1);
+   if(!isCurrentProfile())return;const recipe=recipes.find(r=>r.id===$("#shoppingRecipe")?.value),servings=Math.max(1,Number($("#shoppingServings")?.value)||1);
    if(!recipe||String(recipe.profileId||"owner")!==String(profileId)||!Array.isArray(recipe.data.ingredients)||!recipe.data.ingredients.length){toast("Selecciona una receta con ingredientes guardados de este perfil.");return;}
    const factor=servings/(Number(recipe.data.servings)||1),now=new Date().toISOString(),originKey="recipe:"+recipe.id,records=await allRecords(profileId);if(profileId!==activeProfileId)return;
    const equivalences=records.filter(row=>row.kind==="equivalenciasAlimentos"&&row.data?.confirmed===true);
    const candidates=recipe.data.ingredients.map(ing=>{const resolved=resolveRecipeIngredientGrams(ing,equivalences),grams=resolved.ok?resolved.grams*factor:null;return {item:ing.name,category:"Otro",quantity:grams!==null?Number(grams.toFixed(2))+" g":"Cantidad por definir",status:"Pendiente",priority:"Media",fromRecipe:recipe.data.name,...(resolved.ok&&resolved.method==="user-confirmed"?{equivalenceId:resolved.equivalenceId,quantityResolution:"equivalencia confirmada"}:{})};});
    const reconciled=reconcileShoppingItems(records,candidates,originKey,profileId);
-   for(const update of reconciled.updates){if(profileId!==activeProfileId)return;await saveRecord({...update.record,data:update.data,updatedAt:now},profileId);}
-   for(const data of reconciled.additions){if(profileId!==activeProfileId)return;await saveRecord({id:crypto.randomUUID?crypto.randomUUID():String(Date.now()+Math.random()),kind:"listaCompras",profileId,data,createdAt:now,updatedAt:now,source:"recipe-to-shopping"},profileId);}
-   $("#shoppingFeedback").textContent="Lista de "+recipe.data.name+": "+reconciled.additions.length+" ingredientes nuevos, "+reconciled.updates.length+" cantidades actualizadas y "+reconciled.preserved.length+" artículos comprados/no disponibles protegidos.";toast("Lista de compras sincronizada.");
+   for(const update of reconciled.updates){if(!isCurrentProfile())return;await saveRecord({...update.record,data:update.data,updatedAt:now},profileId);if(!isCurrentProfile())return;}
+   for(const data of reconciled.additions){if(profileId!==activeProfileId)return;await saveRecord({id:crypto.randomUUID?crypto.randomUUID():String(Date.now()+Math.random()),kind:"listaCompras",profileId,data,createdAt:now,updatedAt:now,source:"recipe-to-shopping"},profileId);if(!isCurrentProfile())return;}
+   if(!isCurrentProfile())return;$("#shoppingFeedback").textContent="Lista de "+recipe.data.name+": "+reconciled.additions.length+" ingredientes nuevos, "+reconciled.updates.length+" cantidades actualizadas y "+reconciled.preserved.length+" artículos comprados/no disponibles protegidos.";toast("Lista de compras sincronizada.");
   }catch(error){console.error("NIÚMI: no se pudo sincronizar la lista desde la receta",error);toast("No se pudo sincronizar la lista. Tus registros anteriores se conservaron.");}
   finally{recipeShoppingSyncInProgress=false;if(button)button.disabled=false;}
  });
- await renderBoard();
+ await renderBoard();if(!isCurrentProfile())return;
  await refreshFoodFlowSummary("weekly");
 }
 let routineDraft=[];
