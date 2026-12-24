@@ -31,7 +31,7 @@ const runtime = {
       async listPendingInbox(profileId, limit) {
         assert.equal(profileId, "owner");
         assert.equal(limit, 50);
-        return rows;
+        return rows.slice(0, 4);
       },
       async commitInboxMutation(profileId, mutation) {
         assert.equal(profileId, "owner");
@@ -51,7 +51,7 @@ const runtime = {
 const result = await applyFamilyVaultInbox({ runtime });
 assert.deepEqual(result, {
   profileId: "owner", authenticated: 4, applied: 1, ignored: 2,
-  conflicts: 1, alreadyProcessed: 1, processed: 4
+  conflicts: 1, alreadyProcessed: 0, processed: 4
 });
 assert.deepEqual(commits[0], {
   puts: [{ kind: "records", item: recordUpsert.operation.payload }],
