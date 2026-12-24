@@ -259,21 +259,21 @@ try {
   await ok(setDoc(doc(owner, headPath), head({ manifestFingerprint: FP.g1Grow })));
   await ok(setDoc(doc(owner, opPath("vault-owner", "paty")),
     v2(EPOCH_1, { profileId: "paty", packet: { profileId: "paty" } })));
-  await ok(setDoc(doc(owner, manifestPath(FP.shrink)), manifest({ profileIds: ["owner"] })));
+  await denied(setDoc(doc(owner, manifestPath(FP.shrink)), manifest({ profileIds: ["owner"] })));
   await denied(setDoc(doc(owner, headPath), head({ manifestFingerprint: FP.shrink })));
-  await ok(setDoc(doc(owner, manifestPath(FP.substitute)),
+  await denied(setDoc(doc(owner, manifestPath(FP.substitute)),
     manifest({ profileIds: ["owner", "otro"] })));
   await denied(setDoc(doc(owner, headPath), head({ manifestFingerprint: FP.substitute })));
   // Growth must keep epoch identity immutable and strictly gain profiles,
   // mirroring assertFamilyVaultEpochTransition in #238.
-  await ok(setDoc(doc(owner, manifestPath(FP.growRestore)),
+  await denied(setDoc(doc(owner, manifestPath(FP.growRestore)),
     manifest({ profileIds: ["owner", "otro", "paty"], restoreFingerprint: hex("9") })));
   await denied(setDoc(doc(owner, headPath), head({ manifestFingerprint: FP.growRestore })));
-  await ok(setDoc(doc(owner, manifestPath(FP.growCreated)),
+  await denied(setDoc(doc(owner, manifestPath(FP.growCreated)),
     manifest({ profileIds: ["owner", "otro", "paty"],
       createdAt: "2026-12-24T12:00:00.000Z" })));
   await denied(setDoc(doc(owner, headPath), head({ manifestFingerprint: FP.growCreated })));
-  await ok(setDoc(doc(owner, manifestPath(FP.growNoop)),
+  await denied(setDoc(doc(owner, manifestPath(FP.growNoop)),
     manifest({ profileIds: ["owner", "paty"] })));
   await denied(setDoc(doc(owner, headPath), head({ manifestFingerprint: FP.growNoop })));
 
@@ -295,7 +295,7 @@ try {
     head({ epochId: EPOCH_3, epochSequence: 4, previousEpochId: EPOCH_2,
       manifestFingerprint: FP.skip })));
   // Fork: right sequence, wrong predecessor.
-  await ok(setDoc(doc(owner, manifestPath(FP.fork)),
+  await denied(setDoc(doc(owner, manifestPath(FP.fork)),
     manifest({ epochId: EPOCH_3, epochSequence: 3, previousEpochId: EPOCH_1 })));
   await denied(setDoc(doc(owner, headPath),
     head({ epochId: EPOCH_3, epochSequence: 3, previousEpochId: EPOCH_1,
