@@ -163,6 +163,19 @@ assert.deepEqual(predecessors.documents.map(item => item.fingerprint).sort(), [f
   "profile growth may legitimately retain multiple immutable manifests for one epoch identity");
 assert.equal(predecessors.documents.every(item => item.manifest.epochId === genesis.epochId), true);
 assert.equal(predecessors.nextCursor, null);
+const firstManifestPage = await adapter.readEpochManifestsByEpochId(genesis.epochId, null, 1);
+assert.equal(firstManifestPage.documents.length, 1);
+assert.equal(typeof firstManifestPage.nextCursor, "string",
+  "manifest history must expose a continuation cursor when a page is full");
+const secondManifestPage = await adapter.readEpochManifestsByEpochId(
+  genesis.epochId, firstManifestPage.nextCursor, 1
+);
+assert.equal(secondManifestPage.documents.length, 1);
+assert.equal(secondManifestPage.nextCursor, null);
+assert.notEqual(firstManifestPage.documents[0].fingerprint, secondManifestPage.documents[0].fingerprint);
+await assert.rejects(() => adapter.readEpochManifestsByEpochId(
+  "f".repeat(64), firstManifestPage.nextCursor, 1
+), /incompatible/);
 assert.deepEqual((await adapter.readEpochManifestsByEpochId("f".repeat(64))).documents, []);
 await assert.rejects(() => adapter.readEpochManifestsByEpochId("invalid"), /Identidad de época/);
 const fork = remoteManifest({
