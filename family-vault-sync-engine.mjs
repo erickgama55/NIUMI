@@ -43,7 +43,8 @@ export async function syncFamilyVaultOnce({profileId,local,remote,limit=50,epoch
   if(page.documents.length===0)break;
   if(typeof page.nextCursor!=="string"||page.nextCursor===remoteCursor)throw new Error("La página remota no avanzó su cursor; se detuvo el escaneo.");
   const rows=[];
-  for(const document of page.documents)rows.push(await validateFamilyVaultRemoteEnvelope(document?.documentId,document?.data,profileId));
+  for(const document of page.documents)rows.push(await validateFamilyVaultRemoteEnvelope(document?.documentId,document?.data,profileId,
+    epoch===undefined?{}:{expectedEpoch:epoch}));
   await local.acceptInboxAndCursor(profileId,rows,page.nextCursor,expectedCursor??null);
   expectedCursor=page.nextCursor;lastDurableCursor=page.nextCursor;
   downloaded+=rows.length;remoteCursor=page.nextCursor;
