@@ -365,12 +365,20 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
         if(seen.get(entry.store).has(entry.row.id)) throw new Error("La rotación contiene identificadores duplicados.");
         seen.get(entry.store).add(entry.row.id);
       }
+      for(const storeName of storeNames) {
+        const expectedIds=new Set(expectedRows[storeName].map(row=>row?.id));
+        if(expectedIds.size!==expectedRows[storeName].length||seen.get(storeName).size!==expectedIds.size||
+           [...expectedIds].some(id=>!seen.get(storeName).has(id))) {
+          throw new Error("La rotación no contiene una sustitución exacta de todas las filas.");
+        }
+      }
       const tx=db.transaction([...storeNames,"vaultMeta"],"readwrite"),done=transactionDone(tx);
       try {
-        for(const storeName of storeNames) {
-          const store=tx.objectStore(storeName);
-          const current=await requestValue(store.getAll());
-          if(stable(current)!==stable(expectedRows[storeName])) {
+        const currentRows=await Promise.all(storeNames.map(storeName=>
+          requestValue(tx.objectStore(storeName).getAll())));
+        for(let index=0;index<storeNames.length;index++) {
+          const storeName=storeNames[index];
+          if(stable(currentRows[index])!==stable(expectedRows[storeName])) {
             throw new Error("La bóveda cambió durante la rotación; se canceló sin reemplazar datos.");
           }
         }
