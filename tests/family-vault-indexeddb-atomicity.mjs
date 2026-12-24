@@ -369,7 +369,12 @@ const nextDescriptor={application:"NIUMI-VAULT",version:1,cipher:"AES-256-GCM",c
   tx.objectStore("profileVaultOutbox").put({id:"rotation-old-outbox",encrypted:true,envelope:{ciphertext:"old"}});
   await transactionDone(tx);
 }
-await assert.rejects(()=>adapter.applyVaultRotation({descriptor:nextDescriptor,puts:[
+const rotationSnapshot={
+  profileVaultRecords:[{id:"rotation-old-record",encrypted:true,envelope:{ciphertext:"old"},token:"rotation-collision"}],
+  profileVaultPreferences:[{id:"rotation-old-pref",encrypted:true,envelope:{ciphertext:"old"}}],
+  profileVaultOutbox:[{id:"rotation-old-outbox",encrypted:true,envelope:{ciphertext:"old"}}]
+};
+await assert.rejects(()=>adapter.applyVaultRotation({descriptor:nextDescriptor,expected:rotationSnapshot,puts:[
   {store:"profileVaultRecords",row:{id:"rotation-new-record",encrypted:true,envelope:{ciphertext:"new"},token:"rotation-collision"}},
   {store:"profileVaultRecords",row:{id:"rotation-duplicate-record",encrypted:true,envelope:{ciphertext:"new-duplicate"},token:"rotation-collision"}},
   {store:"profileVaultPreferences",row:{id:"rotation-new-pref",encrypted:true,envelope:{ciphertext:"new"}}},
