@@ -323,7 +323,7 @@ remoteDocs.set("current", savedHead);
 // A tampered historical authenticator must stop before transport as well.
 const savedManifestDocument = structuredClone(remoteDocs.get(localFingerprint));
 const tamperedManifestDocument = structuredClone(savedManifestDocument);
-tamperedManifestDocument.manifest.authenticator = "0".repeat(64);
+tamperedManifestDocument.authenticator = "0".repeat(64);
 remoteDocs.set(localFingerprint, tamperedManifestDocument);
 const inboxBeforeBadMac = runtime.db.stores.get("profileVaultInbox").size;
 await assert.rejects(() => coordinator.syncOnce(), /huella|autenticar|manifiesto/i);
