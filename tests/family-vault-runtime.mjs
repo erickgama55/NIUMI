@@ -639,7 +639,9 @@ assert.equal((await restoreTarget.metaAdapter.readMeta("familyVaultRestore")).st
 // every profile data key, and atomically replaces the descriptor/device unlock.
 db.stores.get("vaultMeta").set("descriptor",{id:"descriptor",value:family.vault});
 db.stores.get("vaultMeta").set("deviceUnlock",{id:"deviceUnlock",value:{stale:true}});
+const oldRepositoryEnvelopes=[...db.stores.get("profileVaultRecords").values()].map(row=>structuredClone(row));
 const rotatedFamily=await rotateVaultDataEncryptionKey(family.vault,"family-runtime-test-long-passphrase");
+assert.notEqual(rotatedFamily.key,family.key,"A DEK rotation must produce a distinct WebCrypto key object.");
 const rotationResult=await runtime.rotateDataEncryptionKey({
   newFamilyVaultKey:rotatedFamily.key,newVaultDescriptor:rotatedFamily.vault
 });
