@@ -98,11 +98,12 @@ export function createIndexedDbFamilyVaultOwnerMigrationStagingAdapter(db){
         throw error;
       }
     },
-    async readRows(name){
+    async readRows(name,ownerUid){
+      if(typeof ownerUid!=="string"||!ownerUid)throw new Error("La lectura de staging requiere UID propietario explícito.");
       const physical=assertStore(name,db),tx=db.transaction(physical,"readonly"),done=transactionDone(tx);
       const rows=await requestResult(tx.objectStore(physical).getAll());
       await done;
-      return rows||[];
+      return (rows||[]).filter(row=>row?.ownerUid===ownerUid);
     },
     async putBatch(name,rows){
       if(!Array.isArray(rows)||rows.length>500)throw new RangeError("Lote de migración inválido.");
@@ -113,14 +114,26 @@ export function createIndexedDbFamilyVaultOwnerMigrationStagingAdapter(db){
         seen.add(row.id);
       }
       if(!rows.length)return;
-      const tx=db.transaction(physical,"readwrite"),done=transactionDone(tx),store=tx.objectStore(physical);
+      const ownerUid=rows[0].ownerUid;
+      if(rows.some(row=>row.ownerUid!==ownerUid))throw new Error("Un lote no puede mezclar propietarios.");
+      const tx=db.transaction(["vaultMeta",physical],"readwrite"),done=transactionDone(tx);
+      const meta=tx.objectStore("vaultMeta"),store=tx.objectStore(physical);
       try{
+        const manifestId="family-owner-migration:v1:"+ownerUid;
+        const manifestRow=await requestResult(meta.get(manifestKey(manifestId)));
+        const manifest=manifestRow?.value;
+        if(!manifest||manifest.status!=="staging"||manifest.ownerUid!==ownerUid||
+           !Array.isArray(manifest.profileIds)) {
+          throw new Error("No existe manifiesto staging autorizado para el propietario.");
+        }
+        if(rows.some(row=>!manifest.profileIds.includes(row.profileId))) {
+          throw new Error("El lote contiene un perfil ajeno al manifiesto del propietario.");
+        }
         const existingRows=await requestResult(store.getAll());
         const existingById=new Map(existingRows.map(row=>[row.id,row]));
         for(const row of rows){
           const existing=existingById.get(row.id);
           if(existing!==undefined&&stable(existing)!==stable(row)) {
-            tx.abort();
             throw new Error("Colisión de clave física: el staging existente no coincide con el lote.");
           }
         }
