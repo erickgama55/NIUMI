@@ -466,10 +466,32 @@ service cloud.firestore {
           && ((request.auth.uid == uid && activeMember('niumioax-main'))
             || activeVaultGrant(uid, profileId, request.auth.uid));
         allow create: if signedIn()
-          && request.auth.uid == uid
+          && (request.auth.uid == uid || activeVaultGrant(uid, profileId, request.auth.uid))
           && activeMember('niumioax-main')
-          && profileId.matches('^[A-Za-z0-9_-]{1,128}$')
-          && operationId.matches('^op_[0-9a-f]{64}$')
+          && profileId.matches('^[A-Za-z0-9_-]{1,128}
+        allow update, delete: if false;
+      }
+    }
+
+    // Everything else remains denied unless an explicit rule is added.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
+)
+          && operationId.matches('^op_[0-9a-f]{64}
+        allow update, delete: if false;
+      }
+    }
+
+    // Everything else remains denied unless an explicit rule is added.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
+)
           && exists(vaultAnchorPath())
           && validOpaqueOperation();
         allow update, delete: if false;
