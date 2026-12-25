@@ -13,6 +13,7 @@ const STORES=Object.freeze({
   tombstones:"familyOwnerMigrationTombstones"
 });
 const META_PREFIX="familyVaultOwnerMigration:";
+const DATASETS=Object.freeze(Object.keys(STORES));
 const stable=value=>{
   if(value===null||typeof value!=="object")return JSON.stringify(value);
   if(Array.isArray(value))return `[${value.map(stable).join(",")}]`;
@@ -67,6 +68,25 @@ export function createIndexedDbFamilyVaultOwnerMigrationStagingAdapter(db){
       }
       if(manifest.id!==`family-owner-migration:v1:${manifest.ownerUid}`) {
         throw new Error("La identidad del manifiesto no coincide con el UID propietario.");
+      }
+      if(!Array.isArray(manifest.profileIds)||!manifest.profileIds.includes("owner")||
+         new Set(manifest.profileIds).size!==manifest.profileIds.length||
+         manifest.profileIds.some(id=>typeof id!=="string"||! /^[A-Za-z0-9_-]{1,128}$/.test(id))||
+         typeof manifest.sourceFingerprint!=="string"||!/^[a-f0-9]{64}$/.test(manifest.sourceFingerprint)) {
+        throw new Error("Identidad, perfiles o huella del manifiesto inválidos.");
+      }
+      for(const name of DATASETS) {
+        const count=manifest.counts[name],cursor=manifest.cursors[name];
+        if(!Number.isSafeInteger(count)||count<0||!Number.isSafeInteger(cursor)||cursor<0||cursor>count) {
+          throw new Error("Conteos o cursores fuera de límites en el manifiesto.");
+        }
+      }
+      if(Object.keys(manifest.counts).some(name=>!DATASETS.includes(name))||
+         Object.keys(manifest.cursors).some(name=>!DATASETS.includes(name))) {
+        throw new Error("El manifiesto contiene conjuntos de datos desconocidos.");
+      }
+      if(manifest.status==="verified"&&DATASETS.some(name=>manifest.cursors[name]!==manifest.counts[name])) {
+        throw new Error("No se puede verificar un manifiesto con lotes pendientes.");
       }
       const key=manifestKey(manifest.id);
       const tx=db.transaction("vaultMeta","readwrite"),done=transactionDone(tx),store=tx.objectStore("vaultMeta");
