@@ -47,7 +47,7 @@ for (const profileId of ["owner", patyId]) {
   const packet = await encryptFamilyProfileValue(profileId, "preferences", key, { theme: "dark" }, keys.get(profileId));
   preferences.push({ key, value: { __niumiFamilyEncryptedV1: true, packet }, updatedAt: "2026-12-16T08:00:00.000Z" });
 }
-const causalState = { version: 1, inbox: [], clocks: [], cursors: [] };
+const causalState = { version: 1, inbox: [], clocks: [], cursors: [], tombstones: [{ profileId: "removed-profile", removedAt: "2026-12-10T10:00:00.000Z" }] };
 const outbox = [];
 for (const profileId of ["owner", patyId]) {
   outbox.push(await outboxRow(profileId, {
@@ -117,7 +117,7 @@ const plan = await prepareFamilyVaultBackupRestore(
 assert.equal(plan.mode, "preflight-only");
 assert.equal(plan.writesNothing, true);
 assert.equal(plan.activatesNothing, true);
-assert.deepEqual(plan.counts, { records: 2, preferences: 2, outbox: 3, inbox: 1, clocks: 1, cursors: 1 });
+assert.deepEqual(plan.counts, { records: 2, preferences: 2, outbox: 3, inbox: 1, clocks: 1, cursors: 1, tombstones: 1 });
 assert.deepEqual(plan.profileIds, ["owner", patyId]);
 assert.deepEqual(plan.causalState, causalState);
 assert.equal(plan.format, "NIUMI-FAMILY-RESTORE-PLAN-V2");
@@ -172,7 +172,7 @@ const restoreRepositoryAdapter = {
   clear: store => restoreAdapter.clear(store === "vaultRecords" ? "familyRestoreVaultRecords" : store === "vaultPreferences" ? "familyRestoreVaultPreferences" : "familyRestoreVaultOutbox")
 };
 const encryptedRestoreRepository = new EncryptedVaultRepository({ adapter: restoreRepositoryAdapter, key: destinationVault.key });
-const causalStageStores = { inbox: new Map(), clocks: new Map(), cursors: new Map() };
+const causalStageStores = { inbox: new Map(), clocks: new Map(), cursors: new Map(), tombstones: new Map() };
 const causalRestoreRepository = { async put(store,row){causalStageStores[store].set(row.id,structuredClone(row));}, async getAll(store){return [...causalStageStores[store].values()].map(row=>structuredClone(row));}, async clear(store){causalStageStores[store].clear();} };
 const restoreMeta = new Map();
 const restoreMetaAdapter = {
@@ -196,7 +196,7 @@ const persistedRestore = await persistFamilyVaultRestorePlan({
 });
 assert.equal(persistedRestore.status, "verified-not-activated");
 assert.equal(persistedRestore.activeStoresUntouched, true);
-assert.deepEqual(persistedRestore.counts, { records: 2, preferences: 3, outbox: 3, inbox: 1, clocks: 1, cursors: 1 });
+assert.deepEqual(persistedRestore.counts, { records: 2, preferences: 3, outbox: 3, inbox: 1, clocks: 1, cursors: 1, tombstones: 1 });
 const restoredAdminPreference = await encryptedRestoreRepository.getAll("preferences");
 assert.ok(restoredAdminPreference.some(row => row.key === "_familyAccessState"));
 assert.deepEqual(restoredAdminPreference.find(row => row.key === "_familyAccessState").value.profiles[0].id, patyId);
@@ -205,6 +205,9 @@ assert.deepEqual(await encryptedRestoreRepository.getAll("outbox"), plan.outbox)
 assert.equal(causalStageStores.inbox.size, 1, "A pending authenticated inbox packet must be staged.");
 assert.equal(causalStageStores.clocks.size, 1, "The full causal clock frontier must be staged.");
 assert.equal(causalStageStores.cursors.size, 1, "The remote pagination cursor must be staged.");
+assert.equal(causalStageStores.tombstones.size, 1, "Deleted-profile tombstones must be staged.");
+assert.equal([...causalStageStores.tombstones.values()][0].profileId, "removed-profile");
+assert.equal([...causalStageStores.tombstones.values()][0].removedAt, "2026-12-10T10:00:00.000Z");
 const stagedInbox = [...causalStageStores.inbox.values()][0];
 assert.equal(stagedInbox.status, "pending");
 assert.equal(stagedInbox.opId, causalState.inbox[0].opId);
