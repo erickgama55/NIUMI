@@ -58,6 +58,30 @@ try{
     let foreignRead=false;
     try{await adapter.readRows("records");}catch{foreignRead=true;}
     if(!foreignRead)throw new Error("Unscoped readback was accepted.");
+    const {createFamilyVaultOwnerScopedMigrationCoordinator}=await import("/family-vault-owner-scoped-migration-coordinator.mjs");
+    const migrationOwner="coordinator-owner";
+    const migrationNames=["records","preferences","outbox","inbox","clocks","cursors","tombstones"];
+    const migrationDatasets=Object.fromEntries(migrationNames.map(name=>[name,[{
+      id:migrationOwner+"::owner::"+name+"::row-1",ownerUid:migrationOwner,profileId:"owner",
+      logicalId:"row-1",encrypted:true,familyEncrypted:true,envelope:{version:1,ciphertext:"opaque-"+name}
+    }]]));
+    const sourceFingerprint="a".repeat(64);
+    const coordinator=createFamilyVaultOwnerScopedMigrationCoordinator({
+      source:{readSnapshot:async()=>({ownerUid:migrationOwner,profileIds:["owner"],sourceFingerprint})},
+      staging:adapter,transformSnapshot:()=>migrationDatasets,
+      verifyRows:async(name,rows,ownerUid)=>rows.every(row=>row.ownerUid===ownerUid&&row.envelope)?rows.length:0,
+      batchSize:1
+    });
+    const verified=await coordinator.stageAndVerify();
+    if(verified.status!=="verified"||migrationNames.some(name=>verified.cursors[name]!==1)) {
+      throw new Error("Coordinator + durable IndexedDB staging did not complete all seven datasets.");
+    }
+    for(const name of migrationNames) {
+      const rows=await adapter.readRows(name,migrationOwner);
+      if(rows.length!==1||rows[0].id!==migrationDatasets[name][0].id) {
+        throw new Error("Coordinator durable readback mismatch: "+name);
+      }
+    }
     const restored=await adapter.readManifest(manifest.id);
     if(restored.sourceFingerprint!==manifest.sourceFingerprint)throw new Error("Durable manifest readback failed.");
     const secondManifest={...manifest,id:"family-owner-migration:v1:other-uid",ownerUid:"other-uid",
@@ -81,7 +105,7 @@ try{
     if(legacyRows.length!==1||legacyRows[0].id!=="legacy-untouched")throw new Error("Legacy source was modified.");
     db.close();
     await new Promise((resolve,reject)=>{const del=indexedDB.deleteDatabase(dbName);del.onsuccess=resolve;del.onerror=()=>reject(del.error);del.onblocked=()=>reject(new Error("Cleanup blocked"));});
-    return "Owner migration IndexedDB staging: idempotence, conflict rejection, manifest durability, two-owner isolation, source isolation PASS";
+    return "Owner migration IndexedDB staging: coordinator integration, seven-dataset durable readback, idempotence, conflict rejection, manifest durability, two-owner isolation, source isolation PASS";
   });
   assert.match(result,/PASS$/);console.log(result);
 }finally{
