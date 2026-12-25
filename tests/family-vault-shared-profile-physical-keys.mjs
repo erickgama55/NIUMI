@@ -36,6 +36,6 @@ assert.match(outboxA,/^family-shared-outbox:v1:[0-9a-f]{64}$/);
 await assert.rejects(()=>familySharedProfileOutboxKey("",profile,"operation-1"),/UID propietario inválido/);
 assert.equal(FAMILY_SHARED_PROFILE_PHYSICAL_KEYS.ownerScoped,true);
 assert.equal(FAMILY_SHARED_PROFILE_PHYSICAL_KEYS.liveIndexedDbRoutingActivated,false);
-assert.deepEqual(FAMILY_SHARED_PROFILE_PHYSICAL_KEYS.physicalStores,["records","preferences","outbox"]);
+assert.deepEqual(FAMILY_SHARED_PROFILE_PHYSICAL_KEYS.physicalStores,["records","preferences","outbox","inbox","clocks","cursors"]);
 assert.equal(FAMILY_SHARED_PROFILE_PHYSICAL_KEYS.fitoStorage,"records");
 console.log("NIÚMI owner-scoped physical key derivation: PASS");
