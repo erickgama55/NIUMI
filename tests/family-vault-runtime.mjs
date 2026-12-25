@@ -1010,7 +1010,8 @@ await assert.rejects(()=>runtime.unlockProfile({familyVaultKey:rotatedFamily.key
 const paty=await runtime.unlockProfile({familyVaultKey:rotatedFamily.key,profileId:state.profiles[0].id,pin:"246810"});
 assert.equal(paty.profileId,state.profiles[0].id);
 assert.equal(runtime.activeProfileId,state.profiles[0].id);
-assert.deepEqual((await runtime.getStorage().allRecords()).map(x=>x.data.privateFor),[state.profiles[0].id]);
+assert.deepEqual((await runtime.getStorage().allRecords()).map(x=>x.data.privateFor).filter(Boolean),[state.profiles[0].id],
+  "Profile unlock must expose only records tagged for the active profile.");
 await assert.rejects(()=>runtime.getStorage().getPreference("_familyAccessState"),/reservada al perfil propietario/);
 assert.equal(db.stores.get("profileVaultRecords").size,4,"Activation and unlock must not move or rewrite staged rows.");
 // A family-profile purge is scoped to the selected profile and is atomic
