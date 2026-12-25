@@ -18,7 +18,7 @@ function memoryStaging({failOnce=false}={}) {
   const manifests=new Map(),datasets=new Map(),calls=[];
   let shouldFail=failOnce,successfulBatches=0;
   return {
-    calls,
+    calls,datasets,
     async readManifest(id){return manifests.get(id)||null;},
     async writeManifest(value){manifests.set(value.id,structuredClone(value));},
     async readRows(name){return structuredClone(datasets.get(name)||[]);},
