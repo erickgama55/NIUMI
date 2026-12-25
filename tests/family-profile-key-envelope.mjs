@@ -34,6 +34,18 @@ await assert.rejects(() => openFamilyProfileKeyEnvelope({
   envelope: { ...envelope, context: { ...envelope.context, keyVersion: 99 } },
   recipientPrivateKey: recipient.privateKey, expectedContext: context
 }));
+await assert.rejects(() => openFamilyProfileKeyEnvelope({
+  envelope, recipientPrivateKey: recipient.privateKey,
+  expectedContext: { ...context, ownerUid: "different-owner" }
+}));
+await assert.rejects(() => openFamilyProfileKeyEnvelope({
+  envelope, recipientPrivateKey: recipient.privateKey,
+  expectedContext: { ...context, epoch: 4 }
+}));
+await assert.rejects(() => openFamilyProfileKeyEnvelope({
+  envelope: { ...envelope, context: { ...envelope.context, unexpected: true } },
+  recipientPrivateKey: recipient.privateKey, expectedContext: context
+}));
 const tampered = { ...envelope, ciphertext: Buffer.alloc(48, 0).toString("base64") };
 await assert.rejects(() => openFamilyProfileKeyEnvelope({
   envelope: tampered, recipientPrivateKey: recipient.privateKey, expectedContext: context
