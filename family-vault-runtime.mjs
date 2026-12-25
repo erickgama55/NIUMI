@@ -335,11 +335,28 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
      * intentionally a low-level primitive; callers must authenticate and stage
      * every replacement envelope before invoking it.
      */
-    async applyVaultRotation({puts=[],descriptor,expected}={}) {
+    async applyVaultRotation({puts=[],descriptor,expected,profileId=null,inboxPuts=[],inboxExpected=null,causalExpected=null}={}) {
       if(!Array.isArray(puts)||!expected||typeof expected!=="object"||
          !descriptor||descriptor.application!=="NIUMI-VAULT"||
-         descriptor.cipher!=="AES-256-GCM"||descriptor.version!==1) {
+         descriptor.cipher!=="AES-256-GCM"||descriptor.version!==1||
+         !Array.isArray(inboxPuts)||!Array.isArray(inboxExpected)||!causalExpected||
+         !Array.isArray(causalExpected.clocks)||!Array.isArray(causalExpected.cursors)||
+         (profileId!==null&&!/^[A-Za-z0-9_-]{1,128}$/.test(profileId))) {
         throw new Error("Paquete de rotación de bóveda inválido.");
+      }
+      if(profileId===null&&(inboxPuts.length||inboxExpected.length||causalExpected.clocks.length||causalExpected.cursors.length)) {
+        throw new Error("El estado causal requiere una rotación de perfil identificada.");
+      }
+      if(profileId!==null) {
+        const expectedIds=new Set(inboxExpected.filter(row=>row?.profileId===profileId).map(row=>row.id));
+        const replacementIds=new Set(inboxPuts.filter(row=>row?.profileId===profileId).map(row=>row.id));
+        if(expectedIds.size!==inboxExpected.filter(row=>row?.profileId===profileId).length||
+           replacementIds.size!==inboxPuts.length||replacementIds.size!==expectedIds.size||
+           [...expectedIds].some(id=>!replacementIds.has(id))||
+           inboxPuts.some(row=>row?.profileId!==profileId||typeof row.id!=="string"||
+             row.kind!=="family-outbox-v1"||row.familyEncrypted!==true||!row.packet)) {
+          throw new Error("La rotación de perfil no sustituye exactamente sus paquetes inbox.");
+        }
       }
       // Repository names are logical (vaultRecords); the transaction uses
       // physical profile namespace names (profileVaultRecords). Accept either
@@ -373,7 +390,9 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
           throw new Error("La rotación no contiene una sustitución exacta de todas las filas.");
         }
       }
-      const tx=db.transaction([...storeNames,"vaultMeta"],"readwrite"),done=transactionDone(tx);
+      const txStores=[...storeNames,"vaultMeta",
+        ...(profileId!==null?["profileVaultInbox","profileVaultClocks"]:[])];
+      const tx=db.transaction([...new Set(txStores)],"readwrite"),done=transactionDone(tx);
       try {
         const currentRows=await Promise.all(storeNames.map(storeName=>
           requestValue(tx.objectStore(storeName).getAll())));
@@ -383,10 +402,29 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
             throw new Error("La bóveda cambió durante la rotación; se canceló sin reemplazar datos.");
           }
         }
+        if(profileId!==null) {
+          const [currentInbox,currentClocks,currentMeta]=await Promise.all([
+            requestValue(tx.objectStore("profileVaultInbox").getAll()),
+            requestValue(tx.objectStore("profileVaultClocks").getAll()),
+            requestValue(tx.objectStore("vaultMeta").getAll())
+          ]);
+          const currentCursors=currentMeta.filter(row=>typeof row?.id==="string"&&row.id.startsWith("familyVaultInboxCursor:"));
+          if(stable(currentInbox)!==stable(inboxExpected)||
+             stable(currentClocks)!==stable(causalExpected.clocks)||
+             stable(currentCursors)!==stable(causalExpected.cursors)) {
+            throw new Error("El inbox o el estado causal cambió durante la rotación; no se modificó ningún dato.");
+          }
+        }
         for(const storeName of storeNames) {
           const store=tx.objectStore(storeName);
           store.clear();
           for(const entry of mappedPuts) if(entry.store===storeName) store.put(entry.row);
+        }
+        if(profileId!==null) {
+          const inbox=tx.objectStore("profileVaultInbox");
+          for(const row of inboxPuts) inbox.put(row);
+          // Vector clocks and inbox cursors are intentionally read and compared
+          // inside this transaction but never rewritten by key rotation.
         }
         const meta=tx.objectStore("vaultMeta");
         meta.put({id:"descriptor",value:descriptor});
