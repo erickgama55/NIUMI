@@ -13,7 +13,11 @@ import {
 } from "./family-profile-crypto.mjs";
 
 const FORMAT = "NIUMI-FAMILY-BACKUP";
-const VERSION = 1;
+const VERSION = 2;
+const CAUSAL_VERSION = 1;
+const MAX_INBOX = 20000;
+const MAX_CLOCKS = 20000;
+const MAX_FRONTIER = 256;
 const MARKER = "__niumiFamilyEncryptedV1";
 const MAX_ROWS = 20000;
 const MAX_PREFERENCES = 5000;
@@ -168,6 +172,82 @@ async function validateEncryptedRows({ profileIds, records, preferences, outbox,
     }
   }
 }
+
+function assertCausalClock(clock) {
+  if (!clock || typeof clock !== "object" || Array.isArray(clock)) throw new Error("Reloj causal inválido.");
+  const entries = Object.entries(clock);
+  if (!entries.length || entries.length > 64) throw new Error("El reloj causal está vacío o excede el límite.");
+  for (const [deviceId, count] of entries) {
+    if (!/^[A-Za-z0-9_-]{8,128}$/.test(deviceId) || !Number.isSafeInteger(count) || count < 1) {
+      throw new Error("Contador causal inválido.");
+    }
+  }
+}
+function assertCausalEntry(entry) {
+  if (!entry || typeof entry !== "object" || Array.isArray(entry) ||
+      typeof entry.opId !== "string" || !entry.opId || entry.opId.length > 512 ||
+      !["record", "preference"].includes(entry.entity) || !["upsert", "delete"].includes(entry.action)) {
+    throw new Error("Entrada de frontera causal inválida.");
+  }
+  assertCausalClock(entry.clock);
+}
+async function validateCausalState(causalState, profileIds, keyResolver) {
+  if (!causalState || causalState.version !== CAUSAL_VERSION) throw new Error("El respaldo no contiene un estado causal V2 compatible.");
+  assertArray(causalState.inbox, "inbox causal", MAX_INBOX);
+  assertArray(causalState.clocks, "relojes causales", MAX_CLOCKS);
+  assertArray(causalState.cursors, "cursores causales", 129);
+  const inboxIds = new Set();
+  for (const row of causalState.inbox) {
+    assertId(row?.profileId);
+    if (!profileIds.has(row.profileId) || typeof row.opId !== "string" || !/^outbox:[a-f0-9]{64}$/.test(row.opId) ||
+        row.kind !== "family-outbox-v1" || row.familyEncrypted !== true || !row.packet ||
+        typeof row.packet !== "object" || Array.isArray(row.packet) ||
+        !["pending", "applied", "ignored", "conflict"].includes(row.status)) {
+      throw new Error("El inbox causal contiene una fila inválida, sin estado o de un perfil desconocido.");
+    }
+    const identity = row.profileId + "::" + row.opId;
+    if (inboxIds.has(identity)) throw new Error("El inbox causal contiene operaciones duplicadas.");
+    inboxIds.add(identity);
+    const operation = await decryptFamilyProfileValue(row.profileId, "outbox", row.opId, row.packet, keyResolver(row.profileId));
+    if (!operation || operation.profileId !== row.profileId ||
+        !["record", "preference"].includes(operation.entity) || !["upsert", "delete"].includes(operation.action) ||
+        typeof operation.id !== "string" || !operation.id.trim() || typeof operation.opId !== "string" ||
+        await physicalOutboxId(row.profileId, operation.opId) !== row.opId) {
+      throw new Error("Una operación del inbox causal no supera su autenticación o identidad.");
+    }
+    if (row.createdAt !== undefined && (typeof row.createdAt !== "string" || !Number.isFinite(Date.parse(row.createdAt)))) {
+      throw new Error("El inbox causal contiene una fecha inválida.");
+    }
+  }
+  const clockIds = new Set();
+  for (const row of causalState.clocks) {
+    assertId(row?.profileId);
+    if (!profileIds.has(row.profileId) || typeof row.id !== "string" || !/^clock:[a-f0-9]{64}$/.test(row.id) || row.version !== 1) {
+      throw new Error("El respaldo contiene un reloj causal inválido o de un perfil desconocido.");
+    }
+    const identity = row.profileId + "::" + row.id;
+    if (clockIds.has(identity)) throw new Error("El respaldo contiene relojes causales duplicados.");
+    clockIds.add(identity);
+    if (row.clock !== undefined) assertCausalClock(row.clock);
+    if (row.frontier !== undefined && !Array.isArray(row.frontier)) throw new Error("La frontera causal persistida está dañada.");
+    const frontier = row.frontier?.length ? row.frontier : row.lastApplied ? [row.lastApplied] : [];
+    if (frontier.length > MAX_FRONTIER) throw new Error("La frontera causal excede el límite de operaciones.");
+    for (const entry of frontier) assertCausalEntry(entry);
+    if (row.lastApplied !== undefined) assertCausalEntry(row.lastApplied);
+  }
+  const cursorIds = new Set();
+  for (const cursor of causalState.cursors) {
+    assertId(cursor?.profileId);
+    if (!profileIds.has(cursor.profileId) || !Object.prototype.hasOwnProperty.call(cursor, "value") ||
+        (cursor.value !== null && (typeof cursor.value !== "string" || cursor.value.length > 2048))) {
+      throw new Error("El cursor causal es inválido o pertenece a un perfil desconocido.");
+    }
+    if (cursorIds.has(cursor.profileId)) throw new Error("El respaldo contiene más de un cursor por perfil.");
+    cursorIds.add(cursor.profileId);
+  }
+  return structuredClone({ version: CAUSAL_VERSION, inbox: causalState.inbox, clocks: causalState.clocks, cursors: causalState.cursors });
+}
+
 function descriptorMap(state) {
   const descriptors = { owner: state.ownerDataKey };
   for (const profile of state.profiles) descriptors[profile.id] = profile.dataKey;
@@ -180,7 +260,7 @@ function descriptorMap(state) {
  * save/share only as an opaque encrypted file.
  */
 export async function createFamilyVaultBackupEnvelope({
-  familyAccessState, records, preferences, outbox, familyVaultKey, keyResolver, passphrase
+  familyAccessState, records, preferences, outbox, causalState, familyVaultKey, keyResolver, passphrase
 }) {
   if (!familyVaultKey || typeof keyResolver !== "function") throw new TypeError("Se requieren la bóveda familiar y el resolvedor de claves.");
   const normalized = normalizeFamilyState(familyAccessState);
@@ -195,6 +275,7 @@ export async function createFamilyVaultBackupEnvelope({
     profileKeys.push({ profileId, keyMaterial });
   }
   await validateEncryptedRows({ profileIds, records, preferences, outbox, keyResolver });
+  const validatedCausalState = await validateCausalState(causalState, profileIds, keyResolver);
   const payload = {
     application: FORMAT,
     version: VERSION,
@@ -203,7 +284,8 @@ export async function createFamilyVaultBackupEnvelope({
     profileKeys,
     records: structuredClone(records),
     preferences: structuredClone(preferences),
-    outbox: structuredClone(outbox)
+    outbox: structuredClone(outbox),
+    causalState: validatedCausalState
   };
   try {
     return await encryptBackupEnvelope(payload, passphrase);
@@ -260,17 +342,20 @@ export async function prepareFamilyVaultBackupRestore(envelope, passphrase, dest
     outbox: payload.outbox,
     keyResolver
   });
+  const causalState = await validateCausalState(payload.causalState, profileIds, keyResolver);
   const descriptors = descriptorMap(restoredState);
   if ([...profileIds].some(id => descriptors[id]?.profileId !== id)) throw new Error("No se pudieron reconstruir los descriptores de perfil.");
   return Object.freeze({
-    format: "NIUMI-FAMILY-RESTORE-PLAN-V1",
+    format: "NIUMI-FAMILY-RESTORE-PLAN-V2",
     familyAccessState: restoredState,
     records: Object.freeze(structuredClone(payload.records)),
     preferences: Object.freeze(structuredClone(payload.preferences)),
     outbox: Object.freeze(structuredClone(payload.outbox)),
+    causalState: Object.freeze(causalState),
     profileIds: Object.freeze([...profileIds].sort()),
     createdAt: payload.createdAt,
-    counts: Object.freeze({ records: payload.records.length, preferences: payload.preferences.length, outbox: payload.outbox.length }),
+    counts: Object.freeze({ records: payload.records.length, preferences: payload.preferences.length, outbox: payload.outbox.length,
+      inbox: causalState.inbox.length, clocks: causalState.clocks.length, cursors: causalState.cursors.length }),
     writesNothing: true,
     activatesNothing: true,
     mode: "preflight-only"
