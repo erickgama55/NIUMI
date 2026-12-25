@@ -2824,7 +2824,7 @@ async function applyEncryptedVaultRestore(){
       if(authorizationPin===null){if(status)status.textContent="Staging verificado y conservado; activación pendiente.";return;}
       const masterPin=await askSecret("Introduce el PIN maestro guardado dentro del respaldo familiar que vas a restaurar.",{numeric:true});
       if(masterPin===null){if(status)status.textContent="Staging verificado y conservado; activación pendiente.";return;}
-      const activated=await vaultRuntime.activateRestore({familyVaultKey:vaultSessionKey,authorizationPin,masterPin,profileId:"owner",pin:masterPin});
+      const activated=await vaultRuntime.activateRestore({familyVaultKey:vaultSessionKey,authorizationPin,masterPin,profileId:"owner",pin:masterPin,authenticatedUid:currentUser?.uid});
       activeProfileId=activated.profileId;
       familyProfiles=vaultRuntime.listProfiles().map(profile=>({id:profile.id,name:profile.name}));
       if(status)status.textContent=`Restauración familiar activa: ${activated.counts.records} registros, ${activated.counts.preferences} preferencias, ${familyProfiles.length} perfiles. El staging se conservó.`;
