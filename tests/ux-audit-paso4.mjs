@@ -177,7 +177,7 @@ assert.match(app, /activeProfileId!=="owner"/,
   "la rotación individual exige la sesión del perfil principal");
 assert.match(app, /familyRuntime\|\|!profiles\.length/,
   "el control individual solo se muestra con perfiles familiares activos");
-assert.match(app, /Respaldo familiar reciente/,
+assert.match(app, /respaldo familiar reciente/i,
   "la confirmación advierte que conviene disponer de un respaldo reciente");
 
 console.log("ux-audit-paso4: OK");
