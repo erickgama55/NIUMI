@@ -24,10 +24,12 @@ function memoryStaging({failOnce=false}={}) {
     async releaseLease(ownerUid,token){if(activeLease?.ownerUid===ownerUid&&activeLease.token===token)activeLease=null;},
     async commitBatchAndManifest(name,rows,{manifest,expectedCursor,leaseToken}){
       if(!activeLease||activeLease.ownerUid!==manifest.ownerUid||activeLease.token!==leaseToken)throw new Error("lease invalid");
+      calls.push({name,count:rows.length});
+      if(shouldFail&&successfulBatches===1){shouldFail=false;throw new Error("simulated interruption");}
       const previous=manifests.get(manifest.id);if(!previous||previous.cursors[name]!==expectedCursor)throw new Error("stale cursor");
       const current=datasets.get(name)||[],byId=new Map(current.map(row=>[row.id,row]));
       for(const row of rows){const old=byId.get(row.id);if(old&&!same(old,row))throw new Error("conflicting duplicate target row");byId.set(row.id,structuredClone(row));}
-      datasets.set(name,[...byId.values()]);manifests.set(manifest.id,structuredClone(manifest));
+      datasets.set(name,[...byId.values()]);manifests.set(manifest.id,structuredClone(manifest));successfulBatches++;
     },
     async readManifest(id){return manifests.get(id)||null;},
     async writeManifest(value){manifests.set(value.id,structuredClone(value));},
