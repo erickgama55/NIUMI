@@ -18,7 +18,7 @@ const STORES = Object.freeze({
   clocks: "familyRestoreVaultClocks",
   cursors: "familyRestoreVaultCursors"
 });
-const KEY = Object.freeze({ records: "id", preferences: "key", outbox: "opId" });
+const KEY = Object.freeze({ records: "id", preferences: "key", outbox: "opId", inbox: "id", clocks: "id", cursors: "id" });
 const stable = value => {
   if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`;
   if (value && typeof value === "object") return `{${Object.keys(value).sort().map(k => `${JSON.stringify(k)}:${stable(value[k])}`).join(",")}}`;
@@ -138,7 +138,8 @@ export async function persistFamilyVaultRestorePlan({
         completed++;
         await metaAdapter.writeMeta("familyVaultRestore", {
           status: "staging", version: VERSION, sourceFingerprint,
-          profileIds: plan.profileIds, counts: { records: plan.records.length, preferences: preferences.length, outbox: plan.outbox.length },
+          profileIds: plan.profileIds, counts: { records: plan.records.length, preferences: preferences.length, outbox: plan.outbox.length,
+            inbox: plan.causalState.inbox.length, clocks: plan.causalState.clocks.length, cursors: plan.causalState.cursors.length },
           total, completed, startedAt, updatedAt: new Date().toISOString()
         });
         onProgress({ completed, total, store: group.name });
@@ -221,6 +222,41 @@ export function createIndexedDbFamilyVaultRestoreRepository(db, familyVaultKey) 
       tx.objectStore(physical).clear(); await finished;
     }
   };
+  const causalStores = Object.freeze({ inbox: STORES.inbox, clocks: STORES.clocks, cursors: STORES.cursors });
+  const causalPhysical = name => {
+    const physical = causalStores[name];
+    if (!physical) throw new Error("Almacén causal de restauración no permitido.");
+    if (!db.objectStoreNames.contains(physical)) throw new Error(`Falta ${physical}; actualiza IndexedDB antes de restaurar.`);
+    return physical;
+  };
+  const causalContext = (store, id) => `family-restore-causal/${store}/${encodeURIComponent(id)}`;
+  const causalRepository = {
+    async put(store, item) {
+      const id = item?.id;
+      if (typeof id !== "string" || !id || id.length > 512) throw new Error("Identificador causal de staging inválido.");
+      const physical = causalPhysical(store);
+      const envelope = await encryptVaultValue(familyVaultKey, item, causalContext(store, id));
+      const tx = db.transaction(physical, "readwrite"), finished = done(tx);
+      tx.objectStore(physical).put({ id, envelope, encrypted: true, schemaVersion: 1 });
+      await finished;
+    },
+    async getAll(store) {
+      const physical = causalPhysical(store), tx = db.transaction(physical, "readonly"), finished = done(tx);
+      const rows = await request(tx.objectStore(physical).getAll()); await finished;
+      const result = [];
+      for (const row of rows || []) {
+        if (row?.encrypted !== true || !row.envelope || typeof row.id !== "string") throw new Error("El staging causal contiene una fila no cifrada.");
+        const value = await decryptVaultValue(familyVaultKey, row.envelope, causalContext(store, row.id));
+        if (value?.id !== row.id) throw new Error("La identidad del staging causal no coincide con su sobre cifrado.");
+        result.push(value);
+      }
+      return result;
+    },
+    async clear(store) {
+      const physical = causalPhysical(store), tx = db.transaction(physical, "readwrite"), finished = done(tx);
+      tx.objectStore(physical).clear(); await finished;
+    }
+  };
   const metaAdapter = {
     async readMeta(key) {
       if (key !== "familyVaultRestore") throw new Error("Metadato de restauración no permitido.");
@@ -235,6 +271,7 @@ export function createIndexedDbFamilyVaultRestoreRepository(db, familyVaultKey) 
   };
   return {
     repository: new EncryptedVaultRepository({ adapter, key: familyVaultKey }),
+    causalRepository,
     metaAdapter
   };
 }
