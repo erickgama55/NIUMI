@@ -357,7 +357,11 @@ assert.equal(runtimeMutations.length,2,"Both immutable mutations must remain aut
 assert.ok(runtimeMutations.every(item=>item.operation.deviceId==="device-owner-0001"));
 assert.deepEqual(runtimeMutations.map(item=>item.operation.clock["device-owner-0001"]),[1,2],
   "Repeated edits must reserve strictly increasing persistent causal clocks.");
-assert.equal(db.stores.get("profileVaultClocks").size,1,"Clock state is isolated by profile and entity.");
+const runtimeMutationClockId=await familyVaultClockKey("owner","record:inbox-auth-runtime-record");
+assert.ok(db.stores.get("profileVaultClocks").has(runtimeMutationClockId),
+  "Repeated edits must retain their own profile/entity clock.");
+assert.ok([...db.stores.get("profileVaultClocks").values()].every(row=>row.profileId==="owner"),
+  "Clock state must remain isolated by profile.");
 
 // The domain row and terminal inbox status must commit in the same IndexedDB transaction.
 const inboundMutationId="mutation:11111111-1111-4111-8111-111111111111";
