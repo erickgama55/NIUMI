@@ -812,7 +812,7 @@ const promotionStoreNames=["profileVaultRecords","profileVaultPreferences","prof
   "profileVaultInbox","profileVaultClocks","vaultMeta"];
 const promotionSnapshot=new Map(promotionStoreNames.map(name=>
   [name,structuredClone([...db.stores.get(name).entries()])]));
-db.failNextPutStore="vaultMeta";
+db.failNextPutStore="profileVaultInbox";
 await assert.rejects(
   ()=>runtime.activateRestore({familyVaultKey:family.key,authorizationPin:"135790",masterPin:"135790",
     profileId:"owner",pin:"135790"}),
