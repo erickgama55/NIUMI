@@ -44,7 +44,7 @@ assert.equal(FAMILY_SHARED_PROFILE_NAMESPACE_CRYPTO.ownerUidAuthenticated, true)
 assert.equal(FAMILY_SHARED_PROFILE_NAMESPACE_CRYPTO.applicationRoutingActivated, false);
 assert.equal(FAMILY_SHARED_PROFILE_NAMESPACE_CRYPTO.productionSyncActivated, false);
 
-for (const store of ["preferences", "outbox", "fito"]) {
+for (const store of ["preferences", "outbox"]) {
   const logicalId = `shared-${store}-id`;
   const payload = { store, owner: ownerA, value: "private" };
   const packet = await encryptFamilySharedProfileValue(
@@ -71,4 +71,19 @@ await assert.rejects(() => decryptFamilySharedProfileValue(
   ownerA, "same-profile", "records", "same-record", tamperedStore, sharedKey.key
 ), /no pertenece/);
 
+
+await assert.rejects(() => encryptFamilySharedProfileValue(
+  ownerA, "same-profile", "fito", "fito-entry-1", valueA, sharedKey.key
+), /Almacén compartido no permitido/,
+"Fito diary entries must not use a fictitious dedicated store.");
+const fitoRecord = await encryptFamilySharedProfileValue(
+  ownerA, "same-profile", "records", "fito-entry-1", { kind: "fitoDiario", value: "entry" }, sharedKey.key
+);
+assert.deepEqual(await decryptFamilySharedProfileValue(
+  ownerA, "same-profile", "records", "fito-entry-1", fitoRecord, sharedKey.key
+), { kind: "fitoDiario", value: "entry" });
+await assert.rejects(() => decryptFamilySharedProfileValue(
+  ownerB, "same-profile", "records", "fito-entry-1", fitoRecord, sharedKey.key
+), /no pertenece|autenticar|descifrar|incorrecta/i,
+"Fito records must retain owner isolation inside the records store.");
 console.log("NIÚMI owner-scoped shared-profile cryptographic namespace isolation: PASS");
