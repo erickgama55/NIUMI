@@ -87,3 +87,19 @@ console.log("family-vault-owner-scoped-migration-coordinator: OK");
   await assert.rejects(()=>coordinator.stageAndVerify(),/Readback incompleto en records/,
     "A previously verified manifest must not bypass durable staging readback on restart.");
 }
+
+{
+  const snapshot=makeSnapshot(),staging=memoryStaging();
+  const verifiedDatasets=[];
+  const coordinator=createFamilyVaultOwnerScopedMigrationCoordinator({
+    source:{readSnapshot:async()=>structuredClone(snapshot)},staging,transformSnapshot,
+    verifyRows:async(name,rows,ownerUid)=>{
+      verifiedDatasets.push(name);
+      return rows.every(row=>row.ownerUid===ownerUid&&row.encrypted===true)?rows.length:0;
+    },batchSize:2
+  });
+  const manifest=await coordinator.stageAndVerify();
+  assert.equal(manifest.status,"verified");
+  assert.deepEqual(verifiedDatasets,["records","preferences","outbox","inbox","clocks","cursors","tombstones"],
+    "The coordinator must invoke the batched cryptographic verifier for every dataset.");
+}
