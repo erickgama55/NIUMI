@@ -12,13 +12,14 @@
  * with the flag off, syncOnce() returns without touching the runtime, the
  * Firestore SDK or the network. Nothing here activates production sync.
  *
- * Transport only: downloaded packets land in the local inbox. Applying them
- * to domain data (authenticateInboxRows + causal conflict decision +
- * commitInboxMutation) is a separate stage that is not wired yet, even
- * though the causal frontier (#196+#199) is now in main. Do not enable
- * this in the app until that apply stage and the Firestore rules
- * deployment are decided explicitly; see
- * docs/FAMILY-VAULT-ROTATION-BACKUP-TRANSPORT.md.
+ * Transport only: downloaded packets land in the local inbox. The separate
+ * applyFamilyVaultInbox() stage now authenticates a complete pending batch
+ * and commits each domain mutation with its terminal inbox status and causal
+ * frontier atomically. It is covered by two-device, conflict and interruption
+ * recovery tests, but this coordinator deliberately does NOT invoke it.
+ * app.js still does not import this coordinator; no production sync is active.
+ * Keep that boundary until app integration and Firestore rules deployment are
+ * explicitly reviewed; see docs/FAMILY-VAULT-ROTATION-BACKUP-TRANSPORT.md.
  */
 import { createFamilyVaultSyncLocalAdapter } from "./family-vault-sync-local-adapter.mjs";
 import { createFirestoreFamilyVaultRemoteAdapter } from "./firestore-family-vault-remote-adapter.mjs";
