@@ -67,18 +67,22 @@ export function createFamilyVaultOwnerScopedMigrationCoordinator({
             sourceFingerprint,status:"staging",counts,cursors:Object.fromEntries(DATASETS.map(name=>[name,0])),updatedAt:now()};
           await staging.writeManifest(manifest);
         }
-        if(manifest.status==="verified") return manifest;
-        if(manifest.status!=="staging") throw new Error("Estado durable de migración desconocido o no reanudable.");
+        if(!["staging","verified"].includes(manifest.status)) throw new Error("Estado durable de migración desconocido o no reanudable.");
         for(const name of DATASETS) {
           const rows=datasets[name],cursor=manifest.cursors?.[name];
           if(!Number.isSafeInteger(cursor)||cursor<0||cursor>rows.length) throw new Error("Cursor durable de staging inválido.");
-          for(let offset=cursor;offset<rows.length;offset+=batchSize) {
-            await assertIdentity(snapshot.ownerUid,snapshot.profileIds);
-            const batch=rows.slice(offset,offset+batchSize);
-            await staging.putBatch(name,batch);
-            const next={...manifest,cursors:{...manifest.cursors,[name]:offset+batch.length},updatedAt:now()};
-            await staging.writeManifest(next);
-            manifest=next;
+          if(manifest.status==="verified"&&cursor!==rows.length) {
+            throw new Error("El manifiesto verificado contiene cursores incompletos.");
+          }
+          if(manifest.status==="staging") {
+            for(let offset=cursor;offset<rows.length;offset+=batchSize) {
+              await assertIdentity(snapshot.ownerUid,snapshot.profileIds);
+              const batch=rows.slice(offset,offset+batchSize);
+              await staging.putBatch(name,batch);
+              const next={...manifest,cursors:{...manifest.cursors,[name]:offset+batch.length},updatedAt:now()};
+              await staging.writeManifest(next);
+              manifest=next;
+            }
           }
         }
         await assertIdentity(snapshot.ownerUid,snapshot.profileIds);
