@@ -7,7 +7,7 @@
  */
 import { EncryptedVaultRepository } from "./vault-repository.mjs";
 
-const FORMAT = "NIUMI-FAMILY-RESTORE-PLAN-V1";
+const FORMAT = "NIUMI-FAMILY-RESTORE-PLAN-V2";
 const VERSION = 1;
 const STORES = Object.freeze({
   records: "familyRestoreVaultRecords",
@@ -33,6 +33,13 @@ function assertPlan(plan) {
   if (descriptors.size !== ids.size || [...ids].some(id => !descriptors.get(id)?.wrappedKey ||
       descriptors.get(id).profileId !== id)) {
     throw new Error("El manifiesto de claves no coincide con los perfiles del respaldo.");
+  }
+  if (!plan.causalState || plan.causalState.version !== 1 ||
+      !Array.isArray(plan.causalState.inbox) || !Array.isArray(plan.causalState.clocks) ||
+      !Array.isArray(plan.causalState.cursors)) throw new Error("El plan no contiene estado causal V2 válido.");
+  // Causal rows remain preflight-only until encrypted staging and atomic six-store promotion land.
+  if (plan.causalState.inbox.length || plan.causalState.clocks.length || plan.causalState.cursors.length) {
+    throw new Error("El staging causal aún no está habilitado; la restauración permanece bloqueada.");
   }
   for (const kind of Object.keys(STORES)) if (!Array.isArray(plan[kind])) {
     throw new Error(`Falta el conjunto de ${kind}.`);
@@ -74,7 +81,8 @@ export async function persistFamilyVaultRestorePlan({
     profileIds: plan.profileIds,
     records: plan.records,
     preferences,
-    outbox: plan.outbox
+    outbox: plan.outbox,
+    causalState: plan.causalState
   });
   let previous = await metaAdapter.readMeta("familyVaultRestore");
   if (previous?.status === "active") {
