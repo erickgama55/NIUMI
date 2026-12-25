@@ -252,6 +252,13 @@ for(const dataset of ["records","preferences","outbox","inbox","clocks","cursors
     row.ownerUid==="firebase-owner-uid-001"&&row.encrypted===true&&row.envelope),
     `Every staged ${dataset} row must be owner-bound ciphertext.`);
 }
+for(const dataset of ["records","preferences","outbox","inbox","clocks","cursors","tombstones"]) {
+  assert.equal(await migrationSource.verifyRows(dataset,migrationSnapshot.datasets[dataset],"firebase-owner-uid-001"),
+    migrationSnapshot.datasets[dataset].length,
+    `The runtime must cryptographically authenticate every staged ${dataset} row while keys are scoped.`);
+}
+assert.throws(()=>runtime.keyring.getKey(state.profiles[0].id),/no está desbloqueada/,
+  "Cryptographic readback must restore owner-only key access after every dataset.");
 assert.ok(migrationSnapshot.datasets.records.some(row=>row.logicalId==="owner-migration-source-probe"));
 assert.ok(migrationSnapshot.datasets.preferences.some(row=>row.key==="profile:owner:migrationProbe"));
 assert.ok(migrationSnapshot.datasets.preferences.every(row=>!row.key.startsWith("_")),
