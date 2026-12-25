@@ -8,7 +8,7 @@
  */
 const UID = /^[A-Za-z0-9._:-]{1,128}$/;
 const PROFILE = /^[A-Za-z0-9_-]{1,128}$/;
-const STORES = new Set(["records", "preferences", "outbox"]);
+const STORES = new Set(["records", "preferences", "outbox", "inbox", "clocks", "cursors"]);
 function assertIdentity(ownerUid, profileId, store, logicalId) {
   if (typeof ownerUid !== "string" || !UID.test(ownerUid)) throw new Error("UID propietario inválido.");
   if (typeof profileId !== "string" || !PROFILE.test(profileId)) throw new Error("Perfil compartido inválido.");
@@ -36,6 +36,6 @@ export const FAMILY_SHARED_PROFILE_PHYSICAL_KEYS = Object.freeze({
   ownerScoped: true,
   deterministic: true,
   liveIndexedDbRoutingActivated: false,
-  physicalStores: Object.freeze(["records", "preferences", "outbox"]),
+  physicalStores: Object.freeze(["records", "preferences", "outbox", "inbox", "clocks", "cursors"]),
   fitoStorage: "records"
 });
