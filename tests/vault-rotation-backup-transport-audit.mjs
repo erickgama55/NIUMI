@@ -126,13 +126,13 @@ await assert.rejects(
 await assert.rejects(() => createFamilyVaultBackupEnvelope({
   familyAccessState: state,
   records: [{ id: "owner::r9", logicalId: "r9", kind: "nutrition", profileId: "owner", data: { note: "en-claro" } }],
-  preferences: [], outbox: [],
+  preferences: [], outbox: [], causalState: { version: 1, inbox: [], clocks: [], cursors: [] },
   familyVaultKey: created.key, keyResolver: id => keys.get(id),
   passphrase: "respaldo-familiar-audit-1"
 }), /sin cifrado|mal asignado/);
 
 const envelope = await createFamilyVaultBackupEnvelope({
-  familyAccessState: state, records, preferences: [], outbox: [],
+  familyAccessState: state, records, preferences: [], outbox: [], causalState: { version: 1, inbox: [], clocks: [], cursors: [] },
   familyVaultKey: created.key, keyResolver: id => keys.get(id),
   passphrase: "respaldo-familiar-audit-1"
 });
