@@ -10,14 +10,14 @@ Un punto solo se considera cerrado cuando hay evidencia ejecutable y, cuando cor
 
 | # | Área | Evidencia encontrada | Estado |
 |---|---|---|---|
-| 1 | Línea base y arquitectura | `main` y su HEAD identificados; imports, reglas, Service Worker, workflows y PR abiertos inspeccionados. | Parcial |
-| 2 | Versiones y documentación | README y DEPLOYMENT tenían títulos 3.2.5 aunque `index.html` declara 3.3.0 y `sw.js` usa una caché 3.3.50. Se corrigieron títulos y afirmaciones fijas obsoletas. | Corregido en rama |
-| 3 | Nutrición y entrenamiento | Existen pruebas de flujo alimentario, hidratación, cálculo nutricional, metas obsoletas, sesiones y recuperación; el workflow las ejecuta. | Pendiente de CI de esta rama |
-| 4 | Aislamiento de perfiles | `profile-isolation.mjs`, pruebas de aislamiento y auditoría de datos con colisiones entre perfiles presentes. | Pendiente de CI de esta rama |
-| 5 | Inventario, recetas y menú semanal | `recipe-engine.mjs`, `weekly-menu-engine.mjs`, auditoría de inventario y contraejemplos en `tests/auditoria-integral-paso3.mjs`. | Pendiente de CI de esta rama |
-| 6 | Experiencia móvil / Safari | Prueba estática y ejecutable `tests/ux-audit-paso4.mjs`; pruebas de dispositivo real, VoiceOver y TalkBack no se pueden sustituir por pruebas de CI. | Parcial |
-| 7 | Consolidación | PR #244 propone integrar #240 y #242, pero permanece Draft y señala pruebas en dispositivos reales pendientes. | Abierto; no fusionado |
-| 8 | Validación automatizada | El HEAD de `main` tiene validación y despliegue reportados como exitosos. Esta rama necesita su propia ejecución de CI. | Pendiente |
+| 1 | Línea base y arquitectura | `main` y su HEAD identificados; imports, reglas, Service Worker, workflows y PR abiertos inspeccionados. El inventario de arquitectura y dependencias está documentado, pero no constituye una revisión exhaustiva de todos los flujos productivos. | Parcial |
+| 2 | Versiones y documentación | README y DEPLOYMENT tenían títulos 3.2.5 aunque `index.html` declara 3.3.0 y `sw.js` usa una caché 3.3.50. Se corrigieron títulos y afirmaciones fijas obsoletas; la prueba de integridad documental pasó en CI. | Corregido y probado |
+| 3 | Nutrición y entrenamiento | El workflow de esta rama ejecutó las pruebas focalizadas de nutrición y UX, y la suite automatizada restante; el job completo terminó en éxito. | CI verde; validación de dispositivo no aplica a todos los flujos |
+| 4 | Aislamiento de perfiles | La suite automatizada y el workflow de reglas Firestore en emulador terminaron en éxito. Esto no demuestra por sí solo el aislamiento de dos propietarios en un cutover remoto real de Family Vault. | Pruebas automatizadas verdes; cutover remoto pendiente |
+| 5 | Inventario, recetas y menú semanal | La suite automatizada restante, que incluye los tests existentes de inventario, recetas y menú semanal, terminó en éxito. | Pruebas automatizadas verdes |
+| 6 | Experiencia móvil / Safari | Pruebas automatizadas y de UX ejecutadas en CI terminaron en éxito. Pruebas en iPhone/Safari y Android reales, VoiceOver y TalkBack no se pueden sustituir por CI. | Parcial; dispositivo real pendiente |
+| 7 | Consolidación | PR #244 propone integrar #240 y #242, pero permanece Draft y no fusionado; además declara pruebas en dispositivos reales pendientes. | Abierto; no fusionado |
+| 8 | Validación automatizada | GitHub Actions run #1923, asociado exactamente al HEAD `8a506ed9288c56d1db1380e0ad001bcd5b41cb8b`, terminó `success`. Pasaron sintaxis JS, dependencias, Chromium/IndexedDB, pruebas focalizadas, suite restante y emulador de reglas Firestore. | CI verde en esta rama |
 
 ## Bloqueador crítico: Family Vault
 
@@ -30,14 +30,15 @@ Por tanto, **no se puede afirmar que Family Vault haya completado migración, cu
 - README: título neutral y aclaración de que su contenido incluye notas históricas.
 - DEPLOYMENT: eliminada la instrucción obsoleta de esperar específicamente la versión 3.2.5; ahora se exige verificar el release aprobado.
 - Añadida esta matriz de auditoría para que no se confundan staging, CI, preview y producción.
+- Añadida una prueba de integridad documental para evitar que regresen encabezados de versión obsoletos.
 
 ## Criterios para cerrar
 
-1. CI verde en esta rama.
-2. Revisar y resolver cualquier fallo real encontrado por CI.
-3. Completar auditorías de nutrición, perfiles, inventario y UX con sus pruebas.
-4. Ejecutar pruebas en Safari iOS y Android real para navegación, accesibilidad y PWA.
-5. Resolver el cutover Family Vault con migración reiniciable, rollback y pruebas de aislamiento de dos propietarios.
-6. Obtener aprobación explícita antes de fusionar o desplegar a producción.
+1. CI verde en esta rama: **cumplido para el HEAD indicado arriba**.
+2. Revisar y resolver cualquier fallo real encontrado por CI: **cumplido; el run #1923 terminó success**.
+3. Completar auditorías de nutrición, perfiles, inventario y UX con pruebas automatizadas: **pruebas ejecutadas y verdes; la evidencia no equivale a validación remota de Family Vault**.
+4. Ejecutar pruebas en Safari iOS y Android real para navegación, accesibilidad y PWA: pendiente.
+5. Resolver el cutover Family Vault con migración reiniciable, rollback y pruebas de aislamiento de dos propietarios: pendiente.
+6. Obtener aprobación explícita antes de fusionar o desplegar a producción: se mantiene como puerta obligatoria.
 
 Este informe no declara la auditoría completa ni la aplicación lista para producción.
