@@ -1,0 +1,46 @@
+import assert from "node:assert/strict";
+import { webcrypto } from "node:crypto";
+globalThis.crypto ||= webcrypto;
+import { createVault } from "../vault-crypto.mjs";
+import { createFamilyProfileDataKey } from "../family-profile-crypto.mjs";
+import {
+  encryptFamilySharedProfileValue,
+  decryptFamilySharedProfileValue,
+  FAMILY_SHARED_PROFILE_NAMESPACE_CRYPTO
+} from "../family-vault-shared-profile-namespace.mjs";
+
+const vault = await createVault("shared namespace test family vault passphrase");
+const sharedKey = await createFamilyProfileDataKey("same-profile", vault.key);
+const ownerA = "owner-account-a";
+const ownerB = "owner-account-b";
+const valueA = { note: "owner A private shared record" };
+const valueB = { note: "owner B private shared record" };
+
+const packetA = await encryptFamilySharedProfileValue(
+  ownerA, "same-profile", "records", "same-record", valueA, sharedKey.key
+);
+const packetB = await encryptFamilySharedProfileValue(
+  ownerB, "same-profile", "records", "same-record", valueB, sharedKey.key
+);
+assert.deepEqual(await decryptFamilySharedProfileValue(
+  ownerA, "same-profile", "records", "same-record", packetA, sharedKey.key
+), valueA);
+assert.deepEqual(await decryptFamilySharedProfileValue(
+  ownerB, "same-profile", "records", "same-record", packetB, sharedKey.key
+), valueB);
+await assert.rejects(() => decryptFamilySharedProfileValue(
+  ownerB, "same-profile", "records", "same-record", packetA, sharedKey.key
+), /no pertenece|autenticar|descifrar|incorrecta/i);
+await assert.rejects(() => decryptFamilySharedProfileValue(
+  ownerA, "same-profile", "preferences", "same-record", packetA, sharedKey.key
+), /no pertenece/);
+await assert.rejects(() => decryptFamilySharedProfileValue(
+  ownerA, "same-profile", "records", "other-record", packetA, sharedKey.key
+), /no pertenece/);
+await assert.rejects(() => encryptFamilySharedProfileValue(
+  "", "same-profile", "records", "same-record", valueA, sharedKey.key
+), /UID propietario inválido/);
+assert.equal(FAMILY_SHARED_PROFILE_NAMESPACE_CRYPTO.ownerUidAuthenticated, true);
+assert.equal(FAMILY_SHARED_PROFILE_NAMESPACE_CRYPTO.applicationRoutingActivated, false);
+assert.equal(FAMILY_SHARED_PROFILE_NAMESPACE_CRYPTO.productionSyncActivated, false);
+console.log("NIÚMI owner-scoped shared-profile cryptographic namespace isolation: PASS");
