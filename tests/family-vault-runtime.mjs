@@ -664,6 +664,21 @@ const stagedRestore=await persistFamilyVaultRestorePlan({
 assert.equal(stagedRestore.status,"verified-not-activated");
 assert.equal((await metaAdapter.readMeta("familyVaultActive")).status,"active");
 
+// A causal staging row added after verification must invalidate activation,
+// even if the metadata still claims the previously verified zero-row count.
+const causalTamperFixture={id:"clock:owner:late-stage",profileId:"owner",version:1,
+  clock:{"device-owner-0002":1},frontier:[]};
+await restoreTarget.causalRepository.put("clocks",causalTamperFixture);
+const activeRowsBeforeCausalStageTamper=[...db.stores.get("profileVaultRecords").entries()];
+await assert.rejects(
+  ()=>runtime.activateRestore({familyVaultKey:family.key,authorizationPin:"135790",masterPin:"135790",
+    profileId:"owner",pin:"135790"}),
+  /conteo de clocks en staging causal cambió/
+);
+assert.deepEqual([...db.stores.get("profileVaultRecords").entries()],activeRowsBeforeCausalStageTamper,
+  "Causal staging changed after verification must never replace active records.");
+await restoreTarget.causalRepository.clear("clocks");
+
 // Locking while restore authorization is awaiting storage must invalidate the
 // pending operation before it can authenticate or promote the staged backup.
 const restoreReadBase=runtime.base;
