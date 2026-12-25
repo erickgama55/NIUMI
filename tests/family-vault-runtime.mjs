@@ -261,6 +261,8 @@ assert.deepEqual([...db.stores.get("profileVaultClocks").entries()],causalStores
   "Causal snapshot must not write clock rows.");
 assert.deepEqual([...db.stores.get("vaultMeta").entries()],causalStoresBeforeSnapshot.meta,
   "Causal snapshot must not write metadata.");
+// Remove the isolated fixture before later profile-removal assertions.
+db.stores.get("vaultMeta").delete("familyVaultProfileTombstones");
 
 // Non-empty causal history must round-trip without decrypting or rewriting
 // opaque inbox packets, terminal statuses, vector clocks or conflict frontiers.
