@@ -61,11 +61,15 @@ try {
 
   await assertFails(updateDoc(anchorRef, { epoch: 3, status: "active", manifestHash: "3333333333333333333333333333333333333333333333333333333333333333", prevManifestHash: "2222222222222222222222222222222222222222222222222222222222222222", updatedAt: "2026-12-24T12:00:00.000Z" }));
   await assertFails(updateDoc(anchorRef, { epoch: 2, status: "active", manifestHash: "2222222222222222222222222222222222222222222222222222222222222222", prevManifestHash: "1111111111111111111111111111111111111111111111111111111111111111", updatedAt: "2026-12-24T12:00:00.000Z" }));
+  // A new epoch cannot be activated directly from active: the profile
+  // must enter migrating first, which blocks operation writes in the rules.
   const epoch2Batch = writeBatch(owner);
   epoch2Batch.set(doc(owner, profilePath + "/epochManifests/2"),
     { version: 1, epoch: 2, prevEpoch: 1, manifestHash: "2222222222222222222222222222222222222222222222222222222222222222", prevManifestHash: "1111111111111111111111111111111111111111111111111111111111111111", keyVersion: 2, createdAt: "2026-12-24T12:00:00.000Z" });
   epoch2Batch.update(anchorRef,
     { epoch: 2, status: "active", manifestHash: "2222222222222222222222222222222222222222222222222222222222222222", prevManifestHash: "1111111111111111111111111111111111111111111111111111111111111111", updatedAt: "2026-12-24T12:00:00.000Z" });
+  await assertFails(epoch2Batch.commit());
+  await assertSucceeds(updateDoc(anchorRef, { status: "migrating" }));
   await assertSucceeds(epoch2Batch.commit());
   await assertFails(updateDoc(anchorRef, { manifestHash: "4444444444444444444444444444444444444444444444444444444444444444" }));
   await assertSucceeds(updateDoc(anchorRef, { status: "migrating" }));
