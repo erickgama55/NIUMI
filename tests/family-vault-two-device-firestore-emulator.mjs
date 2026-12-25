@@ -129,7 +129,6 @@ const remoteB=createFirestoreFamilyVaultRemoteAdapter({db:firestoreB,uid:ownerUi
 assert.deepEqual(await remoteA.readEpochAnchor(profileId),{
   epoch:1,status:"active",manifestHash:manifest.manifestHash,prevManifestHash:"genesis"
 });
-const remote=remoteA;
 
 function localFor(runtime) {
   const inbox=runtime.getInboxAdapter(),uploaded=new Set();
@@ -152,9 +151,9 @@ const localA=localFor(deviceA),localB=localFor(deviceB);
 assert.ok(remoteB,"Device B must use its own authenticated Firestore client.");
 await deviceA.getStorage().saveRecord({id:"device-a-record",profileId:"owner",
   kind:"nutrition",data:{origin:"A",value:41}});
-const uploadA=await syncFamilyVaultOnce({profileId:"owner",local:localA,remote,limit:10,epoch:1});
+const uploadA=await syncFamilyVaultOnce({profileId:"owner",local:localA,remote:remoteA,limit:10,epoch:1});
 assert.equal(uploadA.uploaded,1,"Device A must upload its encrypted outbox operation.");
-const receiveA=await syncFamilyVaultOnce({profileId:"owner",local:localB,remote,limit:10,epoch:1});
+const receiveA=await syncFamilyVaultOnce({profileId:"owner",local:localB,remote:remoteB,limit:10,epoch:1});
 assert.equal(receiveA.downloaded,1,"Device B must receive A's remote envelope.");
 const applyA=await applyFamilyVaultInbox({runtime:deviceB});
 assert.equal(applyA.applied,1,"Device B must authenticate and apply A's operation.");
@@ -162,15 +161,15 @@ assert.deepEqual((await deviceB.getStorage().getRecord("device-a-record")).data,
 
 await deviceB.getStorage().saveRecord({id:"device-b-record",profileId:"owner",
   kind:"nutrition",data:{origin:"B",value:73}});
-const uploadB=await syncFamilyVaultOnce({profileId:"owner",local:localB,remote,limit:10,epoch:1});
+const uploadB=await syncFamilyVaultOnce({profileId:"owner",local:localB,remote:remoteB,limit:10,epoch:1});
 assert.equal(uploadB.uploaded,1,"Device B must publish its independent operation.");
-const receiveB=await syncFamilyVaultOnce({profileId:"owner",local:localA,remote,limit:10,epoch:1});
+const receiveB=await syncFamilyVaultOnce({profileId:"owner",local:localA,remote:remoteA,limit:10,epoch:1});
 assert.ok(receiveB.downloaded>=1,"Device A must rescan and receive B's operation.");
 const applyB=await applyFamilyVaultInbox({runtime:deviceA});
 assert.equal(applyB.applied,1,"Device A must authenticate and apply B's operation.");
 assert.deepEqual((await deviceA.getStorage().getRecord("device-b-record")).data,{origin:"B",value:73});
 
-const repeated=await syncFamilyVaultOnce({profileId:"owner",local:localA,remote,limit:10,epoch:1});
+const repeated=await syncFamilyVaultOnce({profileId:"owner",local:localA,remote:remoteA,limit:10,epoch:1});
 assert.equal(repeated.uploaded,0,"A repeated scan must not re-upload an acknowledged local operation.");
 assert.equal((await deviceA.getStorage().getRecord("device-b-record")).data.value,73);
 assert.equal((await deviceB.getStorage().getRecord("device-a-record")).data.value,41);
@@ -179,18 +178,18 @@ assert.equal((await deviceB.getStorage().getRecord("device-a-record")).data.valu
 // their local value while recording the remote branch as a conflict.
 await deviceA.getStorage().saveRecord({id:"shared-conflict-record",profileId:"owner",
   kind:"nutrition",data:{origin:"baseline",value:1}});
-await syncFamilyVaultOnce({profileId:"owner",local:localA,remote,limit:10,epoch:1});
-await syncFamilyVaultOnce({profileId:"owner",local:localB,remote,limit:10,epoch:1});
+await syncFamilyVaultOnce({profileId:"owner",local:localA,remote:remoteA,limit:10,epoch:1});
+await syncFamilyVaultOnce({profileId:"owner",local:localB,remote:remoteB,limit:10,epoch:1});
 const baselineApply=await applyFamilyVaultInbox({runtime:deviceB});
 assert.equal(baselineApply.applied,1,"Device B must apply the shared baseline before concurrent edits.");
 await deviceA.getStorage().saveRecord({id:"shared-conflict-record",profileId:"owner",
   kind:"nutrition",data:{origin:"A",value:2}});
 await deviceB.getStorage().saveRecord({id:"shared-conflict-record",profileId:"owner",
   kind:"nutrition",data:{origin:"B",value:3}});
-await syncFamilyVaultOnce({profileId:"owner",local:localA,remote,limit:10,epoch:1});
-await syncFamilyVaultOnce({profileId:"owner",local:localB,remote,limit:10,epoch:1});
-await syncFamilyVaultOnce({profileId:"owner",local:localA,remote,limit:10,epoch:1});
-await syncFamilyVaultOnce({profileId:"owner",local:localB,remote,limit:10,epoch:1});
+await syncFamilyVaultOnce({profileId:"owner",local:localA,remote:remoteA,limit:10,epoch:1});
+await syncFamilyVaultOnce({profileId:"owner",local:localB,remote:remoteB,limit:10,epoch:1});
+await syncFamilyVaultOnce({profileId:"owner",local:localA,remote:remoteA,limit:10,epoch:1});
+await syncFamilyVaultOnce({profileId:"owner",local:localB,remote:remoteB,limit:10,epoch:1});
 const conflictOnA=await applyFamilyVaultInbox({runtime:deviceA});
 const conflictOnB=await applyFamilyVaultInbox({runtime:deviceB});
 assert.equal(conflictOnA.conflicts,1,"Device A must retain B's concurrent branch as a conflict.");
