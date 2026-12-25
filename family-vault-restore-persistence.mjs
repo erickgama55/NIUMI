@@ -141,7 +141,7 @@ export async function persistFamilyVaultRestorePlan({
         await metaAdapter.writeMeta("familyVaultRestore", {
           status: "staging", version: VERSION, sourceFingerprint,
           profileIds: plan.profileIds, counts: { records: plan.records.length, preferences: preferences.length, outbox: plan.outbox.length,
-            inbox: plan.causalState.inbox.length, clocks: plan.causalState.clocks.length, cursors: plan.causalState.cursors.length },
+            inbox: plan.causalState.inbox.length, clocks: plan.causalState.clocks.length, cursors: plan.causalState.cursors.length, tombstones: plan.causalState.tombstones.length },
           total, completed, startedAt, updatedAt: new Date().toISOString()
         });
         onProgress({ completed, total, store: group.name });
@@ -150,7 +150,7 @@ export async function persistFamilyVaultRestorePlan({
   }
   const verified = {};
   for (const group of groups.concat(causalGroups)) {
-    const target = ["inbox","clocks","cursors"].includes(group.name) ? causalRepository : repository;
+    const target = ["inbox","clocks","cursors","tombstones"].includes(group.name) ? causalRepository : repository;
     const actual = await target.getAll(group.name);
     if (actual.length !== group.rows.length) throw new Error(`Conteo de ${group.name} no coincide en staging.`);
     const byId = new Map(actual.map(row => [row[KEY[group.name]], row]));
