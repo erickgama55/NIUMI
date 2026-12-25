@@ -70,16 +70,50 @@ export function createFamilyVaultSyncCoordinator({
         throw new Error("La bóveda familiar debe estar desbloqueada para sincronizar.");
       }
       const profileId = runtime.activeProfileId;
-      const local = createFamilyVaultSyncLocalAdapter({ base: runtime.base, db: runtime.db });
+      const sessionGeneration = runtime.sessionGeneration;
+      const assertSession = () => {
+        if (runtime.state !== "ready" || runtime.activeProfileId !== profileId ||
+            (Number.isSafeInteger(sessionGeneration) && runtime.sessionGeneration !== sessionGeneration)) {
+          throw new Error("La sesión o el perfil activo cambió durante la sincronización.");
+        }
+      };
+      const rawLocal = createFamilyVaultSyncLocalAdapter({ base: runtime.base, db: runtime.db });
+      // Guard every local boundary, not just the end of the network pass. If
+      // the user locks or switches profile while Firestore is in flight, an
+      // upload may already exist remotely (immutable/idempotent), but its
+      // local acknowledgement must not be committed and a downloaded page
+      // must not advance the old profile cursor after the session changed.
+      const local = Object.freeze({
+        async listPending(...args) {
+          assertSession();
+          const result = await rawLocal.listPending(...args);
+          assertSession();
+          return result;
+        },
+        async markUploaded(...args) {
+          assertSession();
+          const result = await rawLocal.markUploaded(...args);
+          assertSession();
+          return result;
+        },
+        async getCursor(...args) {
+          assertSession();
+          const result = await rawLocal.getCursor(...args);
+          assertSession();
+          return result;
+        },
+        async acceptInboxAndCursor(...args) {
+          assertSession();
+          const result = await rawLocal.acceptInboxAndCursor(...args);
+          assertSession();
+          return result;
+        }
+      });
       const remote = createFirestoreFamilyVaultRemoteAdapter({ db: firestoreDb, uid, sdk });
       const anchor = await remote.readEpochAnchor(profileId);
-      if (runtime.state !== "ready" || runtime.activeProfileId !== profileId) {
-        throw new Error("El perfil activo cambió durante la lectura del ancla de época.");
-      }
+      assertSession();
       const result = await syncFamilyVaultOnce({ profileId, local, remote, limit, epoch: anchor.epoch });
-      if (runtime.state !== "ready" || runtime.activeProfileId !== profileId) {
-        throw new Error("El perfil activo cambió durante la sincronización.");
-      }
+      assertSession();
       return Object.freeze({
         ...result,
         status: "transported-not-applied",
