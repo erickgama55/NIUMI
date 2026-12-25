@@ -87,17 +87,19 @@ export function createIndexedDbFamilyVaultOwnerMigrationStagingAdapter(db){
       if(!rows.length)return;
       const tx=db.transaction(physical,"readwrite"),done=transactionDone(tx),store=tx.objectStore(physical);
       try{
+        const existingRows=await requestResult(store.getAll());
+        const existingById=new Map(existingRows.map(row=>[row.id,row]));
         for(const row of rows){
-          const existing=await requestResult(store.get(row.id));
+          const existing=existingById.get(row.id);
           if(existing!==undefined&&stable(existing)!==stable(row)) {
             tx.abort();
             throw new Error("Colisión de clave física: el staging existente no coincide con el lote.");
           }
-          if(existing===undefined)store.add(structuredClone(row));
         }
+        for(const row of rows)if(!existingById.has(row.id))store.add(structuredClone(row));
         await done;
       }catch(error){
-        try{if(tx.readyState!=="done")tx.abort();}catch{}
+        try{tx.abort();}catch{}
         throw error;
       }
     }
