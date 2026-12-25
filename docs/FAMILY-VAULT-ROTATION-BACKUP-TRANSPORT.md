@@ -125,16 +125,26 @@ Añadido en la rama de trabajo posterior:
   reservadas de administración/consentimiento, aunque el sobre se haya
   cifrado correctamente con la clave del perfil activo.
 
+Validado en la rama PR #253 (sin integración de producción):
+1. `tests/family-vault-two-device-apply.mjs` cubre ida y vuelta A→B→A,
+   aplicación autenticada, reentrega idempotente y edición concurrente que
+   conserva el valor local y registra el conflicto remoto.
+2. `tests/family-vault-inbox-recovery.mjs` inyecta una interrupción tras
+   confirmar la primera operación de un lote; una instancia nueva reintenta
+   solo las pendientes y conserva los estados terminales y la frontera causal.
+3. CI #1632 ejecutó la suite automatizada y Firestore Emulator con resultado
+   success. Estas pruebas usan harnesses locales/falsos para el flujo de dos
+   dispositivos; no son una prueba en dos teléfonos ni habilitan red real.
+
 Falta para activar:
-1. Validar la etapa de aplicación con pruebas de emulador de dos dispositivos,
-   reintentos, escrituras concurrentes y cambio de perfil durante la operación.
-2. Cableado en `app.js`: importar el coordinador y la etapa de aplicación
-   tras un flag apagado, desestructurar `query/orderBy/startAfter/limit/documentId`
-   del SDK, disparadores (desbloqueo/online/manual), estado en UI y precache
-   en `sw.js` de los módulos nuevos.
-3. Ida y vuelta real entre dos dispositivos/perfiles con emulador y luego
-   decisión explícita de Erick para desplegar reglas y encender el flag.
-   Nada de esto activa facturación.
+1. Cableado controlado en `app.js`: importar coordinador y etapa de aplicación
+   detrás de un flag apagado, inyectar las funciones Firestore necesarias,
+   definir disparadores (desbloqueo/online/manual), estado visible y precache
+   en `sw.js`.
+2. Probar el recorrido integrado con el emulador Firestore y dos instancias
+   de runtime, incluidos cambio de perfil durante transporte/aplicación.
+3. Revisión explícita de reglas mínimas y decisión de Erick antes de publicar
+   reglas o encender sync. Nada de esto requiere activar facturación.
 
 ## 14. PR #154 (reglas Firestore estrictas, borrador)
 
@@ -159,9 +169,9 @@ Qué lo bloquea exactamente hoy:
    en esas colecciones, y los Workers de Fito/RANK leen de ahí. Publicar
    esas reglas hoy dejaría a los usuarios sin bóveda sin sincronizar.
 4. Su propio cuerpo lo declara bloqueado hasta integrar el sobre cifrado en
-   runtime/outbox con pruebas de ida y vuelta; el punto 13 muestra que la
-   etapa de aplicación del inbox aún no está cableada, aunque la frontera
-   causal (#196+#199) ya está en main.
+   runtime/outbox con pruebas de ida y vuelta. La etapa de aplicación ya está
+   implementada y probada en PR #253, pero sigue sin estar cableada en app.js
+   ni habilitada en producción.
 
 Cómo desbloquearlo sin activar reglas de producción:
 
@@ -197,11 +207,12 @@ Hallazgos que impiden declarar completa la rotación remota:
    remota, no crea un manifiesto remoto y no vuelve a cifrar operaciones
    históricas almacenadas en Firestore. La rotación local y la época remota
    todavía no forman una única operación coordinada.
-2. `readEpochAnchor()` comprueba que el manifiesto actual coincida con los
-   campos del ancla, pero no calcula criptográficamente `manifestHash`,
-   ni recorre y verifica toda la cadena de manifiestos anteriores. Hoy es
-   una comprobación de consistencia de metadatos, no una prueba criptográfica
-   de continuidad.
+2. Corregido posteriormente en PR #253: `readEpochAnchor()` recupera los
+   manifiestos históricos, valida sus identidades y ejecuta
+   `verifyFamilyVaultEpochChain()` contra el ancla. El adaptador rechaza una
+   cadena alterada; la prueba de tampering está en
+   `tests/firestore-family-vault-remote-adapter.mjs`. Esto valida la lectura
+   del cliente, pero no sustituye las garantías de escritura de las reglas.
 3. Las reglas Firestore exigen manifiestos inmutables y avance monotónico del
    ancla, y las operaciones nuevas deben usar la época activa. Sin embargo,
    la regla de creación del ancla no exige la existencia del manifiesto 1;
@@ -260,12 +271,11 @@ Se añadieron pruebas de hash válido, modificación de contenido, enlace
 anterior incorrecto y ancla divergente. La suite completa y el emulador
 Firestore pasan en CI #1594.
 
-**Límite deliberado:** el verificador todavía no está conectado a
-`readEpochAnchor()` ni a las reglas Firestore. El esquema remoto actual no
-incluye el campo `version` del nuevo cuerpo canónico y las reglas no exigen
-aún ese hash calculado. Conectarlo sin una migración coordinada rompería
-compatibilidad con manifiestos ya existentes. La publicación de manifiestos,
-el avance del ancla y el handoff siguen deshabilitados.
+**Límite deliberado:** el verificador sí está conectado a
+`readEpochAnchor()` en la rama PR #253, pero no se ha añadido una migración
+ni un protocolo de publicación/handoff. Las reglas Firestore no exigen todavía
+la verificación criptográfica de toda la cadena en el servidor. La publicación
+de manifiestos, el avance del ancla y el handoff siguen deshabilitados.
 
 
 ## 16. Criterio de alcance para una aplicación familiar
