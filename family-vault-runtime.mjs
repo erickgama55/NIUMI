@@ -939,7 +939,7 @@ export class FamilyVaultRuntime {
    * Atomically replace the active family namespace with a fully staged,
    * authenticated family restore. Restore staging remains intact for audit.
    */
-  async activateRestore({familyVaultKey,authorizationPin,masterPin,profileId="owner",pin}) {
+  async activateRestore({familyVaultKey,authorizationPin,masterPin,profileId="owner",pin,authenticatedUid}) {
     if(this.state!=="ready"||this.activeProfileId!=="owner") throw new Error("La restauración requiere la bóveda activa y autorización del perfil principal.");
     const sessionGeneration=this.sessionGeneration;
     const assertSessionCurrent=()=>{
@@ -949,6 +949,9 @@ export class FamilyVaultRuntime {
     };
     const currentState=await this.base.getPreference("_familyAccessState");
     assertSessionCurrent();
+    if(authenticatedUid!==undefined&&currentState?.ownerIdentity) {
+      assertFamilyVaultOwnerBinding(currentState.ownerIdentity,authenticatedUid);
+    }
     const authorization=await authenticateFamilyAdmin(currentState,authorizationPin);
     assertSessionCurrent();
     if(!authorization.authenticated) {
@@ -978,6 +981,14 @@ export class FamilyVaultRuntime {
     const prepared=await this.#prepare(familyVaultKey,RESTORE_STORE_MAP);
     try {
       assertSessionCurrent();
+      if(authenticatedUid!==undefined) {
+        if(currentState?.ownerIdentity&&!prepared.familyAccessState.ownerIdentity) {
+          throw new Error("El respaldo no conserva la identidad del propietario vinculada; restauración bloqueada.");
+        }
+        if(prepared.familyAccessState.ownerIdentity) {
+          assertFamilyVaultOwnerBinding(prepared.familyAccessState.ownerIdentity,authenticatedUid);
+        }
+      }
       const counts={records:prepared.records.length,preferences:prepared.preferences.length,outbox:prepared.outbox.length};
       const stagedCausalCounts={inbox:staged.counts?.inbox??0,clocks:staged.counts?.clocks??0,cursors:staged.counts?.cursors??0};
       if(Object.values(stagedCausalCounts).some(count=>!Number.isInteger(count)||count<0)) {
