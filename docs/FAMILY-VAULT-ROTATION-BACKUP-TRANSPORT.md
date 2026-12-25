@@ -42,10 +42,15 @@ Añadido en la rama de trabajo PR #253 (todavía borrador, no fusionado):
   todos los descriptores de perfil y el reemplazo atómico. Se corrigió además
   la restauración para que, tras promover el staging, el runtime vuelva a
   abrir el namespace activo y no conserve un repositorio enlazado al staging.
-- CI #1571 pasó todas las pruebas automatizadas y las reglas Firestore en
-  emulador. La ruta de rotación sigue sin estar conectada a la UI ni a
-  `app.js`; no se ha habilitado en producción. La clave de perfil filtrada
-  aún requiere un protocolo separado de rotación de DEK individual.
+- La rotación familiar está conectada en `app.js` mediante una acción
+  explícita en Privacidad, disponible solo con el perfil principal
+  desbloqueado. La interfaz exige confirmar la nueva contraseña y escribir
+  `GUARDADA` antes de persistir el cambio; el runtime vuelve a validar la
+  sesión y reemplaza filas, descriptor y desbloqueo recordado en una
+  transacción IndexedDB. El flujo no se ejecuta automáticamente ni habilita
+  sincronización remota. CI del commit `3135485` pasó las pruebas automatizadas
+  y las reglas Firestore en emulador. La clave de perfil filtrada aún requiere
+  un protocolo separado de rotación de DEK individual.
 
 Limitaciones restantes:
 
@@ -53,10 +58,10 @@ Limitaciones restantes:
   re-envolviendo la misma DEK. Quien conserve el descriptor anterior y la
   credencial anterior conserva acceso a esa DEK; esos cambios no sustituyen
   una rotación real de DEK.
-- La rotación de la DEK familiar es una operación explícita del runtime,
-  todavía no disponible desde la interfaz. No se debe afirmar que está
-  activada en producción ni ejecutarla sin una operación controlada y
-  autorizada.
+- La rotación de la DEK familiar ya está disponible como acción manual en
+  Privacidad en esta rama, pero el cambio permanece dentro del PR #253 en
+  borrador y no está en `main`. No se ha ejecutado sobre datos reales ni
+  habilitado sincronización o despliegue de producción.
 
 ## 12. Cifrado de respaldos por perfil
 
