@@ -336,12 +336,13 @@ service cloud.firestore {
             && request.resource.data.keyVersion == manifest.data.keyVersion
             && request.resource.data.status == 'active'
             && request.resource.data.envelope is map
-            && request.resource.data.envelope.ownerUid == uid
-            && request.resource.data.envelope.recipientUid == recipientUid
-            && request.resource.data.envelope.profileId == profileId
-            && request.resource.data.envelope.epoch == request.resource.data.epoch
-            && request.resource.data.envelope.keyVersion == request.resource.data.keyVersion
-            && request.resource.data.envelope.contextVersion == 1
+            && request.resource.data.envelope.context is map
+            && request.resource.data.envelope.context.ownerUid == uid
+            && request.resource.data.envelope.context.recipientUid == recipientUid
+            && request.resource.data.envelope.context.profileId == profileId
+            && request.resource.data.envelope.context.epoch == request.resource.data.epoch
+            && request.resource.data.envelope.context.keyVersion == request.resource.data.keyVersion
+            && request.resource.data.envelope.context.version == 1
             && request.resource.data.createdAt is timestamp;
         }
         allow get: if signedIn() && ((request.auth.uid == uid && activeMember('niumioax-main'))
