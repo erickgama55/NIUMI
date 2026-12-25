@@ -168,7 +168,7 @@ assert.ok([...restoreAdapter.stores.familyRestoreVaultRecords.values()].every(ro
 assert.ok(!JSON.stringify([...restoreAdapter.stores.familyRestoreVaultRecords.values()]).includes("private-owner-secret"));
 restoreAdapter.failAt = null;
 const persistedRestore = await persistFamilyVaultRestorePlan({
-  plan, repository: encryptedRestoreRepository, metaAdapter: restoreMetaAdapter, batchSize: 1
+  plan, repository: encryptedRestoreRepository, causalRepository: causalRestoreRepository, metaAdapter: restoreMetaAdapter, batchSize: 1
 });
 assert.equal(persistedRestore.status, "verified-not-activated");
 assert.equal(persistedRestore.activeStoresUntouched, true);
@@ -179,7 +179,7 @@ assert.deepEqual(restoredAdminPreference.find(row => row.key === "_familyAccessS
 assert.deepEqual(await encryptedRestoreRepository.getAll("records"), plan.records);
 assert.deepEqual(await encryptedRestoreRepository.getAll("outbox"), plan.outbox);
 await assert.rejects(
-  () => persistFamilyVaultRestorePlan({ plan: { ...plan, profileIds: ["owner"] }, repository: encryptedRestoreRepository, metaAdapter: restoreMetaAdapter }),
+  () => persistFamilyVaultRestorePlan({ plan: { ...plan, profileIds: ["owner"] }, repository: encryptedRestoreRepository, causalRepository: causalRestoreRepository, metaAdapter: restoreMetaAdapter }),
   /plan de restauración familiar|manifiesto de claves|perfiles del plan cambió/
 );
 
