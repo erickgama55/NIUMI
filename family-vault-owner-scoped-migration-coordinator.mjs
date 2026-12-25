@@ -20,7 +20,7 @@ async function fingerprint(value) {
 }
 function assertAdapter(source,staging) {
   if(typeof source?.readSnapshot!=="function") throw new TypeError("Falta el lector autenticado del snapshot de origen.");
-  for(const method of ["readManifest","writeManifest","readRows","putBatch","acquireLease","releaseLease","commitBatchAndManifest","finalizeVerifiedManifest"]) {
+  for(const method of ["readManifest","writeManifest","readRows","acquireLease","releaseLease","commitBatchAndManifest","finalizeVerifiedManifest"]) {
     if(typeof staging?.[method]!=="function") throw new TypeError(`Falta staging.${method}().`);
   }
 }
