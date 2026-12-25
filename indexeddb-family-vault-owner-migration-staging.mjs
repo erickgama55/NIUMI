@@ -1,0 +1,109 @@
+/**
+ * Durable, isolated IndexedDB adapter for owner-scoped Family Vault migration.
+ * It writes only dedicated staging stores and a namespaced vaultMeta manifest.
+ * No active profileVault/vault stores are read, cleared, or routed here.
+ */
+const STORES=Object.freeze({
+  records:"familyOwnerMigrationRecords",
+  preferences:"familyOwnerMigrationPreferences",
+  outbox:"familyOwnerMigrationOutbox",
+  inbox:"familyOwnerMigrationInbox",
+  clocks:"familyOwnerMigrationClocks",
+  cursors:"familyOwnerMigrationCursors",
+  tombstones:"familyOwnerMigrationTombstones"
+});
+const META_PREFIX="familyVaultOwnerMigration:";
+const stable=value=>{
+  if(value===null||typeof value!=="object")return JSON.stringify(value);
+  if(Array.isArray(value))return `[${value.map(stable).join(",")}]`;
+  return `{${Object.keys(value).sort().map(key=>`${JSON.stringify(key)}:${stable(value[key])}`).join(",")}}`;
+};
+function assertStore(name,db){
+  const store=STORES[name];
+  if(!store)throw new Error("Dataset de migración no permitido.");
+  if(!db.objectStoreNames.contains(store))throw new Error(`Falta el almacén aislado ${store}; requiere actualización de IndexedDB.`);
+  return store;
+}
+function requestResult(request){return new Promise((resolve,reject)=>{
+  request.onsuccess=()=>resolve(request.result);
+  request.onerror=()=>reject(request.error||new Error("Error de lectura IndexedDB."));
+});}
+function transactionDone(tx){return new Promise((resolve,reject)=>{
+  tx.oncomplete=resolve;
+  tx.onabort=()=>reject(tx.error||new Error("Transacción IndexedDB abortada."));
+  tx.onerror=()=>reject(tx.error||new Error("Error de transacción IndexedDB."));
+});}
+function assertOpaqueOwnerRow(row){
+  if(!row||typeof row.id!=="string"||!row.id||row.id.length>1024||
+     row.encrypted!==true||row.familyEncrypted!==true||!row.envelope||
+     typeof row.envelope!=="object"||Array.isArray(row.envelope)||
+     typeof row.ownerUid!=="string"||!row.ownerUid||
+     typeof row.profileId!=="string"||!row.profileId) {
+    throw new Error("El staging owner-scoped solo acepta sobres cifrados con owner y perfil explícitos.");
+  }
+}
+export function createIndexedDbFamilyVaultOwnerMigrationStagingAdapter(db){
+  if(!db||typeof db.transaction!=="function"||!db.objectStoreNames?.contains?.("vaultMeta")) {
+    throw new TypeError("Se requiere IndexedDB abierta con vaultMeta.");
+  }
+  const manifestKey=id=>{
+    if(typeof id!=="string"||!id.startsWith("family-owner-migration:v1:")||id.length>512) {
+      throw new Error("ID de manifiesto owner-scoped inválido.");
+    }
+    return META_PREFIX+id;
+  };
+  return Object.freeze({
+    async readManifest(id){
+      const tx=db.transaction("vaultMeta","readonly"),done=transactionDone(tx);
+      const row=await requestResult(tx.objectStore("vaultMeta").get(manifestKey(id)));
+      await done;
+      return row?.value||null;
+    },
+    async writeManifest(manifest){
+      if(!manifest||manifest.version!==1||typeof manifest.id!=="string"||
+         !["staging","verified"].includes(manifest.status)||typeof manifest.ownerUid!=="string"||
+         !manifest.sourceFingerprint||!manifest.cursors||!manifest.counts) {
+        throw new Error("Manifiesto durable de migración inválido.");
+      }
+      const key=manifestKey(manifest.id);
+      const tx=db.transaction("vaultMeta","readwrite"),done=transactionDone(tx);
+      tx.objectStore("vaultMeta").put({id:key,value:structuredClone(manifest)});
+      await done;
+    },
+    async readRows(name){
+      const physical=assertStore(name,db),tx=db.transaction(physical,"readonly"),done=transactionDone(tx);
+      const rows=await requestResult(tx.objectStore(physical).getAll());
+      await done;
+      return rows||[];
+    },
+    async putBatch(name,rows){
+      if(!Array.isArray(rows)||rows.length>500)throw new RangeError("Lote de migración inválido.");
+      const physical=assertStore(name,db),seen=new Set();
+      for(const row of rows){
+        assertOpaqueOwnerRow(row);
+        if(seen.has(row.id))throw new Error("El lote contiene IDs físicos duplicados.");
+        seen.add(row.id);
+      }
+      if(!rows.length)return;
+      const tx=db.transaction(physical,"readwrite"),done=transactionDone(tx),store=tx.objectStore(physical);
+      try{
+        for(const row of rows){
+          const existing=await requestResult(store.get(row.id));
+          if(existing!==undefined&&stable(existing)!==stable(row)) {
+            tx.abort();
+            throw new Error("Colisión de clave física: el staging existente no coincide con el lote.");
+          }
+          if(existing===undefined)store.add(structuredClone(row));
+        }
+        await done;
+      }catch(error){
+        try{if(tx.readyState!=="done")tx.abort();}catch{}
+        throw error;
+      }
+    }
+  });
+}
+export const FAMILY_VAULT_OWNER_MIGRATION_INDEXEDDB=Object.freeze({
+  version:1,stores:Object.freeze(Object.values(STORES)),isolated:true,
+  activeStoresTouched:false,liveRoutingActivated:false,productionSyncActivated:false
+});
