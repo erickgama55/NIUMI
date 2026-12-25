@@ -68,6 +68,8 @@ import { persistFamilyVaultRestorePlan, createIndexedDbFamilyVaultRestoreReposit
 import { createVaultLifecycle } from "./vault-lifecycle.mjs";
 import { resolvePendingVaultOwnership } from "./vault-pending-ownership.mjs";
 import { assertFamilyVaultLegacyCloudSyncAllowed } from "./family-vault-sync-policy.mjs";
+import { createFamilyVaultSyncCoordinator } from "./family-vault-sync-coordinator.mjs";
+import { createFamilyVaultSyncSession } from "./family-vault-sync-session.mjs";
 import { authenticateFamilyAdmin, resetFamilyProfilePin } from "./family-profiles.mjs";
 import { FamilyProfileKeyring, createFamilyAccessWithOwner, addFamilyProfileWithDataKey, ensureFamilyProfileDataKeys, familyProfileDescriptorsFromState } from "./family-profile-keyring.mjs";
 
@@ -75,7 +77,8 @@ import { FamilyProfileKeyring, createFamilyAccessWithOwner, addFamilyProfileWith
 // desconectado, la interfaz local debe seguir funcionando.
 let initializeApp, getAuth, onAuthStateChanged, createUserWithEmailAndPassword,
     signInWithEmailAndPassword, sendPasswordResetEmail, sendEmailVerification, reload, signOut,
-    getFirestore, collection, doc, getDoc, getDocs, setDoc, deleteDoc, onSnapshot, runTransaction, writeBatch, serverTimestamp;
+    getFirestore, collection, doc, getDoc, getDocs, setDoc, deleteDoc, onSnapshot, runTransaction, writeBatch, serverTimestamp,
+    query, where, orderBy, startAfter, limit, documentId;
 let firebaseReady = false, authBound = false, firebaseInitPromise = null;
 async function loadFirebaseSDK(){
   if(firebaseReady) return true;
@@ -86,7 +89,8 @@ async function loadFirebaseSDK(){
   ]);
   ({initializeApp}=appSDK);
   ({getAuth,onAuthStateChanged,createUserWithEmailAndPassword,signInWithEmailAndPassword,sendPasswordResetEmail,sendEmailVerification,reload,signOut}=authSDK);
-  ({getFirestore,collection,doc,getDoc,getDocs,setDoc,deleteDoc,onSnapshot,runTransaction,writeBatch,serverTimestamp}=dbSDK);
+  ({getFirestore,collection,doc,getDoc,getDocs,setDoc,deleteDoc,onSnapshot,runTransaction,writeBatch,serverTimestamp,
+    query,where,orderBy,startAfter,limit,documentId}=dbSDK);
   firebaseReady=true;
   return true;
 }
@@ -94,6 +98,8 @@ async function loadFirebaseSDK(){
 const firebaseConfig={apiKey:"AIzaSyCyhdz3UvD5nB3L0pYiVuBQW65Vyhw3G_w",authDomain:"niumioax.firebaseapp.com",projectId:"niumioax",storageBucket:"niumioax.firebasestorage.app",messagingSenderId:"1003692894925",appId:"1:1003692894925:web:076d341a28df6e3e359784"};
 let firebaseApp=null,auth=null,cloud=null,currentUser=null,currentMembership=null,localDataBlocked=false,localDataForeign=false,localDataUnclaimed=false,authBooting=true,signedOutByUser=false,cloudUnsub=null,prefsUnsub=null,membershipUnsub=null,syncBusy=false,syncRequested=false,syncAllowed=false,onlineHandler=null,visibilityHandler=null;
 const NIUMI_GROUP_ID="niumioax-main";
+// Staged integration only. Keep false until rules and two-device rollout are explicitly approved.
+const FAMILY_VAULT_SYNC_ENABLED=false;
 const APP_VERSION="3.3.0-integral-wellbeing",DB="niumi_integral_10",VER=10,STORE="records",PREF="prefs",OUTBOX="outbox",VAULT="vaultMeta";
 let vaultDescriptor=null,vaultSessionKey=null,vaultRuntime=null,vaultRememberDeviceUntil=null,vaultPlaintextPurged=false,vaultLifecycle=null,vaultVisibilityHandler=null,vaultPageHideHandler=null,vaultShield=null,vaultRestorePlan=null;
 function encryptedStorage(){if(!vaultDescriptor)return null;if(!vaultRuntime)throw new Error("La bóveda está configurada pero no está disponible. Se bloqueó el acceso sin usar datos en texto claro.");return vaultRuntime.getStorage();}
@@ -2479,6 +2485,25 @@ function vaultDeviceUnlockDelete(){return new Promise((resolve,reject)=>{const t
 async function rememberVaultOnDevice(){if(!vaultDescriptor||!vaultSessionKey)throw new Error("Desbloquea primero la bóveda.");const password=await askSecret("Confirma la contraseña de la bóveda para activar el recuerdo durante 30 días.");if(password===null)return;const record=await createDeviceUnlock(vaultDescriptor,password,30);await vaultDeviceUnlockPut(record);vaultRememberDeviceUntil=record.expiresAt;vaultLifecycle?.reset();updateVaultUI();toast("Este dispositivo recordará la bóveda durante 30 días.")}
 async function forgetVaultOnDevice(){await vaultDeviceUnlockDelete();vaultRememberDeviceUntil=null;updateVaultUI();toast("Se desactivó el recuerdo de este dispositivo. La bóveda se bloqueará al cerrar o salir de la página.")}
 async function getFamilyVaultCutoverStatus(){const req=db.transaction(VAULT,"readonly").objectStore(VAULT).get("familyVaultCutover");return new Promise((resolve,reject)=>{req.onsuccess=()=>resolve(req.result?.value||null);req.onerror=()=>reject(req.error)})}
+async function runFamilyVaultSyncOnce(){
+  if(!FAMILY_VAULT_SYNC_ENABLED){
+    return {status:"disabled",uploaded:0,downloaded:0,applied:0,productionSyncActivated:false};
+  }
+  if(!(vaultRuntime instanceof FamilyVaultRuntime)||vaultRuntime.state!=="ready"){
+    throw new Error("Desbloquea primero un perfil de la bóveda familiar.");
+  }
+  if(!currentUser||!currentUser.emailVerified||currentMembership?.status!=="active"){
+    throw new Error("La sincronización familiar requiere una cuenta verificada y membresía activa.");
+  }
+  if(!navigator.onLine)throw new Error("Conéctate a internet antes de sincronizar.");
+  await initializeFirebase();
+  const sdk={collection,doc,getDoc,getDocs,runTransaction,query,where,orderBy,startAfter,limit,documentId};
+  const coordinator=createFamilyVaultSyncCoordinator({
+    enabled:true,runtime:vaultRuntime,firestoreDb:cloud,uid:currentUser.uid,sdk,limit:50
+  });
+  const session=createFamilyVaultSyncSession({enabled:true,coordinator,runtime:vaultRuntime,limit:50});
+  return session.syncOnce();
+}
 async function createUnlockedVaultRuntime(key){
   const familyStatus=await getFamilyVaultCutoverStatus();
   if(familyStatus){
