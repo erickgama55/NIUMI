@@ -181,7 +181,7 @@ export async function acceptFamilyVaultRecipientGrant({
   );
   assertCurrent(runtime, generation);
   await installProfileKey(Object.freeze({
-    ownerUid, recipientUid, profileId, inviteId, keyId,
+    ownerUid, recipientUid, profileId, inviteId, keyId, status: "active",
     epoch: grant.epoch, keyVersion: grant.keyVersion,
     descriptor: imported.descriptor, key: imported.key
   }));
