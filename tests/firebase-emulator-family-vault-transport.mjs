@@ -13,7 +13,7 @@ const documentId = "op_" + "a".repeat(64);
 const operationId = "outbox:" + "b".repeat(64);
 const operation = {
   application: "NIUMI-FAMILY-SYNC", schemaVersion: 1, profileId, operationId,
-  epoch: 1,
+  epoch: 2,
   familyEncrypted: true,
   packet: {
     application: "NIUMI-FAMILY-DATA", version: 1, profileId,
