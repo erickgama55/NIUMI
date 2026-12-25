@@ -98,15 +98,14 @@ export function createIndexedDbFamilyVaultOwnerMigrationStagingAdapter(db){
             tx.abort();
             throw new Error("El manifiesto no puede cambiar de propietario, origen, perfiles o conteos.");
           }
-          if(previous.status==="verified"&&manifest.status!=="verified") {
+          if(previous.status!=="staging"||manifest.status!=="staging") {
             tx.abort();
-            throw new Error("El manifiesto verificado no puede retroceder a staging.");
+            throw new Error("writeManifest solo puede conservar el manifiesto inicial en estado staging; la verificación requiere finalizeVerifiedManifest.");
           }
-          for(const name of Object.keys(manifest.cursors)) {
-            if(!Number.isSafeInteger(manifest.cursors[name])||
-               manifest.cursors[name]<(previous.cursors?.[name]??0)) {
+          for(const name of DATASETS) {
+            if(manifest.cursors[name]!==previous.cursors?.[name]) {
               tx.abort();
-              throw new Error("El cursor durable no puede retroceder ni ser inválido.");
+              throw new Error("writeManifest no puede avanzar cursores; los lotes deben confirmarse atómicamente con commitBatchAndManifest.");
             }
           }
         }
