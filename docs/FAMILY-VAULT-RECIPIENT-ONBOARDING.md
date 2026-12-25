@@ -13,14 +13,14 @@ The following pieces now exist in the branch:
 - `firestore-family-vault-recipient-adapter.mjs` exposes public-key registration/lookup, owner grant issuance, recipient grant retrieval and owner revocation. It transports public JWKs and encrypted envelopes only.
 - `family-vault-recipient-onboarding.mjs` now coordinates one-shot device registration, owner grant issuance and recipient grant acceptance. It binds exact owner UID, recipient UID, profile ID, invitation ID, device key ID, epoch and key version; it fails closed if the local session changes.
 - Recipient device key IDs are create-only locally: an existing non-exportable private key is never silently replaced, because doing so could permanently strand grants encrypted to the previous key. Re-saving the identical public identity is idempotent.
-- The onboarding orchestration imports the received profile DEK as a non-extractable AES-GCM key wrapped under the recipient's local family vault key, then passes the descriptor/key to an explicit local installer callback. The callback is deliberately not connected to shared-profile persistence yet.
+- The onboarding orchestration imports the received profile DEK as a non-extractable AES-GCM key wrapped under the recipient's local family vault key. `family-vault-shared-profile-grant-store.mjs` now provides a durable owner-scoped installer callback: it authenticates the wrapped descriptor before writing, stores only the descriptor wrapped by the recipient's family DEK, rejects stale/same-version substitutions, and can re-open the profile key after a restart. It does not persist raw key material or CryptoKey objects.
 
 The Firestore emulator suite now exercises an owner, an invited recipient and a separate active group member without a grant, including pre-grant denial, grant acceptance, recipient operation write, and post-revocation denial. A separate adapter unit test covers identity mismatch, missing keys, owner-only issuance and revocation.
 
 ### Still intentionally not enabled
 
 - The app does not yet invoke the orchestration from invitation acceptance or the family administration UI.
-- The recipient-side installer callback still needs a durable, owner-scoped shared-profile namespace and UI lifecycle; the recipient DEK is not yet installed into an active shared-profile data view.
+- The durable owner-scoped grant/key descriptor is now implemented and tested across restart, but the recipient DEK is not yet connected to an active shared-profile data namespace or UI lifecycle.
 - No real recipient device has been onboarded through the application.
 - No grant has been issued in production and no Firestore rules have been deployed.
 - Sync remains disabled. No automatic triggers, production deployment, billing or paid service is enabled.
@@ -48,7 +48,7 @@ A grant must bind all fields into the authenticated encryption context. The impl
 5. Owner creates the grant and envelope atomically. Rules must verify owner authority, recipient UID, accepted invite linkage, profile identity, allowed schema, and epoch/version monotonicity. Recipient may read only grants addressed to their own UID; recipient cannot create, update or revoke grants.
 6. Recipient validates the grant against their authenticated UID and active membership, opens the envelope with the locally held private key, imports the 32-byte profile key as a non-extractable AES-GCM key, and stores it locally. No raw key or private key is sent to Firestore.
 
-The new orchestration now implements local identity registration, public-key publication, owner-side envelope/grant issuance, recipient-side envelope opening, and local DEK import under the recipient's family vault key. The local install callback remains an explicit boundary: until a dedicated shared-profile namespace and its durable state transitions are implemented, this is not a complete second-account user flow. Proof-of-possession beyond the authenticated UID-bound key registration is not implemented and is not claimed.
+The new orchestration now implements local identity registration, public-key publication, owner-side envelope/grant issuance, recipient-side envelope opening, and local DEK import under the recipient's family vault key. The durable grant store is an explicit intermediate boundary, not a complete second-account user flow: the dedicated shared-profile record/preference/outbox namespace, active reader routing, and invitation/admin UI integration remain to be implemented. Proof-of-possession beyond the authenticated UID-bound key registration is not implemented and is not claimed.
 
 ## Firestore authorization requirements
 
