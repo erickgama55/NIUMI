@@ -38,10 +38,10 @@ function assertDatasets(datasets) {
 }
 function same(a,b){return stable(a)===stable(b);}
 export function createFamilyVaultOwnerScopedMigrationCoordinator({
-  source,staging,transformSnapshot,verifyRow,assertIdentity=()=>{},batchSize=50,now=()=>new Date().toISOString()
+  source,staging,transformSnapshot,verifyRow,verifyRows,assertIdentity=()=>{},batchSize=50,now=()=>new Date().toISOString()
 }={}) {
   assertAdapter(source,staging);
-  if(typeof transformSnapshot!=="function"||typeof verifyRow!=="function") throw new TypeError("Se requieren transformador y verificador de filas.");
+  if(typeof transformSnapshot!=="function"||(typeof verifyRow!=="function"&&typeof verifyRows!=="function")) throw new TypeError("Se requieren transformador y verificador criptográfico de filas.");
   if(!Number.isSafeInteger(batchSize)||batchSize<1||batchSize>500) throw new RangeError("Tamaño de lote fuera de límites.");
   let running=false;
   return Object.freeze({
@@ -96,12 +96,20 @@ export function createFamilyVaultOwnerScopedMigrationCoordinator({
           }
           for(const row of readback) {
             const original=expected.get(row?.id);
-            if(!original||!same(original,row)||!await verifyRow(name,row,snapshot.ownerUid)) {
+            if(!original||!same(original,row)) {
               throw new Error(`Readback criptográfico o de identidad falló en ${name}; no se activa ningún namespace.`);
             }
             expected.delete(row.id);
           }
           if(expected.size) throw new Error(`Faltan filas durante readback de ${name}.`);
+          if(typeof verifyRows==="function") {
+            const verified=await verifyRows(name,readback,snapshot.ownerUid);
+            if(verified!==readback.length) throw new Error(`Readback criptográfico incompleto en ${name}; no se activa ningún namespace.`);
+          } else {
+            for(const row of readback) if(!await verifyRow(name,row,snapshot.ownerUid)) {
+              throw new Error(`Readback criptográfico falló en ${name}; no se activa ningún namespace.`);
+            }
+          }
         }
         const finalSnapshot=await source.readSnapshot();
         assertSnapshot(finalSnapshot);
