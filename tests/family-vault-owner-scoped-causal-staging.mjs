@@ -19,6 +19,11 @@ const snapshot={format:"NIUMI-FAMILY-CAUSAL-SNAPSHOT",version:1,profileIds:["own
   tombstones:[{profileId:"deleted-profile",removedAt:"2026-12-24T10:00:00.000Z"}]};
 const staged=await prepareFamilyOwnerScopedCausalRows({ownerUid:owner,snapshot,profileKeyResolver:id=>id===profile?key:key});
 assert.deepEqual(staged.counts,{inbox:1,clocks:1,cursors:2,tombstones:1});
+for(const dataset of ["inbox","clocks","cursors","tombstones"]) for(const row of staged[dataset]) {
+  assert.equal(row.encrypted,true,`${dataset} row is encrypted`);
+  assert.equal(row.familyEncrypted,true,`${dataset} row is marked family encrypted`);
+  assert.equal(typeof row.ownerUid,"undefined","owner UID remains bound in the encrypted envelope context, not duplicated in plaintext row");
+}
 assert.equal(staged.tombstones[0].profileId,"owner","Tombstones use the surviving owner key, not the deleted profile key.");
 assert.deepEqual(await decryptFamilySharedProfileValue(owner,"owner","tombstones","familyVaultProfileTombstone:deleted-profile",staged.tombstones[0].envelope,key),
   {profileId:"deleted-profile",removedAt:"2026-12-24T10:00:00.000Z"});
