@@ -1008,7 +1008,7 @@ export class FamilyVaultRuntime {
         }
       }
       const counts={records:prepared.records.length,preferences:prepared.preferences.length,outbox:prepared.outbox.length};
-      const stagedCausalCounts={inbox:staged.counts?.inbox??0,clocks:staged.counts?.clocks??0,cursors:staged.counts?.cursors??0};
+      const stagedCausalCounts={inbox:staged.counts?.inbox??0,clocks:staged.counts?.clocks??0,cursors:staged.counts?.cursors??0,tombstones:staged.counts?.tombstones??0};
       if(Object.values(stagedCausalCounts).some(count=>!Number.isInteger(count)||count<0)) {
         throw new Error("Los conteos causales del staging son inválidos; restauración bloqueada.");
       }
