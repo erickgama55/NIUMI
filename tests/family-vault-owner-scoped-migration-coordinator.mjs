@@ -113,8 +113,6 @@ const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
     "A competing coordinator must not write or advance the same owner's cursor.");
 }
 
-console.log("family-vault-owner-scoped-migration-coordinator: OK");
-
 {
   const snapshot=makeSnapshot(),staging=memoryStaging();
   const coordinator=createFamilyVaultOwnerScopedMigrationCoordinator({
@@ -142,3 +140,5 @@ console.log("family-vault-owner-scoped-migration-coordinator: OK");
   assert.deepEqual(verifiedDatasets,["records","preferences","outbox","inbox","clocks","cursors","tombstones"],
     "The coordinator must invoke the batched cryptographic verifier for every dataset.");
 }
+
+console.log("family-vault-owner-scoped-migration-coordinator: OK");
