@@ -6,7 +6,7 @@
  * profile IDs, or cached application preferences as identity authority.
  */
 const OWNER_UID = /^[A-Za-z0-9._:-]{1,128}$/;
-const ISO_TIMESTAMP = /^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}Z$/;
+const ISO_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 
 export function createFamilyVaultOwnerBinding(uid, claimedAt = new Date().toISOString()) {
   if (typeof uid !== "string" || !OWNER_UID.test(uid)) {
