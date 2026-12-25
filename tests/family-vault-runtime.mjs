@@ -246,6 +246,14 @@ assert.deepEqual(emptyCausalSnapshot.profileIds,["owner",state.profiles[0].id,ad
 assert.deepEqual(emptyCausalSnapshot.inbox,[]);
 assert.deepEqual(emptyCausalSnapshot.clocks,[]);
 assert.deepEqual(emptyCausalSnapshot.cursors,[{profileId:"owner",value:"owner-cursor"}]);
+// The causal snapshot must carry the anti-resurrection ledger without writing it.
+const snapshotTombstones={version:1,profiles:[{profileId:"deleted-profile",removedAt:"2026-12-24T12:00:00.000Z"}]};
+db.stores.get("vaultMeta").set("familyVaultProfileTombstones",{id:"familyVaultProfileTombstones",value:snapshotTombstones});
+const tombstoneSnapshot=await runtime.exportCausalStateSnapshot();
+assert.deepEqual(tombstoneSnapshot.tombstones,snapshotTombstones.profiles);
+db.stores.get("vaultMeta").set("familyVaultProfileTombstones",{id:"familyVaultProfileTombstones",value:{version:1,profiles:[{profileId:"deleted-profile",removedAt:"not-a-date"}]}});
+await assert.rejects(()=>runtime.exportCausalStateSnapshot(),/perfiles eliminados inválido/);
+db.stores.get("vaultMeta").set("familyVaultProfileTombstones",{id:"familyVaultProfileTombstones",value:snapshotTombstones});
 assert.deepEqual([...db.stores.get("profileVaultInbox").entries()],causalStoresBeforeSnapshot.inbox,
   "Causal snapshot must not write inbox rows.");
 assert.deepEqual([...db.stores.get("profileVaultClocks").entries()],causalStoresBeforeSnapshot.clocks,
