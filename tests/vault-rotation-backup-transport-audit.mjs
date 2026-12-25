@@ -4,10 +4,10 @@ import { webcrypto } from "node:crypto";
 globalThis.crypto ||= webcrypto;
 import {
   createVault, unlockVaultWithPassword, unlockVaultWithRecovery,
-  rotateVaultRecoveryKey, encryptVaultValue, decryptVaultValue
+  rotateVaultRecoveryKey, rotateVaultDataEncryptionKey, encryptVaultValue, decryptVaultValue
 } from "../vault-crypto.mjs";
 import {
-  encryptFamilyProfileValue, decryptFamilyProfileValue
+  encryptFamilyProfileValue, decryptFamilyProfileValue, rewrapFamilyProfileDataKeyDescriptor
 } from "../family-profile-crypto.mjs";
 import {
   createFamilyAccessWithOwner, addFamilyProfileWithDataKey,
@@ -24,6 +24,7 @@ import {
 } from "../family-vault-sync-coordinator.mjs";
 import { FAMILY_VAULT_SYNC_ENGINE } from "../family-vault-sync-engine.mjs";
 import { FAMILY_VAULT_REMOTE_PROTOCOL } from "../family-vault-remote-transport.mjs";
+import { createFamilyVaultEpochManifest } from "../family-vault-epoch-manifest.mjs";
 
 // --- 11. Recovery rotation and PIN recovery ---------------------------------
 const created = await createVault("contrasena-boveda-1");
@@ -37,14 +38,42 @@ assert.deepEqual(await decryptVaultValue(recoveredKey, afterRotation, "audit/1")
 await assert.rejects(() => unlockVaultWithRecovery(rotated.vault, "00".repeat(32)));
 await assert.rejects(() => rotateVaultRecoveryKey(created.vault, "contrasena-incorrecta"));
 await assert.rejects(() => unlockVaultWithPassword(rotated.vault, "contrasena-incorrecta"));
-// NOTE (documented limitation, not asserted as desirable): rotation only
-// re-wraps the same DEK, so old credential + copied old descriptor still
-// decrypts new data. True DEK rotation is pending; see
-// docs/FAMILY-VAULT-ROTATION-BACKUP-TRANSPORT.md.
+// True DEK rotation primitive: the replacement descriptor opens a different
+// key, and data re-encrypted under it is not readable with the previous key.
+const dekRotation = await rotateVaultDataEncryptionKey(created.vault, "contrasena-boveda-1");
+const oldCiphertext = await encryptVaultValue(created.key, { secret: "antes-de-rotar" }, "rotation/record");
+const newCiphertext = await encryptVaultValue(dekRotation.key, { secret: "despues-de-rotar" }, "rotation/record");
+await assert.rejects(() => decryptVaultValue(dekRotation.key, oldCiphertext, "rotation/record"));
+await assert.rejects(() => decryptVaultValue(created.key, newCiphertext, "rotation/record"));
+assert.deepEqual(await decryptVaultValue(dekRotation.key, newCiphertext, "rotation/record"), { secret: "despues-de-rotar" });
+assert.notEqual(dekRotation.vault.createdAt, created.vault.createdAt, "rotation invalidates device-unlock records bound to the old vault identity");
+assert.notEqual(dekRotation.vault.passwordWrap.data, created.vault.passwordWrap.data);
+assert.ok(await unlockVaultWithPassword(dekRotation.vault, "contrasena-boveda-1"));
+assert.ok(await unlockVaultWithRecovery(dekRotation.vault, dekRotation.recoveryKey));
+await assert.rejects(() => unlockVaultWithRecovery(dekRotation.vault, created.recoveryKey));
+
+// Recovery-key rotation and password changes above only re-wrap the same
+// DEK. The separate full DEK-rotation runtime path is covered by
+// family-vault-runtime.mjs; it is not wired into the production UI.
 
 let { state, keyring } = await createFamilyAccessWithOwner("135790", created.key);
 state = await addFamilyProfileWithDataKey(state, { name: "Paty", pin: "246810" }, keyring);
 const patyId = state.profiles[0].id;
+// Existing independent profile keys must be re-wrapped under the new DEK.
+const rotatedDescriptors = familyProfileDescriptorsFromState(state);
+const rewrappedDescriptors = {};
+for (const [profileId, descriptor] of Object.entries(rotatedDescriptors)) {
+  rewrappedDescriptors[profileId] = await rewrapFamilyProfileDataKeyDescriptor(
+    profileId, descriptor, created.key, dekRotation.key
+  );
+  await assert.rejects(() => unlockVaultWithPassword(created.vault, "contrasena-boveda-1").then(async oldKey => {
+    const probe = await import("../family-profile-crypto.mjs");
+    return probe.unlockFamilyProfileDataKey(profileId, rewrappedDescriptors[profileId], oldKey);
+  }));
+}
+const rotatedKeyring = new FamilyProfileKeyring({familyVaultKey:dekRotation.key,descriptors:rewrappedDescriptors});
+for (const profileId of Object.keys(rewrappedDescriptors)) assert.ok(await rotatedKeyring.unlockProfile(profileId));
+rotatedKeyring.lock();
 keyring = new FamilyProfileKeyring({
   familyVaultKey: created.key,
   descriptors: familyProfileDescriptorsFromState(state)
@@ -97,13 +126,13 @@ await assert.rejects(
 await assert.rejects(() => createFamilyVaultBackupEnvelope({
   familyAccessState: state,
   records: [{ id: "owner::r9", logicalId: "r9", kind: "nutrition", profileId: "owner", data: { note: "en-claro" } }],
-  preferences: [], outbox: [],
+  preferences: [], outbox: [], causalState: { version: 1, inbox: [], clocks: [], cursors: [] },
   familyVaultKey: created.key, keyResolver: id => keys.get(id),
   passphrase: "respaldo-familiar-audit-1"
 }), /sin cifrado|mal asignado/);
 
 const envelope = await createFamilyVaultBackupEnvelope({
-  familyAccessState: state, records, preferences: [], outbox: [],
+  familyAccessState: state, records, preferences: [], outbox: [], causalState: { version: 1, inbox: [], clocks: [], cursors: [] },
   familyVaultKey: created.key, keyResolver: id => keys.get(id),
   passphrase: "respaldo-familiar-audit-1"
 });
@@ -150,7 +179,9 @@ assert.equal(FAMILY_VAULT_SYNC_COORDINATOR.appIntegrationEnabled, false);
 assert.equal(FAMILY_VAULT_SYNC_COORDINATOR.productionSyncActivated, false);
 assert.equal(FAMILY_VAULT_SYNC_ENGINE.appIntegrationEnabled, false);
 assert.equal(FAMILY_VAULT_REMOTE_PROTOCOL.networkEnabled, false);
-assert.ok(!app.includes("family-vault-sync-coordinator"), "app.js must not import the sync coordinator yet");
+assert.ok(app.includes("family-vault-sync-coordinator"), "app.js may import the staged coordinator");
+assert.ok(app.includes("family-vault-sync-session"), "app.js may import the staged session helper");
+assert.ok(app.includes("const FAMILY_VAULT_SYNC_ENABLED=false"), "staged app integration must remain disabled");
 assert.ok(!app.includes("syncFamilyVaultOnce"), "app.js must not run encrypted sync yet");
 assert.ok(!app.includes("createFirestoreFamilyVaultRemoteAdapter"), "app.js must not build the Firestore transport yet");
 
@@ -209,14 +240,40 @@ function fakeIndexedDb() {
   };
 }
 const remoteDocs = new Map();
+const auditEpoch1 = await createFamilyVaultEpochManifest({
+  epoch: 1, prevEpoch: 0, prevManifestHash: "genesis", keyVersion: 1,
+  createdAt: "2026-12-22T00:00:00.000Z"
+});
+const anchorDocs = new Map([
+  ["users/uid-audit/familyVaultProfiles/owner/epochAnchor/current", {
+    epoch: 1, status: "active", manifestHash: auditEpoch1.manifestHash,
+    prevManifestHash: "genesis", updatedAt: "2026-12-22T00:00:00.000Z"
+  }],
+  ["users/uid-audit/familyVaultProfiles/owner/epochManifests/1", auditEpoch1]
+]);
 const sdk = {
   collection: (db, ...path) => ({ path }),
   doc: (coll, id) => ({ path: coll.path, id }),
+  getDoc: async ref => {
+    const key = [...ref.path, ref.id].join("/");
+    const value = anchorDocs.get(key);
+    return { exists: () => value !== undefined, data: () => structuredClone(value) };
+  },
+  getDocs: async query => {
+    const prefix = query.baseRef.path.join("/") + "/";
+    const rows = [...anchorDocs.entries()]
+      .filter(([key]) => key.startsWith(prefix))
+      .map(([key, data]) => ({ id: key.slice(prefix.length), data }))
+      .filter(row => row.data && Number.isSafeInteger(row.data.epoch))
+      .sort((a, b) => a.data.epoch - b.data.epoch);
+    return { docs: rows.map(row => ({ id: row.id, data: () => structuredClone(row.data) })) };
+  },
   runTransaction: async (db, fn) => fn({
     get: async ref => ({ exists: () => remoteDocs.has(ref.id), data: () => structuredClone(remoteDocs.get(ref.id)) }),
     set: (ref, data) => remoteDocs.set(ref.id, structuredClone(data))
   }),
   query: (baseRef, ...constraints) => ({ baseRef, constraints }),
+  where: (...args) => ({ where: args }),
   orderBy: (...args) => ({ orderBy: args }),
   startAfter: (...args) => ({ startAfter: args }),
   limit: n => ({ limit: n }),
@@ -225,11 +282,23 @@ const sdk = {
   // the sync engine rescans from null and requires the cursor to advance
   // until an empty page, so returning every doc on each call loops forever.
   getDocs: async q => {
+    const basePath = q.baseRef?.path?.join("/") || "";
+    if (basePath.endsWith("/epochManifests")) {
+      const prefix = basePath + "/";
+      const rows = [...anchorDocs.entries()]
+        .filter(([key]) => key.startsWith(prefix))
+        .map(([key, data]) => ({ id: key.slice(prefix.length), data }))
+        .filter(row => row.data && Number.isSafeInteger(row.data.epoch))
+        .sort((a, b) => a.data.epoch - b.data.epoch);
+      return { docs: rows.map(row => ({ id: row.id, data: () => structuredClone(row.data) })) };
+    }
     const start = q.constraints.find(c => c.startAfter)?.startAfter;
+    const epochFilter = q.constraints.find(c => c.where)?.where;
     const max = q.constraints.find(c => c.limit)?.limit ?? Infinity;
     const sorted = [...remoteDocs].sort((a, b) =>
       a[1].createdAt - b[1].createdAt || (a[0] < b[0] ? -1 : 1));
     const page = sorted
+      .filter(([id, data]) => !epochFilter || data.epoch === epochFilter[2])
       .filter(([id, data]) => !start ||
         data.createdAt > start[0] ||
         (data.createdAt === start[0] && id > start[1]))
@@ -237,7 +306,10 @@ const sdk = {
     return { docs: page.map(([id, data]) => ({ id, data: () => structuredClone(data) })) };
   }
 };
-const runtime = { state: "ready", activeProfileId: "owner", base, db: fakeIndexedDb() };
+const runtime = { state: "ready", activeProfileId: "owner", base, db: fakeIndexedDb(),
+  async assertOwnerIdentity(uid) { assert.equal(uid,"uid-audit"); return {uid}; } };
+// Test fixture: epoch 1 represents the already-authenticated current anchor.
+// Production must resolve and verify this value from Firestore epochAnchor/current.
 const coordinator = createFamilyVaultSyncCoordinator({
   enabled: true, runtime, firestoreDb: {}, uid: "uid-audit", sdk
 });
@@ -251,6 +323,67 @@ assert.equal(remoteDocs.size, 1);
 assert.ok(!JSON.stringify([...remoteDocs.values()]).includes("secreto-owner-audit"));
 assert.equal(runtime.db.stores.get("profileVaultInbox").size, 1, "downloaded packet lands in the inbox, unapplied");
 
+// If the active session changes while an immutable remote upload is in flight,
+// the remote operation may safely exist, but the old session must not
+// acknowledge/remove its local outbox row.
+const switchRow = structuredClone(outboxRow);
+pending.push(switchRow);
+const switchingRuntime = {
+  state: "ready", activeProfileId: "owner", sessionGeneration: 7,
+  base, db: fakeIndexedDb(),
+  async assertOwnerIdentity(uid) { assert.equal(uid,"uid-audit"); return {uid}; }
+};
+const switchingSdk = {
+  ...sdk,
+  async runTransaction(db, callback) {
+    const result = await sdk.runTransaction(db, callback);
+    switchingRuntime.sessionGeneration++;
+    switchingRuntime.activeProfileId = "another-profile";
+    return result;
+  }
+};
+const switchingCoordinator = createFamilyVaultSyncCoordinator({
+  enabled: true, runtime: switchingRuntime, firestoreDb: {}, uid: "uid-audit", sdk: switchingSdk
+});
+await assert.rejects(() => switchingCoordinator.syncOnce(),
+  /sesión o el perfil activo cambió durante la sincronización/);
+assert.ok(pending.some(row => row.opId === switchRow.opId),
+  "A profile switch during upload must leave the local outbox row available for idempotent retry.");
+
+// A profile switch during remote download must prevent both inbox acceptance
+// and cursor advancement in the session that initiated the request.
+const downloadDb = fakeIndexedDb();
+const downloadRuntime = {
+  state: "ready", activeProfileId: "owner", sessionGeneration: 11,
+  base: {
+    async allOutbox() { return []; },
+    async removeOutbox() {}
+  },
+  db: downloadDb,
+  async assertOwnerIdentity(uid) { assert.equal(uid,"uid-audit"); return {uid}; }
+};
+const downloadSdk = {
+  ...sdk,
+  async getDocs(query) {
+    const result = await sdk.getDocs(query);
+    const basePath = query.baseRef?.path?.join("/") || "";
+    if (basePath.endsWith("/operations")) {
+      downloadRuntime.sessionGeneration++;
+      downloadRuntime.activeProfileId = "another-profile";
+    }
+    return result;
+  }
+};
+const downloadCoordinator = createFamilyVaultSyncCoordinator({
+  enabled: true, runtime: downloadRuntime, firestoreDb: {}, uid: "uid-audit", sdk: downloadSdk
+});
+await assert.rejects(() => downloadCoordinator.syncOnce(),
+  /sesión o el perfil activo cambió durante la sincronización/);
+assert.equal(downloadDb.stores.get("profileVaultInbox").size, 0,
+  "A profile switch during download must not accept the fetched page into the inbox.");
+assert.equal(downloadDb.stores.get("vaultMeta").has("familyVaultInboxCursor:owner"), false,
+  "A profile switch during download must not advance the inbox cursor.");
+
 // A plaintext outbox row is never transported: the local adapter filters it
 // out and the remote store gains no document.
 pending.push({
@@ -259,8 +392,49 @@ pending.push({
 });
 const docsBefore = remoteDocs.size;
 const secondPass = await coordinator.syncOnce();
-assert.equal(secondPass.uploaded, 0);
-assert.equal(remoteDocs.size, docsBefore);
+assert.equal(secondPass.uploaded, 1,
+  "The retained outbox row must retry against the identical immutable remote document.");
+assert.equal(remoteDocs.size, docsBefore,
+  "Retrying the same operation must not create a second remote document.");
+assert.ok(!pending.some(row => row.opId === switchRow.opId),
+  "The outbox row is acknowledged only after the retry completes in the original active session.");
 assert.ok(!JSON.stringify([...remoteDocs.values()]).includes("secreto-owner-audit"));
 
 console.log("NIÚMI vault rotation / per-profile backup / disabled encrypted transport audit: PASS");
+
+// --- 15. Canonical remote epoch manifest integrity -------------------------
+const {
+  verifyFamilyVaultEpochManifest,
+  verifyFamilyVaultEpochChain,
+  FAMILY_VAULT_EPOCH_MANIFEST
+} = await import("../family-vault-epoch-manifest.mjs");
+const epoch1 = await createFamilyVaultEpochManifest({
+  epoch: 1, prevEpoch: 0, prevManifestHash: "genesis",
+  keyVersion: 1, createdAt: "2026-12-22T00:00:00.000Z"
+});
+const epoch2 = await createFamilyVaultEpochManifest({
+  epoch: 2, prevEpoch: 1, prevManifestHash: epoch1.manifestHash,
+  keyVersion: 2, createdAt: "2026-12-23T00:00:00.000Z"
+});
+assert.equal(await verifyFamilyVaultEpochManifest(epoch1), true);
+assert.equal(await verifyFamilyVaultEpochManifest(epoch2), true);
+assert.deepEqual(await verifyFamilyVaultEpochChain([epoch2, epoch1], {
+  epoch: 2, status: "active", manifestHash: epoch2.manifestHash,
+  prevManifestHash: epoch2.prevManifestHash
+}), { verifiedEpochs: 2, manifestHash: epoch2.manifestHash });
+await assert.rejects(() => verifyFamilyVaultEpochManifest({
+  ...epoch2, keyVersion: 99
+}), /hash criptográfico/);
+const brokenLinkEpoch2 = await createFamilyVaultEpochManifest({
+  epoch: 2, prevEpoch: 1, prevManifestHash: "0".repeat(64),
+  keyVersion: 2, createdAt: "2026-12-23T00:00:00.000Z"
+});
+await assert.rejects(() => verifyFamilyVaultEpochChain([epoch1, brokenLinkEpoch2], {
+  epoch: 2, status: "active", manifestHash: epoch2.manifestHash,
+  prevManifestHash: epoch2.prevManifestHash
+}), /salto o enlace/);
+await assert.rejects(() => verifyFamilyVaultEpochChain([epoch1, epoch2], {
+  epoch: 3, status: "active", manifestHash: epoch2.manifestHash,
+  prevManifestHash: epoch2.prevManifestHash
+}), /ancla/);
+assert.equal(FAMILY_VAULT_EPOCH_MANIFEST.remotePublicationEnabled, false);

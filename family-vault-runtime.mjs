@@ -15,6 +15,13 @@ import { authenticateFamilyVaultInboxRows } from "./family-vault-inbox-authentic
 import { reserveFamilyVaultVectorClock, familyVaultClockKey } from "./family-vault-vector-clock-store.mjs";
 import { FamilyProfileKeyring, familyProfileDescriptorsFromState, addFamilyProfileWithDataKey } from "./family-profile-keyring.mjs";
 import { authenticateFamilyAdmin, authenticateFamilyProfile, renameFamilyProfile, rotateFamilyMasterPin, removeFamilyProfileFromState } from "./family-profiles.mjs";
+import { rewrapFamilyProfileDataKeyDescriptor, rotateFamilyProfileDataKey } from "./family-profile-crypto.mjs";
+import { prepareFamilyProfileRotation } from "./family-profile-rotation.mjs";
+import { createIndexedDbFamilyVaultRestoreRepository } from "./family-vault-restore-persistence.mjs";
+import { createFamilyRecipientKeyPair } from "./family-profile-key-envelope.mjs";
+import { createIndexedDbFamilyRecipientKeyStore } from "./family-recipient-key-store.mjs";
+import { createFamilyVaultOwnerBinding, assertFamilyVaultOwnerBinding } from "./family-vault-owner-identity.mjs";
+import { decryptFamilySharedProfileValue } from "./family-vault-shared-profile-namespace.mjs";
 
 const META_CUTOVER = "familyVaultCutover";
 const META_ACTIVE = "familyVaultActive";
@@ -93,8 +100,9 @@ function persistedFrontier(causalRow) {
 }
 const transactionDone = tx => new Promise((resolve,reject) => {
   tx.oncomplete = resolve;
+  // Request errors bubble to the transaction before its abort event. Wait
+  // for abort/complete so callers can reliably observe the final atomic outcome.
   tx.onabort = () => reject(tx.error || new Error("Transacción IndexedDB abortada."));
-  tx.onerror = () => reject(tx.error || new Error("Error de transacción IndexedDB."));
 });
 
 export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
@@ -215,7 +223,7 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
                entry.opId!==causalRow?.lastApplied?.opId));
             retained.push(localEntry);
             if(retained.length>256) throw new Error("La frontera causal excede el límite de operaciones.");
-            clocks.put({...causalRow,id:causalKey,version:1,
+            clocks.put({...causalRow,id:causalKey,profileId:operation.profileId,version:1,
               clock:mergeCausalClocks(causalRow?.clock,localEntry.clock),
               lastApplied:localEntry,frontier:retained});
           }
@@ -303,13 +311,13 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
           }
           finalStatus=derivedStatus;
           if(finalStatus==="applied") {
-            clocks.put({...causalRow,id:causalStateUpdate.id,version:1,clock:mergeClocks(incoming.clock),
+            clocks.put({...causalRow,id:causalStateUpdate.id,profileId:causalStateUpdate.profileId,version:1,clock:mergeClocks(incoming.clock),
               lastApplied:appliedEntry,frontier:[appliedEntry]});
           } else if(finalStatus==="conflict") {
             const retained=frontier.filter(entry=>compare(incoming.clock,entry.clock)!=="after");
             if(!retained.some(entry=>entry.opId===incoming.opId)) retained.push(appliedEntry);
             if(retained.length>256) throw new Error("La frontera causal excede el límite de operaciones.");
-            clocks.put({...causalRow,id:causalStateUpdate.id,version:1,
+            clocks.put({...causalRow,id:causalStateUpdate.id,profileId:causalStateUpdate.profileId,version:1,
               clock:mergeClocks(...retained.map(entry=>entry.clock)),frontier:retained});
           }
         }
@@ -327,8 +335,119 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
         throw (error&&error.message!=="Transaction aborted")?error:((doneError&&doneError.message!=="Transaction aborted")?doneError:(tx.error||error));
       }
     },
+    /** Atomically swaps every encrypted vault row and the primary descriptor.
+     * The old device-unlock record is deleted in the same transaction. This is
+     * intentionally a low-level primitive; callers must authenticate and stage
+     * every replacement envelope before invoking it.
+     */
+    async applyVaultRotation({puts=[],descriptor,expected,profileId=null,inboxPuts=[],inboxExpected=null,causalExpected=null}={}) {
+      inboxPuts=inboxPuts??[];
+      inboxExpected=inboxExpected??[];
+      causalExpected=causalExpected??{clocks:[],cursors:[]};
+      if(!Array.isArray(puts)||!expected||typeof expected!=="object"||
+         !descriptor||descriptor.application!=="NIUMI-VAULT"||
+         descriptor.cipher!=="AES-256-GCM"||descriptor.version!==1||
+         !Array.isArray(inboxPuts)||!Array.isArray(inboxExpected)||!causalExpected||
+         !Array.isArray(causalExpected.clocks)||!Array.isArray(causalExpected.cursors)||
+         (profileId!==null&&!/^[A-Za-z0-9_-]{1,128}$/.test(profileId))) {
+        throw new Error("Paquete de rotación de bóveda inválido.");
+      }
+      if(profileId===null&&(inboxPuts.length||inboxExpected.length||causalExpected.clocks.length||causalExpected.cursors.length)) {
+        throw new Error("El estado causal requiere una rotación de perfil identificada.");
+      }
+      if(profileId!==null) {
+        const expectedIds=new Set(inboxExpected.filter(row=>row?.profileId===profileId).map(row=>row.id));
+        const replacementIds=new Set(inboxPuts.filter(row=>row?.profileId===profileId).map(row=>row.id));
+        if(expectedIds.size!==inboxExpected.filter(row=>row?.profileId===profileId).length||
+           replacementIds.size!==inboxPuts.length||replacementIds.size!==expectedIds.size||
+           [...expectedIds].some(id=>!replacementIds.has(id))||
+           inboxPuts.some(row=>row?.profileId!==profileId||typeof row.id!=="string"||
+             row.kind!=="family-outbox-v1"||row.familyEncrypted!==true||!row.packet)) {
+          throw new Error("La rotación de perfil no sustituye exactamente sus paquetes inbox.");
+        }
+      }
+      // Repository names are logical (vaultRecords); the transaction uses
+      // physical profile namespace names (profileVaultRecords). Accept either
+      // form for this low-level adapter so its direct atomicity tests remain valid.
+      const logicalNames=Object.keys(storeMap);
+      const storeNames=logicalNames.map(name=>physical(name));
+      const expectedRows={};
+      for(let i=0;i<logicalNames.length;i++) {
+        const logical=logicalNames[i],physicalName=storeNames[i];
+        const rows=expected[logical]??expected[physicalName];
+        if(!Array.isArray(rows)) throw new Error("La instantánea de rotación está incompleta.");
+        expectedRows[physicalName]=rows;
+      }
+      const mappedPuts=puts.map(entry=>{
+        const target=storeMap[entry?.store]||entry?.store;
+        if(!storeNames.includes(target)||entry?.row?.encrypted!==true||
+           typeof entry.row.id!=="string"||!entry.row.id||!entry.row.envelope) {
+          throw new Error("La rotación solo admite sobres cifrados válidos.");
+        }
+        return {store:target,row:entry.row};
+      });
+      const seen=new Map(storeNames.map(name=>[name,new Set()]));
+      for(const entry of mappedPuts) {
+        if(seen.get(entry.store).has(entry.row.id)) throw new Error("La rotación contiene identificadores duplicados.");
+        seen.get(entry.store).add(entry.row.id);
+      }
+      for(const storeName of storeNames) {
+        const expectedIds=new Set(expectedRows[storeName].map(row=>row?.id));
+        if(expectedIds.size!==expectedRows[storeName].length||
+           (profileId===null&&(seen.get(storeName).size!==expectedIds.size||
+             [...expectedIds].some(id=>!seen.get(storeName).has(id))))||
+           (profileId!==null&&[...seen.get(storeName)].some(id=>!expectedIds.has(id)))) {
+          throw new Error("La rotación no contiene un conjunto válido de sustituciones.");
+        }
+      }
+      const txStores=[...storeNames,"vaultMeta",
+        ...(profileId!==null?["profileVaultInbox","profileVaultClocks"]:[])];
+      const tx=db.transaction([...new Set(txStores)],"readwrite"),done=transactionDone(tx);
+      try {
+        const currentRows=await Promise.all(storeNames.map(storeName=>
+          requestValue(tx.objectStore(storeName).getAll())));
+        for(let index=0;index<storeNames.length;index++) {
+          const storeName=storeNames[index];
+          if(stable(currentRows[index])!==stable(expectedRows[storeName])) {
+            throw new Error("La bóveda cambió durante la rotación; se canceló sin reemplazar datos.");
+          }
+        }
+        if(profileId!==null) {
+          const [currentInbox,currentClocks,currentMeta]=await Promise.all([
+            requestValue(tx.objectStore("profileVaultInbox").getAll()),
+            requestValue(tx.objectStore("profileVaultClocks").getAll()),
+            requestValue(tx.objectStore("vaultMeta").getAll())
+          ]);
+          const currentCursors=currentMeta.filter(row=>typeof row?.id==="string"&&row.id.startsWith("familyVaultInboxCursor:"));
+          if(stable(currentInbox)!==stable(inboxExpected)||
+             stable(currentClocks)!==stable(causalExpected.clocks)||
+             stable(currentCursors)!==stable(causalExpected.cursors)) {
+            throw new Error("El inbox o el estado causal cambió durante la rotación; no se modificó ningún dato.");
+          }
+        }
+        for(const storeName of storeNames) {
+          const store=tx.objectStore(storeName);
+          if(profileId===null) store.clear();
+          for(const entry of mappedPuts) if(entry.store===storeName) store.put(entry.row);
+        }
+        if(profileId!==null) {
+          const inbox=tx.objectStore("profileVaultInbox");
+          for(const row of inboxPuts) inbox.put(row);
+          // Vector clocks and inbox cursors are intentionally read and compared
+          // inside this transaction but never rewritten by key rotation.
+        }
+        const meta=tx.objectStore("vaultMeta");
+        meta.put({id:"descriptor",value:descriptor});
+        meta.delete("deviceUnlock");
+        await done;
+      } catch(error) {
+        try{tx.abort();}catch{}
+        try{await done;}catch{}
+        throw error;
+      }
+    },
     async applyBatchWithMeta({puts=[],deletes=[],metaPuts=[],purgeProfileId=null}={}) {
-      if(!Array.isArray(metaPuts)||metaPuts.some(entry=>!["familyVaultCutover","familyVaultActive"].includes(entry?.id)||!entry.value)) {
+      if(!Array.isArray(metaPuts)||metaPuts.some(entry=>!["familyVaultCutover","familyVaultActive","familyVaultProfileTombstones"].includes(entry?.id)||!entry.value)) {
         throw new Error("Metadatos familiares no permitidos.");
       }
       const mappedPuts=puts.map(entry=>{
@@ -347,8 +466,12 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
         for(const entry of mappedDeletes) tx.objectStore(entry.store).delete(entry.id);
         for(const entry of metaPuts) tx.objectStore("vaultMeta").put(entry);
         if(purgeProfileId) {
-          // Same transaction: a removed profile leaves no inbox packets or
-          // causal clocks that could resurrect it on a later sync.
+          // Same transaction: a removed profile leaves no inbox packets,
+          // causal clocks or inbox cursor that could resurrect it on a
+          // later sync. Clock rows written before profile tagging existed
+          // carry no profileId and cannot be attributed safely; they are
+          // metadata-only and remain until a dedicated migration.
+          tx.objectStore("vaultMeta").delete("familyVaultInboxCursor:"+purgeProfileId);
           for(const storeName of ["profileVaultInbox","profileVaultClocks"]) {
             const store=tx.objectStore(storeName);
             const rows=await requestValue(store.getAll());
@@ -437,6 +560,7 @@ export class FamilyVaultRuntime {
     this.db=db;
     this.deviceId=deviceId;
     this.authenticatedInboxOps=new Map();
+    this.sessionGeneration=0;
     this.repository=null;
     this.base=null;
     this.keyring=null;
@@ -444,6 +568,31 @@ export class FamilyVaultRuntime {
     this.activeProfileId=null;
     this.familyVaultKey=null;
     this.state="locked";
+  }
+  /** Local recipient identity only; this never publishes a public key or grants access. */
+  async createRecipientKeyIdentity({recipientUid,keyId}={}) {
+    if(this.state!=="ready") throw new Error("Desbloquea Family Vault antes de crear una identidad de destinatario.");
+    const generation=this.sessionGeneration;
+    const store=createIndexedDbFamilyRecipientKeyStore(this.db);
+    if(await store.get({recipientUid,keyId})) {
+      throw new Error("Esta identidad de dispositivo ya existe; no se reemplaza una clave que podría tener concesiones activas.");
+    }
+    if(this.state!=="ready"||this.sessionGeneration!==generation) throw new Error("La sesión cambió durante la creación de la identidad.");
+    const keyPair=await createFamilyRecipientKeyPair();
+    if(this.state!=="ready"||this.sessionGeneration!==generation) throw new Error("La sesión se bloqueó durante la creación de la identidad.");
+    return store.save({recipientUid,keyId,keyPair});
+  }
+  async getRecipientKeyIdentity({recipientUid,keyId}={}) {
+    if(this.state!=="ready") throw new Error("Desbloquea Family Vault para consultar una identidad local.");
+    return createIndexedDbFamilyRecipientKeyStore(this.db).get({recipientUid,keyId});
+  }
+  async listRecipientKeyIdentities(recipientUid) {
+    if(this.state!=="ready") throw new Error("Desbloquea Family Vault para consultar identidades locales.");
+    return createIndexedDbFamilyRecipientKeyStore(this.db).list(recipientUid);
+  }
+  async removeRecipientKeyIdentity({recipientUid,keyId}={}) {
+    if(this.state!=="ready") throw new Error("Desbloquea Family Vault para eliminar una identidad local.");
+    return createIndexedDbFamilyRecipientKeyStore(this.db).remove({recipientUid,keyId});
   }
   async #prepare(familyVaultKey, storeMap=STORE_MAP) {
     if(!familyVaultKey) throw new TypeError("La clave de la bóveda familiar es obligatoria.");
@@ -453,17 +602,17 @@ export class FamilyVaultRuntime {
     const [records,preferences,outbox]=await Promise.all([base.allRecords(),base.allPreferences(),base.allOutbox()]);
     const familyAccessState=await base.getPreference("_familyAccessState");
     if(!familyAccessState||!Array.isArray(familyAccessState.profiles)||!familyAccessState.ownerDataKey) {
-      repository.lock(); throw new Error("Falta el manifiesto de acceso familiar cifrado.");
+      repository.dispose(); throw new Error("Falta el manifiesto de acceso familiar cifrado.");
     }
     const descriptors=familyProfileDescriptorsFromState(familyAccessState);
     const profileIds=Object.keys(descriptors).sort();
     if(!profileIds.includes("owner")||new Set(profileIds).size!==profileIds.length) {
-      repository.lock(); throw new Error("El manifiesto de perfiles es inválido.");
+      repository.dispose(); throw new Error("El manifiesto de perfiles es inválido.");
     }
     return {repository,base,records,preferences,outbox,familyAccessState,descriptors,profileIds,
       keyring:new FamilyProfileKeyring({familyVaultKey,descriptors})};
   }
-  async activate({familyVaultKey,masterPin,profileId="owner",pin}) {
+  async activate({familyVaultKey,masterPin,profileId="owner",pin,authenticatedUid}) {
     this.lock();
     const status=await readMeta(this.db,META_CUTOVER);
     if(status?.status!=="verified-not-activated"&&status?.status!=="active") {
@@ -471,6 +620,9 @@ export class FamilyVaultRuntime {
     }
     const prepared=await this.#prepare(familyVaultKey);
     try {
+      if(authenticatedUid!==undefined&&prepared.familyAccessState.ownerIdentity) {
+        assertFamilyVaultOwnerBinding(prepared.familyAccessState.ownerIdentity,authenticatedUid);
+      }
       if(stable(prepared.profileIds)!==stable([...status.profileIds].sort())) throw new Error("Los perfiles del manifiesto no coinciden con el staging.");
       const counts={records:prepared.records.length,preferences:prepared.preferences.length,outbox:prepared.outbox.length};
       if(stable(counts)!==stable(status.counts)) throw new Error("Los conteos del namespace familiar no coinciden con el staging verificado.");
@@ -499,11 +651,22 @@ export class FamilyVaultRuntime {
       if(marker?.status!=="active"||marker.sourceFingerprint!==status.sourceFingerprint) throw new Error("No se pudo confirmar el marcador de activación.");
       this.#install(prepared,profileId);
       return {state:this.state,profileId,counts};
-    } catch(error) { prepared.keyring.lock(); prepared.repository.lock(); throw error; }
+    } catch(error) { prepared.keyring.dispose(); prepared.repository.dispose(); throw error; }
   }
-  async unlockProfile({familyVaultKey,profileId,pin}) {
+  async unlockProfile({familyVaultKey,profileId,pin,authenticatedUid}) {
+    // A pending unlock must never install a session after an explicit lock.
+    // Capture the lifecycle generation before the first asynchronous read and
+    // re-check it after every await that could otherwise outlive the lock.
+    const sessionGeneration=this.sessionGeneration;
+    const assertSessionCurrent=()=>{
+      if(this.sessionGeneration!==sessionGeneration) {
+        throw new Error("La sesión cambió durante el desbloqueo; vuelve a intentarlo.");
+      }
+    };
     const marker=await readMeta(this.db,META_ACTIVE);
+    assertSessionCurrent();
     const status=await readMeta(this.db,META_CUTOVER);
+    assertSessionCurrent();
     if(marker?.status!=="active"||marker.namespace!=="profileVault"||
        status?.status!=="active"||marker.sourceFingerprint!==status.sourceFingerprint||
        stable(marker.profileIds)!==stable(status.profileIds) ||
@@ -512,6 +675,13 @@ export class FamilyVaultRuntime {
     }
     const prepared=await this.#prepare(familyVaultKey);
     try {
+      assertSessionCurrent();
+      // When the caller has a live Firebase identity, compare it with the
+      // encrypted owner binding before authenticating or installing the owner
+      // session. Offline unlocks may omit authenticatedUid; they never infer it.
+      if(profileId==="owner"&&authenticatedUid!==undefined&&prepared.familyAccessState.ownerIdentity) {
+        assertFamilyVaultOwnerBinding(prepared.familyAccessState.ownerIdentity,authenticatedUid);
+      }
       const actualCounts={records:prepared.records.length,preferences:prepared.preferences.length,outbox:prepared.outbox.length};
       if(stable(actualCounts)!==stable(marker.counts)) throw new Error("Los conteos del namespace activo cambiaron; acceso bloqueado.");
       if(stable(prepared.profileIds)!==stable([...marker.profileIds].sort())) throw new Error("El manifiesto activo no coincide con las claves disponibles.");
@@ -519,16 +689,21 @@ export class FamilyVaultRuntime {
       const access=profileId==="owner"
         ? await authenticateFamilyAdmin(prepared.familyAccessState,pin)
         : await authenticateFamilyProfile(prepared.familyAccessState,profileId,pin);
+      assertSessionCurrent();
       await prepared.base.setPreference("_familyAccessState",access.state);
+      assertSessionCurrent();
       if(!access.authenticated) throw new Error(access.reason==="locked"?"Acceso temporalmente bloqueado.":"PIN incorrecto.");
       prepared.familyAccessState=access.state;
       await prepared.keyring.unlockProfile(profileId);
+      assertSessionCurrent();
       this.lock();
       this.#install(prepared,profileId);
       return {state:this.state,profileId};
-    } catch(error) { prepared.keyring.lock(); prepared.repository.lock(); throw error; }
+    } catch(error) { prepared.keyring.dispose(); prepared.repository.dispose(); throw error; }
   }
   #install(prepared,profileId) {
+    this.sessionGeneration++;
+    this.authenticatedInboxOps.clear();
     this.repository=prepared.repository; this.base=prepared.base; this.keyring=prepared.keyring;
     this.familyVaultKey=prepared.keyring.familyVaultKey; this.activeProfileId=profileId;
     this.profiles=[{id:"owner",name:"Perfil principal"},...prepared.familyAccessState.profiles.map(profile=>({id:profile.id,name:profile.name}))];
@@ -537,34 +712,314 @@ export class FamilyVaultRuntime {
       deviceId:this.deviceId,clockResolver:(profileId,entityId,deviceId,observedClock)=>this.reserveMutationClock(profileId,entityId,deviceId,observedClock)});
     this.state="ready";
   }
+
+  /**
+   * Claims the canonical owner UID inside the encrypted family access state.
+   * The caller must pass the UID from its live Firebase Auth session; this
+   * method deliberately has no fallback to email, profile ID or local prefs.
+   */
+  async claimOwnerIdentity({authenticatedUid,online=false,confirmed=false,masterPin,assertAuthenticatedContext}={}) {
+    if(this.state!=="ready"||this.activeProfileId!=="owner"||!this.base) {
+      throw new Error("Desbloquea el perfil principal antes de vincular la identidad del propietario.");
+    }
+    if(online!==true) throw new Error("El claim de propietario requiere conexión y validación online.");
+    if(confirmed!==true) throw new Error("Se requiere confirmación explícita del propietario.");
+    const sessionGeneration=this.sessionGeneration;
+    const assertSession=()=>{
+      if(this.state!=="ready"||this.activeProfileId!=="owner"||
+         this.sessionGeneration!==sessionGeneration) {
+        throw new Error("La sesión cambió durante el claim de propietario; no se instaló el vínculo.");
+      }
+    };
+    const assertContext=()=>{assertSession();if(typeof assertAuthenticatedContext==="function")assertAuthenticatedContext();};
+    assertContext();
+    const currentState=await this.base.getPreference("_familyAccessState");
+    assertContext();
+    if(!currentState||!Array.isArray(currentState.profiles)) {
+      throw new Error("No se pudo leer el estado cifrado de acceso familiar.");
+    }
+    const authorization=await authenticateFamilyAdmin(currentState,masterPin);
+    assertContext();
+    if(!authorization.authenticated) {
+      assertContext();
+      await this.base.setPreference("_familyAccessState",authorization.state,new Date().toISOString());
+      assertContext();
+      throw new Error(authorization.reason==="locked"
+        ?"Administrador bloqueado temporalmente."
+        :"PIN maestro incorrecto; el claim fue rechazado.");
+    }
+    const existing=authorization.state.ownerIdentity;
+    if(existing) {
+      try { assertFamilyVaultOwnerBinding(existing,authenticatedUid); }
+      catch(error) {
+        if(existing?.uid!==authenticatedUid) {
+          throw new Error("La cuenta autenticada no coincide con el propietario ya vinculado. No se reemplazó la identidad.");
+        }
+        throw error;
+      }
+      assertContext();
+      await this.base.setPreference("_familyAccessState",authorization.state,new Date().toISOString());
+      assertContext();
+      return Object.freeze({status:"already-claimed",binding:existing});
+    }
+    const binding=createFamilyVaultOwnerBinding(authenticatedUid);
+    assertContext();
+    const nextState={...authorization.state,ownerIdentity:binding};
+    await this.base.setPreference("_familyAccessState",nextState,new Date().toISOString());
+    assertContext();
+    return Object.freeze({status:"claimed",binding});
+  }
+
+  /** Revalidates the canonical owner binding before account-scoped operations. */
+  async assertOwnerIdentity(authenticatedUid) {
+    if(this.state!=="ready"||!this.base) {
+      throw new Error("La bóveda familiar debe estar desbloqueada para validar la identidad.");
+    }
+    const generation=this.sessionGeneration;
+    const state=await this.base.getPreference("_familyAccessState");
+    if(this.state!=="ready"||this.activeProfileId!=="owner"||this.sessionGeneration!==generation) {
+      throw new Error("La sesión cambió durante la verificación de identidad del propietario.");
+    }
+    if(!state?.ownerIdentity) throw new Error("La bóveda aún no tiene una identidad propietaria vinculada.");
+    return assertFamilyVaultOwnerBinding(state.ownerIdentity,authenticatedUid);
+  }
+
+  /**
+   * Performs a complete family-vault DEK rotation while the owner profile is
+   * unlocked. Every outer repository envelope and every profile-key wrapper
+   * is staged before one IndexedDB transaction replaces the namespace.
+   */
+  async rotateDataEncryptionKey({newFamilyVaultKey,newVaultDescriptor}={}) {
+    if(this.state!=="ready"||this.activeProfileId!=="owner"||!this.keyring||!this.repository) {
+      throw new Error("La rotación de la clave maestra requiere el perfil principal desbloqueado.");
+    }
+    const sessionGeneration=this.sessionGeneration;
+    const assertSessionCurrent=()=>{
+      if(this.state!=="ready"||this.activeProfileId!=="owner"||
+         this.sessionGeneration!==sessionGeneration) {
+        throw new Error("La sesión cambió durante la rotación; la bóveda permanece bloqueada.");
+      }
+    };
+    if(!newFamilyVaultKey||!newVaultDescriptor||newVaultDescriptor.application!=="NIUMI-VAULT"||
+       newVaultDescriptor.cipher!=="AES-256-GCM"||newVaultDescriptor.version!==1) {
+      throw new Error("La nueva clave o el descriptor de bóveda no son válidos.");
+    }
+    const previousDescriptor=await readMeta(this.db,"descriptor");
+    assertSessionCurrent();
+    if(!previousDescriptor||previousDescriptor.createdAt===newVaultDescriptor.createdAt) {
+      throw new Error("El descriptor nuevo debe identificar una DEK distinta.");
+    }
+    const accessItem=await this.repository.get("preferences","_familyAccessState");
+    assertSessionCurrent();
+    const currentState=accessItem?.value;
+    if(!currentState||!Array.isArray(currentState.profiles)) {
+      throw new Error("No se pudo autenticar el manifiesto de perfiles para rotación.");
+    }
+    const currentDescriptors=familyProfileDescriptorsFromState(currentState);
+    const nextDescriptors={};
+    for(const [profileId,descriptor] of Object.entries(currentDescriptors)) {
+      nextDescriptors[profileId]=await rewrapFamilyProfileDataKeyDescriptor(
+        profileId,descriptor,this.familyVaultKey,newFamilyVaultKey);
+      assertSessionCurrent();
+    }
+    const nextState={...currentState,
+      ownerDataKey:nextDescriptors.owner,
+      profiles:currentState.profiles.map(profile=>({...profile,dataKey:nextDescriptors[profile.id]}))};
+    if(!nextDescriptors.owner||currentState.profiles.some(profile=>!nextDescriptors[profile.id])) {
+      throw new Error("No se pudieron reenvolver todas las claves de perfil; rotación cancelada.");
+    }
+    const nextKeyring=new FamilyProfileKeyring({familyVaultKey:newFamilyVaultKey,descriptors:nextDescriptors});
+    try {
+      await nextKeyring.unlockProfile("owner");
+      assertSessionCurrent();
+      const nextAccessItem={...accessItem,value:nextState,updatedAt:new Date().toISOString()};
+      const counts=await this.repository.rotateAll({
+        newKey:newFamilyVaultKey,descriptor:newVaultDescriptor,
+        replacements:[{kind:"preferences",expected:accessItem,item:nextAccessItem}]
+      });
+      // The IndexedDB commit may finish after an explicit lock. In that case
+      // the new descriptor and envelopes are durable, but no key material is
+      // reinstalled into the invalidated runtime session. A fresh unlock uses
+      // the newly committed descriptor and credential.
+      assertSessionCurrent();
+      const previousKeyring=this.keyring;
+      previousKeyring.dispose();
+      this.keyring=nextKeyring;
+      this.familyVaultKey=newFamilyVaultKey;
+      this.authenticatedInboxOps.clear();
+      return {rotated:true,profileId:"owner",counts};
+    } catch(error) {
+      nextKeyring.dispose();
+      throw error;
+    }
+  }
+  /**
+   * Rotates one profile's independent DEK. Every profile-owned envelope,
+   * including pending/terminal inbox packets, and the descriptor are staged
+   * before a single CAS-protected IndexedDB transaction. Causal clocks and
+   * cursors are compared in that transaction and are never rewritten.
+   */
+  async rotateProfileDataEncryptionKey({profileId,masterPin}={}) {
+    if(this.state!=="ready"||this.activeProfileId!=="owner"||!this.keyring||!this.repository) {
+      throw new Error("La rotación de una clave individual requiere el perfil principal desbloqueado.");
+    }
+    if(typeof profileId!=="string"||!this.keyring.getDescriptor(profileId)) {
+      throw new Error("El perfil solicitado no tiene un descriptor de clave independiente.");
+    }
+    const sessionGeneration=this.sessionGeneration;
+    const assertSessionCurrent=()=>{
+      if(this.state!=="ready"||this.activeProfileId!=="owner"||this.sessionGeneration!==sessionGeneration) {
+        throw new Error("La sesión cambió durante la rotación individual; no se reinstalaron claves.");
+      }
+    };
+    const state=await this.#adminState(masterPin);
+    assertSessionCurrent();
+    const oldKeyring=this.keyring;
+    let nextKeyring=null;
+    try {
+      await oldKeyring.unlockAllForAdministrator();
+      assertSessionCurrent();
+      const oldKey=oldKeyring.getKey(profileId);
+      const previousDescriptor=oldKeyring.getDescriptor(profileId);
+      const created=await rotateFamilyProfileDataKey(profileId,previousDescriptor,this.familyVaultKey);
+      assertSessionCurrent();
+      const descriptors={...familyProfileDescriptorsFromState(state),[profileId]:created.descriptor};
+      const nextState={...state,
+        ownerDataKey:profileId==="owner"?created.descriptor:state.ownerDataKey,
+        profiles:state.profiles.map(profile=>profile.id===profileId
+          ? {...profile,dataKey:created.descriptor} : profile)};
+      if(profileId!=="owner"&&!state.profiles.some(profile=>profile.id===profileId)) {
+        throw new Error("El perfil solicitado no existe en el manifiesto familiar.");
+      }
+      const [records,preferences,outbox]=await Promise.all([
+        this.base.allRecords(),this.base.allPreferences(),this.base.allOutbox()
+      ]);
+      assertSessionCurrent();
+      const causalTx=this.db.transaction(["profileVaultInbox","profileVaultClocks","vaultMeta"],"readonly");
+      const causalDone=transactionDone(causalTx);
+      const [inboxExpected,clocks,metaRows]=await Promise.all([
+        requestValue(causalTx.objectStore("profileVaultInbox").getAll()),
+        requestValue(causalTx.objectStore("profileVaultClocks").getAll()),
+        requestValue(causalTx.objectStore("vaultMeta").getAll())
+      ]);
+      await causalDone;
+      assertSessionCurrent();
+      const cursors=metaRows.filter(row=>typeof row?.id==="string"&&row.id.startsWith("familyVaultInboxCursor:"));
+      const staged=await prepareFamilyProfileRotation({
+        profileId,oldKey,newKey:created.key,records,preferences,outbox,inbox:inboxExpected
+      });
+      assertSessionCurrent();
+      const recordById=new Map(records.map(row=>[row.id,row]));
+      const preferenceByKey=new Map(preferences.map(row=>[row.key,row]));
+      const outboxById=new Map(outbox.map(row=>[row.opId,row]));
+      const replacements=[
+        ...staged.records.map(item=>({kind:"records",expected:recordById.get(item.id),item})),
+        ...staged.preferences.map(item=>({kind:"preferences",expected:preferenceByKey.get(item.key),item})),
+        ...staged.outbox.map(item=>({kind:"outbox",expected:outboxById.get(item.opId),item})),
+        {kind:"preferences",expected:preferences.find(row=>row.key==="_familyAccessState"),
+          item:{key:"_familyAccessState",value:nextState,updatedAt:new Date().toISOString()}}
+      ];
+      if(replacements.some(entry=>!entry.expected)) {
+        throw new Error("La rotación perdió una fila durante la preparación; no se escribió ningún cambio.");
+      }
+      const familyDescriptor=await readMeta(this.db,"descriptor");
+      assertSessionCurrent();
+      if(!familyDescriptor||familyDescriptor.application!=="NIUMI-VAULT") {
+        throw new Error("No se encontró el descriptor maestro vigente; rotación cancelada.");
+      }
+      nextKeyring=new FamilyProfileKeyring({familyVaultKey:this.familyVaultKey,descriptors});
+      await nextKeyring.unlockProfile("owner");
+      assertSessionCurrent();
+      const counts=await this.repository.rotateAll({
+        newKey:this.familyVaultKey,descriptor:familyDescriptor,replacements,
+        profileId,inboxPuts:staged.inbox,inboxExpected,
+        causalExpected:{clocks,cursors}
+      });
+      assertSessionCurrent();
+      oldKeyring.dispose();
+      this.keyring=nextKeyring;
+      nextKeyring=null;
+      this.authenticatedInboxOps.clear();
+      return {rotated:true,profileId,counts:{
+        ...counts,profileRecords:staged.records.length,profilePreferences:staged.preferences.length,
+        profileOutbox:staged.outbox.length,profileInbox:staged.inbox.length
+      }};
+    } catch(error) {
+      nextKeyring?.dispose();
+      if(this.state==="ready"&&this.sessionGeneration===sessionGeneration&&this.keyring===oldKeyring) {
+        try { await oldKeyring.unlockProfile("owner"); } catch { this.lock(); }
+      }
+      throw error;
+    }
+  }
+
   /**
    * Atomically replace the active family namespace with a fully staged,
    * authenticated family restore. Restore staging remains intact for audit.
    */
-  async activateRestore({familyVaultKey,authorizationPin,masterPin,profileId="owner",pin}) {
+  async activateRestore({familyVaultKey,authorizationPin,masterPin,profileId="owner",pin,authenticatedUid}) {
     if(this.state!=="ready"||this.activeProfileId!=="owner") throw new Error("La restauración requiere la bóveda activa y autorización del perfil principal.");
+    const sessionGeneration=this.sessionGeneration;
+    const assertSessionCurrent=()=>{
+      if(this.state!=="ready"||this.activeProfileId!=="owner"||this.sessionGeneration!==sessionGeneration) {
+        throw new Error("La sesión cambió durante la restauración; la bóveda no se reactivó.");
+      }
+    };
     const currentState=await this.base.getPreference("_familyAccessState");
+    assertSessionCurrent();
+    if(authenticatedUid!==undefined&&currentState?.ownerIdentity) {
+      assertFamilyVaultOwnerBinding(currentState.ownerIdentity,authenticatedUid);
+    }
     const authorization=await authenticateFamilyAdmin(currentState,authorizationPin);
+    assertSessionCurrent();
     if(!authorization.authenticated) {
       await this.base.setPreference("_familyAccessState",authorization.state);
+      assertSessionCurrent();
       throw new Error(authorization.reason==="locked"?"Administrador bloqueado temporalmente.":"El PIN maestro de la bóveda actual es incorrecto.");
     }
     const txRead=this.db.transaction("vaultMeta","readonly");
     const readDone=transactionDone(txRead);
     const restoreRequest=txRead.objectStore("vaultMeta").get("familyVaultRestore");
-    const restoreMeta=await requestValue(restoreRequest); await readDone;
+    const tombstoneRequest=txRead.objectStore("vaultMeta").get("familyVaultProfileTombstones");
+    const [restoreMeta,tombstoneMeta]=await Promise.all([requestValue(restoreRequest),requestValue(tombstoneRequest)]);
+    await readDone;
+    assertSessionCurrent();
     const staged=restoreMeta?.value;
+    const tombstones=tombstoneMeta?.value;
+    if(tombstones!==undefined&&tombstones!==null&&(tombstones.version!==1||!Array.isArray(tombstones.profiles)||
+       tombstones.profiles.some(item=>typeof item?.profileId!=="string"||!item.profileId))) {
+      throw new Error("Registro local de perfiles eliminados inválido; restauración bloqueada.");
+    }
+    const tombstonedIds=new Set((tombstones?.profiles||[]).map(item=>item.profileId));
+    const resurrected=(staged?.profileIds||[]).filter(id=>tombstonedIds.has(id));
+    if(resurrected.length) throw new Error("Restauración bloqueada: el respaldo contiene perfiles eliminados en este dispositivo. La restauración no puede reactivar esos perfiles.");
     if(staged?.status!=="verified-not-activated"||staged.version!==1||!staged.sourceFingerprint) {
       throw new Error("No existe una restauración familiar verificada y pendiente de activación.");
     }
     const prepared=await this.#prepare(familyVaultKey,RESTORE_STORE_MAP);
     try {
+      assertSessionCurrent();
+      if(authenticatedUid!==undefined) {
+        if(currentState?.ownerIdentity&&!prepared.familyAccessState.ownerIdentity) {
+          throw new Error("El respaldo no conserva la identidad del propietario vinculada; restauración bloqueada.");
+        }
+        if(prepared.familyAccessState.ownerIdentity) {
+          assertFamilyVaultOwnerBinding(prepared.familyAccessState.ownerIdentity,authenticatedUid);
+        }
+      }
       const counts={records:prepared.records.length,preferences:prepared.preferences.length,outbox:prepared.outbox.length};
-      if(stable(counts)!==stable(staged.counts)||stable(prepared.profileIds)!==stable([...staged.profileIds].sort())) {
+      const stagedCausalCounts={inbox:staged.counts?.inbox??0,clocks:staged.counts?.clocks??0,cursors:staged.counts?.cursors??0,tombstones:staged.counts?.tombstones??0};
+      if(Object.values(stagedCausalCounts).some(count=>!Number.isInteger(count)||count<0)) {
+        throw new Error("Los conteos causales del staging son inválidos; restauración bloqueada.");
+      }
+      const verifiedCounts={...counts,...stagedCausalCounts};
+      if(stable(verifiedCounts)!==stable(staged.counts)||stable(prepared.profileIds)!==stable([...staged.profileIds].sort())) {
         throw new Error("El staging familiar cambió después de su verificación. No se reemplazó la bóveda activa.");
       }
       const admin=await authenticateFamilyAdmin(prepared.familyAccessState,masterPin);
+      assertSessionCurrent();
       await prepared.base.setPreference("_familyAccessState",admin.state);
+      assertSessionCurrent();
       if(!admin.authenticated) throw new Error(admin.reason==="locked"?"Administrador bloqueado temporalmente.":"PIN maestro incorrecto; restauración rechazada.");
       prepared.familyAccessState=admin.state;
       await prepared.keyring.unlockAllForAdministrator();
@@ -573,6 +1028,7 @@ export class FamilyVaultRuntime {
           keyResolver:key=>prepared.keyring.getKey(key),canReadInternalPreference:()=>id==="owner",deviceId:this.deviceId,
           clockResolver:async()=>{throw new Error("La fachada de validación no admite mutaciones.");}});
         await facade.allRecords(); await facade.allPreferences(); await facade.allOutbox();
+        assertSessionCurrent();
       }
       if(!prepared.profileIds.includes(profileId)) {
         throw new Error("El perfil de destino no existe en el respaldo; restauración cancelada.");
@@ -583,51 +1039,168 @@ export class FamilyVaultRuntime {
       const access=profileId==="owner"
         ? await authenticateFamilyAdmin(prepared.familyAccessState,pin)
         : await authenticateFamilyProfile(prepared.familyAccessState,profileId,pin);
+      assertSessionCurrent();
       await prepared.base.setPreference("_familyAccessState",access.state);
+      assertSessionCurrent();
       if(!access.authenticated) throw new Error(access.reason==="locked"?"Acceso temporalmente bloqueado.":"PIN del perfil restaurado incorrecto; no se reemplazó la bóveda activa.");
       prepared.familyAccessState=access.state;
       await prepared.keyring.unlockProfile(profileId);
+      assertSessionCurrent();
       // Portable backups do not carry the local inbox/frontier history. Replacing
       // domain rows while retaining that history (or clearing it) can make later
       // remote replays stale, resurrect deletes, or reuse causal history. Until
       // restore has an explicit causal-epoch handoff protocol, fail closed.
-      const causalTx=this.db.transaction(["profileVaultInbox","profileVaultClocks"],"readonly");
+      const causalTx=this.db.transaction(["profileVaultInbox","profileVaultClocks","vaultMeta"],"readonly");
       const causalDone=transactionDone(causalTx);
-      const [causalInbox,causalClocks]=await Promise.all([
+      const [causalInbox,causalClocks,causalMeta]=await Promise.all([
         requestValue(causalTx.objectStore("profileVaultInbox").getAll()),
-        requestValue(causalTx.objectStore("profileVaultClocks").getAll())
+        requestValue(causalTx.objectStore("profileVaultClocks").getAll()),
+        requestValue(causalTx.objectStore("vaultMeta").getAll())
       ]);
       await causalDone;
-      if(causalInbox.length||causalClocks.length) {
+      assertSessionCurrent();
+      // A cursor is causal state too: retaining it after replacing domain data
+      // could skip remote operations even when inbox and clock stores are empty.
+      const causalCursors=causalMeta.filter(row=>
+        typeof row?.id==="string"&&row.id.startsWith("familyVaultInboxCursor:"));
+      if(causalInbox.length||causalClocks.length||causalCursors.length) {
         throw new Error("Restauración bloqueada: existe historial causal local. Se requiere un protocolo de época causal antes de reemplazar la bóveda.");
       }
       const names=[...Object.values(STORE_MAP),"vaultMeta"];
-      const readStores=[...Object.values(RESTORE_STORE_MAP)];
+      const restoreCausalStoreMap=Object.freeze({
+        inbox:"familyRestoreVaultInbox",clocks:"familyRestoreVaultClocks",cursors:"familyRestoreVaultCursors",
+        tombstones:"familyRestoreVaultTombstones"
+      });
+      const readStores=[...Object.values(RESTORE_STORE_MAP),...Object.values(restoreCausalStoreMap)];
       const readTx=this.db.transaction(readStores,"readonly"),readFinished=transactionDone(readTx);
-      const raw={};
+      const raw={},rawCausal={};
       for(const [logical,physical] of Object.entries(RESTORE_STORE_MAP)) {
         raw[logical]=await requestValue(readTx.objectStore(physical).getAll());
         if(raw[logical].some(row=>row?.encrypted!==true||!row.envelope)) throw new Error("El staging contiene filas no cifradas; restauración cancelada.");
       }
-      await readFinished;
-      const writeTx=this.db.transaction(names,"readwrite"),writeFinished=transactionDone(writeTx);
-      for(const [target,physical] of Object.entries(STORE_MAP)) {
-        const store=writeTx.objectStore(physical); store.clear();
-        for(const row of raw[target] ?? []) store.put(row);
+      for(const [logical,physical] of Object.entries(restoreCausalStoreMap)) {
+        rawCausal[logical]=await requestValue(readTx.objectStore(physical).getAll());
+        if(rawCausal[logical].some(row=>row?.encrypted!==true||!row.envelope||typeof row.id!=="string")) {
+          throw new Error("El staging causal contiene filas no cifradas o sin identidad; restauración cancelada.");
+        }
+        if(rawCausal[logical].length!==stagedCausalCounts[logical]) {
+          throw new Error(`El conteo de ${logical} en staging causal cambió después de la verificación; restauración cancelada.`);
+        }
       }
-      const active={version:1,status:"active",namespace:"profileVault",sourceFingerprint:staged.sourceFingerprint,
-        profileIds:staged.profileIds,counts,activatedAt:new Date().toISOString(),restored:true};
-      writeTx.objectStore("vaultMeta").put({id:"familyVaultActive",value:active});
-      writeTx.objectStore("vaultMeta").put({id:"familyVaultCutover",value:{status:"active",version:1,
-        sourceFingerprint:staged.sourceFingerprint,profileIds:staged.profileIds,counts,total:staged.total,
-        activatedAt:active.activatedAt,restored:true}});
-      writeTx.objectStore("vaultMeta").put({id:"familyVaultRestore",value:{...staged,status:"active",
-        activatedAt:active.activatedAt,activeStoresReplaced:true}});
-      await writeFinished;
-      this.lock();
-      this.#install(prepared,profileId);
+      await readFinished;
+      assertSessionCurrent();
+      const causalRestore=createIndexedDbFamilyVaultRestoreRepository(this.db,familyVaultKey);
+      let causalRows;
+      try {
+        causalRows={
+          inbox:await causalRestore.causalRepository.getAll("inbox"),
+          clocks:await causalRestore.causalRepository.getAll("clocks"),
+          cursors:await causalRestore.causalRepository.getAll("cursors"),
+          tombstones:await causalRestore.causalRepository.getAll("tombstones")
+        };
+      } finally { causalRestore.repository.dispose(); }
+      const knownProfiles=new Set(prepared.profileIds);
+      const inboxRows=causalRows.inbox.map(row=>{
+        if(!row||!knownProfiles.has(row.profileId)||typeof row.opId!=="string"||
+           !/^outbox:[a-f0-9]{64}$/.test(row.opId)||row.id!==row.profileId+"::"+row.opId||
+           row.kind!=="family-outbox-v1"||row.familyEncrypted!==true||!row.packet||
+           typeof row.packet!=="object"||Array.isArray(row.packet)||
+           ![undefined,"pending","applied","ignored","conflict"].includes(row.status)) {
+          throw new Error("El inbox causal staged no coincide con su identidad o perfil; restauración cancelada.");
+        }
+        return row;
+      });
+      const clockRows=causalRows.clocks.map(row=>{
+        if(!row||!knownProfiles.has(row.profileId)||typeof row.id!=="string"||
+           !/^clock:[a-f0-9]{64}$/.test(row.id)||row.version!==1) {
+          throw new Error("El reloj causal staged no coincide con su identidad o perfil; restauración cancelada.");
+        }
+        persistedFrontier(row);
+        return row;
+      });
+      const cursorRows=causalRows.cursors.map(row=>{
+        if(!row||!knownProfiles.has(row.profileId)||row.id!=="familyVaultInboxCursor:"+row.profileId||
+           (row.value!==null&&(typeof row.value!=="string"||row.value.length>2048))) {
+          throw new Error("El cursor causal staged no coincide con su identidad o perfil; restauración cancelada.");
+        }
+        return row;
+      });
+      if(inboxRows.length!==stagedCausalCounts.inbox||clockRows.length!==stagedCausalCounts.clocks||
+         cursorRows.length!==stagedCausalCounts.cursors||causalRows.tombstones.length!==stagedCausalCounts.tombstones) {
+        throw new Error("Los conteos causales descifrados no coinciden con el manifiesto staged.");
+      }
+      const promotionStores=[...new Set([...names,"profileVaultInbox","profileVaultClocks",
+        ...Object.values(restoreCausalStoreMap)])];
+      const writeTx=this.db.transaction(promotionStores,"readwrite"),writeFinished=transactionDone(writeTx);
+      try {
+        const [liveInbox,liveClocks,liveMeta,stagedInboxNow,stagedClocksNow,stagedCursorsNow,stagedTombstonesNow]=await Promise.all([
+          requestValue(writeTx.objectStore("profileVaultInbox").getAll()),
+          requestValue(writeTx.objectStore("profileVaultClocks").getAll()),
+          requestValue(writeTx.objectStore("vaultMeta").getAll()),
+          requestValue(writeTx.objectStore(restoreCausalStoreMap.inbox).getAll()),
+          requestValue(writeTx.objectStore(restoreCausalStoreMap.clocks).getAll()),
+          requestValue(writeTx.objectStore(restoreCausalStoreMap.cursors).getAll()),
+          requestValue(writeTx.objectStore(restoreCausalStoreMap.tombstones).getAll())
+        ]);
+        const liveCursors=liveMeta.filter(row=>typeof row?.id==="string"&&row.id.startsWith("familyVaultInboxCursor:"));
+        if(liveInbox.length||liveClocks.length||liveCursors.length) {
+          throw new Error("Restauración bloqueada: apareció historial causal local durante la activación.");
+        }
+        if(stable(stagedInboxNow)!==stable(rawCausal.inbox)||
+           stable(stagedClocksNow)!==stable(rawCausal.clocks)||
+           stable(stagedCursorsNow)!==stable(rawCausal.cursors)||
+           stable(stagedTombstonesNow)!==stable(rawCausal.tombstones)) {
+          throw new Error("El staging causal cambió durante la promoción; restauración cancelada.");
+        }
+        for(const [target,physical] of Object.entries(STORE_MAP)) {
+          const store=writeTx.objectStore(physical); store.clear();
+          for(const row of raw[target] ?? []) store.put(row);
+        }
+        const activeInbox=writeTx.objectStore("profileVaultInbox"); activeInbox.clear();
+        for(const row of inboxRows) activeInbox.put(row);
+        const activeClocks=writeTx.objectStore("profileVaultClocks"); activeClocks.clear();
+        for(const row of clockRows) activeClocks.put(row);
+        const meta=writeTx.objectStore("vaultMeta");
+        for(const row of cursorRows) meta.put(row);
+        meta.put({id:"familyVaultProfileTombstones",value:{version:1,profiles:causalRows.tombstones.map(row=>({profileId:row.profileId,removedAt:row.removedAt}))}});
+        const active={version:1,status:"active",namespace:"profileVault",sourceFingerprint:staged.sourceFingerprint,
+          profileIds:staged.profileIds,counts,causalCounts:stagedCausalCounts,
+          activatedAt:new Date().toISOString(),restored:true};
+        meta.put({id:"familyVaultActive",value:active});
+        meta.put({id:"familyVaultCutover",value:{status:"active",version:1,
+          sourceFingerprint:staged.sourceFingerprint,profileIds:staged.profileIds,counts,causalCounts:stagedCausalCounts,total:staged.total,
+          activatedAt:active.activatedAt,restored:true}});
+        meta.put({id:"familyVaultRestore",value:{...staged,status:"active",
+          activatedAt:active.activatedAt,activeStoresReplaced:true}});
+        await writeFinished;
+      } catch(error) {
+        try{writeTx.abort();}catch{}
+        try{await writeFinished;}catch{}
+        throw error;
+      }
+      // The IndexedDB promotion is already atomic. If the user locked while
+      // that transaction was committing, leave the runtime locked rather than
+      // installing keys into a session that no longer exists.
+      assertSessionCurrent();
+      // The verified staging repository is read-only input for promotion. Once
+      // active stores have been replaced, discard that staging-bound runtime
+      // and reopen the newly promoted profileVault namespace before installing.
+      prepared.keyring.dispose();
+      prepared.repository.dispose();
+      const activePrepared=await this.#prepare(familyVaultKey,STORE_MAP);
+      try {
+        assertSessionCurrent();
+        await activePrepared.keyring.unlockProfile(profileId);
+        assertSessionCurrent();
+        this.lock();
+        this.#install(activePrepared,profileId);
+      } catch(error) {
+        activePrepared.keyring.dispose();
+        activePrepared.repository.dispose();
+        throw error;
+      }
       return {state:this.state,profileId,counts,restored:true};
-    } catch(error) { prepared.keyring.lock(); prepared.repository.lock(); throw error; }
+    } catch(error) { prepared.keyring.dispose(); prepared.repository.dispose(); throw error; }
   }
   async addProfile({name,pin,masterPin}) {
     if(this.state!=="ready"||this.activeProfileId!=="owner") throw new Error("Solo el perfil principal puede incorporar integrantes.");
@@ -639,7 +1212,7 @@ export class FamilyVaultRuntime {
     const [cutover,active]=await Promise.all([readMeta(this.db,META_CUTOVER),readMeta(this.db,META_ACTIVE)]);
     if(cutover?.status!=="active"||active?.status!=="active"||active.namespace!=="profileVault"||
        cutover.sourceFingerprint!==active.sourceFingerprint||stable(cutover.profileIds)!==stable(active.profileIds)) {
-      this.keyring.lock();
+      this.lock();
       throw new Error("La bóveda activa no tiene metadatos íntegros; no se puede ampliar el grupo.");
     }
     const updatedAt=new Date().toISOString();
@@ -693,9 +1266,16 @@ export class FamilyVaultRuntime {
     const state=await this.#adminState(masterPin);
     const result=await removeFamilyProfileFromState(state,profileId,masterPin);
     if(!result.removed) { await this.base.setPreference("_familyAccessState",result.state); throw new Error("PIN maestro incorrecto."); }
-    const [records,preferences,outbox,cutover,active]=await Promise.all([
+    const [records,preferences,outbox,cutover,active,tombstones]=await Promise.all([
       this.base.allRecords(),this.base.allPreferences(),this.base.allOutbox(),
-      readMeta(this.db,META_CUTOVER),readMeta(this.db,META_ACTIVE)]);
+      readMeta(this.db,META_CUTOVER),readMeta(this.db,META_ACTIVE),
+      readMeta(this.db,"familyVaultProfileTombstones")]);
+    if(tombstones!==null&&(tombstones.version!==1||
+       !Array.isArray(tombstones.profiles)||tombstones.profiles.some(item=>
+         typeof item?.profileId!=="string"||!item.profileId||
+         typeof item.removedAt!=="string"||!item.removedAt))) {
+      throw new Error("Registro local de perfiles eliminados inválido; no se puede eliminar otro perfil.");
+    }
     if(cutover?.status!=="active"||active?.status!=="active"||active.namespace!=="profileVault"||
        cutover.sourceFingerprint!==active.sourceFingerprint||stable(cutover.profileIds)!==stable(active.profileIds)) {
       throw new Error("La bóveda activa no tiene metadatos íntegros; no se puede eliminar el perfil.");
@@ -718,7 +1298,11 @@ export class FamilyVaultRuntime {
       purgeProfileId:profileId,
       metaPuts:[
         {id:META_CUTOVER,value:{...cutover,profileIds,counts,updatedAt}},
-        {id:META_ACTIVE,value:{...active,profileIds,counts,updatedAt}}
+        {id:META_ACTIVE,value:{...active,profileIds,counts,updatedAt}},
+        {id:"familyVaultProfileTombstones",value:{version:1,profiles:[
+          ...((tombstones?.profiles)||[]).filter(item=>item.profileId!==profileId),
+          {profileId,removedAt:updatedAt}
+        ]}}
       ]
     });
     await this.#reinstallOwner();
@@ -732,7 +1316,11 @@ export class FamilyVaultRuntime {
     return result;
   }
   lock() {
-    this.keyring?.lock(); this.repository?.lock();
+    this.sessionGeneration++;
+    // Terminal: stale keyring/repository/storage references held by callers
+    // must not revive keys or data after this boundary. The soft keyring
+    // lock is reserved for in-flight PIN-authenticated transitions.
+    this.keyring?.dispose(); this.repository?.dispose();
     this.authenticatedInboxOps.clear();
     this.repository=null; this.base=null; this.keyring=null; this.storage=null;
     this.familyVaultKey=null; this.activeProfileId=null; this.profiles=[]; this.state="locked";
@@ -742,25 +1330,329 @@ export class FamilyVaultRuntime {
     return this.profiles.map(profile=>({...profile}));
   }
   /**
+   * Exports the complete authenticated legacy source for owner-scoped migration.
+   * The administrator session is revalidated before and after every async read.
+   * Profile data is decrypted only in memory and the keyring is returned to the
+   * owner-only state before this method resolves.
+   */
+  async exportOwnerScopedMigrationSnapshot({authenticatedUid}={}) {
+    if(this.state!=="ready"||this.activeProfileId!=="owner"||!this.keyring||!this.base) {
+      throw new Error("La exportación integral requiere el perfil principal desbloqueado.");
+    }
+    const generation=this.sessionGeneration;
+    const assertCurrent=()=>{
+      if(this.state!=="ready"||this.activeProfileId!=="owner"||this.sessionGeneration!==generation) {
+        throw new Error("La sesión cambió durante la exportación integral; vuelve a autenticarte.");
+      }
+    };
+    await this.assertOwnerIdentity(authenticatedUid);
+    assertCurrent();
+    const ownerUid=authenticatedUid;
+    const profileIds=this.profiles.map(profile=>profile.id).sort();
+    if(!profileIds.includes("owner")||new Set(profileIds).size!==profileIds.length) {
+      throw new Error("El manifiesto de perfiles de la bóveda no es válido.");
+    }
+    const profileData=[];
+    // Never let the profile facade silently omit legacy rows whose ownership
+    // cannot be established. Unassigned data is a hard migration blocker.
+    const [rawRecords,rawPreferences,rawOutbox]=await Promise.all([
+      this.base.allRecords(),this.base.allPreferences(),this.base.allOutbox()
+    ]);
+    assertCurrent();
+    const knownProfiles=new Set(profileIds);
+    if(rawRecords.some(row=>!row||!knownProfiles.has(row.profileId))||
+       rawOutbox.some(row=>!row||!knownProfiles.has(row.profileId))||
+       rawPreferences.some(row=>typeof row?.key!=="string"||
+         (!row.key.startsWith("_")&&!knownProfiles.has(/^profile:([A-Za-z0-9_-]{1,128}):/.exec(row.key)?.[1])))) {
+      throw new Error("Hay datos heredados sin perfil atribuible; la migración se detiene sin omitirlos.");
+    }
+    try {
+      await this.keyring.unlockAllForAdministrator();
+      assertCurrent();
+      for(const profileId of profileIds) {
+        const facade=new ProfileEncryptedStorage({
+          base:this.base,
+          activeProfileId:()=>profileId,
+          keyResolver:id=>this.keyring.getKey(id),
+          canReadInternalPreference:()=>profileId==="owner",
+          deviceId:this.deviceId,
+          clockResolver:async()=>{throw new Error("La exportación de migración no admite mutaciones.");}
+        });
+        const [records,preferences,outbox]=await Promise.all([
+          facade.allRecords(),facade.allPreferences(),facade.allOutbox()
+        ]);
+        assertCurrent();
+        profileData.push({
+          profileId,
+          records,
+          preferences:preferences.filter(row=>typeof row?.key==="string"&&row.key.startsWith(`profile:${profileId}:`)),
+          outbox
+        });
+      }
+      const causal=await this.exportCausalStateSnapshot();
+      assertCurrent();
+      return Object.freeze({
+        format:"NIUMI-FAMILY-OWNER-MIGRATION-SNAPSHOT",
+        version:1,ownerUid,profileIds:Object.freeze(profileIds),
+        profiles:Object.freeze(profileData.map(item=>Object.freeze({
+          ...item,records:Object.freeze(item.records),preferences:Object.freeze(item.preferences),outbox:Object.freeze(item.outbox)
+        }))),
+        causal
+      });
+    } finally {
+      if(this.state==="ready"&&this.activeProfileId==="owner"&&this.sessionGeneration===generation) {
+        await this.keyring.unlockProfile("owner");
+      }
+    }
+  }
+
+  /**
+   * Read-only, owner-authenticated migration snapshot. The administrator PIN
+   * authorizes temporary access to every profile key; the Firebase UID must
+   * match the immutable encrypted owner binding. No rows or routing markers
+   * are changed by this export.
+   */
+  async exportOwnerScopedMigrationSnapshot({authenticatedUid,masterPin,assertAuthenticatedContext,transformSnapshot}={}) {
+    if(this.state!=="ready"||this.activeProfileId!=="owner"||!this.keyring||!this.base) {
+      throw new Error("La migración requiere el perfil propietario desbloqueado.");
+    }
+    const generation=this.sessionGeneration;
+    const assertCurrent=()=>{
+      if(this.state!=="ready"||this.activeProfileId!=="owner"||this.sessionGeneration!==generation) {
+        throw new Error("La sesión cambió durante la exportación; no se produjo un snapshot.");
+      }
+      if(typeof assertAuthenticatedContext==="function") assertAuthenticatedContext();
+    };
+    assertCurrent();
+    await this.assertOwnerIdentity(authenticatedUid);
+    assertCurrent();
+    const state=await this.base.getPreference("_familyAccessState");
+    assertCurrent();
+    if(!state||!state.ownerIdentity||!Array.isArray(state.profiles)) {
+      throw new Error("El estado cifrado de acceso familiar no contiene identidad y perfiles válidos.");
+    }
+    const authorization=await authenticateFamilyAdmin(state,masterPin);
+    assertCurrent();
+    await this.base.setPreference("_familyAccessState",authorization.state);
+    assertCurrent();
+    if(!authorization.authenticated) {
+      throw new Error(authorization.reason==="locked"
+        ?"Administrador bloqueado temporalmente."
+        :"PIN maestro incorrecto; la exportación fue rechazada.");
+    }
+    await this.keyring.unlockAllForAdministrator();
+    try {
+      assertCurrent();
+      const profileIds=this.profiles.map(profile=>profile.id).sort();
+      if(!profileIds.includes("owner")||new Set(profileIds).size!==profileIds.length) {
+        throw new Error("El manifiesto de perfiles activos es inválido.");
+      }
+      const profiles=[];
+      for(const profileId of profileIds) {
+        assertCurrent();
+        const facade=new ProfileEncryptedStorage({
+          base:this.base,activeProfileId:()=>profileId,
+          keyResolver:id=>this.keyring.getKey(id),
+          canReadInternalPreference:()=>profileId==="owner",
+          deviceId:this.deviceId,
+          clockResolver:async()=>{throw new Error("El snapshot de migración es de solo lectura.");}
+        });
+        const [records,preferences,outbox]=await Promise.all([
+          facade.allRecords(),facade.allPreferences(),facade.allOutbox()
+        ]);
+        assertCurrent();
+        profiles.push(Object.freeze({profileId,records:Object.freeze(records),
+          preferences:Object.freeze(preferences.filter(item=>typeof item?.key==="string"&&item.key.startsWith(`profile:${profileId}:`))),
+          outbox:Object.freeze(outbox)}));
+      }
+      const causal=await this.exportCausalStateSnapshot();
+      assertCurrent();
+      if(stable(causal.profileIds)!==stable(profileIds)) {
+        throw new Error("Los perfiles del snapshot de datos y del estado causal no coinciden.");
+      }
+      const snapshot=Object.freeze({
+        format:"NIUMI-FAMILY-OWNER-MIGRATION-SNAPSHOT",version:1,
+        ownerUid:authenticatedUid,profileIds:Object.freeze(profileIds),
+        profiles:Object.freeze(profiles),causal
+      });
+      const digest=await globalThis.crypto.subtle.digest("SHA-256",new TextEncoder().encode(stable(snapshot)));
+      const sourceFingerprint=[...new Uint8Array(digest)].map(byte=>byte.toString(16).padStart(2,"0")).join("");
+      assertCurrent();
+      if(transformSnapshot!==undefined) {
+        if(typeof transformSnapshot!=="function") throw new TypeError("El transformador de migración debe ser una función.");
+        const datasets=await transformSnapshot(snapshot,id=>this.keyring.getKey(id));
+        assertCurrent();
+        return Object.freeze({format:snapshot.format,version:snapshot.version,
+          ownerUid:snapshot.ownerUid,profileIds:snapshot.profileIds,sourceFingerprint,datasets});
+      }
+      return snapshot;
+    } finally {
+      if(this.state==="ready"&&this.activeProfileId==="owner"&&this.sessionGeneration===generation) {
+        await this.keyring.unlockProfile("owner");
+      }
+    }
+  }
+
+  /**
+   * Authenticates a complete staged dataset while profile keys are temporarily
+   * unlocked. Plaintext never leaves this method; callers receive only a count.
+   */
+  async verifyOwnerScopedMigrationRows({authenticatedUid,masterPin,assertAuthenticatedContext,dataset,rows}={}) {
+    const allowed=new Set(["records","preferences","outbox","inbox","clocks","cursors","tombstones"]);
+    if(!allowed.has(dataset)||!Array.isArray(rows)) throw new Error("Conjunto de readback owner-scoped inválido.");
+    if(this.state!=="ready"||this.activeProfileId!=="owner"||!this.keyring) throw new Error("La verificación requiere la sesión propietaria desbloqueada.");
+    const generation=this.sessionGeneration;
+    const assertCurrent=()=>{
+      if(this.state!=="ready"||this.activeProfileId!=="owner"||this.sessionGeneration!==generation) throw new Error("La sesión cambió durante la verificación criptográfica.");
+      if(typeof assertAuthenticatedContext==="function") assertAuthenticatedContext();
+    };
+    assertCurrent();
+    await this.assertOwnerIdentity(authenticatedUid);
+    assertCurrent();
+    const state=await this.base.getPreference("_familyAccessState");
+    assertCurrent();
+    const authorization=await authenticateFamilyAdmin(state,masterPin);
+    assertCurrent();
+    await this.base.setPreference("_familyAccessState",authorization.state);
+    if(!authorization.authenticated) throw new Error("PIN maestro incorrecto; readback criptográfico rechazado.");
+    await this.keyring.unlockAllForAdministrator();
+    try {
+      const seen=new Set();
+      for(const row of rows) {
+        assertCurrent();
+        const logicalId=row?.logicalId??row?.key??row?.opId;
+        if(!row||row.ownerUid!==authenticatedUid||typeof row.profileId!=="string"||
+           typeof logicalId!=="string"||!logicalId||typeof row.id!=="string"||seen.has(row.id)||
+           row.encrypted!==true||row.familyEncrypted!==true||!row.envelope) throw new Error("Fila staging inválida o de otro propietario.");
+        seen.add(row.id);
+        const keyProfile=dataset==="tombstones"?"owner":row.profileId;
+        const key=this.keyring.getKey(keyProfile);
+        if(!key) throw new Error("No se pudo desbloquear la clave del perfil para verificar staging.");
+        const value=await decryptFamilySharedProfileValue(authenticatedUid,keyProfile,dataset,logicalId,row.envelope,key);
+        assertCurrent();
+        if(dataset==="records"&&value?.id!==logicalId) throw new Error("Identidad lógica de registro no coincide.");
+        if(dataset==="preferences"&&row.key!==logicalId) throw new Error("Identidad lógica de preferencia no coincide.");
+        if(dataset==="outbox"&&value?.opId!==logicalId) throw new Error("Identidad lógica de outbox no coincide.");
+        if(dataset==="inbox"&&value?.opId!==logicalId) throw new Error("Identidad lógica de inbox no coincide.");
+        if(dataset==="clocks"&&value?.id!==logicalId) throw new Error("Identidad lógica de reloj no coincide.");
+        if(dataset==="cursors"&&value?.profileId!==row.profileId) throw new Error("Identidad lógica de cursor no coincide.");
+        if(dataset==="tombstones"&&(value?.profileId!==logicalId.replace(/^familyVaultProfileTombstone:/,""))) throw new Error("Identidad lógica de tombstone no coincide.");
+      }
+      return rows.length;
+    } finally {
+      if(this.state==="ready"&&this.activeProfileId==="owner"&&this.sessionGeneration===generation) await this.keyring.unlockProfile("owner");
+    }
+  }
+
+  /**
+   * Read-only, administrator-authorized snapshot of portable causal metadata.
+   * Encrypted inbox packets remain opaque; no profile keys or domain values
+   * are returned. The snapshot is deliberately not connected to backup V1.
+   */
+  async exportCausalStateSnapshot() {
+    if(this.state!=="ready"||this.activeProfileId!=="owner"||!this.keyring) {
+      throw new Error("La exportación causal requiere la sesión del administrador principal.");
+    }
+    const generation=this.sessionGeneration;
+    const assertCurrent=()=>{
+      if(this.state!=="ready"||this.activeProfileId!=="owner"||this.sessionGeneration!==generation) {
+        throw new Error("La sesión cambió durante la lectura causal; vuelve a intentarlo.");
+      }
+    };
+    const profileIds=this.profiles.map(profile=>profile.id).sort();
+    if(!profileIds.length||profileIds[0]!=="owner"||new Set(profileIds).size!==profileIds.length) {
+      throw new Error("El manifiesto de perfiles activos es inválido.");
+    }
+    const tx=this.db.transaction(["profileVaultInbox","profileVaultClocks","vaultMeta"],"readonly");
+    const done=transactionDone(tx);
+    const [inboxRows,clockRows,metaRows]=await Promise.all([
+      requestValue(tx.objectStore("profileVaultInbox").getAll()),
+      requestValue(tx.objectStore("profileVaultClocks").getAll()),
+      requestValue(tx.objectStore("vaultMeta").getAll())
+    ]);
+    await done;
+    assertCurrent();
+    const known=new Set(profileIds);
+    const inbox=inboxRows.map(row=>{
+      if(!row||!known.has(row.profileId)||typeof row.opId!=="string"||
+         !/^outbox:[a-f0-9]{64}$/.test(row.opId)||row.kind!=="family-outbox-v1"||
+         row.familyEncrypted!==true||!row.packet||typeof row.packet!=="object"||
+         Array.isArray(row.packet)||!["pending","applied","ignored","conflict",undefined].includes(row.status)) {
+        throw new Error("El inbox causal contiene una fila inválida o de un perfil desconocido.");
+      }
+      return {profileId:row.profileId,opId:row.opId,kind:row.kind,
+        familyEncrypted:true,packet:structuredClone(row.packet),
+        ...(row.status===undefined?{}:{status:row.status}),
+        ...(row.createdAt===undefined?{}:{createdAt:row.createdAt})};
+    }).sort((a,b)=>a.profileId.localeCompare(b.profileId)||a.opId.localeCompare(b.opId));
+    const clocks=clockRows.map(row=>{
+      if(!row||typeof row.id!=="string"||!row.id.startsWith("clock:")||
+         !known.has(row.profileId)||row.version!==1) {
+        throw new Error("El almacén causal contiene un reloj sin perfil verificable o inválido.");
+      }
+      if(row.clock!==undefined) assertCausalClock(row.clock);
+      const frontier=persistedFrontier(row);
+      return {id:row.id,profileId:row.profileId,
+        ...(row.clock===undefined?{}:{clock:structuredClone(row.clock)}),
+        ...(row.lastApplied===undefined?{}:{lastApplied:structuredClone(row.lastApplied)}),
+        frontier:structuredClone(frontier),version:1};
+    }).sort((a,b)=>a.profileId.localeCompare(b.profileId)||a.id.localeCompare(b.id));
+    const tombstoneMeta=metaRows.find(row=>row?.id==="familyVaultProfileTombstones");
+    const tombstoneValue=tombstoneMeta?.value;
+    if(tombstoneValue!==undefined&&tombstoneValue!==null&&(tombstoneValue.version!==1||
+       !Array.isArray(tombstoneValue.profiles)||tombstoneValue.profiles.some(item=>
+         typeof item?.profileId!=="string"||! /^[A-Za-z0-9_-]{1,128}$/.test(item.profileId)||
+         typeof item.removedAt!=="string"||!item.removedAt||!Number.isFinite(Date.parse(item.removedAt))))) {
+      throw new Error("Registro de perfiles eliminados inválido durante la exportación causal.");
+    }
+    const tombstones=(tombstoneValue?.profiles||[]).map(item=>({profileId:item.profileId,removedAt:item.removedAt}))
+      .sort((a,b)=>a.profileId.localeCompare(b.profileId));
+    if(new Set(tombstones.map(item=>item.profileId)).size!==tombstones.length||tombstones.some(item=>known.has(item.profileId))) {
+      throw new Error("Registro de perfiles eliminados duplicado o contradictorio con perfiles activos.");
+    }
+    const cursors=[];
+    for(const row of metaRows) {
+      if(typeof row?.id!=="string"||!row.id.startsWith("familyVaultInboxCursor:")) continue;
+      const profileId=row.id.slice("familyVaultInboxCursor:".length);
+      if(!known.has(profileId)||!("value" in row)||
+         (row.value!==null&&(typeof row.value!=="string"||row.value.length>2048))) {
+        throw new Error("El cursor causal persistido es inválido o pertenece a un perfil desconocido.");
+      }
+      cursors.push({profileId,value:row.value});
+    }
+    cursors.sort((a,b)=>a.profileId.localeCompare(b.profileId));
+    assertCurrent();
+    return Object.freeze({format:"NIUMI-FAMILY-CAUSAL-SNAPSHOT",version:1,
+      profileIds:Object.freeze(profileIds),inbox:Object.freeze(inbox),
+      clocks:Object.freeze(clocks),cursors:Object.freeze(cursors),tombstones:Object.freeze(tombstones)});
+  }
+  /**
    * Returns an inbox adapter bound to the currently unlocked profile.
    * Callers cannot use this runtime instance to read or write another profile.
    */
   getInboxAdapter() {
     if(this.state!=="ready"||!this.activeProfileId) throw new Error("Desbloquea primero la bóveda familiar.");
     const profileId=this.activeProfileId;
+    const sessionGeneration=this.sessionGeneration;
     const adapter=createIndexedDbFamilyVaultInboxAdapter(this.db);
     const assertActive=()=> {
-      if(this.state!=="ready"||this.activeProfileId!==profileId) throw new Error("El perfil activo cambió; vuelve a desbloquear la bóveda.");
+      if(this.state!=="ready"||this.activeProfileId!==profileId||this.sessionGeneration!==sessionGeneration) {
+        throw new Error("La sesión del perfil cambió; vuelve a obtener el adaptador de inbox.");
+      }
     };
     return Object.freeze({
       getInboxCursor:async requestedProfileId=>{assertActive();if(requestedProfileId!==profileId)throw new Error("Acceso al inbox de otro perfil bloqueado.");return adapter.getInboxCursor(profileId);},
       acceptInboxAndCursor:async(requestedProfileId,rows,cursor,expectedCursor)=>{assertActive();if(requestedProfileId!==profileId)throw new Error("Acceso al inbox de otro perfil bloqueado.");return adapter.acceptInboxAndCursor(profileId,rows,cursor,expectedCursor);},
       listInbox:async(requestedProfileId,limit)=>{assertActive();if(requestedProfileId!==profileId)throw new Error("Acceso al inbox de otro perfil bloqueado.");return adapter.listInbox(profileId,limit);},
+      listPendingInbox:async(requestedProfileId,limit)=>{assertActive();if(requestedProfileId!==profileId)throw new Error("Acceso al inbox de otro perfil bloqueado.");return adapter.listPendingInbox(profileId,limit);},
       commitInboxMutation:async(requestedProfileId,{puts=[],deletes=[],opId,status}={})=>{
         assertActive();
         if(requestedProfileId!==profileId)throw new Error("Acceso al inbox de otro perfil bloqueado.");
         const capability=this.authenticatedInboxOps.get(profileId+"::"+opId);
-        if(typeof opId!=="string"||!["applied","ignored","conflict"].includes(status)||!capability)throw new Error("La operación no fue autenticada por esta sesión de perfil.");
+        if(typeof opId!=="string"||!["applied","ignored","conflict"].includes(status)||
+           !capability||capability.sessionGeneration!==sessionGeneration) {
+          throw new Error("La operación no fue autenticada por esta sesión de perfil.");
+        }
         if(!Array.isArray(puts)||!Array.isArray(deletes))throw new TypeError("Mutación de inbox inválida.");
         const operation=capability.operation;
         const expectedKind=operation.entity==="record"?"records":"preferences";
@@ -775,7 +1667,9 @@ export class FamilyVaultRuntime {
           }
         }
         const causalStateUpdate={id:await familyVaultClockKey(profileId,operation.entity+":"+operation.id),profileId,operation};
+        assertActive();
         const result=await this.base.applyProfileMutationWithInbox({puts,deletes,inboxUpdate:{id:profileId+"::"+opId,expectedOpId:opId,expectedProfileId:profileId,expectedPacketFingerprint:capability.fingerprint,status},causalStateUpdate});
+        assertActive();
         return result;
       }
     });
@@ -795,11 +1689,16 @@ export class FamilyVaultRuntime {
   async authenticateInboxRows(rows) {
     if(this.state!=="ready"||!this.activeProfileId||!this.keyring) throw new Error("Desbloquea primero la bóveda familiar.");
     const profileId=this.activeProfileId;
+    const sessionGeneration=this.sessionGeneration;
     const profileKey=this.keyring.getKey(profileId);
     const result=await authenticateFamilyVaultInboxRows({profileId,rows,profileKey});
-    if(this.state!=="ready"||this.activeProfileId!==profileId) throw new Error("El perfil activo cambió durante la autenticación.");
+    if(this.state!=="ready"||this.activeProfileId!==profileId||this.sessionGeneration!==sessionGeneration) {
+      throw new Error("La sesión del perfil cambió durante la autenticación.");
+    }
     const byId=new Map(rows.map(row=>[row.opId,row]));
-    for(const item of result)this.authenticatedInboxOps.set(profileId+"::"+item.inboxOpId,{fingerprint:stable(byId.get(item.inboxOpId)?.packet),operation:item.operation});
+    for(const item of result)this.authenticatedInboxOps.set(profileId+"::"+item.inboxOpId,{
+      fingerprint:stable(byId.get(item.inboxOpId)?.packet),operation:item.operation,sessionGeneration
+    });
     return result;
   }
   getStorage() {

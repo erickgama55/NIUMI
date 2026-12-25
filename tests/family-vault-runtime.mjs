@@ -1,24 +1,27 @@
 import assert from "node:assert/strict";
 import { webcrypto } from "node:crypto";
 globalThis.crypto ||= webcrypto;
-import { createVault } from "../vault-crypto.mjs";
+import { createVault, rotateVaultDataEncryptionKey } from "../vault-crypto.mjs";
 import { createFamilyAccessWithOwner, addFamilyProfileWithDataKey, familyProfileDescriptorsFromState } from "../family-profile-keyring.mjs";
 import { encryptFamilyProfileValue } from "../family-profile-crypto.mjs";
 import { EncryptedVaultRepository } from "../vault-repository.mjs";
 import { persistFamilyVaultCutoverPlan } from "../family-vault-cutover-persistence.mjs";
 import { createIndexedDbFamilyVaultCutoverAdapter } from "../family-vault-cutover-persistence.mjs";
 import { FamilyVaultRuntime } from "../family-vault-runtime.mjs";
+import { applyFamilyVaultInbox } from "../family-vault-inbox-apply.mjs";
 import { createFamilyVaultBackupEnvelope, prepareFamilyVaultBackupRestore } from "../family-vault-backup.mjs";
 import { persistFamilyVaultRestorePlan, createIndexedDbFamilyVaultRestoreRepository } from "../family-vault-restore-persistence.mjs";
 import { familyVaultClockKey } from "../family-vault-vector-clock-store.mjs";
+import { createFamilyVaultRuntimeOwnerScopedMigrationSource } from "../family-vault-owner-scoped-runtime-source.mjs";
 
 class FakeRequest {}
 class FakeDB {
   constructor() {
     this.stores=new Map();
-    for(const name of ["profileVaultRecords","profileVaultPreferences","profileVaultOutbox","profileVaultInbox","profileVaultClocks","familyRestoreVaultRecords","familyRestoreVaultPreferences","familyRestoreVaultOutbox","vaultMeta"]) this.stores.set(name,new Map());
+    for(const name of ["profileVaultRecords","profileVaultPreferences","profileVaultOutbox","profileVaultInbox","profileVaultClocks","familyRestoreVaultRecords","familyRestoreVaultPreferences","familyRestoreVaultOutbox","familyRestoreVaultInbox","familyRestoreVaultClocks","familyRestoreVaultCursors","familyRestoreVaultTombstones","vaultMeta"]) this.stores.set(name,new Map());
     this.objectStoreNames={contains:name=>this.stores.has(name)};
     this.failNextPutStore=null;
+    this.failNextTransactionStores=null;
   }
   transaction(names,mode) {
     const list=Array.isArray(names)?names:[names];
@@ -33,6 +36,13 @@ class FakeDB {
         scheduled=true;
         queueMicrotask(()=>{
           if(pending===0&&!settled&&!aborted) {
+            if(mode==="readwrite"&&this.failNextTransactionStores&&
+               this.failNextTransactionStores.every(name=>list.includes(name))) {
+              this.failNextTransactionStores=null;
+              tx.error=new Error("Injected IndexedDB transaction failure");
+              aborted=true;settled=true;tx.onabort?.();
+              return;
+            }
             for(const name of list)this.stores.set(name,working.get(name));
             settled=true;tx.oncomplete?.();
           } else scheduled=false;
@@ -132,19 +142,239 @@ assert.equal(runtime.state,"locked","A failed activation must leave the runtime 
 const activated=await runtime.activate({familyVaultKey:family.key,authorizationPin:"135790",masterPin:"135790",profileId:"owner",pin:"135790"});
 assert.equal(activated.state,"ready");
 assert.equal(activated.profileId,"owner");
+await assert.rejects(()=>runtime.assertOwnerIdentity("firebase-owner-uid-001"),/aún no tiene una identidad propietaria vinculada/);
 assert.deepEqual(runtime.listProfiles().map(profile=>profile.id),["owner",state.profiles[0].id]);
+let interruptedClaimChecks=0;
+await assert.rejects(()=>runtime.claimOwnerIdentity({
+  authenticatedUid:"firebase-owner-uid-001",online:true,confirmed:true,masterPin:"135790",
+  assertAuthenticatedContext(){
+    interruptedClaimChecks++;
+    if(interruptedClaimChecks===3) throw new Error("Firebase session changed during claim");
+  }
+}),/Firebase session changed during claim/);
+assert.equal(interruptedClaimChecks,3,
+  "The Firebase context must be revalidated after the asynchronous PIN authorization step.");
+assert.equal((await runtime.base.getPreference("_familyAccessState")).ownerIdentity,undefined,
+  "A session change after PIN authorization must not persist a new owner binding.");
+const ownerClaim=await runtime.claimOwnerIdentity({
+  authenticatedUid:"firebase-owner-uid-001",online:true,confirmed:true,masterPin:"135790"
+});
+assert.equal(ownerClaim.status,"claimed");
+assert.deepEqual(ownerClaim.binding,{
+  version:1,uid:"firebase-owner-uid-001",claimedAt:ownerClaim.binding.claimedAt,
+  method:"authenticated-owner-claim"
+});
+assert.equal((await runtime.base.getPreference("_familyAccessState")).ownerIdentity.uid,
+  "firebase-owner-uid-001","Owner binding must persist inside the encrypted family access state.");
+const verifiedOwnerBinding=await runtime.assertOwnerIdentity("firebase-owner-uid-001");
+assert.equal(verifiedOwnerBinding.uid,"firebase-owner-uid-001");
+await assert.rejects(()=>runtime.assertOwnerIdentity("firebase-other-uid"),/no coincide con el propietario/);
+await runtime.lock();
+await assert.rejects(()=>runtime.unlockProfile({familyVaultKey:family.key,profileId:"owner",pin:"135790",authenticatedUid:"firebase-other-uid"}),
+  /no coincide con el propietario/);
+assert.equal(runtime.state,"locked","A mismatched Firebase UID must never install the owner profile.");
+await runtime.unlockProfile({familyVaultKey:family.key,profileId:"owner",pin:"135790",authenticatedUid:"firebase-owner-uid-001"});
+let claimContextChecks=0;
+const contextCheckedClaim=await runtime.claimOwnerIdentity({
+  authenticatedUid:"firebase-owner-uid-001",online:true,confirmed:true,masterPin:"135790",
+  assertAuthenticatedContext(){claimContextChecks++;}
+});
+assert.equal(contextCheckedClaim.status,"already-claimed");
+assert.ok(claimContextChecks>=3,"Firebase context must be revalidated around asynchronous claim operations.");
+await assert.rejects(()=>runtime.claimOwnerIdentity({
+  authenticatedUid:"firebase-owner-uid-001",online:true,confirmed:true,masterPin:"135790",
+  assertAuthenticatedContext(){throw new Error("Firebase session changed");}
+}),/Firebase session changed/);
+assert.equal((await runtime.base.getPreference("_familyAccessState")).ownerIdentity.uid,
+  "firebase-owner-uid-001","A failed external session guard must not replace the owner binding.");
+assert.equal((await runtime.claimOwnerIdentity({
+  authenticatedUid:"firebase-owner-uid-001",online:true,confirmed:true,masterPin:"135790"
+})).status,"already-claimed","The same authenticated UID must be idempotent.");
+await assert.rejects(()=>runtime.claimOwnerIdentity({
+  authenticatedUid:"firebase-other-uid",online:true,confirmed:true,masterPin:"135790"
+}),/no coincide con el propietario ya vinculado/);
+await assert.rejects(()=>runtime.claimOwnerIdentity({
+  authenticatedUid:"firebase-owner-uid-001",online:false,confirmed:true,masterPin:"135790"
+}),/requiere conexión/);
+await assert.rejects(()=>runtime.claimOwnerIdentity({
+  authenticatedUid:"firebase-owner-uid-001",online:true,confirmed:false,masterPin:"135790"
+}),/confirmación explícita/);
+
 const added=await runtime.addProfile({name:"Monse",pin:"112233",masterPin:"135790"});
 assert.equal(added.name,"Monse");
 assert.equal(runtime.listProfiles().length,3);
+// Recipient key lifecycle is exposed by the runtime but remains local-only:
+// no Firebase publication or profile grant is created by these methods.
+const recipientIdentity=await runtime.createRecipientKeyIdentity({
+  recipientUid:"firebase-recipient-uid",keyId:"device-key-0001"
+});
+assert.equal(recipientIdentity.recipientUid,"firebase-recipient-uid");
+assert.equal("privateKey" in recipientIdentity,false);
+const restoredRecipientIdentity=await runtime.getRecipientKeyIdentity({
+  recipientUid:"firebase-recipient-uid",keyId:"device-key-0001"
+});
+assert.equal(restoredRecipientIdentity.privateKey.extractable,false);
+assert.deepEqual(await runtime.listRecipientKeyIdentities("firebase-recipient-uid"),[recipientIdentity]);
+await runtime.removeRecipientKeyIdentity({recipientUid:"firebase-recipient-uid",keyId:"device-key-0001"});
+assert.equal(await runtime.getRecipientKeyIdentity({recipientUid:"firebase-recipient-uid",keyId:"device-key-0001"}),null);
 assert.deepEqual((await metaAdapter.readMeta("familyVaultActive")).profileIds,["owner",state.profiles[0].id,added.id].sort());
 await assert.rejects(()=>runtime.unlockProfile({familyVaultKey:family.key,profileId:added.id,pin:"000000"}),/PIN incorrecto/);
 const newMember=await runtime.unlockProfile({familyVaultKey:family.key,profileId:added.id,pin:"112233"});
 assert.equal(newMember.profileId,added.id);
 assert.deepEqual(await runtime.getStorage().allRecords(),[]);
 await runtime.unlockProfile({familyVaultKey:family.key,profileId:"owner",pin:"135790"});
+// A user lock must cancel an unlock already waiting on IndexedDB/authentication.
+// The pending promise must not install a fresh profile session after lock().
+const pendingUnlockAfterLock=runtime.unlockProfile({
+  familyVaultKey:family.key,profileId:added.id,pin:"112233"
+});
+await runtime.lock();
+await assert.rejects(()=>pendingUnlockAfterLock,/La sesión cambió durante el desbloqueo/);
+assert.equal(runtime.state,"locked","A stale asynchronous unlock must not revive a locked runtime.");
+await runtime.unlockProfile({familyVaultKey:family.key,profileId:"owner",pin:"135790"});
+// The runtime-to-staging bridge must transform all seven datasets while
+// administrator keys are temporarily unlocked, then restore owner-only access.
+await runtime.getStorage().saveRecord({
+  id:"owner-migration-source-probe",profileId:"owner",kind:"nutrition",data:{calories:321}
+});
+await runtime.getStorage().setPreference("profile:owner:migrationProbe",{enabled:true});
+const migrationSource=createFamilyVaultRuntimeOwnerScopedMigrationSource({
+  runtime,authenticatedUid:"firebase-owner-uid-001",masterPin:"135790"
+});
+const migrationSnapshot=await migrationSource.readSnapshot();
+assert.equal(migrationSnapshot.format,"NIUMI-FAMILY-OWNER-MIGRATION-SNAPSHOT");
+assert.equal(migrationSnapshot.ownerUid,"firebase-owner-uid-001");
+assert.match(migrationSnapshot.sourceFingerprint,/^[a-f0-9]{64}$/,
+  "The runtime must fingerprint authenticated plaintext before randomized target encryption.");
+const repeatedMigrationSnapshot=await migrationSource.readSnapshot();
+assert.equal(repeatedMigrationSnapshot.sourceFingerprint,migrationSnapshot.sourceFingerprint,
+  "Repeated reads of an unchanged source must have a stable fingerprint despite fresh AES-GCM nonces.");
+assert.notDeepEqual(repeatedMigrationSnapshot.datasets.records[0]?.envelope,
+  migrationSnapshot.datasets.records[0]?.envelope,
+  "Fresh staging ciphertext may differ without changing the stable source fingerprint.");
+assert.deepEqual(migrationSnapshot.profileIds,["owner",state.profiles[0].id,added.id].sort());
+for(const dataset of ["records","preferences","outbox","inbox","clocks","cursors","tombstones"]) {
+  assert.ok(Array.isArray(migrationSnapshot.datasets[dataset]),
+    `The runtime bridge must supply the ${dataset} dataset.`);
+  assert.ok(migrationSnapshot.datasets[dataset].every(row=>
+    row.ownerUid==="firebase-owner-uid-001"&&row.encrypted===true&&row.envelope),
+    `Every staged ${dataset} row must be owner-bound ciphertext.`);
+}
+for(const dataset of ["records","preferences","outbox","inbox","clocks","cursors","tombstones"]) {
+  assert.equal(await migrationSource.verifyRows(dataset,migrationSnapshot.datasets[dataset],"firebase-owner-uid-001"),
+    migrationSnapshot.datasets[dataset].length,
+    `The runtime must cryptographically authenticate every staged ${dataset} row while keys are scoped.`);
+}
+assert.throws(()=>runtime.keyring.getKey(state.profiles[0].id),/no está desbloqueada/,
+  "Cryptographic readback must restore owner-only key access after every dataset.");
+assert.ok(migrationSnapshot.datasets.records.some(row=>row.logicalId==="owner-migration-source-probe"));
+assert.ok(migrationSnapshot.datasets.preferences.some(row=>row.key==="profile:owner:migrationProbe"));
+assert.ok(migrationSnapshot.datasets.preferences.every(row=>!row.key.startsWith("_")),
+  "Internal family access metadata must not be copied into user preference staging.");
+assert.ok(migrationSnapshot.datasets.outbox.length>0,
+  "The runtime bridge must include pending mutations as encrypted outbox rows.");
+assert.throws(()=>runtime.keyring.getKey(state.profiles[0].id),/no está desbloqueada/,
+  "The migration bridge must not leave other profile keys unlocked.");
+assert.ok(await runtime.getStorage().getRecord("owner-migration-source-probe"),
+  "The owner profile must remain usable after migration snapshot transformation.");
+await assert.rejects(()=>createFamilyVaultRuntimeOwnerScopedMigrationSource({
+  runtime,authenticatedUid:"firebase-attacker-uid",masterPin:"135790"
+}).readSnapshot(),/no coincide con el propietario/);
+let migrationContextChecks=0;
+await assert.rejects(()=>createFamilyVaultRuntimeOwnerScopedMigrationSource({
+  runtime,authenticatedUid:"firebase-owner-uid-001",masterPin:"135790",
+  assertAuthenticatedContext(){migrationContextChecks++;throw new Error("Firebase context revoked");}
+}).readSnapshot(),/Firebase context revoked/);
+assert.equal(migrationContextChecks,1,
+  "A revoked authenticated context must stop the read-only migration snapshot.");
+// Remove migration-probe writes so the pre-existing runtime suite retains its
+// original empty causal baseline and independent backup/restore fixture counts.
+for(const operation of await runtime.getStorage().allOutbox()) {
+  if(operation.id==="owner-migration-source-probe"||
+     operation.id==="profile:owner:migrationProbe") {
+    await runtime.getStorage().removeOutbox(operation.opId);
+  }
+}
+await runtime.base.deleteRecord("owner::"+encodeURIComponent("owner-migration-source-probe"),
+  undefined,"owner",{enqueue:false});
+db.stores.get("profileVaultPreferences").delete("profile:owner:migrationProbe");
+db.stores.get("profileVaultClocks").delete(
+  await familyVaultClockKey("owner","record:owner-migration-source-probe"));
+db.stores.get("profileVaultClocks").delete(
+  await familyVaultClockKey("owner","preference:profile:owner:migrationProbe"));
 const inboxAdapter=runtime.getInboxAdapter();
 await inboxAdapter.acceptInboxAndCursor("owner",[],"owner-cursor",null);
 assert.equal(await inboxAdapter.getInboxCursor("owner"),"owner-cursor");
+// Seed the tombstone ledger before capturing the read-only snapshot baseline.
+const snapshotTombstones={version:1,profiles:[{profileId:"deleted-profile",removedAt:"2026-12-24T12:00:00.000Z"}]};
+db.stores.get("vaultMeta").set("familyVaultProfileTombstones",{id:"familyVaultProfileTombstones",value:snapshotTombstones});
+const causalStoresBeforeSnapshot={
+  inbox:[...db.stores.get("profileVaultInbox").entries()],
+  clocks:[...db.stores.get("profileVaultClocks").entries()],
+  meta:[...db.stores.get("vaultMeta").entries()]
+};
+const initialCausalSnapshot=await runtime.exportCausalStateSnapshot();
+assert.equal(initialCausalSnapshot.format,"NIUMI-FAMILY-CAUSAL-SNAPSHOT");
+assert.equal(initialCausalSnapshot.version,1);
+assert.deepEqual(initialCausalSnapshot.profileIds,["owner",state.profiles[0].id,added.id].sort());
+assert.deepEqual(initialCausalSnapshot.inbox,[]);
+assert.deepEqual(initialCausalSnapshot.clocks,[]);
+assert.deepEqual(initialCausalSnapshot.cursors,[{profileId:"owner",value:"owner-cursor"}]);
+// The causal snapshot must carry the anti-resurrection ledger without writing it.
+const tombstoneSnapshot=await runtime.exportCausalStateSnapshot();
+assert.deepEqual(tombstoneSnapshot.tombstones,snapshotTombstones.profiles);
+db.stores.get("vaultMeta").set("familyVaultProfileTombstones",{id:"familyVaultProfileTombstones",value:{version:1,profiles:[{profileId:"deleted-profile",removedAt:"not-a-date"}]}});
+await assert.rejects(()=>runtime.exportCausalStateSnapshot(),/perfiles eliminados inválido/);
+db.stores.get("vaultMeta").set("familyVaultProfileTombstones",{id:"familyVaultProfileTombstones",value:snapshotTombstones});
+assert.deepEqual([...db.stores.get("profileVaultInbox").entries()],causalStoresBeforeSnapshot.inbox,
+  "Causal snapshot must not write inbox rows.");
+assert.deepEqual([...db.stores.get("profileVaultClocks").entries()],causalStoresBeforeSnapshot.clocks,
+  "Causal snapshot must not write clock rows.");
+assert.deepEqual([...db.stores.get("vaultMeta").entries()],causalStoresBeforeSnapshot.meta,
+  "Causal snapshot must not write metadata.");
+// Remove the isolated fixture before later profile-removal assertions.
+db.stores.get("vaultMeta").delete("familyVaultProfileTombstones");
+
+// Non-empty causal history must round-trip without decrypting or rewriting
+// opaque inbox packets, terminal statuses, vector clocks or conflict frontiers.
+const snapshotOpId="outbox:"+ "a".repeat(64);
+const snapshotPacket={cipher:"AES-256-GCM",version:1,nonce:"opaque",data:"opaque-ciphertext"};
+const snapshotInboxId="owner::"+snapshotOpId;
+db.stores.get("profileVaultInbox").set(snapshotInboxId,{
+  id:snapshotInboxId,profileId:"owner",opId:snapshotOpId,kind:"family-outbox-v1",
+  familyEncrypted:true,packet:snapshotPacket,status:"conflict",createdAt:"2026-12-24T12:00:00.000Z"
+});
+const snapshotClockId=await familyVaultClockKey("owner","record:snapshot-probe");
+const snapshotFrontier=[{opId:"mutation:snapshot-probe",entity:"record",action:"upsert",
+  clock:{"device-owner-0001":2,"device-peer-0001":1},appliedAt:"2026-12-24T12:00:00.000Z"}];
+db.stores.get("profileVaultClocks").set(snapshotClockId,{
+  id:snapshotClockId,profileId:"owner",clock:{"device-owner-0001":2,"device-peer-0001":1},
+  lastApplied:snapshotFrontier[0],frontier:snapshotFrontier,version:1
+});
+const populatedSnapshot=await runtime.exportCausalStateSnapshot();
+assert.deepEqual(populatedSnapshot.inbox[0],{
+  profileId:"owner",opId:snapshotOpId,kind:"family-outbox-v1",familyEncrypted:true,
+  packet:snapshotPacket,status:"conflict",createdAt:"2026-12-24T12:00:00.000Z"
+});
+const populatedClock=populatedSnapshot.clocks.find(row=>row.id===snapshotClockId);
+assert.ok(populatedClock,"The populated causal snapshot must retain the explicitly seeded clock.");
+assert.deepEqual(populatedClock.frontier,snapshotFrontier);
+assert.deepEqual(populatedClock.clock,{"device-owner-0001":2,"device-peer-0001":1});
+assert.deepEqual(populatedSnapshot.cursors,[{profileId:"owner",value:"owner-cursor"}]);
+assert.deepEqual(db.stores.get("profileVaultInbox").get(snapshotInboxId).packet,snapshotPacket,
+  "Snapshot must preserve the opaque encrypted packet unchanged.");
+assert.equal(db.stores.get("profileVaultInbox").get(snapshotInboxId).status,"conflict",
+  "Snapshot must preserve terminal inbox states.");
+assert.deepEqual(db.stores.get("profileVaultClocks").get(snapshotClockId).frontier,snapshotFrontier,
+  "Snapshot must not mutate causal frontiers.");
+db.stores.get("profileVaultInbox").delete(snapshotInboxId);
+db.stores.get("profileVaultClocks").delete(snapshotClockId);
+db.stores.get("profileVaultInbox").set("unknown::"+snapshotOpId,{
+  id:"unknown::"+snapshotOpId,profileId:"unknown",opId:snapshotOpId,kind:"family-outbox-v1",
+  familyEncrypted:true,packet:snapshotPacket,status:"pending"
+});
+await assert.rejects(()=>runtime.exportCausalStateSnapshot(),/perfil desconocido/);
+db.stores.get("profileVaultInbox").delete("unknown::"+snapshotOpId);
 await assert.rejects(()=>inboxAdapter.listInbox("paty"),/otro perfil/);
 await runtime.getStorage().saveRecord({id:"inbox-auth-runtime-record",profileId:"owner",kind:"nutrition",data:{value:42}});
 await runtime.getStorage().saveRecord({id:"inbox-auth-runtime-record",profileId:"owner",kind:"nutrition",data:{value:43}});
@@ -155,7 +385,11 @@ assert.equal(runtimeMutations.length,2,"Both immutable mutations must remain aut
 assert.ok(runtimeMutations.every(item=>item.operation.deviceId==="device-owner-0001"));
 assert.deepEqual(runtimeMutations.map(item=>item.operation.clock["device-owner-0001"]),[1,2],
   "Repeated edits must reserve strictly increasing persistent causal clocks.");
-assert.equal(db.stores.get("profileVaultClocks").size,1,"Clock state is isolated by profile and entity.");
+const runtimeMutationClockId=await familyVaultClockKey("owner","record:inbox-auth-runtime-record");
+assert.ok(db.stores.get("profileVaultClocks").has(runtimeMutationClockId),
+  "Repeated edits must retain their own profile/entity clock.");
+assert.ok([...db.stores.get("profileVaultClocks").values()].every(row=>row.profileId==="owner"),
+  "Clock state must remain isolated by profile.");
 
 // The domain row and terminal inbox status must commit in the same IndexedDB transaction.
 const inboundMutationId="mutation:11111111-1111-4111-8111-111111111111";
@@ -179,10 +413,9 @@ assert.equal(authenticatedInbound[0].inboxOpId,inboundOpId);
 await assert.rejects(()=>inboxAdapter.commitInboxMutation("owner",{
   puts:[{kind:"records",item:{...inboundStored,logicalId:"forged-record"}}],opId:inboundOpId,status:"applied"
 }),/no coincide exactamente/,"Authenticated inbox capabilities must reject caller-substituted payloads.");
-const commitResult=await inboxAdapter.commitInboxMutation("owner",{
-  puts:[{kind:"records",item:inboundStored}],opId:inboundOpId,status:"applied"
-});
-assert.equal(commitResult.status,"applied");
+const applyResult=await applyFamilyVaultInbox({runtime});
+assert.equal(applyResult.applied,1,"The apply stage must use the real profile runtime and atomic inbox adapter.");
+assert.equal(applyResult.processed,1);
 const specialClockKey=await familyVaultClockKey("owner","record:"+inboundRecord.id);
 const specialClock=db.stores.get("profileVaultClocks").get(specialClockKey).clock;
 assert.equal(Object.hasOwn(specialClock,"__proto__"),true,
@@ -214,14 +447,11 @@ async function deliverCausalMutation({mutationId,clock,action="upsert",value=100
   const expectedCursor=await inboxAdapter.getInboxCursor("owner");
   await inboxAdapter.acceptInboxAndCursor("owner",[{opId,profileId:"owner",kind:"family-outbox-v1",
     familyEncrypted:true,packet}],"causal-"+mutationId,expectedCursor);
-  await runtime.authenticateInboxRows(await inboxAdapter.listInbox("owner"));
-  const mutation=action==="delete"
-    ? {deletes:[{kind:"records",id:"owner::"+encodeURIComponent(inboundRecord.id)}]}
-    : {puts:[{kind:"records",item:stored}]};
   if(failStore) db.failNextPutStore=failStore;
   let result;
   try {
-    result=await inboxAdapter.commitInboxMutation("owner",{...mutation,opId,status:"applied"});
+    const applied=await applyFamilyVaultInbox({runtime});
+    result={status:applied.applied===1?"applied":applied.ignored===1?"ignored":applied.conflicts===1?"conflict":undefined};
   } catch(error) {
     result={error};
   }
@@ -543,6 +773,22 @@ await runtime.base.deleteRecord("owner::"+encodeURIComponent("inbox-auth-runtime
 
 await assert.rejects(()=>runtime.authenticateInboxRows([{...encryptedOutboxRows[0],profileId:"paty"}]),/otro perfil|sin cifrado/);
 
+// Adapters and authenticated capabilities are bound to one unlock session,
+// not merely to a profile ID. Re-unlocking the same profile must invalidate
+// every adapter captured before the lock boundary.
+const staleSessionAdapter=runtime.getInboxAdapter();
+await runtime.lock();
+await runtime.unlockProfile({familyVaultKey:family.key,profileId:"owner",pin:"135790"});
+await assert.rejects(
+  ()=>staleSessionAdapter.listInbox("owner",10),
+  /sesión del perfil cambió/,
+  "A stale owner adapter must remain invalid after the same profile is unlocked again."
+);
+await assert.rejects(
+  ()=>inboxAdapter.getInboxCursor("owner"),
+  /sesión del perfil cambió/,
+  "Previously issued adapters must not revive when profile IDs match again."
+);
 
 assert.equal(activated.counts.records,2);
 assert.deepEqual((await runtime.getStorage().allRecords()).filter(x=>x.logicalId!=="inbox-atomic-record" && x.data?.privateFor !== undefined).map(x=>x.data.privateFor),["owner"]);
@@ -559,10 +805,28 @@ await runtime.keyring.unlockAllForAdministrator();
 const [backupRecords,backupPreferences,backupOutbox]=await Promise.all([
   runtime.base.allRecords(),runtime.base.allPreferences(),runtime.base.allOutbox()
 ]);
+const restoreMutationId="mutation:abababab-abab-4aba-8aba-abababababab";
+const restoreInboxOpId="outbox:"+Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",
+  new TextEncoder().encode("niumi-profile-outbox/v1/owner/"+restoreMutationId))),
+  value=>value.toString(16).padStart(2,"0")).join("");
+const restoreInboxOperation={opId:restoreMutationId,entity:"record",action:"delete",id:"restore-causal-probe",
+  profileId:"owner",deviceId:"device-owner-0001",clock:{"device-owner-0001":3}};
+const restoreInboxPacket=await encryptFamilyProfileValue("owner","outbox",restoreInboxOpId,restoreInboxOperation,
+  runtime.keyring.getKey("owner"));
+const restoreInboxFixture={profileId:"owner",opId:restoreInboxOpId,kind:"family-outbox-v1",
+  familyEncrypted:true,packet:restoreInboxPacket,status:"conflict",createdAt:"2026-12-24T12:00:00.000Z"};
+const restoreClockId=await familyVaultClockKey("owner","record:restore-causal-probe");
+const restoreClockFixture={id:restoreClockId,profileId:"owner",version:1,
+  clock:{"device-owner-0001":3},frontier:[{opId:restoreMutationId,entity:"record",action:"delete",
+    clock:{"device-owner-0001":3},appliedAt:"2026-12-24T12:00:00.000Z"}]};
+const restoreCursorFixture={id:"familyVaultInboxCursor:owner",profileId:"owner",value:"restore-cursor-3"};
+const restoreCausalState={version:1,inbox:[restoreInboxFixture],clocks:[restoreClockFixture],
+  cursors:[{profileId:"owner",value:"restore-cursor-3"}],
+  tombstones:[{profileId:"former-member",removedAt:"2026-12-10T10:00:00.000Z"}]};
 const familyEnvelope=await createFamilyVaultBackupEnvelope({
   familyAccessState:backupState,records:backupRecords,
   preferences:backupPreferences.filter(item=>!item.key.startsWith("_")&&item.key!=="pendingDeletes"),
-  outbox:backupOutbox,familyVaultKey:family.key,keyResolver:id=>runtime.keyring.getKey(id),
+  outbox:backupOutbox,causalState:restoreCausalState,familyVaultKey:family.key,keyResolver:id=>runtime.keyring.getKey(id),
   passphrase:"family-restore-test-passphrase"
 });
 runtime.keyring.lock();
@@ -571,11 +835,83 @@ const restorePlan=await prepareFamilyVaultBackupRestore(
   familyEnvelope,"family-restore-test-passphrase",family.key
 );
 const restoreTarget=createIndexedDbFamilyVaultRestoreRepository(db,family.key);
+const causalStageFixture={id:"clock:owner:restore-stage",profileId:"owner",version:1,clock:{"device-owner-0001":1},frontier:[]};
+await restoreTarget.causalRepository.put("clocks",causalStageFixture);
+const encryptedCausalStage=db.stores.get("familyRestoreVaultClocks").get(causalStageFixture.id);
+assert.equal(encryptedCausalStage.encrypted,true);
+assert.ok(encryptedCausalStage.envelope);
+assert.ok(!JSON.stringify(encryptedCausalStage).includes("device-owner-0001"));
+assert.deepEqual(await restoreTarget.causalRepository.getAll("clocks"),[causalStageFixture]);
+await restoreTarget.causalRepository.clear("clocks");
 const stagedRestore=await persistFamilyVaultRestorePlan({
-  plan:restorePlan,repository:restoreTarget.repository,metaAdapter:restoreTarget.metaAdapter,batchSize:1
+  plan:restorePlan,repository:restoreTarget.repository,causalRepository:restoreTarget.causalRepository,metaAdapter:restoreTarget.metaAdapter,batchSize:1
 });
 assert.equal(stagedRestore.status,"verified-not-activated");
 assert.equal((await metaAdapter.readMeta("familyVaultActive")).status,"active");
+const rowsBeforeForeignOwnerRestore=[...db.stores.get("profileVaultRecords").entries()];
+await assert.rejects(()=>runtime.activateRestore({
+  familyVaultKey:family.key,authorizationPin:"135790",masterPin:"135790",profileId:"owner",pin:"135790",
+  authenticatedUid:"firebase-other-uid"
+}),/no coincide con el propietario/);
+assert.deepEqual([...db.stores.get("profileVaultRecords").entries()],rowsBeforeForeignOwnerRestore,
+  "A backup restore from another Firebase owner must not replace the active namespace.");
+
+// Isolate this staging-tamper assertion from causal history created by earlier
+// fixtures. Restore the exact local state after the rejected activation.
+const savedLocalInbox=[...db.stores.get("profileVaultInbox").entries()];
+const savedLocalClocks=[...db.stores.get("profileVaultClocks").entries()];
+const metaStore=db.stores.get("vaultMeta");
+const savedLocalCursors=[...metaStore.entries()].filter(([id])=>
+  typeof id==="string"&&id.startsWith("familyVaultInboxCursor:"));
+for(const storeName of ["profileVaultInbox","profileVaultClocks"]) db.stores.get(storeName).clear();
+for(const [id] of savedLocalCursors) metaStore.delete(id);
+// A causal staging row added after verification must invalidate activation,
+// even if the metadata still claims the previously verified zero-row count.
+const causalTamperFixture={id:"clock:owner:late-stage",profileId:"owner",version:1,
+  clock:{"device-owner-0002":1},frontier:[]};
+await restoreTarget.causalRepository.put("clocks",causalTamperFixture);
+const activeRowsBeforeCausalStageTamper=[...db.stores.get("profileVaultRecords").entries()];
+await assert.rejects(
+  ()=>runtime.activateRestore({familyVaultKey:family.key,authorizationPin:"135790",masterPin:"135790",
+    profileId:"owner",pin:"135790"}),
+  /conteo de clocks en staging causal cambió/
+);
+assert.deepEqual([...db.stores.get("profileVaultRecords").entries()],activeRowsBeforeCausalStageTamper,
+  "Causal staging changed after verification must never replace active records.");
+await restoreTarget.causalRepository.clear("clocks");
+// Restore the original verified clock fixture after removing the injected tamper row.
+await restoreTarget.causalRepository.put("clocks",restoreClockFixture);
+for(const [id,row] of savedLocalInbox) db.stores.get("profileVaultInbox").set(id,row);
+for(const [id,row] of savedLocalClocks) db.stores.get("profileVaultClocks").set(id,row);
+for(const [id,row] of savedLocalCursors) metaStore.set(id,row);
+
+// Locking while restore authorization is awaiting storage must invalidate the
+// pending operation before it can authenticate or promote the staged backup.
+const restoreReadBase=runtime.base;
+let releaseRestoreRead;
+let markRestoreReadEntered;
+const restoreReadGate=new Promise(resolve=>{releaseRestoreRead=resolve;});
+const restoreReadEntered=new Promise(resolve=>{markRestoreReadEntered=resolve;});
+const originalRestoreGetPreference=restoreReadBase.getPreference.bind(restoreReadBase);
+restoreReadBase.getPreference=async key=>{
+  if(key==="_familyAccessState") {
+    markRestoreReadEntered();
+    await restoreReadGate;
+    return backupState;
+  }
+  return originalRestoreGetPreference(key);
+};
+const pendingRestoreAfterLock=runtime.activateRestore({
+  familyVaultKey:family.key,authorizationPin:"135790",masterPin:"135790",profileId:"owner",pin:"135790"
+});
+await restoreReadEntered;
+await runtime.lock();
+releaseRestoreRead();
+await assert.rejects(()=>pendingRestoreAfterLock,/La sesión cambió durante la restauración/);
+assert.equal(runtime.state,"locked","A restore already waiting on storage must not revive a locked runtime.");
+restoreReadBase.getPreference=originalRestoreGetPreference;
+await runtime.unlockProfile({familyVaultKey:family.key,profileId:"owner",pin:"135790"});
+
 await assert.rejects(
   ()=>runtime.activateRestore({familyVaultKey:family.key,authorizationPin:"135790",masterPin:"000000",profileId:"owner",pin:"000000"}),
   /PIN maestro incorrecto/
@@ -631,26 +967,363 @@ assert.equal(db.stores.get("profileVaultRecords").size,4,
 db.stores.get("profileVaultClocks").clear();
 db.stores.get("profileVaultInbox").clear();
 
+// A persisted remote cursor is causal history even if inbox and clocks are empty.
+db.stores.get("vaultMeta").set("familyVaultInboxCursor:owner",{
+  id:"familyVaultInboxCursor:owner",value:"remote-cursor-after-restore"
+});
+await assert.rejects(
+  ()=>runtime.activateRestore({familyVaultKey:family.key,authorizationPin:"135790",masterPin:"135790",
+    profileId:"owner",pin:"135790"}),
+  /historial causal local/
+);
+assert.equal(runtime.state,"ready","A cursor-only causal-history restore refusal must preserve the active vault.");
+assert.equal(db.stores.get("profileVaultRecords").size,4,
+  "A cursor-only restore refusal must not replace active records.");
+db.stores.get("vaultMeta").delete("familyVaultInboxCursor:owner");
+
+// Inject a write failure inside the final multi-store promotion transaction.
+// Every active store and its activation metadata must remain byte-for-byte intact.
+const promotionStoreNames=["profileVaultRecords","profileVaultPreferences","profileVaultOutbox",
+  "profileVaultInbox","profileVaultClocks","vaultMeta"];
+const promotionSnapshot=new Map(promotionStoreNames.map(name=>
+  [name,structuredClone([...db.stores.get(name).entries()])]));
+db.failNextTransactionStores=["profileVaultRecords","profileVaultInbox","profileVaultClocks","familyRestoreVaultInbox"];
+await assert.rejects(
+  ()=>runtime.activateRestore({familyVaultKey:family.key,authorizationPin:"135790",masterPin:"135790",
+    profileId:"owner",pin:"135790"}),
+  /Injected IndexedDB transaction failure|Transaction aborted/
+);
+for(const name of promotionStoreNames) {
+  assert.deepEqual([...db.stores.get(name).entries()],promotionSnapshot.get(name),
+    `A failed promotion must leave ${name} unchanged.`);
+}
+assert.equal(runtime.state,"ready","A rolled-back promotion must preserve the currently active vault.");
+
 const restored=await runtime.activateRestore({
-  familyVaultKey:family.key,authorizationPin:"135790",masterPin:"135790",profileId:"owner",pin:"135790"
+  familyVaultKey:family.key,authorizationPin:"135790",masterPin:"135790",profileId:"owner",pin:"135790",
+  authenticatedUid:"firebase-owner-uid-001"
 });
 assert.equal(restored.restored,true);
 assert.equal(runtime.listProfiles().length,3);
 assert.equal((await restoreTarget.metaAdapter.readMeta("familyVaultRestore")).status,"active");
+assert.deepEqual(db.stores.get("profileVaultInbox").get("owner::"+restoreInboxOpId),{
+  id:"owner::"+restoreInboxOpId,...restoreInboxFixture
+},"A non-empty encrypted inbox row must be restored byte-for-byte with its terminal state.");
+assert.deepEqual(db.stores.get("profileVaultClocks").get(restoreClockId),restoreClockFixture,
+  "A non-empty vector clock and causal frontier must survive restore.");
+assert.deepEqual(db.stores.get("vaultMeta").get("familyVaultInboxCursor:owner"),restoreCursorFixture,
+  "A non-empty synchronization cursor must survive restore.");
+assert.deepEqual((await metaAdapter.readMeta("familyVaultActive")).causalCounts,
+  {inbox:1,clocks:1,cursors:1,tombstones:1},"The active marker must report the promoted causal counts.");
+assert.deepEqual((await metaAdapter.readMeta("familyVaultProfileTombstones")).profiles,
+  [{profileId:"former-member",removedAt:"2026-12-10T10:00:00.000Z"}],
+  "A restored profile tombstone must be promoted into the active anti-resurrection metadata.");
+// Clear restored causal history only after asserting the positive round-trip;
+// subsequent tests deliberately exercise the local-history refusal path.
+db.stores.get("profileVaultInbox").clear();
+db.stores.get("profileVaultClocks").clear();
+db.stores.get("vaultMeta").delete("familyVaultInboxCursor:owner");
+
+// A real DEK rotation re-encrypts all outer repository envelopes, re-wraps
+// every profile data key, and atomically replaces the descriptor/device unlock.
+db.stores.get("vaultMeta").set("descriptor",{id:"descriptor",value:family.vault});
+db.stores.get("vaultMeta").set("deviceUnlock",{id:"deviceUnlock",value:{stale:true}});
+const oldRepositoryEnvelopes=[...db.stores.get("profileVaultRecords").values()].map(row=>structuredClone(row));
+const rotatedFamily=await rotateVaultDataEncryptionKey(family.vault,"family-runtime-test-long-passphrase");
+assert.notEqual(rotatedFamily.key,family.key,"A DEK rotation must produce a distinct WebCrypto key object.");
+const {encryptVaultValue,decryptVaultValue}=await import("../vault-crypto.mjs");
+const rotationKeyProbe=await encryptVaultValue(rotatedFamily.key,{probe:"new-dek"},"rotation-key-probe");
+await assert.rejects(()=>decryptVaultValue(family.key,rotationKeyProbe,"rotation-key-probe"),
+  /No se pudo autenticar|autenticar o descifrar/,"The generated DEK must be cryptographically distinct from the previous DEK.");
+const rotationResult=await runtime.rotateDataEncryptionKey({
+  newFamilyVaultKey:rotatedFamily.key,newVaultDescriptor:rotatedFamily.vault
+});
+assert.equal(rotationResult.rotated,true);
+assert.ok(rotationResult.counts.records>=1);
+assert.equal(db.stores.get("vaultMeta").has("deviceUnlock"),false,
+  "A successful DEK rotation must invalidate remembered-device unlock.");
+assert.ok((await runtime.getStorage().allRecords()).every(row=>row.profileId==="owner"),
+  "Owner-scoped storage must expose only owner records after rotation; other profiles are verified through their own unlock path.");
+const rotatedAccessState=await runtime.base.getPreference("_familyAccessState");
+const rotatedDescriptors=familyProfileDescriptorsFromState(rotatedAccessState);
+for(const profileId of Object.keys(rotatedDescriptors)) {
+  const probeKeyring=new adminKeyring({familyVaultKey:rotatedFamily.key,descriptors:rotatedDescriptors});
+  assert.ok(await probeKeyring.unlockProfile(profileId),"Every profile DEK must unwrap under the new family DEK.");
+  probeKeyring.lock();
+}
+const rotatedRowsById=new Map([...db.stores.get("profileVaultRecords").values()].map(row=>[row.id,row]));
+assert.equal(rotatedRowsById.size,oldRepositoryEnvelopes.length,
+  "Rotation must preserve every repository row.");
+for(const oldRow of oldRepositoryEnvelopes) {
+  const rotatedRow=rotatedRowsById.get(oldRow.id);
+  assert.ok(rotatedRow,"Every previous row must have a rotated replacement.");
+  assert.notDeepEqual(rotatedRow.envelope,oldRow.envelope,
+    `Every repository envelope must be freshly encrypted during DEK rotation: ${oldRow.id}`);
+  await assert.rejects(
+    ()=>decryptVaultValue(family.key,rotatedRow.envelope,
+      "repository/vaultRecords/"+encodeURIComponent(rotatedRow.id)),
+    /No se pudo autenticar|autenticar o descifrar/,
+    "Old family DEK must not decrypt any re-encrypted repository row.");
+}
+
+// A profile-only DEK rotation re-encrypts its records, preferences,
+// outbox and inbox while preserving other profiles and causal metadata.
+const rotatingProfileId=state.profiles[0].id;
+await runtime.unlockProfile({familyVaultKey:rotatedFamily.key,profileId:rotatingProfileId,pin:"246810"});
+await runtime.getStorage().saveRecord({
+  id:"profile-rotation-record",profileId:rotatingProfileId,kind:"measurement",
+  data:{weight:71},createdAt:"2026-12-24T12:00:00.000Z"
+});
+await runtime.getStorage().setPreference(`profile:${rotatingProfileId}:rotationGoal`,{target:65},
+  "2026-12-24T12:00:00.000Z");
+const storedOutbox=(await runtime.base.allOutbox()).find(row=>row.profileId===rotatingProfileId);
+assert.ok(storedOutbox,"The profile fixture must have an encrypted outbox packet.");
+const profileInboxRow={id:`${rotatingProfileId}::${storedOutbox.opId}`,...storedOutbox,status:"applied"};
+db.stores.get("profileVaultInbox").set(profileInboxRow.id,structuredClone(profileInboxRow));
+db.stores.get("vaultMeta").set(`familyVaultInboxCursor:${rotatingProfileId}`,{
+  id:`familyVaultInboxCursor:${rotatingProfileId}`,value:"profile-cursor-preserved"
+});
+await runtime.unlockProfile({familyVaultKey:rotatedFamily.key,profileId:"owner",pin:"135790"});
+const beforeProfileRotation={
+  inbox:structuredClone([...db.stores.get("profileVaultInbox").entries()]),
+  clocks:structuredClone([...db.stores.get("profileVaultClocks").entries()]),
+  cursor:structuredClone(db.stores.get("vaultMeta").get(`familyVaultInboxCursor:${rotatingProfileId}`)),
+  otherRecords:structuredClone([...db.stores.get("profileVaultRecords").values()].filter(row=>!row.id.startsWith(rotatingProfileId+"::")))
+};
+const beforeProfileState=await runtime.base.getPreference("_familyAccessState");
+const beforeProfileDescriptors=familyProfileDescriptorsFromState(beforeProfileState);
+const oldProfileProbeKeyring=new adminKeyring({familyVaultKey:rotatedFamily.key,descriptors:beforeProfileDescriptors});
+const oldRotatingProfileKey=await oldProfileProbeKeyring.unlockProfile(rotatingProfileId);
+const profileRotation=await runtime.rotateProfileDataEncryptionKey({
+  profileId:rotatingProfileId,masterPin:"135790"
+});
+assert.equal(profileRotation.rotated,true);
+assert.equal(profileRotation.profileId,rotatingProfileId);
+assert.deepEqual([...db.stores.get("profileVaultClocks").entries()],beforeProfileRotation.clocks,
+  "Profile DEK rotation must not rewrite vector clocks or frontiers.");
+assert.deepEqual(db.stores.get("vaultMeta").get(`familyVaultInboxCursor:${rotatingProfileId}`),
+  beforeProfileRotation.cursor,"Profile DEK rotation must preserve the inbox cursor exactly.");
+assert.deepEqual([...db.stores.get("profileVaultRecords").values()].filter(row=>!row.id.startsWith(rotatingProfileId+"::")),
+  beforeProfileRotation.otherRecords,"Rows belonging to other profiles must remain byte-for-byte unchanged.");
+const afterProfileState=await runtime.base.getPreference("_familyAccessState");
+const afterProfileDescriptors=familyProfileDescriptorsFromState(afterProfileState);
+const newProfileProbeKeyring=new adminKeyring({familyVaultKey:rotatedFamily.key,descriptors:afterProfileDescriptors});
+const newRotatingProfileKey=await newProfileProbeKeyring.unlockProfile(rotatingProfileId);
+assert.notDeepEqual(afterProfileDescriptors[rotatingProfileId].wrappedKey,
+  beforeProfileDescriptors[rotatingProfileId].wrappedKey,"The selected profile must receive a genuinely new DEK.");
+const rotatedProfileRecord=(await runtime.base.allRecords()).find(row=>row.logicalId==="profile-rotation-record");
+assert.ok(rotatedProfileRecord);
+const {decryptFamilyProfileValue}=await import("../family-profile-crypto.mjs");
+await assert.rejects(()=>decryptFamilyProfileValue(rotatingProfileId,"records","profile-rotation-record",
+  rotatedProfileRecord.data.__niumiFamilyEncryptedV1,oldRotatingProfileKey),
+  /No se pudo autenticar|autenticar o descifrar/,"The previous profile DEK must not decrypt rotated profile records.");
+assert.deepEqual(await decryptFamilyProfileValue(rotatingProfileId,"records","profile-rotation-record",
+  rotatedProfileRecord.data.__niumiFamilyEncryptedV1,newRotatingProfileKey),
+  {id:"profile-rotation-record",profileId:rotatingProfileId,kind:"measurement",
+    data:{weight:71},createdAt:"2026-12-24T12:00:00.000Z"});
+const rotatedInboxRow=db.stores.get("profileVaultInbox").get(profileInboxRow.id);
+assert.notDeepEqual(rotatedInboxRow.packet,profileInboxRow.packet,
+  "The terminal inbox packet must be re-encrypted along with profile data.");
+assert.equal(rotatedInboxRow.status,"applied","Inbox terminal status must survive profile rotation.");
+assert.deepEqual(await decryptFamilyProfileValue(rotatingProfileId,"outbox",storedOutbox.opId,
+  rotatedInboxRow.packet,newRotatingProfileKey),
+  await decryptFamilyProfileValue(rotatingProfileId,"outbox",storedOutbox.opId,
+    profileInboxRow.packet,oldRotatingProfileKey));
+oldProfileProbeKeyring.dispose();
+newProfileProbeKeyring.dispose();
+await runtime.unlockProfile({familyVaultKey:rotatedFamily.key,profileId:"owner",pin:"135790"});
+
+// A concurrent inbox write between staging and the final transaction must
+// abort profile-key rotation without replacing any encrypted repository row,
+// descriptor, or inbox packet. The concurrent write itself remains intact.
+const beforeConcurrentProfileRotation={
+  records:structuredClone([...db.stores.get("profileVaultRecords").entries()]),
+  preferences:structuredClone([...db.stores.get("profileVaultPreferences").entries()]),
+  outbox:structuredClone([...db.stores.get("profileVaultOutbox").entries()]),
+  descriptor:structuredClone(db.stores.get("vaultMeta").get("descriptor")),
+  inbox:structuredClone([...db.stores.get("profileVaultInbox").entries()])
+};
+const concurrentInboxId=rotatingProfileId+"::"+"outbox:"+"c".repeat(64);
+const concurrentInboxRow={
+  id:concurrentInboxId,profileId:rotatingProfileId,opId:"outbox:"+"c".repeat(64),
+  kind:"family-outbox-v1",familyEncrypted:true,packet:{ciphertext:"concurrent-inbox-packet"},
+  status:"pending"
+};
+const rotateAllBeforeInboxRace=runtime.repository.rotateAll.bind(runtime.repository);
+runtime.repository.rotateAll=async args=>{
+  db.stores.get("profileVaultInbox").set(concurrentInboxId,structuredClone(concurrentInboxRow));
+  return rotateAllBeforeInboxRace(args);
+};
+await assert.rejects(()=>runtime.rotateProfileDataEncryptionKey({
+  profileId:rotatingProfileId,masterPin:"135790"
+}),/inbox o el estado causal cambió durante la rotación/);
+runtime.repository.rotateAll=rotateAllBeforeInboxRace;
+assert.deepEqual([...db.stores.get("profileVaultRecords").entries()],beforeConcurrentProfileRotation.records,
+  "A concurrent inbox change must not partially rotate profile records.");
+assert.deepEqual([...db.stores.get("profileVaultPreferences").entries()],beforeConcurrentProfileRotation.preferences,
+  "A concurrent inbox change must not partially rotate profile preferences.");
+assert.deepEqual([...db.stores.get("profileVaultOutbox").entries()],beforeConcurrentProfileRotation.outbox,
+  "A concurrent inbox change must not partially rotate profile outbox.");
+assert.deepEqual(db.stores.get("vaultMeta").get("descriptor"),beforeConcurrentProfileRotation.descriptor,
+  "A concurrent inbox change must not replace the family descriptor.");
+assert.deepEqual([...db.stores.get("profileVaultInbox").entries()],
+  [...beforeConcurrentProfileRotation.inbox,[concurrentInboxId,concurrentInboxRow]],
+  "The concurrently accepted inbox packet must remain intact after rotation aborts.");
+const stateAfterInboxRace=await runtime.base.getPreference("_familyAccessState");
+assert.deepEqual(familyProfileDescriptorsFromState(stateAfterInboxRace)[rotatingProfileId],
+  afterProfileDescriptors[rotatingProfileId],
+  "A failed profile rotation must preserve the current profile DEK descriptor.");
+assert.equal(runtime.state,"ready","A rejected concurrent rotation must leave the existing session usable.");
+assert.equal(runtime.activeProfileId,"owner");
+await runtime.unlockProfile({familyVaultKey:rotatedFamily.key,profileId:"owner",pin:"135790"});
+
+// If the atomic DEK replacement finishes after an explicit lock, the new
+// descriptor may be durable but the old runtime session must stay locked.
+const secondRotation=await rotateVaultDataEncryptionKey(rotatedFamily.vault,"family-runtime-test-long-passphrase");
+// Preserve the first successful rotation fixture so later profile-switch tests
+// remain independent of the deliberately interrupted second rotation.
+const preInterruptedRotationStores=new Map(
+  ["profileVaultRecords","profileVaultPreferences","profileVaultOutbox","vaultMeta"]
+    .map(name=>[name,new Map([...db.stores.get(name).entries()].map(([id,row])=>[id,structuredClone(row)]))])
+);
+const rotateAll=runtime.repository.rotateAll.bind(runtime.repository);
+let rotationCommittedResolve,releaseRotationResolve;
+const rotationCommitted=new Promise(resolve=>{rotationCommittedResolve=resolve;});
+const releaseRotation=new Promise(resolve=>{releaseRotationResolve=resolve;});
+runtime.repository.rotateAll=async args=>{
+  const result=await rotateAll(args);
+  rotationCommittedResolve();
+  await releaseRotation;
+  return result;
+};
+const pendingRotation=runtime.rotateDataEncryptionKey({
+  newFamilyVaultKey:secondRotation.key,newVaultDescriptor:secondRotation.vault
+});
+await rotationCommitted;
+runtime.lock();
+releaseRotationResolve();
+await assert.rejects(()=>pendingRotation,/La sesión cambió durante la rotación/);
+assert.equal(runtime.state,"locked","A DEK rotation finishing after lock must not revive the runtime.");
+assert.equal(runtime.keyring,null,"A DEK rotation finishing after lock must not reinstall profile keys.");
+// Restore only this in-memory test fixture; production never rolls back the
+// committed rotation. The normal successful-rotation path was verified above.
+for(const [name,rows] of preInterruptedRotationStores) db.stores.set(name,rows);
+await runtime.unlockProfile({familyVaultKey:rotatedFamily.key,profileId:"owner",pin:"135790"});
+await runtime.lock();
+await assert.rejects(()=>runtime.unlockProfile({
+  familyVaultKey:family.key,profileId:"owner",pin:"135790"
+}),/autenticar|descifrar|integridad/,"The old family DEK must no longer unlock the rotated vault.");
+await runtime.unlockProfile({familyVaultKey:rotatedFamily.key,profileId:"owner",pin:"135790"});
 
 const ownerProfileId=runtime.activeProfileId;
-await assert.rejects(()=>runtime.unlockProfile({familyVaultKey:family.key,profileId:state.profiles[0].id,pin:"000000"}),/PIN incorrecto/);
+await assert.rejects(()=>runtime.unlockProfile({familyVaultKey:rotatedFamily.key,profileId:state.profiles[0].id,pin:"000000"}),/PIN incorrecto/);
 assert.equal(runtime.activeProfileId,ownerProfileId,"A failed profile switch must preserve the currently unlocked profile.");
 assert.deepEqual((await runtime.getStorage().allRecords()).map(x=>x.data.privateFor).filter(Boolean),["owner"]);
 runtime.lock();
 assert.throws(()=>runtime.getStorage(),/bloqueada/);
-await assert.rejects(()=>runtime.unlockProfile({familyVaultKey:family.key,profileId:state.profiles[0].id,pin:"000000"}),/PIN incorrecto/);
-const paty=await runtime.unlockProfile({familyVaultKey:family.key,profileId:state.profiles[0].id,pin:"246810"});
+await assert.rejects(()=>runtime.unlockProfile({familyVaultKey:rotatedFamily.key,profileId:state.profiles[0].id,pin:"000000"}),/PIN incorrecto/);
+const paty=await runtime.unlockProfile({familyVaultKey:rotatedFamily.key,profileId:state.profiles[0].id,pin:"246810"});
 assert.equal(paty.profileId,state.profiles[0].id);
 assert.equal(runtime.activeProfileId,state.profiles[0].id);
-assert.deepEqual((await runtime.getStorage().allRecords()).map(x=>x.data.privateFor),[state.profiles[0].id]);
+assert.deepEqual((await runtime.getStorage().allRecords()).map(x=>x.data.privateFor).filter(Boolean),[state.profiles[0].id],
+  "Profile unlock must expose only records tagged for the active profile.");
 await assert.rejects(()=>runtime.getStorage().getPreference("_familyAccessState"),/reservada al perfil propietario/);
-assert.equal(db.stores.get("profileVaultRecords").size,4,"Activation and unlock must not move or rewrite staged rows.");
+assert.equal(db.stores.get("profileVaultRecords").size,5,"Activation and unlock must not move or rewrite staged rows, including the profile-rotation fixture.");
+// A family-profile purge is scoped to the selected profile and is atomic
+// across active rows, inbox packets, causal clocks and the inbox cursor.
+const purgeProfileId=state.profiles[0].id;
+const purgeOpId="outbox:"+"a".repeat(64);
+const ownerKeepOpId="outbox:"+"b".repeat(64);
+db.stores.get("profileVaultInbox").set(purgeProfileId+"::"+purgeOpId,{
+  id:purgeProfileId+"::"+purgeOpId,profileId:purgeProfileId,opId:purgeOpId,
+  kind:"family-outbox-v1",familyEncrypted:true,packet:{ciphertext:"opaque"}
+});
+db.stores.get("profileVaultInbox").set("owner::"+ownerKeepOpId,{
+  id:"owner::"+ownerKeepOpId,profileId:"owner",opId:ownerKeepOpId,
+  kind:"family-outbox-v1",familyEncrypted:true,packet:{ciphertext:"opaque"}
+});
+const purgeClockId=await familyVaultClockKey(purgeProfileId,"record:purge-probe");
+const ownerKeepClockId=await familyVaultClockKey("owner","record:keep-probe");
+db.stores.get("profileVaultClocks").set(purgeClockId,{
+  id:purgeClockId,profileId:purgeProfileId,clock:{"device-peer-0001":1},version:1
+});
+db.stores.get("profileVaultClocks").set(ownerKeepClockId,{
+  id:ownerKeepClockId,profileId:"owner",clock:{"device-owner-0001":1},version:1
+});
+db.stores.get("vaultMeta").set("familyVaultInboxCursor:"+purgeProfileId,{
+  id:"familyVaultInboxCursor:"+purgeProfileId,value:"purge-cursor"
+});
+db.stores.get("vaultMeta").set("familyVaultInboxCursor:owner",{
+  id:"familyVaultInboxCursor:owner",value:"owner-cursor"
+});
+await runtime.unlockProfile({familyVaultKey:rotatedFamily.key,profileId:"owner",pin:"135790"});
+// An injected metadata write failure must roll back every purge mutation.
+const beforeFailedPurge={
+  records:[...db.stores.get("profileVaultRecords").entries()],
+  preferences:[...db.stores.get("profileVaultPreferences").entries()],
+  outbox:[...db.stores.get("profileVaultOutbox").entries()],
+  inbox:[...db.stores.get("profileVaultInbox").entries()],
+  clocks:[...db.stores.get("profileVaultClocks").entries()],
+  active:await metaAdapter.readMeta("familyVaultActive"),
+  cutover:await metaAdapter.readMeta("familyVaultCutover"),
+  tombstones:db.stores.get("vaultMeta").get("familyVaultProfileTombstones")?.value||null
+};
+db.failNextPutStore="vaultMeta";
+await assert.rejects(()=>runtime.removeProfile({profileId:purgeProfileId,masterPin:"135790"}),/Injected IndexedDB write failure|Transaction aborted/);
+assert.deepEqual([...db.stores.get("profileVaultRecords").entries()],beforeFailedPurge.records);
+assert.deepEqual([...db.stores.get("profileVaultPreferences").entries()],beforeFailedPurge.preferences);
+assert.deepEqual([...db.stores.get("profileVaultOutbox").entries()],beforeFailedPurge.outbox);
+assert.deepEqual([...db.stores.get("profileVaultInbox").entries()],beforeFailedPurge.inbox);
+assert.deepEqual([...db.stores.get("profileVaultClocks").entries()],beforeFailedPurge.clocks);
+assert.deepEqual(await metaAdapter.readMeta("familyVaultActive"),beforeFailedPurge.active);
+assert.deepEqual(await metaAdapter.readMeta("familyVaultCutover"),beforeFailedPurge.cutover);
+assert.deepEqual(db.stores.get("vaultMeta").get("familyVaultProfileTombstones")?.value||null,beforeFailedPurge.tombstones);
+assert.ok(runtime.listProfiles().some(profile=>profile.id===purgeProfileId),
+  "A failed atomic purge must leave the profile accessible.");
+const purgeResult=await runtime.removeProfile({profileId:purgeProfileId,masterPin:"135790"});
+assert.equal(purgeResult.removed,true);
+assert.ok(!runtime.listProfiles().some(profile=>profile.id===purgeProfileId));
+assert.ok([...db.stores.get("profileVaultRecords").values()].every(row=>row.profileId!==purgeProfileId));
+assert.ok(!db.stores.get("profileVaultInbox").has(purgeProfileId+"::"+purgeOpId),
+  "Profile purge must remove that profile's pending inbox packets.");
+assert.ok(db.stores.get("profileVaultInbox").has("owner::"+ownerKeepOpId),
+  "Profile purge must preserve another profile's inbox packets.");
+assert.ok(!db.stores.get("profileVaultClocks").has(purgeClockId),
+  "Profile purge must remove tagged causal clocks for the deleted profile.");
+assert.ok(db.stores.get("profileVaultClocks").has(ownerKeepClockId),
+  "Profile purge must preserve another profile's causal clocks.");
+assert.ok(!db.stores.get("vaultMeta").has("familyVaultInboxCursor:"+purgeProfileId));
+assert.ok(db.stores.get("vaultMeta").has("familyVaultInboxCursor:owner"));
+const tombstones=db.stores.get("vaultMeta").get("familyVaultProfileTombstones")?.value||null;
+assert.deepEqual(tombstones.profiles.map(item=>item.profileId).sort(),["former-member",purgeProfileId].sort(),
+  "A successful purge must preserve restored anti-resurrection tombstones and add the newly purged profile.");
+assert.ok(tombstones.profiles[0].removedAt);
+// A malformed local anti-resurrection ledger must fail closed before a
+// second profile purge can mutate any active data or metadata.
+db.stores.get("vaultMeta").set("familyVaultProfileTombstones",{
+  id:"familyVaultProfileTombstones",value:{version:1,profiles:"corrupt"}
+});
+await assert.rejects(
+  ()=>runtime.removeProfile({profileId:added.id,masterPin:"135790"}),
+  /Registro local de perfiles eliminados inválido/
+);
+assert.ok(runtime.listProfiles().some(profile=>profile.id===added.id),
+  "A malformed tombstone ledger must not permit another profile purge.");
+db.stores.get("vaultMeta").set("familyVaultProfileTombstones",{
+  id:"familyVaultProfileTombstones",value:tombstones
+});
+db.stores.get("vaultMeta").set("familyVaultRestore",{id:"familyVaultRestore",value:{
+  status:"verified-not-activated",version:1,sourceFingerprint:"old-backup-containing-deleted-profile",
+  profileIds:["owner",purgeProfileId],counts:{records:0,preferences:0,outbox:0},total:0
+}});
+await assert.rejects(()=>runtime.activateRestore({
+  familyVaultKey:rotatedFamily.key,authorizationPin:"135790",masterPin:"135790",profileId:"owner",pin:"135790"
+}),/perfiles eliminados en este dispositivo/);
+assert.ok(!runtime.listProfiles().some(profile=>profile.id===purgeProfileId),
+  "A stale portable backup must not silently reactivate a locally purged profile.");
+assert.deepEqual((await metaAdapter.readMeta("familyVaultActive")).profileIds,["owner",added.id].sort());
+assert.deepEqual((await metaAdapter.readMeta("familyVaultCutover")).profileIds,["owner",added.id].sort());
+
 const rollback=await runtime.rollbackActivation();
 assert.equal(rollback.status,"rolled-back");
 assert.equal((await metaAdapter.readMeta("familyVaultCutover")).status,"verified-not-activated");

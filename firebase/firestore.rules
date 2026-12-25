@@ -12,6 +12,32 @@ service cloud.firestore {
         && get(memberPath(groupId, request.auth.uid)).data.status == 'active'
         && get(memberPath(groupId, request.auth.uid)).data.role in ['admin', 'member'];
     }
+
+    function activeGroupMember(groupId, memberUid) {
+      return exists(memberPath(groupId, memberUid))
+        && get(memberPath(groupId, memberUid)).data.status == 'active'
+        && get(memberPath(groupId, memberUid)).data.role in ['admin', 'member'];
+    }
+    function activeVaultGrant(ownerUid, profileId, recipientUid) {
+      let grantPath = /databases/$(database)/documents/users/$(ownerUid)/familyVaultProfiles/$(profileId)/recipientGrants/$(recipientUid);
+      let anchorPath = /databases/$(database)/documents/users/$(ownerUid)/familyVaultProfiles/$(profileId)/epochAnchor/current;
+      let manifestPath = /databases/$(database)/documents/users/$(ownerUid)/familyVaultProfiles/$(profileId)/epochManifests/$(string(get(anchorPath).data.epoch));
+      return signedIn()
+        && request.auth.uid == recipientUid
+        && activeGroupMember('niumioax-main', recipientUid)
+        && activeGroupMember('niumioax-main', ownerUid)
+        && exists(grantPath)
+        && get(grantPath).data.status == 'active'
+        && get(grantPath).data.ownerUid == ownerUid
+        && get(grantPath).data.recipientUid == recipientUid
+        && get(grantPath).data.profileId == profileId
+        && exists(anchorPath)
+        && get(anchorPath).data.status == 'active'
+        && get(grantPath).data.epoch == get(anchorPath).data.epoch
+        && exists(manifestPath)
+        && get(grantPath).data.keyVersion == get(manifestPath).data.keyVersion;
+    }
+
     function groupAdmin(groupId) {
       return activeMember(groupId)
         && get(memberPath(groupId, request.auth.uid)).data.role == 'admin';
@@ -135,6 +161,30 @@ service cloud.firestore {
 
     // Explicit private collections used by the current app and Fito Worker.
     // Avoid a recursive wildcard here: it would overlap the stricter consent rule above.
+
+    match /users/{uid}/familyVaultRecipientKeys/{keyId} {
+      allow get: if signedIn() && (request.auth.uid == uid || activeMember('niumioax-main'));
+      allow list: if false;
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && activeMember('niumioax-main')
+        && request.resource.data.recipientUid == uid
+        && request.resource.data.keyId == keyId
+        && request.resource.data.algorithm == 'ECDH-P256'
+        && request.resource.data.version == 1
+        && request.resource.data.status == 'active'
+        && request.resource.data.publicKey is map
+        && request.resource.data.publicKey.kty == 'EC'
+        && request.resource.data.publicKey.crv == 'P-256'
+        && request.resource.data.publicKey.x is string
+        && request.resource.data.publicKey.x.size() == 43
+        && request.resource.data.publicKey.y is string
+        && request.resource.data.publicKey.y.size() == 43
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.keys().hasOnly(['recipientUid', 'keyId', 'algorithm', 'version', 'publicKey', 'status', 'createdAt']);
+      allow update, delete: if false;
+    }
+
     match /users/{uid}/records/{recordId} {
       allow read, write: if signedIn() && request.auth.uid == uid && activeMember('niumioax-main');
     }
@@ -267,14 +317,53 @@ service cloud.firestore {
         return /databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochAnchor/current;
       }
 
+
+      match /recipientGrants/{recipientUid} {
+        function validGrant() {
+          let member = get(memberPath('niumioax-main', recipientUid));
+          let keyPath = /databases/$(database)/documents/users/$(recipientUid)/familyVaultRecipientKeys/$(request.resource.data.keyId);
+          let anchor = get(vaultAnchorPath());
+          let manifest = get(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/$(string(request.resource.data.epoch)));
+          return request.resource.data.keys().hasOnly(['ownerUid', 'recipientUid', 'profileId', 'inviteId', 'keyId', 'epoch', 'keyVersion', 'status', 'envelope', 'createdAt'])
+            && request.resource.data.ownerUid == uid
+            && request.resource.data.recipientUid == recipientUid
+            && request.resource.data.profileId == profileId
+            && request.resource.data.inviteId == member.data.inviteId
+            && member.data.status == 'active'
+            && exists(keyPath)
+            && get(keyPath).data.status == 'active'
+            && request.resource.data.epoch == anchor.data.epoch
+            && request.resource.data.keyVersion == manifest.data.keyVersion
+            && request.resource.data.status == 'active'
+            && request.resource.data.envelope is map
+            && request.resource.data.envelope.context is map
+            && request.resource.data.envelope.context.ownerUid == uid
+            && request.resource.data.envelope.context.recipientUid == recipientUid
+            && request.resource.data.envelope.context.profileId == profileId
+            && request.resource.data.envelope.context.epoch == request.resource.data.epoch
+            && request.resource.data.envelope.context.keyVersion == request.resource.data.keyVersion
+            && request.resource.data.envelope.context.version == 1
+            && request.resource.data.createdAt is timestamp;
+        }
+        allow get: if signedIn() && ((request.auth.uid == uid && activeMember('niumioax-main'))
+          || (request.auth.uid == recipientUid && activeVaultGrant(uid, profileId, recipientUid)));
+        allow list: if false;
+        allow create: if signedIn() && request.auth.uid == uid && activeMember('niumioax-main') && validGrant();
+        allow update: if signedIn() && request.auth.uid == uid && activeMember('niumioax-main')
+          && resource.data.status == 'active' && request.resource.data.status == 'revoked'
+          && request.resource.data.revokedBy == uid && request.resource.data.revokedAt is timestamp
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'revokedBy', 'revokedAt']);
+        allow delete: if false;
+      }
+
       // Ancla anti-rollback: monotonía estricta de epoch.
       match /epochAnchor/current {
         allow get: if signedIn()
-          && request.auth.uid == uid
-          && activeMember('niumioax-main');
+          && ((request.auth.uid == uid && activeMember('niumioax-main'))
+            || activeVaultGrant(uid, profileId, request.auth.uid));
         allow list: if false;
         allow create: if signedIn()
-          && request.auth.uid == uid
+          && (request.auth.uid == uid || activeVaultGrant(uid, profileId, request.auth.uid))
           && activeMember('niumioax-main')
           && profileId.matches('^[A-Za-z0-9_-]{1,128}$')
           && request.resource.data.keys().hasOnly([
@@ -284,7 +373,11 @@ service cloud.firestore {
           && request.resource.data.status in ['active', 'migrating']
           && request.resource.data.manifestHash is string
           && request.resource.data.prevManifestHash == 'genesis'
-          && request.resource.data.updatedAt is string;
+          && request.resource.data.updatedAt is string
+          && existsAfter(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/1)
+          && getAfter(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/1).data.epoch == 1
+          && getAfter(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/1).data.manifestHash == request.resource.data.manifestHash
+          && getAfter(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/1).data.prevManifestHash == 'genesis';
         allow update: if signedIn()
           && request.auth.uid == uid
           && activeMember('niumioax-main')
@@ -298,27 +391,35 @@ service cloud.firestore {
               && request.resource.data.manifestHash == resource.data.manifestHash
               && request.resource.data.prevManifestHash == resource.data.prevManifestHash)
             || (request.resource.data.epoch == resource.data.epoch + 1
+              && resource.data.status == 'migrating'
               && request.resource.data.prevManifestHash == resource.data.manifestHash)
           )
           && request.resource.data.status in ['active', 'migrating']
-          && request.resource.data.updatedAt is string;
+          && request.resource.data.updatedAt is string
+          && (request.resource.data.epoch == resource.data.epoch
+            || (existsAfter(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/$(string(request.resource.data.epoch)))
+              && getAfter(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/$(string(request.resource.data.epoch))).data.epoch == request.resource.data.epoch
+              && getAfter(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/$(string(request.resource.data.epoch))).data.manifestHash == request.resource.data.manifestHash
+              && getAfter(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/$(string(request.resource.data.epoch))).data.prevManifestHash == request.resource.data.prevManifestHash));
         allow delete: if false;
       }
 
       // Manifiestos de época: inmutables una vez publicados.
       match /epochManifests/{epochId} {
-        allow get, list: if signedIn()
-          && request.auth.uid == uid
-          && activeMember('niumioax-main');
+        allow get: if signedIn()
+          && ((request.auth.uid == uid && activeMember('niumioax-main'))
+            || (activeVaultGrant(uid, profileId, request.auth.uid) && epochId == string(get(vaultAnchorPath()).data.epoch)));
+        allow list: if signedIn() && request.auth.uid == uid && activeMember('niumioax-main');
         allow create: if signedIn()
           && request.auth.uid == uid
           && activeMember('niumioax-main')
           && profileId.matches('^[A-Za-z0-9_-]{1,128}$')
           && epochId.matches('^[1-9][0-9]*$')
           && request.resource.data.keys().hasOnly([
-              'epoch', 'prevEpoch', 'manifestHash', 'prevManifestHash',
+              'version', 'epoch', 'prevEpoch', 'manifestHash', 'prevManifestHash',
               'keyVersion', 'createdAt'
             ])
+          && request.resource.data.version == 1
           && request.resource.data.epoch is int
           && request.resource.data.epoch == int(epochId)
           && request.resource.data.prevEpoch == request.resource.data.epoch - 1
@@ -362,10 +463,10 @@ service cloud.firestore {
             && data.createdAt is string;
         }
         allow get, list: if signedIn()
-          && request.auth.uid == uid
-          && activeMember('niumioax-main');
+          && ((request.auth.uid == uid && activeMember('niumioax-main'))
+            || activeVaultGrant(uid, profileId, request.auth.uid));
         allow create: if signedIn()
-          && request.auth.uid == uid
+          && (request.auth.uid == uid || activeVaultGrant(uid, profileId, request.auth.uid))
           && activeMember('niumioax-main')
           && profileId.matches('^[A-Za-z0-9_-]{1,128}$')
           && operationId.matches('^op_[0-9a-f]{64}$')

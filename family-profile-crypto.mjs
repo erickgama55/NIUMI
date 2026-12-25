@@ -18,7 +18,7 @@ import { encryptVaultValue, decryptVaultValue } from "./vault-crypto.mjs";
 const VERSION = 1;
 const CIPHER = "AES-256-GCM";
 const encoder = new TextEncoder();
-const allowedStores = new Set(["records", "preferences", "outbox", "fito"]);
+const allowedStores = new Set(["records", "preferences", "outbox", "fito", "inbox", "clocks", "cursors", "tombstones"]);
 
 function subtle() {
   if (!globalThis.crypto?.subtle) throw new Error("WebCrypto seguro no está disponible.");
@@ -93,6 +93,46 @@ export async function unlockFamilyProfileDataKey(profileId, descriptor, familyVa
   } finally {
     raw.fill(0);
   }
+}
+
+/** Re-wraps an existing profile DEK under a newly rotated family DEK.
+ * The profile DEK itself is unchanged; only its master-key envelope changes.
+ * The caller must commit every descriptor and encrypted row atomically with
+ * the new family vault descriptor before replacing the in-memory keyring.
+ */
+export async function rewrapFamilyProfileDataKeyDescriptor(profileId,descriptor,oldFamilyVaultKey,newFamilyVaultKey) {
+  assertProfileId(profileId);
+  if(!oldFamilyVaultKey||!newFamilyVaultKey||!descriptor||descriptor.profileId!==profileId||
+     descriptor.version!==VERSION||descriptor.cipher!==CIPHER||!descriptor.wrappedKey) {
+    throw new Error("No se puede rotar un descriptor de perfil incompatible.");
+  }
+  const encoded=await decryptVaultValue(oldFamilyVaultKey,descriptor.wrappedKey,keyContext(profileId));
+  const raw=base64ToBytes(encoded);
+  try {
+    const wrappedKey=await encryptVaultValue(newFamilyVaultKey,bytesToBase64(raw),keyContext(profileId));
+    return {...descriptor,wrappedKey,rewrappedAt:new Date().toISOString()};
+  } finally { raw.fill(0); }
+}
+
+
+/**
+ * Creates a genuinely new profile DEK after authenticating the current
+ * descriptor with the unlocked family key. Unlike rewrap, this deliberately
+ * does not preserve the old profile key. Callers must re-encrypt every
+ * profile-owned envelope and atomically replace descriptor plus data before
+ * making the returned key active.
+ */
+export async function rotateFamilyProfileDataKey(profileId, descriptor, familyVaultKey) {
+  assertProfileId(profileId);
+  if (!familyVaultKey) throw new TypeError("La bóveda familiar debe estar desbloqueada.");
+  // Authenticate the old descriptor first; malformed or foreign descriptors
+  // must never be silently replaced by a fresh key.
+  await unlockFamilyProfileDataKey(profileId, descriptor, familyVaultKey);
+  const created = await createFamilyProfileDataKey(profileId, familyVaultKey);
+  if (JSON.stringify(created.descriptor.wrappedKey) === JSON.stringify(descriptor.wrappedKey)) {
+    throw new Error("No se generó una clave de perfil nueva.");
+  }
+  return created;
 }
 
 /** Encrypts a profile-owned payload with that profile's independent key. */

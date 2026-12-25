@@ -68,6 +68,9 @@ import { persistFamilyVaultRestorePlan, createIndexedDbFamilyVaultRestoreReposit
 import { createVaultLifecycle } from "./vault-lifecycle.mjs";
 import { resolvePendingVaultOwnership } from "./vault-pending-ownership.mjs";
 import { assertFamilyVaultLegacyCloudSyncAllowed } from "./family-vault-sync-policy.mjs";
+import { createFamilyVaultSyncCoordinator } from "./family-vault-sync-coordinator.mjs";
+import { createFamilyVaultSyncSession } from "./family-vault-sync-session.mjs";
+import { createFamilyVaultOwnerScopedMigration } from "./family-vault-owner-scoped-migration.mjs";
 import { authenticateFamilyAdmin, resetFamilyProfilePin } from "./family-profiles.mjs";
 import { FamilyProfileKeyring, createFamilyAccessWithOwner, addFamilyProfileWithDataKey, ensureFamilyProfileDataKeys, familyProfileDescriptorsFromState } from "./family-profile-keyring.mjs";
 
@@ -75,7 +78,8 @@ import { FamilyProfileKeyring, createFamilyAccessWithOwner, addFamilyProfileWith
 // desconectado, la interfaz local debe seguir funcionando.
 let initializeApp, getAuth, onAuthStateChanged, createUserWithEmailAndPassword,
     signInWithEmailAndPassword, sendPasswordResetEmail, sendEmailVerification, reload, signOut,
-    getFirestore, collection, doc, getDoc, getDocs, setDoc, deleteDoc, onSnapshot, runTransaction, writeBatch, serverTimestamp;
+    getFirestore, collection, doc, getDoc, getDocs, setDoc, deleteDoc, onSnapshot, runTransaction, writeBatch, serverTimestamp,
+    query, where, orderBy, startAfter, limit, documentId;
 let firebaseReady = false, authBound = false, firebaseInitPromise = null;
 async function loadFirebaseSDK(){
   if(firebaseReady) return true;
@@ -86,7 +90,8 @@ async function loadFirebaseSDK(){
   ]);
   ({initializeApp}=appSDK);
   ({getAuth,onAuthStateChanged,createUserWithEmailAndPassword,signInWithEmailAndPassword,sendPasswordResetEmail,sendEmailVerification,reload,signOut}=authSDK);
-  ({getFirestore,collection,doc,getDoc,getDocs,setDoc,deleteDoc,onSnapshot,runTransaction,writeBatch,serverTimestamp}=dbSDK);
+  ({getFirestore,collection,doc,getDoc,getDocs,setDoc,deleteDoc,onSnapshot,runTransaction,writeBatch,serverTimestamp,
+    query,where,orderBy,startAfter,limit,documentId}=dbSDK);
   firebaseReady=true;
   return true;
 }
@@ -94,8 +99,10 @@ async function loadFirebaseSDK(){
 const firebaseConfig={apiKey:"AIzaSyCyhdz3UvD5nB3L0pYiVuBQW65Vyhw3G_w",authDomain:"niumioax.firebaseapp.com",projectId:"niumioax",storageBucket:"niumioax.firebasestorage.app",messagingSenderId:"1003692894925",appId:"1:1003692894925:web:076d341a28df6e3e359784"};
 let firebaseApp=null,auth=null,cloud=null,currentUser=null,currentMembership=null,localDataBlocked=false,localDataForeign=false,localDataUnclaimed=false,authBooting=true,signedOutByUser=false,cloudUnsub=null,prefsUnsub=null,membershipUnsub=null,syncBusy=false,syncRequested=false,syncAllowed=false,onlineHandler=null,visibilityHandler=null;
 const NIUMI_GROUP_ID="niumioax-main";
-const APP_VERSION="3.3.0-integral-wellbeing",DB="niumi_integral_10",VER=10,STORE="records",PREF="prefs",OUTBOX="outbox",VAULT="vaultMeta";
-let vaultDescriptor=null,vaultSessionKey=null,vaultRuntime=null,vaultRememberDeviceUntil=null,vaultPlaintextPurged=false,vaultLifecycle=null,vaultVisibilityHandler=null,vaultPageHideHandler=null,vaultShield=null,vaultRestorePlan=null;
+// Staged integration only. Keep false until rules and two-device rollout are explicitly approved.
+const FAMILY_VAULT_SYNC_ENABLED=false;
+const APP_VERSION="3.3.0-integral-wellbeing",DB="niumi_integral_10",VER=13,STORE="records",PREF="prefs",OUTBOX="outbox",VAULT="vaultMeta";
+let vaultDescriptor=null,vaultSessionKey=null,vaultRuntime=null,vaultRememberDeviceUntil=null,vaultPlaintextPurged=false,vaultLifecycle=null,vaultVisibilityHandler=null,vaultPageHideHandler=null,vaultShield=null,vaultRestorePlan=null,ownerClaimBusy=false;
 function encryptedStorage(){if(!vaultDescriptor)return null;if(!vaultRuntime)throw new Error("La bóveda está configurada pero no está disponible. Se bloqueó el acceso sin usar datos en texto claro.");return vaultRuntime.getStorage();}
 function assertLegacyCloudSyncAllowed(operation="sincronización"){return assertFamilyVaultLegacyCloudSyncAllowed(operation,!!vaultDescriptor)}
 async function initializeFirebase(){if(firebaseApp){auth=getAuth(firebaseApp);cloud=getFirestore(firebaseApp);return true}if(firebaseInitPromise)return firebaseInitPromise;firebaseInitPromise=(async()=>{await loadFirebaseSDK();firebaseApp=initializeApp(firebaseConfig);auth=getAuth(firebaseApp);cloud=getFirestore(firebaseApp);return true})();try{return await firebaseInitPromise}catch(error){firebaseInitPromise=null;throw error}}
@@ -149,7 +156,7 @@ ajustes:{icon:"⚙",desc:"Solo se muestran preferencias que la app aplica hoy. E
   fuentes:{icon:"⌘",desc:"Biblioteca científica curada con reglas y fuentes verificables; debajo, tus fuentes personales declaradas por ti y no verificadas.",fields:[["Título de la fuente","text","title"],["Autor / institución","text","author"],["DOI o URL","text","url","10.xxxx/… o https://…"],["Año","number","year"],["Tipo de evidencia","select","evidence",["Guía clínica","Revisión sistemática","Metaanálisis","Ensayo clínico","Estudio observacional","Documento institucional","Otro"]],["Pregunta que responde","textarea","question"],["Limitaciones / notas","textarea","limitations"]]}
 };
 const sectionDescriptions={alimentos:"Biblioteca personal",recetas:"Cocina y planificación",digestiva:"Síntomas y observaciones",suplementos:"Productos y evidencia",medicamentos:"Tratamientos prescritos",laboratorios:"Resultados y consultas",cardiovascular:"Indicadores y tendencias",mental:"Ánimo y autocuidado",deportivo:"Capacidad funcional",lesiones:"Molestias y adaptaciones",sustancias:"Registro voluntario",compras:"Lista inteligente",finanzas:"Gastos de bienestar",familia:"Colaboración con privacidad",profesionales:"Consultas y seguimiento",dispositivos:"Integraciones opcionales",ciencia:"Fuentes y evidencia",progreso:"Mediciones y evolución"};
-function openDB(){return new Promise((res,rej)=>{let r=indexedDB.open(DB,VER);r.onupgradeneeded=()=>{let d=r.result;if(!d.objectStoreNames.contains(STORE))d.createObjectStore(STORE,{keyPath:"id"});if(!d.objectStoreNames.contains(PREF))d.createObjectStore(PREF,{keyPath:"key"});if(!d.objectStoreNames.contains(OUTBOX))d.createObjectStore(OUTBOX,{keyPath:"opId"});if(!d.objectStoreNames.contains(VAULT))d.createObjectStore(VAULT,{keyPath:"id"});if(!d.objectStoreNames.contains("vaultRecords"))d.createObjectStore("vaultRecords",{keyPath:"id"});if(!d.objectStoreNames.contains("vaultPreferences"))d.createObjectStore("vaultPreferences",{keyPath:"id"});if(!d.objectStoreNames.contains("vaultOutbox"))d.createObjectStore("vaultOutbox",{keyPath:"id"});if(!d.objectStoreNames.contains("restoreVaultRecords"))d.createObjectStore("restoreVaultRecords",{keyPath:"id"});if(!d.objectStoreNames.contains("restoreVaultPreferences"))d.createObjectStore("restoreVaultPreferences",{keyPath:"id"});if(!d.objectStoreNames.contains("restoreVaultOutbox"))d.createObjectStore("restoreVaultOutbox",{keyPath:"id"});if(!d.objectStoreNames.contains("familyRestoreVaultRecords"))d.createObjectStore("familyRestoreVaultRecords",{keyPath:"id"});if(!d.objectStoreNames.contains("familyRestoreVaultPreferences"))d.createObjectStore("familyRestoreVaultPreferences",{keyPath:"id"});if(!d.objectStoreNames.contains("familyRestoreVaultOutbox"))d.createObjectStore("familyRestoreVaultOutbox",{keyPath:"id"});if(!d.objectStoreNames.contains("familyVaultRecords"))d.createObjectStore("familyVaultRecords",{keyPath:"id"});if(!d.objectStoreNames.contains("familyVaultPreferences"))d.createObjectStore("familyVaultPreferences",{keyPath:"id"});if(!d.objectStoreNames.contains("familyVaultOutbox"))d.createObjectStore("familyVaultOutbox",{keyPath:"id"});if(!d.objectStoreNames.contains("profileVaultRecords"))d.createObjectStore("profileVaultRecords",{keyPath:"id"});if(!d.objectStoreNames.contains("profileVaultPreferences"))d.createObjectStore("profileVaultPreferences",{keyPath:"id"});if(!d.objectStoreNames.contains("profileVaultOutbox"))d.createObjectStore("profileVaultOutbox",{keyPath:"id"});if(!d.objectStoreNames.contains("profileVaultInbox"))d.createObjectStore("profileVaultInbox",{keyPath:"id"});if(!d.objectStoreNames.contains("profileVaultClocks"))d.createObjectStore("profileVaultClocks",{keyPath:"id"});};r.onsuccess=()=>{db=r.result;res(db)};r.onerror=()=>rej(r.error)})}
+function openDB(){return new Promise((res,rej)=>{let r=indexedDB.open(DB,VER);r.onupgradeneeded=()=>{let d=r.result;if(!d.objectStoreNames.contains(STORE))d.createObjectStore(STORE,{keyPath:"id"});if(!d.objectStoreNames.contains(PREF))d.createObjectStore(PREF,{keyPath:"key"});if(!d.objectStoreNames.contains(OUTBOX))d.createObjectStore(OUTBOX,{keyPath:"opId"});if(!d.objectStoreNames.contains(VAULT))d.createObjectStore(VAULT,{keyPath:"id"});if(!d.objectStoreNames.contains("vaultRecords"))d.createObjectStore("vaultRecords",{keyPath:"id"});if(!d.objectStoreNames.contains("vaultPreferences"))d.createObjectStore("vaultPreferences",{keyPath:"id"});if(!d.objectStoreNames.contains("vaultOutbox"))d.createObjectStore("vaultOutbox",{keyPath:"id"});if(!d.objectStoreNames.contains("restoreVaultRecords"))d.createObjectStore("restoreVaultRecords",{keyPath:"id"});if(!d.objectStoreNames.contains("restoreVaultPreferences"))d.createObjectStore("restoreVaultPreferences",{keyPath:"id"});if(!d.objectStoreNames.contains("restoreVaultOutbox"))d.createObjectStore("restoreVaultOutbox",{keyPath:"id"});if(!d.objectStoreNames.contains("familyRestoreVaultRecords"))d.createObjectStore("familyRestoreVaultRecords",{keyPath:"id"});if(!d.objectStoreNames.contains("familyRestoreVaultPreferences"))d.createObjectStore("familyRestoreVaultPreferences",{keyPath:"id"});if(!d.objectStoreNames.contains("familyRestoreVaultOutbox"))d.createObjectStore("familyRestoreVaultOutbox",{keyPath:"id"});if(!d.objectStoreNames.contains("familyRestoreVaultInbox"))d.createObjectStore("familyRestoreVaultInbox",{keyPath:"id"});if(!d.objectStoreNames.contains("familyRestoreVaultClocks"))d.createObjectStore("familyRestoreVaultClocks",{keyPath:"id"});if(!d.objectStoreNames.contains("familyRestoreVaultCursors"))d.createObjectStore("familyRestoreVaultCursors",{keyPath:"id"});if(!d.objectStoreNames.contains("familyRestoreVaultTombstones"))d.createObjectStore("familyRestoreVaultTombstones",{keyPath:"id"});if(!d.objectStoreNames.contains("familyVaultRecords"))d.createObjectStore("familyVaultRecords",{keyPath:"id"});if(!d.objectStoreNames.contains("familyVaultPreferences"))d.createObjectStore("familyVaultPreferences",{keyPath:"id"});if(!d.objectStoreNames.contains("familyVaultOutbox"))d.createObjectStore("familyVaultOutbox",{keyPath:"id"});if(!d.objectStoreNames.contains("profileVaultRecords"))d.createObjectStore("profileVaultRecords",{keyPath:"id"});if(!d.objectStoreNames.contains("profileVaultPreferences"))d.createObjectStore("profileVaultPreferences",{keyPath:"id"});if(!d.objectStoreNames.contains("profileVaultOutbox"))d.createObjectStore("profileVaultOutbox",{keyPath:"id"});if(!d.objectStoreNames.contains("profileVaultInbox"))d.createObjectStore("profileVaultInbox",{keyPath:"id"});if(!d.objectStoreNames.contains("profileVaultClocks"))d.createObjectStore("profileVaultClocks",{keyPath:"id"});if(!d.objectStoreNames.contains("familyOwnerMigrationRecords"))d.createObjectStore("familyOwnerMigrationRecords",{keyPath:"id"});if(!d.objectStoreNames.contains("familyOwnerMigrationPreferences"))d.createObjectStore("familyOwnerMigrationPreferences",{keyPath:"id"});if(!d.objectStoreNames.contains("familyOwnerMigrationOutbox"))d.createObjectStore("familyOwnerMigrationOutbox",{keyPath:"id"});if(!d.objectStoreNames.contains("familyOwnerMigrationInbox"))d.createObjectStore("familyOwnerMigrationInbox",{keyPath:"id"});if(!d.objectStoreNames.contains("familyOwnerMigrationClocks"))d.createObjectStore("familyOwnerMigrationClocks",{keyPath:"id"});if(!d.objectStoreNames.contains("familyOwnerMigrationCursors"))d.createObjectStore("familyOwnerMigrationCursors",{keyPath:"id"});if(!d.objectStoreNames.contains("familyOwnerMigrationTombstones"))d.createObjectStore("familyOwnerMigrationTombstones",{keyPath:"id"});if(!d.objectStoreNames.contains("familyOwnerMigrationRecords"))d.createObjectStore("familyOwnerMigrationRecords",{keyPath:"id"});if(!d.objectStoreNames.contains("familyOwnerMigrationPreferences"))d.createObjectStore("familyOwnerMigrationPreferences",{keyPath:"id"});if(!d.objectStoreNames.contains("familyOwnerMigrationOutbox"))d.createObjectStore("familyOwnerMigrationOutbox",{keyPath:"id"});if(!d.objectStoreNames.contains("familyOwnerMigrationInbox"))d.createObjectStore("familyOwnerMigrationInbox",{keyPath:"id"});if(!d.objectStoreNames.contains("familyOwnerMigrationClocks"))d.createObjectStore("familyOwnerMigrationClocks",{keyPath:"id"});if(!d.objectStoreNames.contains("familyOwnerMigrationCursors"))d.createObjectStore("familyOwnerMigrationCursors",{keyPath:"id"});if(!d.objectStoreNames.contains("familyOwnerMigrationTombstones"))d.createObjectStore("familyOwnerMigrationTombstones",{keyPath:"id"});};r.onsuccess=()=>{db=r.result;res(db)};r.onerror=()=>rej(r.error)})}
 function txStore(name,mode="readonly"){return db.transaction(name,mode).objectStore(name)}
 // Perfiles familiares locales: PIN con PBKDF2; esto es un bloqueo de interfaz,
 // no una identidad Firebase ni una frontera de seguridad contra el titular de la cuenta.
@@ -257,12 +264,66 @@ function bindLegacyMigration(){
     finally{if(pinInput)pinInput.value=""}
   };
 }
+function familyOwnerMigrationPanel(){
+  if(!currentUser||currentMembership?.role!=="admin")return "";
+  return `<article class="module-card"><h3>Migración familiar owner-scoped</h3><p class="module-desc">Prepara y verifica, sin cambiar el almacenamiento activo, los siete conjuntos cifrados de todos los perfiles. Esta operación no activa sincronización ni elimina el origen.</p><button class="btn btn-outline" id="stageFamilyOwnerMigration" type="button" ${vaultRuntime instanceof FamilyVaultRuntime&&vaultRuntime.state==="ready"&&vaultRuntime.activeProfileId==="owner"?"":"disabled"}>Preparar y verificar migración</button><p id="familyOwnerMigrationStatus" class="field-hint">Requiere el perfil principal desbloqueado, identidad propietaria vinculada, sesión Firebase verificada y PIN maestro.</p></article>`;
+}
+async function bindFamilyOwnerMigration(){
+  const button=$("#stageFamilyOwnerMigration"),status=$("#familyOwnerMigrationStatus");
+  if(!button||button.dataset.bound==="1")return;
+  button.dataset.bound="1";
+  button.onclick=async()=>{
+    if(button.disabled)return;
+    const runtime=vaultRuntime,user=currentUser,uid=user?.uid;
+    const generation=runtime?.sessionGeneration;
+    const assertContext=()=>{
+      if(!user||currentUser!==user||auth?.currentUser?.uid!==uid||!user.emailVerified||
+         currentMembership?.status!=="active"||currentMembership?.role!=="admin"||
+         vaultRuntime!==runtime||runtime?.state!=="ready"||runtime.activeProfileId!=="owner"||
+         runtime.sessionGeneration!==generation) {
+        throw new Error("La sesión, el propietario o la autorización administrativa cambiaron.");
+      }
+    };
+    try{
+      if(!(runtime instanceof FamilyVaultRuntime)||runtime.state!=="ready"||runtime.activeProfileId!=="owner") {
+        throw new Error("Desbloquea el perfil principal de Family Vault.");
+      }
+      if(!uid||!user.emailVerified||currentMembership?.status!=="active"||currentMembership?.role!=="admin") {
+        throw new Error("Se requiere una cuenta Firebase verificada con membresía administrativa activa.");
+      }
+      assertContext();
+      await initializeFirebase();
+      await reload(user);assertContext();
+      await user.getIdToken(true);assertContext();
+      const membership=await getDoc(doc(cloud,"groups",NIUMI_GROUP_ID,"members",uid));assertContext();
+      if(!membership.exists()||membership.data()?.status!=="active"||membership.data()?.role!=="admin") {
+        throw new Error("Firebase no confirmó la membresía administrativa activa.");
+      }
+      const masterPin=await askSecret("Introduce el PIN maestro para preparar y verificar la migración familiar.");
+      if(masterPin===null)return;
+      assertContext();
+      button.disabled=true;
+      if(status)status.textContent="Preparando los siete conjuntos cifrados y verificando su lectura...";
+      const migration=createFamilyVaultOwnerScopedMigration({
+        db,runtime,authenticatedUid:uid,masterPin,assertAuthenticatedContext:assertContext,batchSize:40
+      });
+      const result=await migration.stageAndVerify();
+      assertContext();
+      if(result.status!=="verified")throw new Error("El staging no alcanzó el estado verificado.");
+      if(status)status.textContent="Staging verificado. No se cambió el namespace activo ni se activó sincronización. "+JSON.stringify(result.counts);
+      toast("Migración owner-scoped preparada y verificada; el almacenamiento activo no cambió.");
+    }catch(error){
+      if(status)status.textContent=error.message||"No se pudo verificar la migración.";
+      toast(error.message||"No se pudo verificar la migración.");
+    }finally{button.disabled=false;}
+  };
+}
 function legacyMigrationPanel(){
   if(localDataForeign||(localDataBlocked&&!localDataUnclaimed))return '<div class="notice warn">La migración de perfiles locales está bloqueada hasta verificar la identidad y confirmar que los datos pertenecen a esta cuenta.</div>';
   return `<article class="module-card"><h3>Migrar perfiles locales anteriores</h3><p class="module-desc">Cada persona puede exportar sus propios datos anteriores validando su PIN individual. El PIN maestro ya no permite abrir los datos de otros perfiles. El archivo se cifra con una contraseña nueva.</p><div class="form-grid"><div class="field"><label for="legacyProfileSelect">Perfil que realizará la exportación</label><select id="legacyProfileSelect">${legacyMigrationProfiles().filter(p=>p.pin).map(p=>`<option value="${esc(p.id)}">${esc(p.name||p.id)}${p.migrationExportedAt?" · exportado":""}</option>`).join("")}</select></div><div class="field"><label for="legacyProfilePin">PIN individual de 6 dígitos</label><input id="legacyProfilePin" type="password" inputmode="numeric" maxlength="6" autocomplete="off"></div></div><button class="btn btn-outline" id="exportLegacyProfile" type="button" ${legacyMigrationProfiles().some(p=>p.pin)?"":"disabled"}>Exportar mis datos en archivo cifrado</button><p id="legacyMigrationStatus" class="field-hint">${legacyMigrationProfiles().some(p=>p.pin)?"La exportación incluye únicamente los registros y preferencias del perfil seleccionado.":"No se detectaron perfiles locales exportables en este dispositivo."}</p><button class="btn btn-outline" id="finalizeLegacyMigration" type="button" ${(!legacyMigrationProfiles().some(p=>p.id!=="owner")||legacyMigrationProfiles().some(p=>p.id!=="owner"&&!p.migrationExportedAt))?"disabled":""}>Finalizar migración de perfiles antiguos</button><p class="field-hint">Finalizar no borra registros antiguos: retira la lista de perfiles heredados para permitir que la cuenta propietaria sincronice solo su propio espacio. Hazlo únicamente después de exportar cada perfil integrante.</p></article>`;
 }
 async function bindLocalFamilyAccess(){
-  const host=$("#localFamilyProfiles"),create=$("#createLocalFamilyProfile"),reset=$("#resetLocalFamilyPin"),manage=$("#manageLocalFamilyProfile"),rotate=$("#rotateLocalMasterPin");
+  const host=$("#localFamilyProfiles"),create=$("#createLocalFamilyProfile"),reset=$("#resetLocalFamilyPin"),manage=$("#manageLocalFamilyProfile"),rotate=$("#rotateLocalMasterPin"),rotateProfileKey=$("#rotateLocalProfileDataKey");
   if(!host)return;
   const vaultReady=!!(vaultDescriptor&&vaultRuntime&&vaultSessionKey);
   const familyRuntime=vaultRuntime instanceof FamilyVaultRuntime;
@@ -302,7 +363,7 @@ async function bindLocalFamilyAccess(){
         const submit=switchForm.querySelector('button[type="submit"]');
         submit.disabled=true;switchPin.disabled=true;switchError.textContent="Comprobando acceso…";
         try{
-          await vaultRuntime.unlockProfile({familyVaultKey:vaultSessionKey,profileId,pin});
+          await vaultRuntime.unlockProfile({familyVaultKey:vaultSessionKey,profileId,pin,authenticatedUid:currentUser?.uid});
           purgeTransientProfileState();
           activeProfileId=profileId;
           familyProfiles=safeProfiles.map(profile=>({id:profile.id,name:profile.name}));
@@ -335,6 +396,9 @@ async function bindLocalFamilyAccess(){
     if(select)select.innerHTML=profiles.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("");
     const manageSelect=$("#familyManageProfile");
     if(manageSelect)manageSelect.innerHTML=profiles.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("");
+    const rotateProfileSelect=$("#familyRotateDataKeyProfile");
+    if(rotateProfileSelect)rotateProfileSelect.innerHTML=profiles.map(p=>`<option value="${esc(p.id)}">${esc(p.name)}</option>`).join("");
+    $("#familyProfileDataKeyRotateFields")?.toggleAttribute("hidden",!familyRuntime||!profiles.length);
     $("#familyProfileManageFields")?.toggleAttribute("hidden",!state||!profiles.length);
     $("#familyMasterRotateFields")?.toggleAttribute("hidden",!state);
     const configured=!!state;
@@ -464,7 +528,7 @@ async function bindLocalFamilyAccess(){
       const profile=(state?.profiles||[]).find(item=>item.id===profileId);
       if(!profile){setFeedback("Selecciona un perfil disponible.");return;}
       if(action==="rename"&&!newName){setFeedback("Escribe el nuevo nombre.");return;}
-      if(action==="remove"&&!confirm(`Eliminar el perfil «${profile.name}» y todos sus datos en este dispositivo. Esta acción no se puede deshacer.`))return;
+      if(action==="remove"&&!confirm(`Eliminar el perfil «${profile.name}» y sus datos activos de la bóveda familiar en este dispositivo. Los respaldos descargados y las copias anteriores de migración o restauración no se borran con esta acción. ¿Continuar?`))return;
       manage.dataset.busy="1";
       try{
         if(!(vaultRuntime instanceof FamilyVaultRuntime))throw new Error("Activa primero la bóveda familiar para administrar perfiles.");
@@ -474,13 +538,41 @@ async function bindLocalFamilyAccess(){
         }else{
           await vaultRuntime.removeProfile({profileId,masterPin:master});
           purgeTransientProfileState();
-          setFeedback(`Perfil «${profile.name}» eliminado con sus datos.`,"success");
+          setFeedback(`Perfil «${profile.name}» eliminado de la bóveda activa. Respaldos y copias anteriores no se borraron.`,"success");
         }
         state=await vaultRuntime.base.getPreference("_familyAccessState");
         familyProfiles=vaultRuntime.listProfiles().map(item=>({id:item.id,name:item.name}));
         manage.reset();render();
       }catch(error){setFeedback(error.message)}
       finally{delete manage.dataset.busy;manage.querySelectorAll('input[type="password"]').forEach(input=>{input.value=""});}
+    };
+  }
+  if(rotateProfileKey&&!rotateProfileKey.dataset.bound){
+    rotateProfileKey.dataset.bound="1";
+    rotateProfileKey.onsubmit=async event=>{
+      event.preventDefault();
+      if(rotateProfileKey.dataset.busy==="1")return;
+      const feedback=$("#rotateProfileDataKeyFeedback");
+      const setFeedback=(message,type="error")=>{if(feedback){feedback.textContent=message;feedback.dataset.state=type;}};
+      const data=new FormData(rotateProfileKey),profileId=String(data.get("profileId")||""),masterPin=String(data.get("masterPin")||"");
+      const target=(state?.profiles||[]).find(profile=>profile.id===profileId);
+      if(!target){setFeedback("Selecciona un perfil disponible.");return;}
+      if(!/^\d{6}$/.test(masterPin)){setFeedback("El PIN maestro debe contener exactamente seis dígitos.");return;}
+      if(!confirm("Se generará una nueva clave de cifrado para "+target.name+" y se volverán a cifrar sus datos locales. Sus datos no se eliminarán. Continúa solo si tienes un respaldo familiar reciente. ¿Rotar la clave?"))return;
+      rotateProfileKey.dataset.busy="1";
+      const submit=rotateProfileKey.querySelector("button[type=submit]");
+      if(submit)submit.disabled=true;
+      setFeedback("Autenticando administrador y rotando la clave del perfil…","pending");
+      try{
+        if(!(vaultRuntime instanceof FamilyVaultRuntime)||vaultRuntime.state!=="ready"||activeProfileId!=="owner")throw new Error("Desbloquea el perfil principal para rotar claves individuales.");
+        const result=await vaultRuntime.rotateProfileDataEncryptionKey({profileId,masterPin});
+        if(!result?.rotated)throw new Error("La rotación no confirmó su finalización.");
+        state=await vaultRuntime.base.getPreference("_familyAccessState");
+        familyProfiles=vaultRuntime.listProfiles().map(profile=>({id:profile.id,name:profile.name}));
+        render();
+        setFeedback("Clave de cifrado de "+target.name+" renovada. Sus registros, preferencias y operaciones cifradas fueron conservados.","success");
+      }catch(error){setFeedback(error.message||"No se pudo rotar la clave del perfil.");}
+      finally{delete rotateProfileKey.dataset.busy;rotateProfileKey.querySelectorAll("input[type=password]").forEach(input=>{input.value="";});if(submit)submit.disabled=!(vaultRuntime instanceof FamilyVaultRuntime)||vaultRuntime.state!=="ready"||activeProfileId!=="owner";}
     };
   }
   if(rotate&&!rotate.dataset.bound){
@@ -502,10 +594,11 @@ async function bindLocalFamilyAccess(){
     };
   }
 }
-function familyAdminPanel(){return `<article class="module-card"><p class="eyebrow">PERFILES EN ESTE DISPOSITIVO</p><h3>Administración familiar local</h3><p class="module-desc">Cada perfil activo tiene una clave de datos independiente. Selecciona un integrante e introduce su PIN para cambiar de espacio; la administración del grupo permanece en el perfil principal.</p><div class="notice warn">El PIN de seis dígitos es una barrera de acceso, no una clave criptográfica. La protección de los datos depende de las claves aleatorias independientes y de la bóveda cifrada. El administrador con el PIN maestro puede restablecer PIN individuales, crear el respaldo familiar completo y eliminar perfiles con sus datos: compártelo solo con quien deba administrar el grupo. Si olvidas el PIN maestro, no hay recuperación: guarda un respaldo familiar cifrado.</div><div id="familyProfileSetupNotice" class="notice warn">Para guardar credenciales PIN, primero activa la bóveda cifrada y verifica su migración. No guardaremos PIN ni hashes en almacenamiento sin cifrar.</div><div id="localFamilyProfiles" class="family-admin-list"></div><dialog id="familyProfileSwitchDialog" class="family-switch-dialog" aria-labelledby="familyProfileSwitchTitle"><form id="familyProfileSwitchForm" class="family-switch-card"><button type="button" class="family-switch-close" data-close-family-switch aria-label="Cerrar">×</button><p class="eyebrow">ACCESO PRIVADO</p><h3 id="familyProfileSwitchTitle">Cambiar de perfil</h3><p class="module-desc">Vas a abrir el espacio de <strong data-profile-name></strong>. Sus datos permanecen separados.</p><label for="familyProfileSwitchPin">PIN individual de seis dígitos</label><input id="familyProfileSwitchPin" name="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="6" pattern="[0-9]{6}" required aria-describedby="familyProfileSwitchError"><p id="familyProfileSwitchError" class="family-switch-error" role="status" aria-live="polite"></p><div class="family-switch-actions"><button type="button" class="btn btn-outline" data-close-family-switch>Cancelar</button><button class="btn btn-gold" type="submit">Desbloquear perfil</button></div></form></dialog><form id="createLocalFamilyProfile" class="module-card family-add"><h3>Agregar perfil</h3><div id="familyMasterSetup"><div class="field"><label>Crear PIN maestro (6 dígitos)</label><input name="newMasterPin" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required></div></div><div id="familyMasterExisting" hidden><div class="field"><label>PIN maestro</label><input name="masterPin" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required></div></div><div class="field"><label>Nombre del integrante</label><input name="profileName" maxlength="50" required></div><div class="field"><label>PIN individual (6 dígitos)</label><input name="profilePin" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required></div><p id="createFamilyProfileFeedback" class="family-admin-feedback" role="status" aria-live="polite"></p><button class="btn btn-gold" type="submit">Guardar perfil local</button></form><form id="resetLocalFamilyPin" class="module-card family-add"><h3>Restablecer PIN individual</h3><div id="familyProfileResetFields" hidden><div class="field"><label>Perfil</label><select id="familyResetProfile" name="profileId"></select></div><div class="field"><label>PIN maestro</label><input name="masterPin" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required></div><div class="field"><label>Nuevo PIN individual</label><input name="newPin" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required></div><p id="resetFamilyPinFeedback" class="family-admin-feedback" role="status" aria-live="polite"></p><dialog id="resetFamilyPinConfirm" class="family-switch-dialog family-pin-dialog" aria-labelledby="resetFamilyPinConfirmTitle" aria-describedby="resetFamilyPinConfirmDescription"><div class="family-switch-card"><p class="eyebrow">SEGURIDAD FAMILIAR</p><h4 id="resetFamilyPinConfirmTitle">Confirma el cambio de PIN</h4><p id="resetFamilyPinConfirmDescription">Se actualizará el PIN de <strong id="resetFamilyPinTarget"></strong>. Su clave de cifrado y sus datos no se modificarán.</p><div class="family-pin-confirm-actions"><button id="cancelFamilyPinReset" class="btn btn-outline" type="button">Cancelar</button><button id="confirmFamilyPinReset" class="btn btn-gold" type="button">Confirmar cambio</button></div></div></dialog><button class="btn btn-outline" type="submit">Revisar restablecimiento</button></div></form><form id="manageLocalFamilyProfile" class="module-card family-add"><h3>Renombrar o eliminar perfil</h3><div id="familyProfileManageFields" hidden><div class="field"><label>Perfil</label><select id="familyManageProfile" name="profileId"></select></div><div class="field"><label>Nuevo nombre (solo para renombrar)</label><input name="newName" maxlength="50"></div><div class="field"><label>PIN maestro</label><input name="masterPin" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="off" required></div><p id="manageFamilyProfileFeedback" class="family-admin-feedback" role="status" aria-live="polite"></p><div class="btn-row"><button class="btn btn-outline" type="submit" name="action" value="rename">Renombrar</button><button class="btn btn-danger" type="submit" name="action" value="remove">Eliminar perfil y sus datos</button></div><p class="field-hint">Eliminar borra registros, preferencias, operaciones pendientes y la clave del perfil en este dispositivo. Exporta antes su respaldo si necesitas conservarlos.</p></div></form><form id="rotateLocalMasterPin" class="module-card family-add"><h3>Cambiar PIN maestro</h3><div id="familyMasterRotateFields" hidden><div class="field"><label>PIN maestro actual</label><input name="currentMasterPin" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="off" required></div><div class="field"><label>Nuevo PIN maestro</label><input name="newMasterPin" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="off" required></div><p id="rotateMasterPinFeedback" class="family-admin-feedback" role="status" aria-live="polite"></p><button class="btn btn-outline" type="submit">Cambiar PIN maestro</button></div></form></article><article class="module-card"><p class="eyebrow">ACCESO PRIVADO</p><h3>Miembros e invitaciones</h3><p class="module-desc">Estas invitaciones administran cuentas Firebase independientes para acceso externo al grupo. No son los perfiles internos de la cuenta principal y no permiten convertirlos en perfiles locales con PIN.</p><div class="notice warn">La primera cuenta administradora debe inicializarse manualmente en Firebase Console. Hasta entonces, las cuentas sin membresía activa no sincronizan datos ni pueden usar Fito IA.</div><div id="membershipStatus" class="notice">Consultando permisos…</div><form id="inviteCreateForm" class="module-card family-add"><h3>Invitar a una persona</h3><div class="form-grid"><div class="field"><label>Correo electrónico</label><input name="email" type="email" autocomplete="email" required></div><div class="field"><label>Vigencia</label><select name="days"><option value="1">24 horas</option><option value="3" selected>3 días</option><option value="7">7 días</option></select></div><div class="field"><label>Permiso</label><select name="role"><option value="member">Integrante</option></select></div></div><button class="btn btn-gold" type="submit">Crear invitación privada</button></form><div id="inviteList" class="family-admin-list"></div><h3>Miembros del grupo</h3><div id="memberList" class="family-admin-list"></div>${legacyMigrationPanel()}</article>`}
+function familyAdminPanel(){return `<article class="module-card"><p class="eyebrow">PERFILES EN ESTE DISPOSITIVO</p><h3>Administración familiar local</h3><p class="module-desc">Cada perfil activo tiene una clave de datos independiente. Selecciona un integrante e introduce su PIN para cambiar de espacio; la administración del grupo permanece en el perfil principal.</p><div class="notice warn">El PIN de seis dígitos es una barrera de acceso, no una clave criptográfica. La protección de los datos depende de las claves aleatorias independientes y de la bóveda cifrada. El administrador con el PIN maestro puede restablecer PIN individuales, crear el respaldo familiar completo y eliminar perfiles con sus datos: compártelo solo con quien deba administrar el grupo. Si olvidas el PIN maestro, no hay recuperación: guarda un respaldo familiar cifrado.</div><div id="familyProfileSetupNotice" class="notice warn">Para guardar credenciales PIN, primero activa la bóveda cifrada y verifica su migración. No guardaremos PIN ni hashes en almacenamiento sin cifrar.</div><div id="localFamilyProfiles" class="family-admin-list"></div><dialog id="familyProfileSwitchDialog" class="family-switch-dialog" aria-labelledby="familyProfileSwitchTitle"><form id="familyProfileSwitchForm" class="family-switch-card"><button type="button" class="family-switch-close" data-close-family-switch aria-label="Cerrar">×</button><p class="eyebrow">ACCESO PRIVADO</p><h3 id="familyProfileSwitchTitle">Cambiar de perfil</h3><p class="module-desc">Vas a abrir el espacio de <strong data-profile-name></strong>. Sus datos permanecen separados.</p><label for="familyProfileSwitchPin">PIN individual de seis dígitos</label><input id="familyProfileSwitchPin" name="pin" type="password" inputmode="numeric" autocomplete="off" maxlength="6" pattern="[0-9]{6}" required aria-describedby="familyProfileSwitchError"><p id="familyProfileSwitchError" class="family-switch-error" role="status" aria-live="polite"></p><div class="family-switch-actions"><button type="button" class="btn btn-outline" data-close-family-switch>Cancelar</button><button class="btn btn-gold" type="submit">Desbloquear perfil</button></div></form></dialog><form id="createLocalFamilyProfile" class="module-card family-add"><h3>Agregar perfil</h3><div id="familyMasterSetup"><div class="field"><label>Crear PIN maestro (6 dígitos)</label><input name="newMasterPin" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required></div></div><div id="familyMasterExisting" hidden><div class="field"><label>PIN maestro</label><input name="masterPin" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required></div></div><div class="field"><label>Nombre del integrante</label><input name="profileName" maxlength="50" required></div><div class="field"><label>PIN individual (6 dígitos)</label><input name="profilePin" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required></div><p id="createFamilyProfileFeedback" class="family-admin-feedback" role="status" aria-live="polite"></p><button class="btn btn-gold" type="submit">Guardar perfil local</button></form><form id="resetLocalFamilyPin" class="module-card family-add"><h3>Restablecer PIN individual</h3><div id="familyProfileResetFields" hidden><div class="field"><label>Perfil</label><select id="familyResetProfile" name="profileId"></select></div><div class="field"><label>PIN maestro</label><input name="masterPin" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required></div><div class="field"><label>Nuevo PIN individual</label><input name="newPin" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" required></div><p id="resetFamilyPinFeedback" class="family-admin-feedback" role="status" aria-live="polite"></p><dialog id="resetFamilyPinConfirm" class="family-switch-dialog family-pin-dialog" aria-labelledby="resetFamilyPinConfirmTitle" aria-describedby="resetFamilyPinConfirmDescription"><div class="family-switch-card"><p class="eyebrow">SEGURIDAD FAMILIAR</p><h4 id="resetFamilyPinConfirmTitle">Confirma el cambio de PIN</h4><p id="resetFamilyPinConfirmDescription">Se actualizará el PIN de <strong id="resetFamilyPinTarget"></strong>. Su clave de cifrado y sus datos no se modificarán.</p><div class="family-pin-confirm-actions"><button id="cancelFamilyPinReset" class="btn btn-outline" type="button">Cancelar</button><button id="confirmFamilyPinReset" class="btn btn-gold" type="button">Confirmar cambio</button></div></div></dialog><button class="btn btn-outline" type="submit">Revisar restablecimiento</button></div></form><form id="manageLocalFamilyProfile" class="module-card family-add"><h3>Renombrar o eliminar perfil</h3><div id="familyProfileManageFields" hidden><div class="field"><label>Perfil</label><select id="familyManageProfile" name="profileId"></select></div><div class="field"><label>Nuevo nombre (solo para renombrar)</label><input name="newName" maxlength="50"></div><div class="field"><label>PIN maestro</label><input name="masterPin" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="off" required></div><p id="manageFamilyProfileFeedback" class="family-admin-feedback" role="status" aria-live="polite"></p><div class="btn-row"><button class="btn btn-outline" type="submit" name="action" value="rename">Renombrar</button><button class="btn btn-danger" type="submit" name="action" value="remove">Eliminar perfil y sus datos</button></div><p class="field-hint">Eliminar borra registros, preferencias, operaciones pendientes y la clave del perfil en este dispositivo. Exporta antes su respaldo si necesitas conservarlos.</p></div></form><form id="rotateLocalProfileDataKey" class="module-card family-add"><h3>Rotar clave de cifrado de un perfil</h3><p class="field-hint">Renueva únicamente la clave de datos del perfil seleccionado y vuelve a cifrar sus registros, preferencias y operaciones locales. No cambia su PIN individual ni elimina información.</p><div id="familyProfileDataKeyRotateFields" hidden><div class="field"><label for="familyRotateDataKeyProfile">Perfil</label><select id="familyRotateDataKeyProfile" name="profileId" required></select></div><div class="field"><label>PIN maestro</label><input name="masterPin" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="off" required></div><p id="rotateProfileDataKeyFeedback" class="family-admin-feedback" role="status" aria-live="polite"></p><button class="btn btn-outline" type="submit">Rotar clave del perfil seleccionado</button></div></form><form id="rotateLocalMasterPin" class="module-card family-add"><h3>Cambiar PIN maestro</h3><div id="familyMasterRotateFields" hidden><div class="field"><label>PIN maestro actual</label><input name="currentMasterPin" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="off" required></div><div class="field"><label>Nuevo PIN maestro</label><input name="newMasterPin" type="password" inputmode="numeric" maxlength="6" pattern="[0-9]{6}" autocomplete="off" required></div><p id="rotateMasterPinFeedback" class="family-admin-feedback" role="status" aria-live="polite"></p><button class="btn btn-outline" type="submit">Cambiar PIN maestro</button></div></form></article><article class="module-card"><p class="eyebrow">ACCESO PRIVADO</p><h3>Miembros e invitaciones</h3><p class="module-desc">Estas invitaciones administran cuentas Firebase independientes para acceso externo al grupo. No son los perfiles internos de la cuenta principal y no permiten convertirlos en perfiles locales con PIN.</p><div class="notice warn">La primera cuenta administradora debe inicializarse manualmente en Firebase Console. Hasta entonces, las cuentas sin membresía activa no sincronizan datos ni pueden usar Fito IA.</div><div id="membershipStatus" class="notice">Consultando permisos…</div><form id="inviteCreateForm" class="module-card family-add"><h3>Invitar a una persona</h3><div class="form-grid"><div class="field"><label>Correo electrónico</label><input name="email" type="email" autocomplete="email" required></div><div class="field"><label>Vigencia</label><select name="days"><option value="1">24 horas</option><option value="3" selected>3 días</option><option value="7">7 días</option></select></div><div class="field"><label>Permiso</label><select name="role"><option value="member">Integrante</option></select></div></div><button class="btn btn-gold" type="submit">Crear invitación privada</button></form><div id="inviteList" class="family-admin-list"></div><h3>Miembros del grupo</h3><div id="memberList" class="family-admin-list"></div>${legacyMigrationPanel()}${familyOwnerMigrationPanel()}</article>`}
 async function bindFamilyAdmin(){
   bindLegacyMigration();
   await bindLocalFamilyAccess();
+  await bindFamilyOwnerMigration();
   const status=$("#membershipStatus"),invites=$("#inviteList"),members=$("#memberList"),form=$("#inviteCreateForm");
   if(!currentUser||!currentMembership){form?.remove();if(status)status.textContent="Inicia sesión con una cuenta autorizada para administrar el grupo.";return}
   if(currentMembership.role!=="admin"){if(status)status.textContent="Tu cuenta no tiene permisos de administración.";form?.remove();return}
@@ -1637,6 +1730,8 @@ function privacyPanel(){
       <button class="btn btn-outline" id="vaultRemember" ${!vaultSessionKey?"disabled":""}>Recordar este dispositivo · 30 días</button>
       <button class="btn btn-outline" id="vaultForgetDevice">Desactivar recuerdo</button>
       <button class="btn btn-outline" id="vaultRotateRecovery" ${!vaultSessionKey?"disabled":""}>Renovar clave de recuperación</button>
+      <button class="btn btn-outline" id="vaultRotateDataKey" ${!(vaultRuntime instanceof FamilyVaultRuntime)||activeProfileId!=="owner"?"disabled":""}>Rotar clave de cifrado familiar</button>
+      <button class="btn btn-outline" id="vaultClaimOwnerIdentity" ${!(vaultRuntime instanceof FamilyVaultRuntime)||vaultRuntime.state!=="ready"||activeProfileId!=="owner"||!currentUser?.emailVerified||currentMembership?.status!=="active"||currentMembership?.role!=="admin"||!navigator.onLine?"disabled":""}>Vincular cuenta propietaria</button>
     </div>
     <p class="privacy-help" id="vaultCredentialStatus" aria-live="polite">${vaultState}</p>
     <p class="privacy-help" id="vaultRememberStatus">El recuerdo de este dispositivo está desactivado.</p>
@@ -2406,19 +2501,26 @@ async function exportFamilyEncryptedBackup(){
   const keyring=vaultRuntime.keyring;
   try{
     await keyring.unlockAllForAdministrator();
-    const [records,allPreferences,outbox]=await Promise.all([
-      vaultRuntime.base.allRecords(),vaultRuntime.base.allPreferences(),vaultRuntime.base.allOutbox()
+    const [records,allPreferences,outbox,causalState]=await Promise.all([
+      vaultRuntime.base.allRecords(),vaultRuntime.base.allPreferences(),vaultRuntime.base.allOutbox(),
+      vaultRuntime.exportCausalStateSnapshot()
     ]);
     const preferences=allPreferences.filter(item=>typeof item.key==="string"&&!item.key.startsWith("_")&&item.key!=="pendingDeletes");
     const envelope=await createFamilyVaultBackupEnvelope({
-      familyAccessState:admin.state,records,preferences,outbox,familyVaultKey:vaultSessionKey,
+      familyAccessState:admin.state,records,preferences,outbox,causalState,familyVaultKey:vaultSessionKey,
       keyResolver:id=>keyring.getKey(id),passphrase:pass
     });
     await download("niumi-respaldo-familiar-cifrado.json",JSON.stringify(envelope,null,2),"application/json");
     toast("Respaldo familiar cifrado preparado. Incluye los perfiles y conserva la contraseña por separado.");
   }finally{
-    keyring.lock();
-    await keyring.unlockProfile("owner");
+    // Restore only the owner key, and only if this exact session is still
+    // the unlocked owner session. If the vault was locked meanwhile, the
+    // keyring was terminally invalidated and must not be revived here.
+    if(vaultRuntime instanceof FamilyVaultRuntime&&vaultRuntime.keyring===keyring&&
+       vaultRuntime.state==="ready"&&activeProfileId==="owner"){
+      keyring.lock();
+      await keyring.unlockProfile("owner");
+    }
   }
 }
 async function exportEncryptedBackup(){if(localDataBlocked)throw new Error("Los datos locales pertenecen a otra cuenta. Inicia sesión con la cuenta propietaria para exportarlos.");const exportProfileId=activeProfileId;const records=await allRecords(exportProfileId),preferences=vaultDescriptor?(await encryptedStorage().allPreferences()).filter(x=>!String(x.key).startsWith("_")&&x.key!=="pendingDeletes"&&isCurrentProfilePreferenceKey(x.key,exportProfileId)).map(x=>({...x,key:x.key.startsWith(`profile:${exportProfileId}:`)?x.key:`profile:${exportProfileId}:${x.key}`})):await new Promise((resolve,reject)=>{const req=db.transaction(PREF,"readonly").objectStore(PREF).getAll();req.onsuccess=()=>resolve((req.result||[]).filter(x=>!String(x.key).startsWith("_")&&x.key!=="pendingDeletes"&&isCurrentProfilePreferenceKey(x.key,exportProfileId)).map(x=>({...x,key:x.key.startsWith(`profile:${exportProfileId}:`)?x.key:`profile:${exportProfileId}:${x.key}`})));req.onerror=()=>reject(req.error)});const outbox=vaultDescriptor?(await encryptedStorage().allOutbox()).filter(op=>isCurrentProfileOutbox(op,exportProfileId,legacyProfilesArchive.length>0)):await new Promise((resolve,reject)=>{const req=db.transaction(OUTBOX,"readonly").objectStore(OUTBOX).getAll();req.onsuccess=()=>resolve((req.result||[]).filter(op=>isCurrentProfileOutbox(op,exportProfileId,legacyProfilesArchive.length>0)));req.onerror=()=>reject(req.error)});const pass=await askSecret("Crea una contraseña para proteger este respaldo cifrado. Usa al menos 12 caracteres y guárdala: NIÚMI no puede recuperarla.");if(pass===null)return;if(pass.length<12)throw new Error("La contraseña debe tener al menos 12 caracteres.");const confirmPass=await askSecret("Escribe nuevamente la contraseña para confirmar.");if(confirmPass!==pass)throw new Error("Las contraseñas no coinciden.");const payload={application:"NIÚMI",version:APP_VERSION,schemaVersion:5,exportedAt:new Date().toISOString(),records,preferences,outbox,notice:"Respaldo personal cifrado. Incluye operaciones pendientes de sincronización. La contraseña no se puede recuperar."};const envelope=await encryptBackupEnvelope(payload,pass);await download("niumi-respaldo-cifrado.json",JSON.stringify(envelope,null,2),"application/json");toast("Respaldo cifrado preparado, incluidas las operaciones pendientes. Conserva la contraseña por separado.")}
@@ -2473,6 +2575,26 @@ function vaultDeviceUnlockDelete(){return new Promise((resolve,reject)=>{const t
 async function rememberVaultOnDevice(){if(!vaultDescriptor||!vaultSessionKey)throw new Error("Desbloquea primero la bóveda.");const password=await askSecret("Confirma la contraseña de la bóveda para activar el recuerdo durante 30 días.");if(password===null)return;const record=await createDeviceUnlock(vaultDescriptor,password,30);await vaultDeviceUnlockPut(record);vaultRememberDeviceUntil=record.expiresAt;vaultLifecycle?.reset();updateVaultUI();toast("Este dispositivo recordará la bóveda durante 30 días.")}
 async function forgetVaultOnDevice(){await vaultDeviceUnlockDelete();vaultRememberDeviceUntil=null;updateVaultUI();toast("Se desactivó el recuerdo de este dispositivo. La bóveda se bloqueará al cerrar o salir de la página.")}
 async function getFamilyVaultCutoverStatus(){const req=db.transaction(VAULT,"readonly").objectStore(VAULT).get("familyVaultCutover");return new Promise((resolve,reject)=>{req.onsuccess=()=>resolve(req.result?.value||null);req.onerror=()=>reject(req.error)})}
+async function runFamilyVaultSyncOnce(){
+  if(!FAMILY_VAULT_SYNC_ENABLED){
+    return {status:"disabled",uploaded:0,downloaded:0,applied:0,productionSyncActivated:false};
+  }
+  if(!(vaultRuntime instanceof FamilyVaultRuntime)||vaultRuntime.state!=="ready"){
+    throw new Error("Desbloquea primero un perfil de la bóveda familiar.");
+  }
+  if(!currentUser||!currentUser.emailVerified||currentMembership?.status!=="active"){
+    throw new Error("La sincronización familiar requiere una cuenta verificada y membresía activa.");
+  }
+  if(!navigator.onLine)throw new Error("Conéctate a internet antes de sincronizar.");
+  await vaultRuntime.assertOwnerIdentity(currentUser.uid);
+  await initializeFirebase();
+  const sdk={collection,doc,getDoc,getDocs,runTransaction,query,where,orderBy,startAfter,limit,documentId};
+  const coordinator=createFamilyVaultSyncCoordinator({
+    enabled:true,runtime:vaultRuntime,firestoreDb:cloud,uid:currentUser.uid,sdk,limit:50
+  });
+  const session=createFamilyVaultSyncSession({enabled:true,coordinator,runtime:vaultRuntime,limit:50});
+  return session.syncOnce();
+}
 async function createUnlockedVaultRuntime(key){
   const familyStatus=await getFamilyVaultCutoverStatus();
   if(familyStatus){
@@ -2481,11 +2603,11 @@ async function createUnlockedVaultRuntime(key){
     if(familyStatus.status==="verified-not-activated"){
       const masterPin=await askSecret("La migración familiar está verificada. Introduce el PIN maestro para activar el almacenamiento cifrado por perfil.",{numeric:true});
       if(masterPin===null){runtime.lock();return null;}
-      await runtime.activate({familyVaultKey:key,masterPin,profileId:"owner",pin:masterPin});
+      await runtime.activate({familyVaultKey:key,masterPin,profileId:"owner",pin:masterPin,authenticatedUid:currentUser?.uid});
     }else{
       const ownerPin=await askSecret("Introduce el PIN maestro para abrir el perfil principal.",{numeric:true});
       if(ownerPin===null){runtime.lock();return null;}
-      await runtime.unlockProfile({familyVaultKey:key,profileId:"owner",pin:ownerPin});
+      await runtime.unlockProfile({familyVaultKey:key,profileId:"owner",pin:ownerPin,authenticatedUid:currentUser?.uid});
     }
     return runtime;
   }
@@ -2499,11 +2621,93 @@ async function createUnlockedVaultRuntime(key){
 }
 async function restoreRememberedVault(){const record=await vaultDeviceUnlockGet();if(!record)return false;if(record.vaultCreatedAt!==vaultDescriptor?.createdAt||Date.parse(record.expiresAt)<=Date.now()){await vaultDeviceUnlockDelete();return false}try{const key=await unlockVaultWithDeviceRecord(vaultDescriptor,record);vaultSessionKey=key;vaultRememberDeviceUntil=record.expiresAt;vaultRuntime=await createUnlockedVaultRuntime(key);if(!vaultRuntime){vaultSessionKey=null;return false;}return true}catch(error){console.warn("NIÚMI device unlock:",error);vaultRuntime?.lock();vaultRuntime=null;vaultSessionKey=null;await vaultDeviceUnlockDelete();vaultRememberDeviceUntil=null;return false}}
 
-function updateVaultUI(){const status=$("#vaultCredentialStatus");if(status)status.textContent=vaultDescriptor?(vaultSessionKey?(vaultRuntime?"Desbloqueada · migración verificada":"Desbloqueada · pendiente de migración"):"Creada · bloqueada"):"No configurada";const create=$("#vaultCreate"),unlock=$("#vaultUnlock"),recover=$("#vaultRecover"),lock=$("#vaultLock"),rotate=$("#vaultRotateRecovery");if(create)create.disabled=!!vaultDescriptor;if(unlock)unlock.disabled=!vaultDescriptor;if(recover)recover.disabled=!vaultDescriptor;if(lock)lock.disabled=!vaultSessionKey;if(rotate)rotate.disabled=!vaultSessionKey;const remember=$("#vaultRemember"),forget=$("#vaultForgetDevice"),rememberStatus=$("#vaultRememberStatus");if(remember)remember.disabled=!vaultSessionKey;if(forget)forget.disabled=!vaultRememberDeviceUntil;if(rememberStatus)rememberStatus.textContent=vaultRememberDeviceUntil&&Date.parse(vaultRememberDeviceUntil)>Date.now()?`Este dispositivo tiene recuerdo activo hasta ${new Date(vaultRememberDeviceUntil).toLocaleDateString("es-MX")}.`:"El recuerdo de este dispositivo está desactivado.";const stage=$("#vaultStageMigration");if(stage){stage.disabled=!vaultSessionKey||!!(vaultRuntime&&!(vaultRuntime instanceof VaultRuntime));stage.textContent=vaultRuntime instanceof VaultRuntime?"Preparar migración familiar cifrada":vaultRuntime instanceof FamilyVaultRuntime?"Migración familiar activa":"Preparar migración cifrada";}const purge=$("#vaultPurgePlaintext");if(purge){const familyRuntime=vaultRuntime instanceof FamilyVaultRuntime;purge.disabled=!vaultRuntime||familyRuntime||vaultPlaintextPurged;purge.textContent=familyRuntime?"Limpieza pendiente de revisión familiar":vaultPlaintextPurged?"Copias originales eliminadas":"Eliminar copias originales en texto claro"}}
+function updateVaultUI(){const status=$("#vaultCredentialStatus");if(status)status.textContent=vaultDescriptor?(vaultSessionKey?(vaultRuntime?"Desbloqueada · migración verificada":"Desbloqueada · pendiente de migración"):"Creada · bloqueada"):"No configurada";const create=$("#vaultCreate"),unlock=$("#vaultUnlock"),recover=$("#vaultRecover"),lock=$("#vaultLock"),rotate=$("#vaultRotateRecovery");if(create)create.disabled=!!vaultDescriptor;if(unlock)unlock.disabled=!vaultDescriptor;if(recover)recover.disabled=!vaultDescriptor;if(lock)lock.disabled=!vaultSessionKey;if(rotate)rotate.disabled=!vaultSessionKey;const remember=$("#vaultRemember"),forget=$("#vaultForgetDevice"),rememberStatus=$("#vaultRememberStatus");if(remember)remember.disabled=!vaultSessionKey;const rotateData=$("#vaultRotateDataKey");if(rotateData)rotateData.disabled=!(vaultRuntime instanceof FamilyVaultRuntime)||vaultRuntime.state!=="ready"||activeProfileId!=="owner";const claimOwner=$("#vaultClaimOwnerIdentity");if(claimOwner)claimOwner.disabled=ownerClaimBusy||!(vaultRuntime instanceof FamilyVaultRuntime)||vaultRuntime.state!=="ready"||vaultRuntime.activeProfileId!=="owner"||activeProfileId!=="owner"||!currentUser?.emailVerified||currentMembership?.status!=="active"||currentMembership?.role!=="admin"||!navigator.onLine;if(forget)forget.disabled=!vaultRememberDeviceUntil;if(rememberStatus)rememberStatus.textContent=vaultRememberDeviceUntil&&Date.parse(vaultRememberDeviceUntil)>Date.now()?`Este dispositivo tiene recuerdo activo hasta ${new Date(vaultRememberDeviceUntil).toLocaleDateString("es-MX")}.`:"El recuerdo de este dispositivo está desactivado.";const stage=$("#vaultStageMigration");if(stage){stage.disabled=!vaultSessionKey||!!(vaultRuntime&&!(vaultRuntime instanceof VaultRuntime));stage.textContent=vaultRuntime instanceof VaultRuntime?"Preparar migración familiar cifrada":vaultRuntime instanceof FamilyVaultRuntime?"Migración familiar activa":"Preparar migración cifrada";}const purge=$("#vaultPurgePlaintext");if(purge){const familyRuntime=vaultRuntime instanceof FamilyVaultRuntime;purge.disabled=!vaultRuntime||familyRuntime||vaultPlaintextPurged;purge.textContent=familyRuntime?"Limpieza pendiente de revisión familiar":vaultPlaintextPurged?"Copias originales eliminadas":"Eliminar copias originales en texto claro"}}
 async function createVaultCredential(){if(localDataBlocked)throw new Error("No puedes configurar la bóveda de datos pertenecientes a otra cuenta.");if(vaultDescriptor)throw new Error("Ya existe una bóveda en este dispositivo.");const password=await askSecret("Crea la contraseña independiente de la bóveda. Mínimo 8 caracteres.");if(password===null)return;if([...password].length<8)throw new Error("La contraseña debe tener al menos 8 caracteres.");const confirmPassword=await askSecret("Repite la contraseña de la bóveda.");if(confirmPassword!==password)throw new Error("Las contraseñas no coinciden.");const created=await createVault(password);alert("GUARDA ESTA CLAVE DE RECUPERACIÓN EN UN LUGAR SEGURO. NIÚMI NO LA GUARDARÁ NI PODRÁ MOSTRARLA DE NUEVO.\n\n"+created.recoveryKey);const confirmation=await askSecret("Para continuar, escribe GUARDADA después de copiar la clave de recuperación.");if(confirmation!=="GUARDADA"){created.key=null;throw new Error("No se guardó la clave. La bóveda no se activó.");}await vaultMetaPut(created.vault);vaultDescriptor=created.vault;vaultSessionKey=created.key;updateVaultUI();toast("Credenciales de bóveda creadas. Los datos todavía no están cifrados.");}
 async function unlockVaultCredential(){const password=await askSecret("Contraseña independiente de la bóveda.");if(password===null)return;const key=await unlockVaultWithPassword(vaultDescriptor,password);vaultRuntime?.lock();vaultRuntime=null;vaultSessionKey=key;vaultLifecycle?.reset();try{vaultRuntime=await createUnlockedVaultRuntime(key);}catch(error){vaultSessionKey=null;throw error;}await familyInit();if(currentUser)await refreshMembershipAndSync();updateVaultUI();hideVaultShield();await refreshDashboard();refreshCurrentPage();toast(vaultRuntime?"Bóveda desbloqueada y almacenamiento cifrado verificado.":"Credencial desbloqueada. La migración local todavía está pendiente; tus datos heredados no se han modificado.");}
 async function recoverVaultCredential(){const recovery=await askSecret("Introduce tu clave de recuperación de 64 caracteres hexadecimales.");if(recovery===null)return;const key=await unlockVaultWithRecovery(vaultDescriptor,recovery.trim());vaultRuntime?.lock();vaultRuntime=null;vaultSessionKey=key;vaultLifecycle?.reset();try{vaultRuntime=await createUnlockedVaultRuntime(key);}catch(error){vaultSessionKey=null;throw error;}await familyInit();if(currentUser)await refreshMembershipAndSync();updateVaultUI();hideVaultShield();await refreshDashboard();refreshCurrentPage();toast(vaultRuntime?"Bóveda recuperada y almacenamiento cifrado verificado.":"Credencial recuperada. La migración local todavía está pendiente; tus datos heredados no se han modificado.");}
-async function rotateVaultRecoveryCredential(){if(localDataBlocked)throw new Error("No puedes cambiar las credenciales de una bóveda vinculada a otra cuenta.");if(!vaultSessionKey)throw new Error("Desbloquea la bóveda antes de generar una nueva clave de recuperación.");const password=await askSecret("Confirma la contraseña actual para generar una nueva clave de recuperación.");if(password===null)return;const rotated=await rotateVaultRecoveryKey(vaultDescriptor,password);alert("NUEVA CLAVE DE RECUPERACIÓN. Guárdala ahora en un lugar seguro; sustituye la anterior para abrir esta bóveda.\n\nOjo: la clave de datos no cambia. Si alguien copió la clave anterior junto con una copia anterior de la bóveda, podrá seguir descifrando; rotar la clave de datos es un paso pendiente.\n\n"+rotated.recoveryKey);if(await askSecret("Escribe GUARDADA solo después de copiar la nueva clave.")!=="GUARDADA")throw new Error("No se confirmó el resguardo. La clave anterior sigue vigente.");await vaultMetaPut(rotated.vault);vaultDescriptor=rotated.vault;updateVaultUI();toast("Nueva clave de recuperación guardada. La anterior ya no abre esta bóveda; la clave de datos no cambió.");}
+async function rotateVaultRecoveryCredential(){if(localDataBlocked)throw new Error("No puedes cambiar las credenciales de una bóveda vinculada a otra cuenta.");if(!vaultSessionKey)throw new Error("Desbloquea la bóveda antes de generar una nueva clave de recuperación.");const password=await askSecret("Confirma la contraseña actual para generar una nueva clave de recuperación.");if(password===null)return;const rotated=await rotateVaultRecoveryKey(vaultDescriptor,password);alert("NUEVA CLAVE DE RECUPERACIÓN. Guárdala ahora en un lugar seguro; sustituye la anterior para abrir esta bóveda.\n\nOjo: la clave de datos no cambia y el recuerdo de este dispositivo, si está activo, sigue vigente. Si alguien copió la clave anterior junto con una copia anterior de la bóveda, podrá seguir descifrando; rotar la clave de datos es un paso pendiente.\n\n"+rotated.recoveryKey);if(await askSecret("Escribe GUARDADA solo después de copiar la nueva clave.")!=="GUARDADA")throw new Error("No se confirmó el resguardo. La clave anterior sigue vigente.");await vaultMetaPut(rotated.vault);vaultDescriptor=rotated.vault;updateVaultUI();toast("Nueva clave de recuperación guardada. La anterior ya no abre esta bóveda; la clave de datos no cambió.");}
+async function claimFamilyVaultOwnerIdentity(){
+  if(ownerClaimBusy)throw new Error("Ya hay una vinculación de propietario en curso.");
+  ownerClaimBusy=true;
+  updateVaultUI();
+  try {
+  const runtime=vaultRuntime;
+  const user=currentUser;
+  const uid=user?.uid;
+  const assertClaimContext=()=>{
+    if(!navigator.onLine)throw new Error("La vinculación requiere conexión activa.");
+    if(!uid||currentUser!==user||auth?.currentUser?.uid!==uid)throw new Error("La cuenta Firebase cambió durante la vinculación.");
+    if(!(runtime instanceof FamilyVaultRuntime)||vaultRuntime!==runtime||runtime.state!=="ready"||
+       runtime.activeProfileId!=="owner"||activeProfileId!=="owner") {
+      throw new Error("La bóveda o el perfil principal cambiaron durante la vinculación.");
+    }
+    if(!user.emailVerified||currentMembership?.status!=="active"||currentMembership?.role!=="admin") {
+      throw new Error("Se requiere una cuenta verificada con membresía administrativa activa.");
+    }
+  };
+  assertClaimContext();
+  const confirmation=await askSecret("Esta acción vinculará permanentemente esta bóveda familiar con la cuenta Firebase actual. Para confirmar, escribe VINCULAR PROPIETARIO.");
+  if(confirmation===null)return;
+  if(confirmation!=="VINCULAR PROPIETARIO")throw new Error("No se confirmó la vinculación del propietario.");
+  assertClaimContext();
+  const masterPin=await askSecret("Introduce el PIN maestro de Family Vault para autorizar la vinculación.",{numeric:true});
+  if(masterPin===null)return;
+  assertClaimContext();
+  await initializeFirebase();
+  assertClaimContext();
+  await reload(user);
+  assertClaimContext();
+  if(!user.emailVerified)throw new Error("El correo de la cuenta Firebase no está verificado.");
+  await user.getIdToken(true);
+  assertClaimContext();
+  const membershipRef=doc(cloud,"groups",NIUMI_GROUP_ID,"members",uid);
+  const membershipSnap=await getDoc(membershipRef);
+  assertClaimContext();
+  if(!membershipSnap.exists()||membershipSnap.data()?.status!=="active"||membershipSnap.data()?.role!=="admin") {
+    throw new Error("Firebase no confirmó una membresía administrativa activa. No se vinculó el propietario.");
+  }
+  const result=await runtime.claimOwnerIdentity({
+    authenticatedUid:uid,online:true,confirmed:true,masterPin,
+    assertAuthenticatedContext:assertClaimContext
+  });
+  assertClaimContext();
+  updateVaultUI();
+  toast(result.status==="already-claimed"
+    ?"Esta bóveda ya estaba vinculada a la misma cuenta Firebase."
+    :"Identidad propietaria vinculada y guardada dentro del estado cifrado.");
+  return result;
+  } finally {ownerClaimBusy=false;updateVaultUI();}
+}
+async function rotateFamilyVaultDataKey(){
+  if(localDataBlocked)throw new Error("No puedes rotar una bóveda vinculada a otra cuenta.");
+  if(!(vaultRuntime instanceof FamilyVaultRuntime)||vaultRuntime.state!=="ready"||
+     vaultRuntime.activeProfileId!=="owner"||activeProfileId!=="owner") {
+    throw new Error("Desbloquea el perfil principal de Family Vault antes de rotar su clave.");
+  }
+  const password=await askSecret("Crea una contraseña nueva para la bóveda familiar. Mínimo 8 caracteres.");
+  if(password===null)return;
+  if([...password].length<8)throw new Error("La contraseña debe tener al menos 8 caracteres.");
+  if(password.length>1024)throw new Error("La contraseña es demasiado larga.");
+  const confirmPassword=await askSecret("Repite la nueva contraseña de la bóveda familiar.");
+  if(confirmPassword!==password)throw new Error("Las contraseñas no coinciden.");
+  const created=await createVault(password);
+  alert("NUEVA CLAVE DE RECUPERACIÓN FAMILIAR. Guárdala ahora; sustituye la anterior para abrir la bóveda después de la rotación.\n\n"+created.recoveryKey);
+  if(await askSecret("Escribe GUARDADA solo después de copiar la nueva clave de recuperación.")!=="GUARDADA") {
+    created.key=null;
+    throw new Error("No se confirmó el resguardo. La bóveda familiar no fue modificada.");
+  }
+  try {
+    const result=await vaultRuntime.rotateDataEncryptionKey({newFamilyVaultKey:created.key,newVaultDescriptor:created.vault});
+    vaultDescriptor=created.vault;
+    vaultSessionKey=created.key;
+    vaultRememberDeviceUntil=null;
+    await vaultDeviceUnlockDelete();
+    vaultLifecycle?.reset();
+    updateVaultUI();
+    toast("Clave de cifrado familiar rotada. Todos los perfiles y sus datos se reenvolvieron; la clave de recuperación anterior ya no abre la bóveda.");
+    return result;
+  } catch(error) { created.key=null; throw error; }
+}
 function ensureVaultShield(){if(vaultShield)return vaultShield;vaultShield=document.createElement("div");vaultShield.id="vaultPrivacyShield";vaultShield.className="vault-privacy-shield hidden";vaultShield.setAttribute("role","dialog");vaultShield.setAttribute("aria-modal","true");vaultShield.setAttribute("aria-labelledby","vaultShieldTitle");vaultShield.innerHTML=`<div class="vault-shield-card"><span class="vault-shield-mark"><img src="/assets/niumi-icon.svg?v=brand-2" alt="NIÚMI"></span><p class="eyebrow">PRIVACIDAD NIÚMI</p><h2 id="vaultShieldTitle">Tu bóveda está bloqueada</h2><p>El contenido privado permanece oculto. Desbloquea la bóveda para continuar.</p><button type="button" id="vaultShieldUnlock" class="primary-btn">Desbloquear bóveda</button></div>`;document.body.appendChild(vaultShield);vaultShield.querySelector("#vaultShieldUnlock").addEventListener("click",()=>unlockVaultCredential().catch(e=>toast(e.message)));return vaultShield;}
 function showVaultShield(){if(!vaultDescriptor)return;ensureVaultShield().classList.remove("hidden");document.body.classList.add("vault-locked");}
 function hideVaultShield(){vaultShield?.classList.add("hidden");document.body.classList.remove("vault-locked");}
@@ -2606,7 +2810,7 @@ async function stageLocalVaultMigration(){
       toast("Migración familiar preparada y verificada. No se activó todavía.");
       return;
     }
-    const runtime=new FamilyVaultRuntime({db});
+    const runtime=new FamilyVaultRuntime({db,deviceId:deviceId()});
     const activated=await runtime.activate({familyVaultKey:vaultSessionKey,masterPin,profileId:"owner",pin:masterPin});
     vaultRuntime?.lock();vaultRuntime=runtime;activeProfileId="owner";
     familyProfiles=runtime.listProfiles().map(profile=>({id:profile.id,name:profile.name}));
@@ -2667,9 +2871,9 @@ async function applyEncryptedVaultRestore(){
   if(status)status.textContent=familyRestore?"Guardando restauración familiar en staging cifrado…":"Restaurando en almacenes temporales y verificando…";
   try{
     if(familyRestore){
-      const {repository,metaAdapter}=createIndexedDbFamilyVaultRestoreRepository(db,vaultSessionKey);
+      const {repository,causalRepository,metaAdapter}=createIndexedDbFamilyVaultRestoreRepository(db,vaultSessionKey);
       const staged=await persistFamilyVaultRestorePlan({
-        plan:familyPlan,repository,metaAdapter,
+        plan:familyPlan,repository,causalRepository,metaAdapter,
         onProgress:({completed,total,store})=>{if(status)status.textContent=`Preparando ${store}: ${completed} de ${total} elementos…`;}
       });
       if(staged.status!=="verified-not-activated")throw new Error("La restauración no alcanzó el estado verificado.");
@@ -2677,7 +2881,7 @@ async function applyEncryptedVaultRestore(){
       if(authorizationPin===null){if(status)status.textContent="Staging verificado y conservado; activación pendiente.";return;}
       const masterPin=await askSecret("Introduce el PIN maestro guardado dentro del respaldo familiar que vas a restaurar.",{numeric:true});
       if(masterPin===null){if(status)status.textContent="Staging verificado y conservado; activación pendiente.";return;}
-      const activated=await vaultRuntime.activateRestore({familyVaultKey:vaultSessionKey,authorizationPin,masterPin,profileId:"owner",pin:masterPin});
+      const activated=await vaultRuntime.activateRestore({familyVaultKey:vaultSessionKey,authorizationPin,masterPin,profileId:"owner",pin:masterPin,authenticatedUid:currentUser?.uid});
       activeProfileId=activated.profileId;
       familyProfiles=vaultRuntime.listProfiles().map(profile=>({id:profile.id,name:profile.name}));
       if(status)status.textContent=`Restauración familiar activa: ${activated.counts.records} registros, ${activated.counts.preferences} preferencias, ${familyProfiles.length} perfiles. El staging se conservó.`;
@@ -2698,7 +2902,7 @@ async function applyEncryptedVaultRestore(){
     throw error;
   }finally{if(apply)apply.disabled=!vaultRestorePlan;}
 }
-function bindVaultControls(){$("#privacyExportFamilyEncrypted")?.addEventListener("click",()=>exportFamilyEncryptedBackup().catch(e=>toast("No se pudo crear el respaldo familiar: "+e.message)));$("#vaultPurgePlaintext")?.addEventListener("click",()=>purgePlaintextVaultCopies().catch(e=>toast(e.message)));$("#vaultCreate")?.addEventListener("click",()=>createVaultCredential().catch(e=>toast(e.message)));$("#vaultRotateRecovery")?.addEventListener("click",()=>rotateVaultRecoveryCredential().catch(e=>toast(e.message)));$("#vaultUnlock")?.addEventListener("click",()=>unlockVaultCredential().catch(e=>toast(e.message)));$("#vaultRecover")?.addEventListener("click",()=>recoverVaultCredential().catch(e=>toast(e.message)));$("#vaultLock")?.addEventListener("click",()=>lockVaultCredential());$("#vaultRemember")?.addEventListener("click",()=>rememberVaultOnDevice().catch(e=>toast(e.message)));$("#vaultForgetDevice")?.addEventListener("click",()=>forgetVaultOnDevice().catch(e=>toast(e.message)));$("#vaultStageMigration")?.addEventListener("click",()=>stageLocalVaultMigration().catch(e=>toast("No se pudo preparar la migración: "+e.message)));$("#vaultRestorePreview")?.addEventListener("click",()=>previewEncryptedVaultRestore().catch(e=>{const status=$("#vaultRestoreStatus");if(status)status.textContent="No se pudo validar: "+e.message;toast(e.message)}));$("#vaultRestoreApply")?.addEventListener("click",()=>applyEncryptedVaultRestore().catch(e=>toast("No se pudo restaurar: "+e.message)));$("#vaultRestoreFile")?.addEventListener("change",()=>{vaultRestorePlan=null;const apply=$("#vaultRestoreApply");if(apply)apply.disabled=true;const status=$("#vaultRestoreStatus");if(status)status.textContent="Archivo cambiado. Vuelve a validar antes de restaurar."});updateVaultUI();}
+function bindVaultControls(){$("#privacyExportFamilyEncrypted")?.addEventListener("click",()=>exportFamilyEncryptedBackup().catch(e=>toast("No se pudo crear el respaldo familiar: "+e.message)));$("#vaultPurgePlaintext")?.addEventListener("click",()=>purgePlaintextVaultCopies().catch(e=>toast(e.message)));$("#vaultCreate")?.addEventListener("click",()=>createVaultCredential().catch(e=>toast(e.message)));$("#vaultRotateRecovery")?.addEventListener("click",()=>rotateVaultRecoveryCredential().catch(e=>toast(e.message)));$("#vaultRotateDataKey")?.addEventListener("click",()=>rotateFamilyVaultDataKey().catch(e=>toast("No se pudo rotar la clave de cifrado familiar: "+e.message)));$("#vaultClaimOwnerIdentity")?.addEventListener("click",()=>claimFamilyVaultOwnerIdentity().catch(e=>toast("No se pudo vincular la identidad propietaria: "+e.message)));$("#vaultUnlock")?.addEventListener("click",()=>unlockVaultCredential().catch(e=>toast(e.message)));$("#vaultRecover")?.addEventListener("click",()=>recoverVaultCredential().catch(e=>toast(e.message)));$("#vaultLock")?.addEventListener("click",()=>lockVaultCredential());$("#vaultRemember")?.addEventListener("click",()=>rememberVaultOnDevice().catch(e=>toast(e.message)));$("#vaultForgetDevice")?.addEventListener("click",()=>forgetVaultOnDevice().catch(e=>toast(e.message)));$("#vaultStageMigration")?.addEventListener("click",()=>stageLocalVaultMigration().catch(e=>toast("No se pudo preparar la migración: "+e.message)));$("#vaultRestorePreview")?.addEventListener("click",()=>previewEncryptedVaultRestore().catch(e=>{const status=$("#vaultRestoreStatus");if(status)status.textContent="No se pudo validar: "+e.message;toast(e.message)}));$("#vaultRestoreApply")?.addEventListener("click",()=>applyEncryptedVaultRestore().catch(e=>toast("No se pudo restaurar: "+e.message)));$("#vaultRestoreFile")?.addEventListener("change",()=>{vaultRestorePlan=null;const apply=$("#vaultRestoreApply");if(apply)apply.disabled=true;const status=$("#vaultRestoreStatus");if(status)status.textContent="Archivo cambiado. Vuelve a validar antes de restaurar."});updateVaultUI();}
 function bindPrivacyControls(){bindVaultControls();const ex=$("#privacyExport"),enc=$("#privacyExportEncrypted"),cl=$("#privacyClear"),so=$("#privacySignout"),verify=$("#privacyVerifyEmail");if(ex)ex.onclick=()=>exportCompleteBackup().catch(e=>toast("No se pudo exportar: "+e.message));if(enc)enc.onclick=()=>exportEncryptedBackup().catch(e=>toast("No se pudo cifrar el respaldo: "+e.message));if(cl)cl.onclick=()=>clearLocalData().catch(e=>toast("No se pudieron borrar los datos: "+e.message));if(verify)verify.onclick=async()=>{if(!currentUser){toast("Inicia sesión primero.");return}if(currentUser.emailVerified){toast("Este correo ya está verificado.");return}try{await sendEmailVerification(currentUser);toast("Correo de verificación enviado. Revisa también spam.")}catch(e){toast("No se pudo enviar la verificación: "+e.message)}};if(so)so.onclick=async()=>{if(!currentUser){toast("No hay una sesión iniciada.");return}if(!confirm("¿Cerrar la sesión de esta cuenta en este dispositivo? Los datos locales no se borrarán."))return;try{await signOutClean()}catch(e){toast("No se pudo cerrar sesión: "+e.message)}}}
 async function bindExportButtons(){let b=$("#exportAll");if(b)b.onclick=()=>exportJSON().catch(e=>toast(e.message));let c=$("#exportCSV");if(c)c.onclick=()=>exportCSV().catch(e=>toast(e.message));let imp=$("#importJSON"),file=$("#importFile");if(imp&&file){imp.onclick=()=>file.click();file.onchange=()=>{if(file.files?.[0])importJSON(file.files[0])}}let clear=$("#clearDemo");if(clear)clear.onclick=async()=>{if(activeProfileId!=="owner"){toast("Solo el perfil principal puede borrar todos los registros locales.");return}if(localDataBlocked){toast("Los datos locales pertenecen a otra cuenta.");return}if(!confirm("¿Borrar todos los registros locales? Esta acción no se puede deshacer."))return;const names=vaultDescriptor?[STORE,OUTBOX,"vaultRecords","vaultOutbox"]:[STORE,OUTBOX];let t=db.transaction(names,"readwrite");for(const name of names)t.objectStore(name).clear();t.oncomplete=()=>{syncAllowed=false;if(cloudUnsub)cloudUnsub();cloudUnsub=null;refreshSyncIndicator();toast("Registros locales eliminados. La copia en la nube permanece intacta y puede volver a descargarse al sincronizar.");navigate("ajustes")}}}
 async function download(name,text,type){let u=URL.createObjectURL(new Blob([text],{type})),a=document.createElement("a");a.href=u;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(u),1000)}

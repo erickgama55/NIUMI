@@ -30,8 +30,13 @@ function assertOperation(operation,profileId) {
      Object.entries(operation.clock).some(([id,count])=>!/^[A-Za-z0-9_-]{8,128}$/.test(id)||!Number.isSafeInteger(count)||count<1)) {
     throw new Error("La operación descifrada no cumple el esquema familiar permitido.");
   }
-  if(operation.entity==="preference"&&!/^profile:[A-Za-z0-9_-]{1,128}:.+$/.test(operation.id)) {
-    throw new Error("La preferencia remota no pertenece a un espacio de perfil válido.");
+  if(operation.entity==="preference") {
+    const prefix=`profile:${profileId}:`;
+    const key=operation.id.startsWith(prefix)?operation.id.slice(prefix.length):"";
+    if(!key||operation.id.length>512||key.startsWith("_")||key==="pendingDeletes"||
+       key==="fitoCloudConsent"||key.endsWith(":fitoCloudConsent")) {
+      throw new Error("La preferencia remota no pertenece al perfil activo o está reservada.");
+    }
   }
   if(operation.action==="upsert") {
     const payload=operation.payload;
@@ -75,6 +80,21 @@ export async function authenticateFamilyVaultInboxRows({profileId,rows,profileKe
     seen.add(row.opId);
     const operation=await decryptFamilyProfileValue(profileId,"outbox",row.opId,row.packet,profileKey);
     assertOperation(operation,profileId);
+    // Authenticate the inner domain packet too. An outer-valid operation
+    // carrying an undecryptable, tampered or foreign-profile inner packet
+    // must never be stored: it would poison every later profile read
+    // (allRecords/allPreferences fail closed on that row).
+    if(operation.action==="upsert"&&operation.entity==="record") {
+      const value=await decryptFamilyProfileValue(profileId,"records",operation.id,
+        operation.payload.data.__niumiFamilyEncryptedV1,profileKey);
+      if(!value||value.id!==operation.id||value.profileId!==profileId) {
+        throw new Error("El registro remoto no coincide con su identidad cifrada interna.");
+      }
+    }
+    if(operation.action==="upsert"&&operation.entity==="preference") {
+      await decryptFamilyProfileValue(profileId,"preferences",operation.id,
+        operation.payload.value.packet,profileKey);
+    }
     if(await physicalOperationId(profileId,operation.opId)!==row.opId) {
       throw new Error("La identidad de la operación no coincide con el sobre cifrado.");
     }
