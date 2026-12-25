@@ -66,7 +66,9 @@ export async function registerFamilyVaultRecipientDevice({
   } catch (error) {
     // Roll back only the key created by this invocation; never delete an
     // identity that predated this attempt or a successfully registered key.
-    await runtime.removeRecipientKeyIdentity({ recipientUid, keyId });
+    if (runtime.state === "ready" && runtime.sessionGeneration === generation) {
+      await runtime.removeRecipientKeyIdentity({ recipientUid, keyId });
+    }
     throw error;
   }
 }
