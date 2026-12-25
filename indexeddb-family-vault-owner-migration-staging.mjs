@@ -187,6 +187,11 @@ export function createIndexedDbFamilyVaultOwnerMigrationStagingAdapter(db){
         const manifestId="family-owner-migration:v1:"+ownerUid;
         const manifestRow=await requestResult(meta.get(manifestKey(manifestId)));
         const manifest=manifestRow?.value;
+        const leaseRow=await requestResult(meta.get(META_PREFIX+"lease:"+ownerUid));
+        const lease=leaseRow?.value;
+        if(!lease||lease.ownerUid!==ownerUid||lease.expiresAt<=Date.now()) {
+          throw new Error("putBatch requiere un lease vigente del propietario.");
+        }
         if(!manifest||manifest.status!=="staging"||manifest.ownerUid!==ownerUid||
            !Array.isArray(manifest.profileIds)) {
           throw new Error("No existe manifiesto staging autorizado para el propietario.");
