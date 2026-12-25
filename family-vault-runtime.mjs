@@ -1347,6 +1347,19 @@ export class FamilyVaultRuntime {
       throw new Error("El manifiesto de perfiles de la bóveda no es válido.");
     }
     const profileData=[];
+    // Never let the profile facade silently omit legacy rows whose ownership
+    // cannot be established. Unassigned data is a hard migration blocker.
+    const [rawRecords,rawPreferences,rawOutbox]=await Promise.all([
+      this.base.allRecords(),this.base.allPreferences(),this.base.allOutbox()
+    ]);
+    assertCurrent();
+    const knownProfiles=new Set(profileIds);
+    if(rawRecords.some(row=>!row||!knownProfiles.has(row.profileId))||
+       rawOutbox.some(row=>!row||!knownProfiles.has(row.profileId))||
+       rawPreferences.some(row=>typeof row?.key!=="string"||
+         (!row.key.startsWith("_")&&!knownProfiles.has(/^profile:([A-Za-z0-9_-]{1,128}):/.exec(row.key)?.[1])))) {
+      throw new Error("Hay datos heredados sin perfil atribuible; la migración se detiene sin omitirlos.");
+    }
     try {
       await this.keyring.unlockAllForAdministrator();
       assertCurrent();
