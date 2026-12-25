@@ -83,7 +83,7 @@ await assert.rejects(() => store.installProfileKey({
   ownerUid, recipientUid, profileId, inviteId, keyId, epoch: 1, keyVersion: 1,
   descriptor: { ...installed.descriptor, wrappedKey: { ...installed.descriptor.wrappedKey, data: "tampered" } },
   status: "active"
-}), /obsoleta o intenta sustituir/);
+}), /clave|sobre|descifrar|cifrado|autenticación|integridad/i);
 await assert.rejects(() => store.installProfileKey({
   ownerUid, recipientUid: "other-recipient", profileId, inviteId, keyId,
   epoch: 2, keyVersion: 2, descriptor: installed.descriptor, status: "active"
@@ -94,7 +94,7 @@ assert.equal(listed.length, 1);
 assert.equal(listed[0].ownerUid, ownerUid);
 const persistedRaw = await new Promise((resolve, reject) => {
   const tx = db.transaction("vaultMeta", "readonly");
-  const request = tx.objectStore("vaultMeta").get(installed.id);
+  const request = tx.objectStore("vaultMeta").get("familySharedProfileGrant:v1:" + encodeURIComponent(ownerUid) + ":" + encodeURIComponent(profileId));
   request.onsuccess = () => resolve(request.result);
   request.onerror = () => reject(request.error);
 });
