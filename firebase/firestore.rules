@@ -414,9 +414,10 @@ service cloud.firestore {
           && profileId.matches('^[A-Za-z0-9_-]{1,128}$')
           && epochId.matches('^[1-9][0-9]*$')
           && request.resource.data.keys().hasOnly([
-              'epoch', 'prevEpoch', 'manifestHash', 'prevManifestHash',
+              'version', 'epoch', 'prevEpoch', 'manifestHash', 'prevManifestHash',
               'keyVersion', 'createdAt'
             ])
+          && request.resource.data.version == 1
           && request.resource.data.epoch is int
           && request.resource.data.epoch == int(epochId)
           && request.resource.data.prevEpoch == request.resource.data.epoch - 1
