@@ -664,6 +664,15 @@ const stagedRestore=await persistFamilyVaultRestorePlan({
 assert.equal(stagedRestore.status,"verified-not-activated");
 assert.equal((await metaAdapter.readMeta("familyVaultActive")).status,"active");
 
+// Isolate this staging-tamper assertion from causal history created by earlier
+// fixtures. Restore the exact local state after the rejected activation.
+const savedLocalInbox=[...db.stores.get("profileVaultInbox").entries()];
+const savedLocalClocks=[...db.stores.get("profileVaultClocks").entries()];
+const metaStore=db.stores.get("vaultMeta");
+const savedLocalCursors=[...metaStore.entries()].filter(([id])=>
+  typeof id==="string"&&id.startsWith("familyVaultInboxCursor:"));
+for(const storeName of ["profileVaultInbox","profileVaultClocks"]) db.stores.get(storeName).clear();
+for(const [id] of savedLocalCursors) metaStore.delete(id);
 // A causal staging row added after verification must invalidate activation,
 // even if the metadata still claims the previously verified zero-row count.
 const causalTamperFixture={id:"clock:owner:late-stage",profileId:"owner",version:1,
@@ -678,6 +687,9 @@ await assert.rejects(
 assert.deepEqual([...db.stores.get("profileVaultRecords").entries()],activeRowsBeforeCausalStageTamper,
   "Causal staging changed after verification must never replace active records.");
 await restoreTarget.causalRepository.clear("clocks");
+for(const [id,row] of savedLocalInbox) db.stores.get("profileVaultInbox").set(id,row);
+for(const [id,row] of savedLocalClocks) db.stores.get("profileVaultClocks").set(id,row);
+for(const [id,row] of savedLocalCursors) metaStore.set(id,row);
 
 // Locking while restore authorization is awaiting storage must invalidate the
 // pending operation before it can authenticate or promote the staged backup.
