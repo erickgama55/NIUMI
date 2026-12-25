@@ -570,9 +570,15 @@ export class FamilyVaultRuntime {
   /** Local recipient identity only; this never publishes a public key or grants access. */
   async createRecipientKeyIdentity({recipientUid,keyId}={}) {
     if(this.state!=="ready") throw new Error("Desbloquea Family Vault antes de crear una identidad de destinatario.");
+    const generation=this.sessionGeneration;
+    const store=createIndexedDbFamilyRecipientKeyStore(this.db);
+    if(await store.get({recipientUid,keyId})) {
+      throw new Error("Esta identidad de dispositivo ya existe; no se reemplaza una clave que podría tener concesiones activas.");
+    }
+    if(this.state!=="ready"||this.sessionGeneration!==generation) throw new Error("La sesión cambió durante la creación de la identidad.");
     const keyPair=await createFamilyRecipientKeyPair();
-    if(this.state!=="ready") throw new Error("La sesión se bloqueó durante la creación de la identidad.");
-    return createIndexedDbFamilyRecipientKeyStore(this.db).save({recipientUid,keyId,keyPair});
+    if(this.state!=="ready"||this.sessionGeneration!==generation) throw new Error("La sesión se bloqueó durante la creación de la identidad.");
+    return store.save({recipientUid,keyId,keyPair});
   }
   async getRecipientKeyIdentity({recipientUid,keyId}={}) {
     if(this.state!=="ready") throw new Error("Desbloquea Family Vault para consultar una identidad local.");
