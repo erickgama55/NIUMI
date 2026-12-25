@@ -265,7 +265,7 @@ assert.equal(FAMILY_VAULT_SYNC_COORDINATOR.productionSyncActivated, false);
 const app = await readFile(new URL("../app.js", import.meta.url), "utf8");
 for (const forbidden of ["family-vault-inbox-apply",
   "family-vault-epoch-manifest", "applyFamilyVaultInbox", "syncFamilyVaultOnce",
-  "rotateVaultDataEncryptionKey", "rotateDataEncryptionKey"]) {
+  "rotateVaultDataEncryptionKey"]) {
   assert.ok(!app.includes(forbidden), `app.js must not wire ${forbidden} yet`);
 }
 assert.ok(app.includes("assertLegacyCloudSyncAllowed"),
@@ -275,6 +275,14 @@ assert.equal((app.split("new FamilyVaultRuntime({db,deviceId:deviceId()})").leng
 assert.ok(!app.includes("new FamilyVaultRuntime({db})"));
 assert.ok(app.includes("la clave de datos no cambia"),
   "Recovery rotation UI must keep stating the DEK does not change");
+assert.ok(app.includes("async function rotateFamilyVaultDataKey()"),
+  "Family DEK rotation must be exposed only through its dedicated guarded flow.");
+assert.ok(app.includes("vaultRuntime.activeProfileId!==\"owner\"||activeProfileId!==\"owner\""),
+  "Family DEK rotation must require the unlocked owner profile.");
+assert.ok(app.includes("rotateDataEncryptionKey({newFamilyVaultKey:created.key,newVaultDescriptor:created.vault})"),
+  "The guarded UI must call the tested atomic family DEK rotation runtime.");
+assert.ok(app.includes("id=\"vaultRotateDataKey\""),
+  "Family DEK rotation must be discoverable in privacy settings.");
 assert.ok(app.includes("copias anteriores de migración o restauración no se borran"),
   "Profile deletion UI must declare backup/staging copies survive");
 const purgeStart = app.indexOf("async function purgePlaintextVaultCopies()");
