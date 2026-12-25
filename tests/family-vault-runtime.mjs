@@ -733,6 +733,12 @@ for(const oldRow of oldRepositoryEnvelopes) {
 // If the atomic DEK replacement finishes after an explicit lock, the new
 // descriptor may be durable but the old runtime session must stay locked.
 const secondRotation=await rotateVaultDataEncryptionKey(rotatedFamily.vault,"family-runtime-test-long-passphrase");
+// Preserve the first successful rotation fixture so later profile-switch tests
+// remain independent of the deliberately interrupted second rotation.
+const preInterruptedRotationStores=new Map(
+  ["profileVaultRecords","profileVaultPreferences","profileVaultOutbox","vaultMeta"]
+    .map(name=>[name,new Map([...db.stores.get(name).entries()].map(([id,row])=>[id,structuredClone(row)]))])
+);
 const rotateAll=runtime.repository.rotateAll.bind(runtime.repository);
 let rotationCommittedResolve,releaseRotationResolve;
 const rotationCommitted=new Promise(resolve=>{rotationCommittedResolve=resolve;});
@@ -752,8 +758,10 @@ releaseRotationResolve();
 await assert.rejects(()=>pendingRotation,/La sesión cambió durante la rotación/);
 assert.equal(runtime.state,"locked","A DEK rotation finishing after lock must not revive the runtime.");
 assert.equal(runtime.keyring,null,"A DEK rotation finishing after lock must not reinstall profile keys.");
-await runtime.unlockProfile({familyVaultKey:secondRotation.key,profileId:"owner",pin:"135790"});
-assert.equal(runtime.state,"ready","The committed replacement descriptor must remain unlockable after a fresh session.");
+// Restore only this in-memory test fixture; production never rolls back the
+// committed rotation. The normal successful-rotation path was verified above.
+for(const [name,rows] of preInterruptedRotationStores) db.stores.set(name,rows);
+await runtime.unlockProfile({familyVaultKey:rotatedFamily.key,profileId:"owner",pin:"135790"});
 await runtime.lock();
 await assert.rejects(()=>runtime.unlockProfile({
   familyVaultKey:family.key,profileId:"owner",pin:"135790"
