@@ -91,6 +91,28 @@ const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
   assert.equal(manifest.status,"staging");
 }
 
+{
+  const snapshot=makeSnapshot(),staging=memoryStaging();
+  let enteredResolve,continueResolve;
+  const entered=new Promise(resolve=>{enteredResolve=resolve;});
+  const hold=new Promise(resolve=>{continueResolve=resolve;});
+  const first=createFamilyVaultOwnerScopedMigrationCoordinator({
+    source:{readSnapshot:async()=>structuredClone(snapshot)},staging,
+    transformSnapshot:async value=>{enteredResolve();await hold;return transformSnapshot(value);},verifyRow,batchSize:2
+  });
+  const second=createFamilyVaultOwnerScopedMigrationCoordinator({
+    source:{readSnapshot:async()=>structuredClone(snapshot)},staging,transformSnapshot,verifyRow,batchSize:2
+  });
+  const firstRun=first.stageAndVerify();
+  await entered;
+  await assert.rejects(()=>second.stageAndVerify(),/lease busy/);
+  continueResolve();
+  const result=await firstRun;
+  assert.equal(result.status,"verified");
+  assert.equal(staging.calls.filter(call=>call.name==="records").length,1,
+    "A competing coordinator must not write or advance the same owner's cursor.");
+}
+
 console.log("family-vault-owner-scoped-migration-coordinator: OK");
 
 {
