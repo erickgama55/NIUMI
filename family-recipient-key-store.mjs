@@ -47,8 +47,15 @@ export function createIndexedDbFamilyRecipientKeyStore(db) {
       const id=rowId(recipientUid,keyId),tx=db.transaction(STORE,"readwrite");
       const done=transactionDone(tx),objectStore=tx.objectStore(STORE);
       const existing=await requestResult(objectStore.get(id));
-      if(existing&&(existing.recipientUid!==recipientUid||existing.keyId!==keyId)) {
-        try{tx.abort();}catch{} throw new Error("La identidad local de la clave no coincide.");
+      if(existing) {
+        try{tx.abort();}catch{}
+        if(existing.kind==="family-recipient-key"&&existing.version===VERSION&&
+            existing.recipientUid===recipientUid&&existing.keyId===keyId&&
+            existing.publicKey?.kty===keyPair.publicKey.kty&&existing.publicKey?.crv===keyPair.publicKey.crv&&
+            existing.publicKey?.x===keyPair.publicKey.x&&existing.publicKey?.y===keyPair.publicKey.y) {
+          return publicResult(existing);
+        }
+        throw new Error("Esta identidad de dispositivo ya existe; no se reemplaza una clave que podría tener concesiones activas.");
       }
       objectStore.put({id,kind:"family-recipient-key",version:VERSION,recipientUid,keyId,
         algorithm:"ECDH-P256",privateKey:keyPair.privateKey,
