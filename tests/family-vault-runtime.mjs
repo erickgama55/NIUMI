@@ -173,6 +173,45 @@ assert.deepEqual([...db.stores.get("profileVaultClocks").entries()],causalStores
   "Causal snapshot must not write clock rows.");
 assert.deepEqual([...db.stores.get("vaultMeta").entries()],causalStoresBeforeSnapshot.meta,
   "Causal snapshot must not write metadata.");
+
+// Non-empty causal history must round-trip without decrypting or rewriting
+// opaque inbox packets, terminal statuses, vector clocks or conflict frontiers.
+const snapshotOpId="outbox:"+ "a".repeat(64);
+const snapshotPacket={cipher:"AES-256-GCM",version:1,nonce:"opaque",data:"opaque-ciphertext"};
+const snapshotInboxId="owner::"+snapshotOpId;
+db.stores.get("profileVaultInbox").set(snapshotInboxId,{
+  id:snapshotInboxId,profileId:"owner",opId:snapshotOpId,kind:"family-outbox-v1",
+  familyEncrypted:true,packet:snapshotPacket,status:"conflict",createdAt:"2026-12-24T12:00:00.000Z"
+});
+const snapshotClockId=await familyVaultClockKey("owner","record:snapshot-probe");
+const snapshotFrontier=[{opId:"mutation:snapshot-probe",entity:"record",action:"upsert",
+  clock:{"device-owner-0001":2,"device-peer-0001":1},appliedAt:"2026-12-24T12:00:00.000Z"}];
+db.stores.get("profileVaultClocks").set(snapshotClockId,{
+  id:snapshotClockId,profileId:"owner",clock:{"device-owner-0001":2,"device-peer-0001":1},
+  lastApplied:snapshotFrontier[0],frontier:snapshotFrontier,version:1
+});
+const populatedSnapshot=await runtime.exportCausalStateSnapshot();
+assert.deepEqual(populatedSnapshot.inbox[0],{
+  profileId:"owner",opId:snapshotOpId,kind:"family-outbox-v1",familyEncrypted:true,
+  packet:snapshotPacket,status:"conflict",createdAt:"2026-12-24T12:00:00.000Z"
+});
+assert.deepEqual(populatedSnapshot.clocks[0].frontier,snapshotFrontier);
+assert.deepEqual(populatedSnapshot.clocks[0].clock,{"device-owner-0001":2,"device-peer-0001":1});
+assert.deepEqual(populatedSnapshot.cursors,[{profileId:"owner",value:"owner-cursor"}]);
+assert.deepEqual(db.stores.get("profileVaultInbox").get(snapshotInboxId).packet,snapshotPacket,
+  "Snapshot must preserve the opaque encrypted packet unchanged.");
+assert.equal(db.stores.get("profileVaultInbox").get(snapshotInboxId).status,"conflict",
+  "Snapshot must preserve terminal inbox states.");
+assert.deepEqual(db.stores.get("profileVaultClocks").get(snapshotClockId).frontier,snapshotFrontier,
+  "Snapshot must not mutate causal frontiers.");
+db.stores.get("profileVaultInbox").delete(snapshotInboxId);
+db.stores.get("profileVaultClocks").delete(snapshotClockId);
+db.stores.get("profileVaultInbox").set("unknown::"+snapshotOpId,{
+  id:"unknown::"+snapshotOpId,profileId:"unknown",opId:snapshotOpId,kind:"family-outbox-v1",
+  familyEncrypted:true,packet:snapshotPacket,status:"pending"
+});
+await assert.rejects(()=>runtime.exportCausalStateSnapshot(),/perfil desconocido/);
+db.stores.get("profileVaultInbox").delete("unknown::"+snapshotOpId);
 await assert.rejects(()=>inboxAdapter.listInbox("paty"),/otro perfil/);
 await runtime.getStorage().saveRecord({id:"inbox-auth-runtime-record",profileId:"owner",kind:"nutrition",data:{value:42}});
 await runtime.getStorage().saveRecord({id:"inbox-auth-runtime-record",profileId:"owner",kind:"nutrition",data:{value:43}});
