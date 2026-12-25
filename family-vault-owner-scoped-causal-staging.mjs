@@ -52,8 +52,9 @@ export async function prepareFamilyOwnerScopedCausalRows({ownerUid,snapshot,prof
     if(!row||!profiles.has(row.profileId)||typeof row.id!=="string"||!CLOCK.test(row.id)||row.version!==1)
       throw new Error("Reloj causal inválido o de otro perfil.");
     if(row.clock!==undefined)assertClock(row.clock);
+    if(row.frontier!==undefined&&!Array.isArray(row.frontier))throw new Error("Frontera causal inválida.");
     const frontier=row.frontier?.length?row.frontier:(row.lastApplied?[row.lastApplied]:[]);
-    if(!Array.isArray(frontier)||frontier.length>256)throw new Error("Frontera causal inválida.");
+    if(frontier.length>256)throw new Error("Frontera causal inválida.");
     for(const entry of frontier)assertFrontierEntry(entry);
     if(row.lastApplied!==undefined)assertFrontierEntry(row.lastApplied);
     const id=familySharedProfilePhysicalKey(ownerUid,row.profileId,"clocks",row.id);
