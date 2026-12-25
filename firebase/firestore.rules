@@ -21,7 +21,7 @@ service cloud.firestore {
     function activeVaultGrant(ownerUid, profileId, recipientUid) {
       let grantPath = /databases/$(database)/documents/users/$(ownerUid)/familyVaultProfiles/$(profileId)/recipientGrants/$(recipientUid);
       let anchorPath = /databases/$(database)/documents/users/$(ownerUid)/familyVaultProfiles/$(profileId)/epochAnchor/current;
-      let manifestPath = /databases/$(database)/documents/users/$(ownerUid)/familyVaultProfiles/$(profileId)/epochManifests/$(string(get(anchorPath)).data.epoch);
+      let manifestPath = /databases/$(database)/documents/users/$(ownerUid)/familyVaultProfiles/$(profileId)/epochManifests/$(string(get(anchorPath).data.epoch));
       return signedIn()
         && request.auth.uid == recipientUid
         && activeGroupMember('niumioax-main', recipientUid)
