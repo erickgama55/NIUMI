@@ -42,6 +42,12 @@ export function createFamilyVaultRuntimeOwnerScopedMigrationSource({
           });
         }
       });
+    },
+    async verifyRows(dataset,rows,ownerUid) {
+      if(ownerUid!==authenticatedUid) throw new Error("El readback pertenece a otro UID propietario.");
+      return runtime.verifyOwnerScopedMigrationRows({
+        authenticatedUid,masterPin,assertAuthenticatedContext,dataset,rows
+      });
     }
   });
 }
