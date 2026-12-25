@@ -598,6 +598,34 @@ const stagedRestore=await persistFamilyVaultRestorePlan({
 });
 assert.equal(stagedRestore.status,"verified-not-activated");
 assert.equal((await metaAdapter.readMeta("familyVaultActive")).status,"active");
+
+// Locking while restore authorization is awaiting storage must invalidate the
+// pending operation before it can authenticate or promote the staged backup.
+const restoreReadBase=runtime.base;
+let releaseRestoreRead;
+let markRestoreReadEntered;
+const restoreReadGate=new Promise(resolve=>{releaseRestoreRead=resolve;});
+const restoreReadEntered=new Promise(resolve=>{markRestoreReadEntered=resolve;});
+const originalRestoreGetPreference=restoreReadBase.getPreference.bind(restoreReadBase);
+restoreReadBase.getPreference=async key=>{
+  if(key==="_familyAccessState") {
+    markRestoreReadEntered();
+    await restoreReadGate;
+    return backupState;
+  }
+  return originalRestoreGetPreference(key);
+};
+const pendingRestoreAfterLock=runtime.activateRestore({
+  familyVaultKey:family.key,authorizationPin:"135790",masterPin:"135790",profileId:"owner",pin:"135790"
+});
+await restoreReadEntered;
+await runtime.lock();
+releaseRestoreRead();
+await assert.rejects(()=>pendingRestoreAfterLock,/La sesión cambió durante la restauración/);
+assert.equal(runtime.state,"locked","A restore already waiting on storage must not revive a locked runtime.");
+restoreReadBase.getPreference=originalRestoreGetPreference;
+await runtime.unlockProfile({familyVaultKey:family.key,profileId:"owner",pin:"135790"});
+
 await assert.rejects(
   ()=>runtime.activateRestore({familyVaultKey:family.key,authorizationPin:"135790",masterPin:"000000",profileId:"owner",pin:"000000"}),
   /PIN maestro incorrecto/
