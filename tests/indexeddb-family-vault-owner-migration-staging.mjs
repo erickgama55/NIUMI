@@ -54,6 +54,18 @@ try{
     if(!foreignRead)throw new Error("Unscoped readback was accepted.");
     const restored=await adapter.readManifest(manifest.id);
     if(restored.sourceFingerprint!==manifest.sourceFingerprint)throw new Error("Durable manifest readback failed.");
+    const secondManifest={...manifest,id:"family-owner-migration:v1:other-uid",ownerUid:"other-uid",
+      profileIds:["owner"],sourceFingerprint:"e".repeat(64)};
+    await adapter.writeManifest(secondManifest);
+    const secondRow={id:"other-uid::owner::record::abc",ownerUid:"other-uid",profileId:"owner",
+      encrypted:true,familyEncrypted:true,envelope:{version:1,ciphertext:"other-owner-opaque"}};
+    await adapter.putBatch("records",[secondRow]);
+    const firstOwnerRows=await adapter.readRows("records","owner-uid");
+    const secondOwnerRows=await adapter.readRows("records","other-uid");
+    if(firstOwnerRows.length!==1||firstOwnerRows[0].ownerUid!=="owner-uid"||
+       secondOwnerRows.length!==1||secondOwnerRows[0].ownerUid!=="other-uid") {
+      throw new Error("Two-owner staging isolation failed.");
+    }
     const tx=db.transaction("records","readwrite"),legacy=tx.objectStore("records");
     legacy.put({id:"legacy-untouched",plain:"preserved"});
     await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});
@@ -63,7 +75,7 @@ try{
     if(legacyRows.length!==1||legacyRows[0].id!=="legacy-untouched")throw new Error("Legacy source was modified.");
     db.close();
     await new Promise((resolve,reject)=>{const del=indexedDB.deleteDatabase(dbName);del.onsuccess=resolve;del.onerror=()=>reject(del.error);del.onblocked=()=>reject(new Error("Cleanup blocked"));});
-    return "Owner migration IndexedDB staging: idempotence, conflict rejection, manifest durability, source isolation PASS";
+    return "Owner migration IndexedDB staging: idempotence, conflict rejection, manifest durability, two-owner isolation, source isolation PASS";
   });
   assert.match(result,/PASS$/);console.log(result);
 }finally{
