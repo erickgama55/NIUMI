@@ -41,7 +41,7 @@ function assertPlan(plan) {
   if (!plan.causalState || plan.causalState.version !== 1 ||
       !Array.isArray(plan.causalState.inbox) || !Array.isArray(plan.causalState.clocks) ||
       !Array.isArray(plan.causalState.cursors)) throw new Error("El plan no contiene estado causal V2 válido.");
-  for (const kind of Object.keys(STORES)) if (!Array.isArray(plan[kind])) {
+  for (const kind of ["records", "preferences", "outbox"]) if (!Array.isArray(plan[kind])) {
     throw new Error(`Falta el conjunto de ${kind}.`);
   }
   if (plan.records.length !== plan.counts.records ||
