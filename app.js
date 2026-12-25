@@ -2412,12 +2412,13 @@ async function exportFamilyEncryptedBackup(){
   const keyring=vaultRuntime.keyring;
   try{
     await keyring.unlockAllForAdministrator();
-    const [records,allPreferences,outbox]=await Promise.all([
-      vaultRuntime.base.allRecords(),vaultRuntime.base.allPreferences(),vaultRuntime.base.allOutbox()
+    const [records,allPreferences,outbox,causalState]=await Promise.all([
+      vaultRuntime.base.allRecords(),vaultRuntime.base.allPreferences(),vaultRuntime.base.allOutbox(),
+      vaultRuntime.exportCausalStateSnapshot()
     ]);
     const preferences=allPreferences.filter(item=>typeof item.key==="string"&&!item.key.startsWith("_")&&item.key!=="pendingDeletes");
     const envelope=await createFamilyVaultBackupEnvelope({
-      familyAccessState:admin.state,records,preferences,outbox,familyVaultKey:vaultSessionKey,
+      familyAccessState:admin.state,records,preferences,outbox,causalState,familyVaultKey:vaultSessionKey,
       keyResolver:id=>keyring.getKey(id),passphrase:pass
     });
     await download("niumi-respaldo-familiar-cifrado.json",JSON.stringify(envelope,null,2),"application/json");
