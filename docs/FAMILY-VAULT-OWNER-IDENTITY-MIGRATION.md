@@ -131,3 +131,4 @@ Until then:
 - Keep owner-scoped crypto/physical-key helpers isolated from live routing.
 - Keep FAMILY_VAULT_SYNC_ENABLED=false.
 - Do not deploy Firestore rules or change production.
+\n\n- `family-vault-owner-scoped-staging.mjs` now transforms a validated, already-decrypted per-profile snapshot into owner-bound encrypted rows for records, preferences and outbox, with deterministic physical IDs, duplicate rejection, profile checks and round-trip tests. It is a pure staging transformer: it does not write IndexedDB, does not activate live routing, and does not include inbox/cursors/clocks/tombstones. It is a building block, not completion of the coordinated migration.\n
