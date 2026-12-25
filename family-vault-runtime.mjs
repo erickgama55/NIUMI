@@ -1515,22 +1515,23 @@ export class FamilyVaultRuntime {
       const seen=new Set();
       for(const row of rows) {
         assertCurrent();
+        const logicalId=row?.logicalId??row?.key??row?.opId;
         if(!row||row.ownerUid!==authenticatedUid||typeof row.profileId!=="string"||
-           typeof row.logicalId!=="string"||typeof row.id!=="string"||seen.has(row.id)||
+           typeof logicalId!=="string"||!logicalId||typeof row.id!=="string"||seen.has(row.id)||
            row.encrypted!==true||row.familyEncrypted!==true||!row.envelope) throw new Error("Fila staging inválida o de otro propietario.");
         seen.add(row.id);
         const keyProfile=dataset==="tombstones"?"owner":row.profileId;
         const key=this.keyring.getKey(keyProfile);
         if(!key) throw new Error("No se pudo desbloquear la clave del perfil para verificar staging.");
-        const value=await decryptFamilySharedProfileValue(authenticatedUid,keyProfile,dataset,row.logicalId,row.envelope,key);
+        const value=await decryptFamilySharedProfileValue(authenticatedUid,keyProfile,dataset,logicalId,row.envelope,key);
         assertCurrent();
-        if(dataset==="records"&&value?.id!==row.logicalId) throw new Error("Identidad lógica de registro no coincide.");
-        if(dataset==="preferences"&&row.key!==row.logicalId) throw new Error("Identidad lógica de preferencia no coincide.");
-        if(dataset==="outbox"&&value?.opId!==row.logicalId) throw new Error("Identidad lógica de outbox no coincide.");
-        if(dataset==="inbox"&&value?.opId!==row.logicalId) throw new Error("Identidad lógica de inbox no coincide.");
-        if(dataset==="clocks"&&value?.id!==row.logicalId) throw new Error("Identidad lógica de reloj no coincide.");
+        if(dataset==="records"&&value?.id!==logicalId) throw new Error("Identidad lógica de registro no coincide.");
+        if(dataset==="preferences"&&row.key!==logicalId) throw new Error("Identidad lógica de preferencia no coincide.");
+        if(dataset==="outbox"&&value?.opId!==logicalId) throw new Error("Identidad lógica de outbox no coincide.");
+        if(dataset==="inbox"&&value?.opId!==logicalId) throw new Error("Identidad lógica de inbox no coincide.");
+        if(dataset==="clocks"&&value?.id!==logicalId) throw new Error("Identidad lógica de reloj no coincide.");
         if(dataset==="cursors"&&value?.profileId!==row.profileId) throw new Error("Identidad lógica de cursor no coincide.");
-        if(dataset==="tombstones"&&(value?.profileId!==row.logicalId.replace(/^familyVaultProfileTombstone:/,""))) throw new Error("Identidad lógica de tombstone no coincide.");
+        if(dataset==="tombstones"&&(value?.profileId!==logicalId.replace(/^familyVaultProfileTombstone:/,""))) throw new Error("Identidad lógica de tombstone no coincide.");
       }
       return rows.length;
     } finally {
