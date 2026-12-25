@@ -1406,7 +1406,7 @@ export class FamilyVaultRuntime {
    * match the immutable encrypted owner binding. No rows or routing markers
    * are changed by this export.
    */
-  async exportOwnerScopedMigrationSnapshot({authenticatedUid,masterPin,assertAuthenticatedContext}={}) {
+  async exportOwnerScopedMigrationSnapshot({authenticatedUid,masterPin,assertAuthenticatedContext,transformSnapshot}={}) {
     if(this.state!=="ready"||this.activeProfileId!=="owner"||!this.keyring||!this.base) {
       throw new Error("La migración requiere el perfil propietario desbloqueado.");
     }
@@ -1463,11 +1463,19 @@ export class FamilyVaultRuntime {
       if(stable(causal.profileIds)!==stable(profileIds)) {
         throw new Error("Los perfiles del snapshot de datos y del estado causal no coinciden.");
       }
-      return Object.freeze({
+      const snapshot=Object.freeze({
         format:"NIUMI-FAMILY-OWNER-MIGRATION-SNAPSHOT",version:1,
         ownerUid:authenticatedUid,profileIds:Object.freeze(profileIds),
         profiles:Object.freeze(profiles),causal
       });
+      if(transformSnapshot!==undefined) {
+        if(typeof transformSnapshot!=="function") throw new TypeError("El transformador de migración debe ser una función.");
+        const datasets=await transformSnapshot(snapshot,id=>this.keyring.getKey(id));
+        assertCurrent();
+        return Object.freeze({format:snapshot.format,version:snapshot.version,
+          ownerUid:snapshot.ownerUid,profileIds:snapshot.profileIds,datasets});
+      }
+      return snapshot;
     } finally {
       if(this.state==="ready"&&this.activeProfileId==="owner"&&this.sessionGeneration===generation) {
         await this.keyring.unlockProfile("owner");
