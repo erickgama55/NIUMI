@@ -13,7 +13,7 @@ export function createFamilyVaultOwnerBinding(uid, claimedAt = new Date().toISOS
     throw new Error("UID autenticado del propietario inválido.");
   }
   if (typeof claimedAt !== "string" || !ISO_TIMESTAMP.test(claimedAt) ||
-      !Number.isFinite(Date.parse(claimedAt))) {
+      !Number.isFinite(Date.parse(claimedAt)) || new Date(claimedAt).toISOString() !== claimedAt) {
     throw new Error("Fecha de claim del propietario inválida.");
   }
   return Object.freeze({
@@ -28,7 +28,7 @@ export function assertFamilyVaultOwnerBinding(binding, authenticatedUid) {
   if (!binding || typeof binding !== "object" || Array.isArray(binding) ||
       binding.version !== 1 || typeof binding.uid !== "string" ||
       !OWNER_UID.test(binding.uid) || typeof binding.claimedAt !== "string" ||
-      !ISO_TIMESTAMP.test(binding.claimedAt) || !Number.isFinite(Date.parse(binding.claimedAt)) ||
+      !ISO_TIMESTAMP.test(binding.claimedAt) || !Number.isFinite(Date.parse(binding.claimedAt)) || new Date(binding.claimedAt).toISOString() !== binding.claimedAt ||
       binding.method !== "authenticated-owner-claim") {
     throw new Error("El vínculo cifrado de identidad del propietario está dañado o no es compatible.");
   }
