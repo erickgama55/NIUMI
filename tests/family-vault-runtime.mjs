@@ -145,6 +145,20 @@ assert.deepEqual(runtime.listProfiles().map(profile=>profile.id),["owner",state.
 const added=await runtime.addProfile({name:"Monse",pin:"112233",masterPin:"135790"});
 assert.equal(added.name,"Monse");
 assert.equal(runtime.listProfiles().length,3);
+// Recipient key lifecycle is exposed by the runtime but remains local-only:
+// no Firebase publication or profile grant is created by these methods.
+const recipientIdentity=await runtime.createRecipientKeyIdentity({
+  recipientUid:"firebase-recipient-uid",keyId:"device-key-0001"
+});
+assert.equal(recipientIdentity.recipientUid,"firebase-recipient-uid");
+assert.equal("privateKey" in recipientIdentity,false);
+const restoredRecipientIdentity=await runtime.getRecipientKeyIdentity({
+  recipientUid:"firebase-recipient-uid",keyId:"device-key-0001"
+});
+assert.equal(restoredRecipientIdentity.privateKey.extractable,false);
+assert.deepEqual(await runtime.listRecipientKeyIdentities("firebase-recipient-uid"),[recipientIdentity]);
+await runtime.removeRecipientKeyIdentity({recipientUid:"firebase-recipient-uid",keyId:"device-key-0001"});
+assert.equal(await runtime.getRecipientKeyIdentity({recipientUid:"firebase-recipient-uid",keyId:"device-key-0001"}),null);
 assert.deepEqual((await metaAdapter.readMeta("familyVaultActive")).profileIds,["owner",state.profiles[0].id,added.id].sort());
 await assert.rejects(()=>runtime.unlockProfile({familyVaultKey:family.key,profileId:added.id,pin:"000000"}),/PIN incorrecto/);
 const newMember=await runtime.unlockProfile({familyVaultKey:family.key,profileId:added.id,pin:"112233"});
