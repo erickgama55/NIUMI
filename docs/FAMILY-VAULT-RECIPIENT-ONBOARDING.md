@@ -85,6 +85,22 @@ Use three distinct authenticated contexts: owner, invited recipient A, and unrel
 No new Firestore grant rules are active. No public key is registered or shared. No second account can open a profile through this helper alone. FAMILY_VAULT_SYNC_ENABLED=false remains mandatory. No production rules deployment, merge, billing activation or network sync is part of this work.
 
 
+### Owner identity and live-routing migration gate
+
+The owner-scoped helper is not sufficient to activate shared storage. The runtime currently unlocks a local profile by `profileId` (including the literal `owner`) and does not carry an authenticated Firebase owner UID into `ProfileEncryptedStorage`. These values are different identities and must never be treated as interchangeable.
+
+Before any live owner-scoped routing is implemented:
+
+1. Bind the vault to one canonical owner UID only during an explicit, authenticated owner-account claim. The claim must verify the signed-in Firebase UID and persist the binding inside the encrypted family access state; a mutable local preference such as `_accountUid`, a profile label, or the literal `owner` is not an authority.
+2. On every online session, compare the authenticated Firebase UID with the encrypted vault binding before allowing shared-profile transport or writes. A mismatch must fail closed without rewriting or migrating data.
+3. Offline unlock may read the already-authenticated owner binding from the decrypted vault state, but must not enroll, replace, or infer an owner UID while offline.
+4. Pass the canonical owner UID explicitly through the runtime and storage facade. Use it in authenticated record context and deterministic physical keys for records, preferences, and outbox. Do not silently fall back to profile-only keys.
+5. Migrate records, preferences, outbox, causal clocks/frontiers, inbox/cursors, tombstones, Fito diary records, and backup/restore formats as one restartable migration. Stage and authenticate every row first; preserve the legacy namespace; commit the new routing marker only after all counts, identities, and decryptions verify.
+6. Test two different Firebase UIDs with identical profile and logical record IDs, owner mismatch on reconnect, offline unlock, interrupted/restarted migration, backup export/import, and concurrent local/remote causal branches.
+
+Until these gates pass, the current profile-only storage facade and legacy physical keys must remain unchanged, the owner-scoped helpers remain unused by live routing, and production sync remains disabled.
+
+
 ### Owner-scoped shared-data cryptographic namespace (newly tested)
 
 - `family-vault-shared-profile-namespace.mjs` adds a cryptographic boundary for shared records, preferences and outbox payloads. It binds owner UID, profile ID, physical store and logical record ID into the authenticated envelope context. Fito diary entries are records with `kind: "fitoDiario"`; they use the `records` namespace and are not a separate physical store.
