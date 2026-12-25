@@ -36,6 +36,6 @@ export const FAMILY_SHARED_PROFILE_PHYSICAL_KEYS = Object.freeze({
   ownerScoped: true,
   deterministic: true,
   liveIndexedDbRoutingActivated: false,
-  physicalStores: Object.freeze(["records", "preferences", "outbox", "inbox", "clocks", "cursors"]),
+  physicalStores: Object.freeze(["records", "preferences", "outbox", "inbox", "clocks", "cursors", "tombstones"]),
   fitoStorage: "records"
 });
