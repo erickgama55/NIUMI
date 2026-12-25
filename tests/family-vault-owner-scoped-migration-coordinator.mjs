@@ -16,7 +16,7 @@ const transformSnapshot = snapshot => Object.fromEntries(
 const verifyRow = async (_name,row,ownerUid) => row.encrypted===true&&row.ownerUid===ownerUid;
 function memoryStaging({failOnce=false}={}) {
   const manifests=new Map(),datasets=new Map(),calls=[];
-  let shouldFail=failOnce;
+  let shouldFail=failOnce,successfulBatches=0;
   return {
     calls,
     async readManifest(id){return manifests.get(id)||null;},
@@ -24,14 +24,14 @@ function memoryStaging({failOnce=false}={}) {
     async readRows(name){return structuredClone(datasets.get(name)||[]);},
     async putBatch(name,rows){
       calls.push({name,count:rows.length});
-      if(shouldFail){shouldFail=false;throw new Error("simulated interruption");}
+      if(shouldFail&&successfulBatches===1){shouldFail=false;throw new Error("simulated interruption");}
       const current=datasets.get(name)||[],byId=new Map(current.map(row=>[row.id,row]));
       for(const row of rows){
         const previous=byId.get(row.id);
         if(previous&&!same(previous,row))throw new Error("conflicting duplicate target row");
         byId.set(row.id,structuredClone(row));
       }
-      datasets.set(name,[...byId.values()]);
+      datasets.set(name,[...byId.values()]);successfulBatches++;
     }
   };
 }
