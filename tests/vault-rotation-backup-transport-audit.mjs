@@ -320,6 +320,32 @@ assert.equal(remoteDocs.size, 1);
 assert.ok(!JSON.stringify([...remoteDocs.values()]).includes("secreto-owner-audit"));
 assert.equal(runtime.db.stores.get("profileVaultInbox").size, 1, "downloaded packet lands in the inbox, unapplied");
 
+// If the active session changes while an immutable remote upload is in flight,
+// the remote operation may safely exist, but the old session must not
+// acknowledge/remove its local outbox row.
+const switchRow = structuredClone(outboxRow);
+pending.push(switchRow);
+const switchingRuntime = {
+  state: "ready", activeProfileId: "owner", sessionGeneration: 7,
+  base, db: fakeIndexedDb()
+};
+const switchingSdk = {
+  ...sdk,
+  async runTransaction(db, callback) {
+    const result = await sdk.runTransaction(db, callback);
+    switchingRuntime.sessionGeneration++;
+    switchingRuntime.activeProfileId = "another-profile";
+    return result;
+  }
+};
+const switchingCoordinator = createFamilyVaultSyncCoordinator({
+  enabled: true, runtime: switchingRuntime, firestoreDb: {}, uid: "uid-audit", sdk: switchingSdk
+});
+await assert.rejects(() => switchingCoordinator.syncOnce(),
+  /sesión o el perfil activo cambió durante la sincronización/);
+assert.ok(pending.some(row => row.opId === switchRow.opId),
+  "A profile switch during upload must leave the local outbox row available for idempotent retry.");
+
 // A plaintext outbox row is never transported: the local adapter filters it
 // out and the remote store gains no document.
 pending.push({
