@@ -20,6 +20,7 @@ class FakeDB {
     for(const name of ["profileVaultRecords","profileVaultPreferences","profileVaultOutbox","profileVaultInbox","profileVaultClocks","familyRestoreVaultRecords","familyRestoreVaultPreferences","familyRestoreVaultOutbox","familyRestoreVaultInbox","familyRestoreVaultClocks","familyRestoreVaultCursors","vaultMeta"]) this.stores.set(name,new Map());
     this.objectStoreNames={contains:name=>this.stores.has(name)};
     this.failNextPutStore=null;
+    this.failNextTransactionStores=null;
   }
   transaction(names,mode) {
     const list=Array.isArray(names)?names:[names];
@@ -34,6 +35,13 @@ class FakeDB {
         scheduled=true;
         queueMicrotask(()=>{
           if(pending===0&&!settled&&!aborted) {
+            if(mode==="readwrite"&&this.failNextTransactionStores&&
+               this.failNextTransactionStores.every(name=>list.includes(name))) {
+              this.failNextTransactionStores=null;
+              tx.error=new Error("Injected IndexedDB transaction failure");
+              aborted=true;settled=true;tx.onabort?.();
+              return;
+            }
             for(const name of list)this.stores.set(name,working.get(name));
             settled=true;tx.oncomplete?.();
           } else scheduled=false;
@@ -812,11 +820,11 @@ const promotionStoreNames=["profileVaultRecords","profileVaultPreferences","prof
   "profileVaultInbox","profileVaultClocks","vaultMeta"];
 const promotionSnapshot=new Map(promotionStoreNames.map(name=>
   [name,structuredClone([...db.stores.get(name).entries()])]));
-db.failNextPutStore="profileVaultInbox";
+db.failNextTransactionStores=["profileVaultRecords","profileVaultInbox","profileVaultClocks","familyRestoreVaultInbox"];
 await assert.rejects(
   ()=>runtime.activateRestore({familyVaultKey:family.key,authorizationPin:"135790",masterPin:"135790",
     profileId:"owner",pin:"135790"}),
-  /Injected IndexedDB write failure|Transaction aborted/
+  /Injected IndexedDB transaction failure|Transaction aborted/
 );
 for(const name of promotionStoreNames) {
   assert.deepEqual([...db.stores.get(name).entries()],promotionSnapshot.get(name),
