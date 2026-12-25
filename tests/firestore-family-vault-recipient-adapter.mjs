@@ -23,19 +23,19 @@ const ownerUid = "family-owner-uid";
 const recipientUid = "family-recipient-uid";
 const profileId = "owner";
 const keyId = "recipient-device-0001";
-const publicKey = { kty: "EC", crv: "P-256", x: "public-x", y: "public-y" };
+const publicKey = { kty: "EC", crv: "P-256", x: "A".repeat(43), y: "B".repeat(43) };
 const envelope = {
   application: "NIUMI-FAMILY-PROFILE-KEY", version: 1,
   algorithm: "ECDH-P256/HKDF-SHA256/AES-256-GCM",
   context: { version: 1, ownerUid, recipientUid, profileId, epoch: 4, keyVersion: 2 },
-  ephemeralPublicKey: { kty: "EC", crv: "P-256", x: "ephemeral-x", y: "ephemeral-y" },
-  salt: "salt", iv: "iv", ciphertext: "ciphertext"
+  ephemeralPublicKey: { kty: "EC", crv: "P-256", x: "C".repeat(43), y: "D".repeat(43) },
+  salt: "A".repeat(43) + "=", iv: "A".repeat(16), ciphertext: "A".repeat(64)
 };
 const recipient = createFirestoreFamilyVaultRecipientAdapter({ db, authenticatedUid: recipientUid, sdk });
 const owner = createFirestoreFamilyVaultRecipientAdapter({ db, authenticatedUid: ownerUid, sdk });
 
 await recipient.registerPublicKey({ keyId, publicKey });
-assert.equal((await owner.getPublicKey({ recipientUid, keyId })).publicKey.x, "public-x");
+assert.equal((await owner.getPublicKey({ recipientUid, keyId })).publicKey.x, "A".repeat(43));
 await assert.rejects(() => owner.createGrant({
   ownerUid, profileId, recipientUid, inviteId: "accepted-invite",
   keyId, epoch: 4, keyVersion: 2,
