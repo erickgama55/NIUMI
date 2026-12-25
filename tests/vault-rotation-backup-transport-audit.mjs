@@ -306,7 +306,8 @@ const sdk = {
     return { docs: page.map(([id, data]) => ({ id, data: () => structuredClone(data) })) };
   }
 };
-const runtime = { state: "ready", activeProfileId: "owner", base, db: fakeIndexedDb() };
+const runtime = { state: "ready", activeProfileId: "owner", base, db: fakeIndexedDb(),
+  async assertOwnerIdentity(uid) { assert.equal(uid,"uid-audit"); return {uid}; } };
 // Test fixture: epoch 1 represents the already-authenticated current anchor.
 // Production must resolve and verify this value from Firestore epochAnchor/current.
 const coordinator = createFamilyVaultSyncCoordinator({
@@ -329,7 +330,8 @@ const switchRow = structuredClone(outboxRow);
 pending.push(switchRow);
 const switchingRuntime = {
   state: "ready", activeProfileId: "owner", sessionGeneration: 7,
-  base, db: fakeIndexedDb()
+  base, db: fakeIndexedDb(),
+  async assertOwnerIdentity(uid) { assert.equal(uid,"uid-audit"); return {uid}; }
 };
 const switchingSdk = {
   ...sdk,
@@ -357,7 +359,8 @@ const downloadRuntime = {
     async allOutbox() { return []; },
     async removeOutbox() {}
   },
-  db: downloadDb
+  db: downloadDb,
+  async assertOwnerIdentity(uid) { assert.equal(uid,"uid-audit"); return {uid}; }
 };
 const downloadSdk = {
   ...sdk,
