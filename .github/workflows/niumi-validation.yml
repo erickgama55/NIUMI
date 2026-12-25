@@ -76,4 +76,4 @@ jobs:
           fi
           echo "All remaining automated tests passed."
       - name: Run Firestore security rules in emulator
-        run: npx firebase emulators:exec --only firestore --project demo-niumi-family-vault "node tests/firebase-emulator-family-vault-transport.mjs"
+        run: npx firebase emulators:exec --only firestore --project demo-niumi-family-vault "node tests/firebase-emulator-family-vault-transport.mjs && node tests/family-vault-two-device-firestore-emulator.mjs"
