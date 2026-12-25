@@ -427,6 +427,7 @@ service cloud.firestore {
             && request.resource.data.envelope.context.keys().hasOnly([
               'version', 'ownerUid', 'recipientUid', 'profileId', 'epoch', 'keyVersion'
             ])
+            && request.resource.data.envelope.context.version == 1
             && request.resource.data.envelope.context.ownerUid == uid
             && request.resource.data.envelope.context.recipientUid == recipientUid
             && request.resource.data.envelope.context.profileId == profileId
