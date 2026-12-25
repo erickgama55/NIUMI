@@ -164,6 +164,9 @@ assert.deepEqual(ownerClaim.binding,{
 });
 assert.equal((await runtime.base.getPreference("_familyAccessState")).ownerIdentity.uid,
   "firebase-owner-uid-001","Owner binding must persist inside the encrypted family access state.");
+const verifiedOwnerBinding=await runtime.assertOwnerIdentity("firebase-owner-uid-001");
+assert.equal(verifiedOwnerBinding.uid,"firebase-owner-uid-001");
+await assert.rejects(()=>runtime.assertOwnerIdentity("firebase-other-uid"),/no coincide con el propietario/);
 await runtime.lock();
 await assert.rejects(()=>runtime.unlockProfile({familyVaultKey:family.key,profileId:"owner",pin:"135790",authenticatedUid:"firebase-other-uid"}),
   /no coincide con el propietario/);
