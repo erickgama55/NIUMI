@@ -132,3 +132,12 @@ Until then:
 - Keep FAMILY_VAULT_SYNC_ENABLED=false.
 - Do not deploy Firestore rules or change production.
 \n\n- `family-vault-owner-scoped-staging.mjs` now transforms a validated, already-decrypted per-profile snapshot into owner-bound encrypted rows for records, preferences and outbox, with deterministic physical IDs, duplicate rejection, profile checks and round-trip tests. It is a pure staging transformer: it does not write IndexedDB, does not activate live routing, and does not include inbox/cursors/clocks/tombstones. It is a building block, not completion of the coordinated migration.\n
+
+## Causal staging building block (PR #253)
+
+- Added `family-vault-owner-scoped-causal-staging.mjs` as a pure transformer for the runtime's read-only causal snapshot.
+- It owner-binds and encrypts inbox packets, vector-clock/frontier rows, and inbox cursors per owner/profile/store/logical identity. Null cursors are preserved exactly; inbox terminal status and opaque packet bytes are retained.
+- Duplicate identities, unknown profiles, malformed operation IDs, invalid vector clocks/frontiers, and invalid cursors fail closed.
+- The physical-key and crypto-context allowlists now include `inbox`, `clocks`, and `cursors`.
+- This is still staging only: no IndexedDB writes, no live routing/cutover, and no tombstone migration. Profile tombstones remain a separate required dataset before coordinated migration can be complete.
+- Acceptance tests cover owner-scoped round trips, null cursor preservation, duplicate rejection, and cross-owner decryption rejection.
