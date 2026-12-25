@@ -611,7 +611,7 @@ export class FamilyVaultRuntime {
     return {repository,base,records,preferences,outbox,familyAccessState,descriptors,profileIds,
       keyring:new FamilyProfileKeyring({familyVaultKey,descriptors})};
   }
-  async activate({familyVaultKey,masterPin,profileId="owner",pin}) {
+  async activate({familyVaultKey,masterPin,profileId="owner",pin,authenticatedUid}) {
     this.lock();
     const status=await readMeta(this.db,META_CUTOVER);
     if(status?.status!=="verified-not-activated"&&status?.status!=="active") {
@@ -619,6 +619,9 @@ export class FamilyVaultRuntime {
     }
     const prepared=await this.#prepare(familyVaultKey);
     try {
+      if(authenticatedUid!==undefined&&prepared.familyAccessState.ownerIdentity) {
+        assertFamilyVaultOwnerBinding(prepared.familyAccessState.ownerIdentity,authenticatedUid);
+      }
       if(stable(prepared.profileIds)!==stable([...status.profileIds].sort())) throw new Error("Los perfiles del manifiesto no coinciden con el staging.");
       const counts={records:prepared.records.length,preferences:prepared.preferences.length,outbox:prepared.outbox.length};
       if(stable(counts)!==stable(status.counts)) throw new Error("Los conteos del namespace familiar no coinciden con el staging verificado.");
