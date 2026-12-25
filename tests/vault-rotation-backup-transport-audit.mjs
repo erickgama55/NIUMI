@@ -354,8 +354,12 @@ pending.push({
 });
 const docsBefore = remoteDocs.size;
 const secondPass = await coordinator.syncOnce();
-assert.equal(secondPass.uploaded, 0);
-assert.equal(remoteDocs.size, docsBefore);
+assert.equal(secondPass.uploaded, 1,
+  "The retained outbox row must retry against the identical immutable remote document.");
+assert.equal(remoteDocs.size, docsBefore,
+  "Retrying the same operation must not create a second remote document.");
+assert.ok(!pending.some(row => row.opId === switchRow.opId),
+  "The outbox row is acknowledged only after the retry completes in the original active session.");
 assert.ok(!JSON.stringify([...remoteDocs.values()]).includes("secreto-owner-audit"));
 
 console.log("NIÚMI vault rotation / per-profile backup / disabled encrypted transport audit: PASS");
