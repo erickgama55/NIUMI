@@ -1435,38 +1435,44 @@ export class FamilyVaultRuntime {
         :"PIN maestro incorrecto; la exportación fue rechazada.");
     }
     await this.keyring.unlockAllForAdministrator();
-    assertCurrent();
-    const profileIds=this.profiles.map(profile=>profile.id).sort();
-    if(!profileIds.includes("owner")||new Set(profileIds).size!==profileIds.length) {
-      throw new Error("El manifiesto de perfiles activos es inválido.");
-    }
-    const profiles=[];
-    for(const profileId of profileIds) {
+    try {
       assertCurrent();
-      const facade=new ProfileEncryptedStorage({
-        base:this.base,activeProfileId:()=>profileId,
-        keyResolver:id=>this.keyring.getKey(id),
-        canReadInternalPreference:()=>profileId==="owner",
-        deviceId:this.deviceId,
-        clockResolver:async()=>{throw new Error("El snapshot de migración es de solo lectura.");}
+      const profileIds=this.profiles.map(profile=>profile.id).sort();
+      if(!profileIds.includes("owner")||new Set(profileIds).size!==profileIds.length) {
+        throw new Error("El manifiesto de perfiles activos es inválido.");
+      }
+      const profiles=[];
+      for(const profileId of profileIds) {
+        assertCurrent();
+        const facade=new ProfileEncryptedStorage({
+          base:this.base,activeProfileId:()=>profileId,
+          keyResolver:id=>this.keyring.getKey(id),
+          canReadInternalPreference:()=>profileId==="owner",
+          deviceId:this.deviceId,
+          clockResolver:async()=>{throw new Error("El snapshot de migración es de solo lectura.");}
+        });
+        const [records,preferences,outbox]=await Promise.all([
+          facade.allRecords(),facade.allPreferences(),facade.allOutbox()
+        ]);
+        assertCurrent();
+        profiles.push(Object.freeze({profileId,records:Object.freeze(records),
+          preferences:Object.freeze(preferences),outbox:Object.freeze(outbox)}));
+      }
+      const causal=await this.exportCausalStateSnapshot();
+      assertCurrent();
+      if(stable(causal.profileIds)!==stable(profileIds)) {
+        throw new Error("Los perfiles del snapshot de datos y del estado causal no coinciden.");
+      }
+      return Object.freeze({
+        format:"NIUMI-FAMILY-OWNER-MIGRATION-SNAPSHOT",version:1,
+        ownerUid:authenticatedUid,profileIds:Object.freeze(profileIds),
+        profiles:Object.freeze(profiles),causal
       });
-      const [records,preferences,outbox]=await Promise.all([
-        facade.allRecords(),facade.allPreferences(),facade.allOutbox()
-      ]);
-      assertCurrent();
-      profiles.push(Object.freeze({profileId,records:Object.freeze(records),
-        preferences:Object.freeze(preferences),outbox:Object.freeze(outbox)}));
+    } finally {
+      if(this.state==="ready"&&this.activeProfileId==="owner"&&this.sessionGeneration===generation) {
+        await this.keyring.unlockProfile("owner");
+      }
     }
-    const causal=await this.exportCausalStateSnapshot();
-    assertCurrent();
-    if(stable(causal.profileIds)!==stable(profileIds)) {
-      throw new Error("Los perfiles del snapshot de datos y del estado causal no coinciden.");
-    }
-    return Object.freeze({
-      format:"NIUMI-FAMILY-OWNER-MIGRATION-SNAPSHOT",version:1,
-      ownerUid:authenticatedUid,profileIds:Object.freeze(profileIds),
-      profiles:Object.freeze(profiles),causal
-    });
   }
 
   /**
