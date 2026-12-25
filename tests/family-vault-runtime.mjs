@@ -821,7 +821,8 @@ const restoreClockFixture={id:restoreClockId,profileId:"owner",version:1,
     clock:{"device-owner-0001":3},appliedAt:"2026-12-24T12:00:00.000Z"}]};
 const restoreCursorFixture={id:"familyVaultInboxCursor:owner",profileId:"owner",value:"restore-cursor-3"};
 const restoreCausalState={version:1,inbox:[restoreInboxFixture],clocks:[restoreClockFixture],
-  cursors:[{profileId:"owner",value:"restore-cursor-3"}]};
+  cursors:[{profileId:"owner",value:"restore-cursor-3"}],
+  tombstones:[{profileId:"former-member",removedAt:"2026-12-10T10:00:00.000Z"}]};
 const familyEnvelope=await createFamilyVaultBackupEnvelope({
   familyAccessState:backupState,records:backupRecords,
   preferences:backupPreferences.filter(item=>!item.key.startsWith("_")&&item.key!=="pendingDeletes"),
@@ -1013,7 +1014,10 @@ assert.deepEqual(db.stores.get("profileVaultClocks").get(restoreClockId),restore
 assert.deepEqual(db.stores.get("vaultMeta").get("familyVaultInboxCursor:owner"),restoreCursorFixture,
   "A non-empty synchronization cursor must survive restore.");
 assert.deepEqual((await metaAdapter.readMeta("familyVaultActive")).causalCounts,
-  {inbox:1,clocks:1,cursors:1,tombstones:0},"The active marker must report the promoted causal counts.");
+  {inbox:1,clocks:1,cursors:1,tombstones:1},"The active marker must report the promoted causal counts.");
+assert.deepEqual((await metaAdapter.readMeta("familyVaultProfileTombstones")).profiles,
+  [{profileId:"former-member",removedAt:"2026-12-10T10:00:00.000Z"}],
+  "A restored profile tombstone must be promoted into the active anti-resurrection metadata.");
 // Clear restored causal history only after asserting the positive round-trip;
 // subsequent tests deliberately exercise the local-history refusal path.
 db.stores.get("profileVaultInbox").clear();
