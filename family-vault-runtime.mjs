@@ -20,6 +20,7 @@ import { prepareFamilyProfileRotation } from "./family-profile-rotation.mjs";
 import { createIndexedDbFamilyVaultRestoreRepository } from "./family-vault-restore-persistence.mjs";
 import { createFamilyRecipientKeyPair } from "./family-profile-key-envelope.mjs";
 import { createIndexedDbFamilyRecipientKeyStore } from "./family-recipient-key-store.mjs";
+import { createFamilyVaultOwnerBinding } from "./family-vault-owner-identity.mjs";
 
 const META_CUTOVER = "familyVaultCutover";
 const META_ACTIVE = "familyVaultActive";
@@ -700,6 +701,58 @@ export class FamilyVaultRuntime {
       keyResolver:id=>this.keyring.getKey(id),canReadInternalPreference:()=>this.activeProfileId==="owner",
       deviceId:this.deviceId,clockResolver:(profileId,entityId,deviceId,observedClock)=>this.reserveMutationClock(profileId,entityId,deviceId,observedClock)});
     this.state="ready";
+  }
+
+  /**
+   * Claims the canonical owner UID inside the encrypted family access state.
+   * The caller must pass the UID from its live Firebase Auth session; this
+   * method deliberately has no fallback to email, profile ID or local prefs.
+   */
+  async claimOwnerIdentity({authenticatedUid,online=false,confirmed=false,masterPin}={}) {
+    if(this.state!=="ready"||this.activeProfileId!=="owner"||!this.base) {
+      throw new Error("Desbloquea el perfil principal antes de vincular la identidad del propietario.");
+    }
+    if(online!==true) throw new Error("El claim de propietario requiere conexión y validación online.");
+    if(confirmed!==true) throw new Error("Se requiere confirmación explícita del propietario.");
+    const sessionGeneration=this.sessionGeneration;
+    const assertSession=()=>{
+      if(this.state!=="ready"||this.activeProfileId!=="owner"||
+         this.sessionGeneration!==sessionGeneration) {
+        throw new Error("La sesión cambió durante el claim de propietario; no se instaló el vínculo.");
+      }
+    };
+    const currentState=await this.base.getPreference("_familyAccessState");
+    assertSession();
+    if(!currentState||!Array.isArray(currentState.profiles)) {
+      throw new Error("No se pudo leer el estado cifrado de acceso familiar.");
+    }
+    const authorization=await authenticateFamilyAdmin(currentState,masterPin);
+    assertSession();
+    if(!authorization.authenticated) {
+      await this.base.setPreference("_familyAccessState",authorization.state,new Date().toISOString());
+      throw new Error(authorization.reason==="locked"
+        ?"Administrador bloqueado temporalmente."
+        :"PIN maestro incorrecto; el claim fue rechazado.");
+    }
+    const existing=authorization.state.ownerIdentity;
+    if(existing) {
+      if(existing.version!==1||typeof existing.uid!=="string"||
+         existing.method!=="authenticated-owner-claim") {
+        throw new Error("El vínculo de propietario existente está dañado; no se modificó.");
+      }
+      if(existing.uid!==authenticatedUid) {
+        throw new Error("La cuenta autenticada no coincide con el propietario ya vinculado. No se reemplazó la identidad.");
+      }
+      assertSession();
+      await this.base.setPreference("_familyAccessState",authorization.state,new Date().toISOString());
+      return Object.freeze({status:"already-claimed",binding:existing});
+    }
+    const binding=createFamilyVaultOwnerBinding(authenticatedUid);
+    assertSession();
+    const nextState={...authorization.state,ownerIdentity:binding};
+    await this.base.setPreference("_familyAccessState",nextState,new Date().toISOString());
+    assertSession();
+    return Object.freeze({status:"claimed",binding});
   }
 
   /**
