@@ -152,6 +152,19 @@ assert.deepEqual(ownerClaim.binding,{
 });
 assert.equal((await runtime.base.getPreference("_familyAccessState")).ownerIdentity.uid,
   "firebase-owner-uid-001","Owner binding must persist inside the encrypted family access state.");
+let claimContextChecks=0;
+const contextCheckedClaim=await runtime.claimOwnerIdentity({
+  authenticatedUid:"firebase-owner-uid-001",online:true,confirmed:true,masterPin:"135790",
+  assertAuthenticatedContext(){claimContextChecks++;}
+});
+assert.equal(contextCheckedClaim.status,"already-claimed");
+assert.ok(claimContextChecks>=3,"Firebase context must be revalidated around asynchronous claim operations.");
+await assert.rejects(()=>runtime.claimOwnerIdentity({
+  authenticatedUid:"firebase-owner-uid-001",online:true,confirmed:true,masterPin:"135790",
+  assertAuthenticatedContext(){throw new Error("Firebase session changed");}
+}),/Firebase session changed/);
+assert.equal((await runtime.base.getPreference("_familyAccessState")).ownerIdentity.uid,
+  "firebase-owner-uid-001","A failed external session guard must not replace the owner binding.");
 assert.equal((await runtime.claimOwnerIdentity({
   authenticatedUid:"firebase-owner-uid-001",online:true,confirmed:true,masterPin:"135790"
 })).status,"already-claimed","The same authenticated UID must be idempotent.");
