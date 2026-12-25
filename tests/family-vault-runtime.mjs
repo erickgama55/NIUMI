@@ -1295,8 +1295,8 @@ assert.ok(db.stores.get("profileVaultClocks").has(ownerKeepClockId),
 assert.ok(!db.stores.get("vaultMeta").has("familyVaultInboxCursor:"+purgeProfileId));
 assert.ok(db.stores.get("vaultMeta").has("familyVaultInboxCursor:owner"));
 const tombstones=db.stores.get("vaultMeta").get("familyVaultProfileTombstones")?.value||null;
-assert.deepEqual(tombstones.profiles.map(item=>item.profileId),[purgeProfileId],
-  "A successful purge must persist a local anti-resurrection tombstone.");
+assert.deepEqual(tombstones.profiles.map(item=>item.profileId).sort(),["former-member",purgeProfileId].sort(),
+  "A successful purge must preserve restored anti-resurrection tombstones and add the newly purged profile.");
 assert.ok(tombstones.profiles[0].removedAt);
 // A malformed local anti-resurrection ledger must fail closed before a
 // second profile purge can mutate any active data or metadata.
