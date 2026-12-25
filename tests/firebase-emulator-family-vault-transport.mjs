@@ -36,9 +36,9 @@ try {
     const { setDoc: seedAnchor } = await import("firebase/firestore");
     const profilePath = "users/" + ownerUid + "/familyVaultProfiles/" + profileId;
     await seedAnchor(doc(db, profilePath + "/epochAnchor/current"),
-      { epoch: 1, status: "active", manifestHash: "manifest-v1", prevManifestHash: "genesis", updatedAt: "2026-12-20T12:00:00.000Z" });
+      { epoch: 1, status: "active", manifestHash: "1111111111111111111111111111111111111111111111111111111111111111", prevManifestHash: "genesis", updatedAt: "2026-12-20T12:00:00.000Z" });
     await seedAnchor(doc(db, profilePath + "/epochManifests/1"),
-      { epoch: 1, prevEpoch: 0, manifestHash: "manifest-v1", prevManifestHash: "genesis", keyVersion: 1, createdAt: "2026-12-20T12:00:00.000Z" });
+      { version: 1, epoch: 1, prevEpoch: 0, manifestHash: "1111111111111111111111111111111111111111111111111111111111111111", prevManifestHash: "genesis", keyVersion: 1, createdAt: "2026-12-20T12:00:00.000Z" });
   });
   const owner = env.authenticatedContext(ownerUid,
     { email: "owner@example.test", email_verified: true }).firestore();
@@ -49,23 +49,23 @@ try {
   const anchorRef = doc(owner, profilePath + "/epochAnchor/current");
   const createWithoutManifest = "users/" + ownerUid + "/familyVaultProfiles/no-manifest";
   await assertFails(setDoc(doc(owner, createWithoutManifest + "/epochAnchor/current"),
-    { epoch: 1, status: "active", manifestHash: "orphan-v1", prevManifestHash: "genesis", updatedAt: "2026-12-24T12:00:00.000Z" }));
+    { epoch: 1, status: "active", manifestHash: "5555555555555555555555555555555555555555555555555555555555555555", prevManifestHash: "genesis", updatedAt: "2026-12-24T12:00:00.000Z" }));
   const validCreateBatch = writeBatch(owner);
   validCreateBatch.set(doc(owner, createWithoutManifest + "/epochManifests/1"),
-    { epoch: 1, prevEpoch: 0, manifestHash: "linked-v1", prevManifestHash: "genesis", keyVersion: 1, createdAt: "2026-12-24T12:00:00.000Z" });
+    { version: 1, epoch: 1, prevEpoch: 0, manifestHash: "6666666666666666666666666666666666666666666666666666666666666666", prevManifestHash: "genesis", keyVersion: 1, createdAt: "2026-12-24T12:00:00.000Z" });
   validCreateBatch.set(doc(owner, createWithoutManifest + "/epochAnchor/current"),
-    { epoch: 1, status: "active", manifestHash: "linked-v1", prevManifestHash: "genesis", updatedAt: "2026-12-24T12:00:00.000Z" });
+    { epoch: 1, status: "active", manifestHash: "6666666666666666666666666666666666666666666666666666666666666666", prevManifestHash: "genesis", updatedAt: "2026-12-24T12:00:00.000Z" });
   await assertSucceeds(validCreateBatch.commit());
 
-  await assertFails(updateDoc(anchorRef, { epoch: 3, status: "active", manifestHash: "manifest-v3", prevManifestHash: "manifest-v2", updatedAt: "2026-12-24T12:00:00.000Z" }));
-  await assertFails(updateDoc(anchorRef, { epoch: 2, status: "active", manifestHash: "manifest-v2", prevManifestHash: "manifest-v1", updatedAt: "2026-12-24T12:00:00.000Z" }));
+  await assertFails(updateDoc(anchorRef, { epoch: 3, status: "active", manifestHash: "3333333333333333333333333333333333333333333333333333333333333333", prevManifestHash: "2222222222222222222222222222222222222222222222222222222222222222", updatedAt: "2026-12-24T12:00:00.000Z" }));
+  await assertFails(updateDoc(anchorRef, { epoch: 2, status: "active", manifestHash: "2222222222222222222222222222222222222222222222222222222222222222", prevManifestHash: "1111111111111111111111111111111111111111111111111111111111111111", updatedAt: "2026-12-24T12:00:00.000Z" }));
   const epoch2Batch = writeBatch(owner);
   epoch2Batch.set(doc(owner, profilePath + "/epochManifests/2"),
-    { epoch: 2, prevEpoch: 1, manifestHash: "manifest-v2", prevManifestHash: "manifest-v1", keyVersion: 2, createdAt: "2026-12-24T12:00:00.000Z" });
+    { version: 1, epoch: 2, prevEpoch: 1, manifestHash: "2222222222222222222222222222222222222222222222222222222222222222", prevManifestHash: "1111111111111111111111111111111111111111111111111111111111111111", keyVersion: 2, createdAt: "2026-12-24T12:00:00.000Z" });
   epoch2Batch.update(anchorRef,
-    { epoch: 2, status: "active", manifestHash: "manifest-v2", prevManifestHash: "manifest-v1", updatedAt: "2026-12-24T12:00:00.000Z" });
+    { epoch: 2, status: "active", manifestHash: "2222222222222222222222222222222222222222222222222222222222222222", prevManifestHash: "1111111111111111111111111111111111111111111111111111111111111111", updatedAt: "2026-12-24T12:00:00.000Z" });
   await assertSucceeds(epoch2Batch.commit());
-  await assertFails(updateDoc(anchorRef, { manifestHash: "tampered-v2" }));
+  await assertFails(updateDoc(anchorRef, { manifestHash: "4444444444444444444444444444444444444444444444444444444444444444" }));
   await assertSucceeds(updateDoc(anchorRef, { status: "migrating" }));
   await assertSucceeds(updateDoc(anchorRef, { status: "active" }));
 
