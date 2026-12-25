@@ -97,6 +97,19 @@ try{
     let staleLeaseRejected=false;
     try{await adapter.finalizeVerifiedManifest({...manifest,status:"verified"},{leaseToken,nowMs:leaseNow+3});}catch{staleLeaseRejected=true;}
     if(!staleLeaseRejected)throw new Error("Finalization without a live lease was accepted.");
+    const leaseTestManifest={version:1,id:"family-owner-migration:v1:lease-test-owner",ownerUid:"lease-test-owner",
+      profileIds:["owner"],sourceFingerprint:"b".repeat(64),status:"staging",
+      counts:{records:0,preferences:0,outbox:0,inbox:0,clocks:0,cursors:0,tombstones:0},
+      cursors:{records:0,preferences:0,outbox:0,inbox:0,clocks:0,cursors:0,tombstones:0}};
+    await adapter.writeManifest(leaseTestManifest);
+    await adapter.acquireLease("lease-test-owner","lease-test-token",200000,60000);
+    await adapter.releaseLease("lease-test-owner","lease-test-token");
+    let releasedLeaseFinalizeRejected=false;
+    try{await adapter.finalizeVerifiedManifest({...leaseTestManifest,status:"verified"},{leaseToken:"lease-test-token",nowMs:200001});}catch{releasedLeaseFinalizeRejected=true;}
+    if(!releasedLeaseFinalizeRejected)throw new Error("A released lease finalized a verified manifest.");
+    await adapter.acquireLease("lease-test-owner","lease-expired-token",300000,1000);
+    await adapter.acquireLease("lease-test-owner","lease-replacement-token",301001,60000);
+    await adapter.releaseLease("lease-test-owner","lease-replacement-token");
     const restored=await adapter.readManifest(manifest.id);
     if(restored.sourceFingerprint!==manifest.sourceFingerprint)throw new Error("Durable manifest readback failed.");
     const secondManifest={...manifest,id:"family-owner-migration:v1:other-uid",ownerUid:"other-uid",
