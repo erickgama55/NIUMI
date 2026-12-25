@@ -155,6 +155,24 @@ await runtime.unlockProfile({familyVaultKey:family.key,profileId:"owner",pin:"13
 const inboxAdapter=runtime.getInboxAdapter();
 await inboxAdapter.acceptInboxAndCursor("owner",[],"owner-cursor",null);
 assert.equal(await inboxAdapter.getInboxCursor("owner"),"owner-cursor");
+const causalStoresBeforeSnapshot={
+  inbox:[...db.stores.get("profileVaultInbox").entries()],
+  clocks:[...db.stores.get("profileVaultClocks").entries()],
+  meta:[...db.stores.get("vaultMeta").entries()]
+};
+const emptyCausalSnapshot=await runtime.exportCausalStateSnapshot();
+assert.equal(emptyCausalSnapshot.format,"NIUMI-FAMILY-CAUSAL-SNAPSHOT");
+assert.equal(emptyCausalSnapshot.version,1);
+assert.deepEqual(emptyCausalSnapshot.profileIds,["owner",state.profiles[0].id,added.id].sort());
+assert.deepEqual(emptyCausalSnapshot.inbox,[]);
+assert.deepEqual(emptyCausalSnapshot.clocks,[]);
+assert.deepEqual(emptyCausalSnapshot.cursors,[{profileId:"owner",value:"owner-cursor"}]);
+assert.deepEqual([...db.stores.get("profileVaultInbox").entries()],causalStoresBeforeSnapshot.inbox,
+  "Causal snapshot must not write inbox rows.");
+assert.deepEqual([...db.stores.get("profileVaultClocks").entries()],causalStoresBeforeSnapshot.clocks,
+  "Causal snapshot must not write clock rows.");
+assert.deepEqual([...db.stores.get("vaultMeta").entries()],causalStoresBeforeSnapshot.meta,
+  "Causal snapshot must not write metadata.");
 await assert.rejects(()=>inboxAdapter.listInbox("paty"),/otro perfil/);
 await runtime.getStorage().saveRecord({id:"inbox-auth-runtime-record",profileId:"owner",kind:"nutrition",data:{value:42}});
 await runtime.getStorage().saveRecord({id:"inbox-auth-runtime-record",profileId:"owner",kind:"nutrition",data:{value:43}});
