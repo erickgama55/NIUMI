@@ -61,7 +61,7 @@ export async function prepareFamilyOwnerScopedCausalRows({ownerUid,snapshot,prof
     unique(id,seen.clocks,"clocks");
     const key=await profileKeyResolver(row.profileId);if(!key)throw new Error("Falta la clave del perfil para migrar relojes.");
     const envelope=await encryptFamilySharedProfileValue(ownerUid,row.profileId,"clocks",row.id,structuredClone(row),key);
-    output.clocks.push({id,profileId:row.profileId,logicalId:row.id,kind:"family-shared-clock-v1",encrypted:true,envelope});
+    output.clocks.push({id,profileId:row.profileId,logicalId:row.id,kind:"family-shared-clock-v1",encrypted:true,familyEncrypted:true,envelope});
   }
   for(const row of snapshot.cursors){
     if(!row||!profiles.has(row.profileId)||!(row.value===null||(typeof row.value==="string"&&row.value.length<=2048)))
@@ -71,7 +71,7 @@ export async function prepareFamilyOwnerScopedCausalRows({ownerUid,snapshot,prof
     unique(id,seen.cursors,"cursors");
     const key=await profileKeyResolver(row.profileId);if(!key)throw new Error("Falta la clave del perfil para migrar cursores.");
     const envelope=await encryptFamilySharedProfileValue(ownerUid,row.profileId,"cursors",logicalId,{profileId:row.profileId,value:row.value},key);
-    output.cursors.push({id,profileId:row.profileId,logicalId,kind:"family-shared-cursor-v1",encrypted:true,envelope});
+    output.cursors.push({id,profileId:row.profileId,logicalId,kind:"family-shared-cursor-v1",encrypted:true,familyEncrypted:true,envelope});
   }
   const ownerKey=await profileKeyResolver("owner");
   if(!ownerKey)throw new Error("Falta la clave del perfil principal para migrar tombstones.");
@@ -84,7 +84,7 @@ export async function prepareFamilyOwnerScopedCausalRows({ownerUid,snapshot,prof
     unique(id,seen.tombstones,"tombstones");
     const envelope=await encryptFamilySharedProfileValue(ownerUid,"owner","tombstones",logicalId,
       {profileId:row.profileId,removedAt:row.removedAt},ownerKey);
-    output.tombstones.push({id,profileId:"owner",logicalId,kind:"family-shared-profile-tombstone-v1",encrypted:true,envelope});
+    output.tombstones.push({id,profileId:"owner",logicalId,kind:"family-shared-profile-tombstone-v1",encrypted:true,familyEncrypted:true,envelope});
   }
   return Object.freeze({ownerUid,version:1,inbox:Object.freeze(output.inbox),clocks:Object.freeze(output.clocks),
     cursors:Object.freeze(output.cursors),tombstones:Object.freeze(output.tombstones),
