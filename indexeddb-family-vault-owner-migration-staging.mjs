@@ -138,6 +138,13 @@ export function createIndexedDbFamilyVaultOwnerMigrationStagingAdapter(db){
       try{const leaseRow=await requestResult(meta.get(leaseId));const manifestRow=await requestResult(meta.get(key));const lease=leaseRow?.value,current=manifestRow?.value;
         if(!lease||lease.ownerUid!==ownerUid||lease.token!==leaseToken||lease.expiresAt<=nowMs)throw new Error("Lease ausente, vencido o ajeno; commit rechazado.");
         if(!current||current.status!=="staging"||current.ownerUid!==ownerUid||current.sourceFingerprint!==manifest.sourceFingerprint||stable(current.profileIds)!==stable(manifest.profileIds)||stable(current.counts)!==stable(manifest.counts)||current.cursors?.[name]!==expectedCursor||manifest.cursors?.[name]!==expectedCursor+rows.length)throw new Error("Cursor/manifiesto obsoleto; lote no aplicado.");
+        if(DATASETS.some(dataset=>{
+          const next=manifest.cursors?.[dataset],previous=current.cursors?.[dataset],count=current.counts?.[dataset];
+          return !Number.isSafeInteger(next)||next<0||next>count||
+            (dataset===name?next!==expectedCursor+rows.length:next!==previous);
+        })||Object.keys(manifest.cursors||{}).some(dataset=>!DATASETS.includes(dataset))) {
+          throw new Error("El commit solo puede avanzar el cursor del conjunto de datos activo.");
+        }
         if(rows.some(row=>!current.profileIds.includes(row.profileId)))throw new Error("Perfil ajeno al manifiesto.");
         const existingRows=await requestResult(store.getAll()),byId=new Map(existingRows.map(row=>[row.id,row]));
         for(const row of rows){const previous=byId.get(row.id);if(previous!==undefined&&stable(previous)!==stable(row))throw new Error("Colisión de clave física.");}
