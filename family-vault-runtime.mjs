@@ -780,15 +780,20 @@ export class FamilyVaultRuntime {
       // domain rows while retaining that history (or clearing it) can make later
       // remote replays stale, resurrect deletes, or reuse causal history. Until
       // restore has an explicit causal-epoch handoff protocol, fail closed.
-      const causalTx=this.db.transaction(["profileVaultInbox","profileVaultClocks"],"readonly");
+      const causalTx=this.db.transaction(["profileVaultInbox","profileVaultClocks","vaultMeta"],"readonly");
       const causalDone=transactionDone(causalTx);
-      const [causalInbox,causalClocks]=await Promise.all([
+      const [causalInbox,causalClocks,causalMeta]=await Promise.all([
         requestValue(causalTx.objectStore("profileVaultInbox").getAll()),
-        requestValue(causalTx.objectStore("profileVaultClocks").getAll())
+        requestValue(causalTx.objectStore("profileVaultClocks").getAll()),
+        requestValue(causalTx.objectStore("vaultMeta").getAll())
       ]);
       await causalDone;
       assertSessionCurrent();
-      if(causalInbox.length||causalClocks.length) {
+      // A cursor is causal state too: retaining it after replacing domain data
+      // could skip remote operations even when inbox and clock stores are empty.
+      const causalCursors=causalMeta.filter(row=>
+        typeof row?.id==="string"&&row.id.startsWith("familyVaultInboxCursor:"));
+      if(causalInbox.length||causalClocks.length||causalCursors.length) {
         throw new Error("Restauración bloqueada: existe historial causal local. Se requiere un protocolo de época causal antes de reemplazar la bóveda.");
       }
       const names=[...Object.values(STORE_MAP),"vaultMeta"];
