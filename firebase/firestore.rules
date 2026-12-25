@@ -296,7 +296,7 @@ service cloud.firestore {
               'epoch', 'status', 'manifestHash', 'prevManifestHash', 'updatedAt'
             ])
           && request.resource.data.epoch == 1
-          && request.resource.data.status in ['active', 'migrating']
+          && request.resource.data.status == 'active'
           && request.resource.data.manifestHash is string
           && request.resource.data.prevManifestHash == 'genesis'
           && request.resource.data.updatedAt is string
@@ -319,8 +319,9 @@ service cloud.firestore {
                 || (resource.data.status == 'active' && request.resource.data.status == 'migrating')
                 || (resource.data.status == 'migrating' && request.resource.data.status == 'active')))
             || (request.resource.data.epoch == resource.data.epoch + 1
+              && resource.data.status == 'migrating'
+              && request.resource.data.status == 'active'
               && request.resource.data.prevManifestHash == resource.data.manifestHash
-              && request.resource.data.status in ['active', 'migrating']
               && epochManifestAfter(request.resource.data.epoch)
               && getAfter(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/$(request.resource.data.epoch)).data.manifestHash == request.resource.data.manifestHash
               && getAfter(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/$(request.resource.data.epoch)).data.prevManifestHash == resource.data.manifestHash)
