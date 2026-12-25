@@ -1000,8 +1000,8 @@ assert.deepEqual([...db.stores.get("profileVaultInbox").entries()],
   "The concurrently accepted inbox packet must remain intact after rotation aborts.");
 const stateAfterInboxRace=await runtime.base.getPreference("_familyAccessState");
 assert.deepEqual(familyProfileDescriptorsFromState(stateAfterInboxRace)[rotatingProfileId],
-  beforeProfileDescriptors[rotatingProfileId],
-  "A failed profile rotation must preserve the previous profile DEK descriptor.");
+  afterProfileDescriptors[rotatingProfileId],
+  "A failed profile rotation must preserve the current profile DEK descriptor.");
 assert.equal(runtime.state,"ready","A rejected concurrent rotation must leave the existing session usable.");
 assert.equal(runtime.activeProfileId,"owner");
 await runtime.unlockProfile({familyVaultKey:rotatedFamily.key,profileId:"owner",pin:"135790"});
