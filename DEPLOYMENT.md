@@ -1,4 +1,6 @@
-# Despliegue y actualización de NIÚMI 3.2.5
+# Guía de despliegue y actualización de NIÚMI
+
+> Esta guía conserva pasos históricos. Antes de ejecutar cualquier publicación, verifica el release aprobado. La versión declarada por la interfaz está en `index.html`; la caché offline tiene su identificador independiente en `sw.js`.
 
 Esta entrega contiene tres piezas independientes: la aplicación web, las reglas Firestore y el Worker de Fito. Publicar el sitio no publica automáticamente las reglas ni el Worker.
 
@@ -19,7 +21,7 @@ git push origin fix/niumi-3.2.5-nutrition-fito-profile
 ```
 
 6. Espera el despliegue del hosting estático que ya tengas conectado al repositorio. No se asume Netlify ni se debe publicar solo un archivo suelto.
-7. Abre la URL HTTPS de la app y confirma que aparece la versión 3.2.5.
+7. Abre la URL HTTPS de la app y confirma que la versión visible coincide con el release aprobado. No deduzcas la versión de la caché del Service Worker: son identificadores independientes.
 
 ## 2. Configurar Firebase
 
