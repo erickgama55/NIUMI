@@ -118,6 +118,33 @@ export function createIndexedDbFamilyVaultOwnerMigrationStagingAdapter(db){
         throw error;
       }
     },
+    async acquireLease(ownerUid,token,nowMs,ttlMs){
+      if(typeof ownerUid!=="string"||!ownerUid||typeof token!=="string"||!token||!Number.isSafeInteger(nowMs)||!Number.isSafeInteger(ttlMs)||ttlMs<1000||ttlMs>300000)throw new Error("Solicitud de lease de migración inválida.");
+      const id=META_PREFIX+"lease:"+ownerUid,tx=db.transaction("vaultMeta","readwrite"),done=transactionDone(tx),store=tx.objectStore("vaultMeta");
+      try{const current=await requestResult(store.get(id)),lease=current?.value;if(lease&&lease.expiresAt>nowMs&&lease.token!==token)throw new Error("Ya existe otro coordinador activo para este propietario.");store.put({id,value:{ownerUid,token,expiresAt:nowMs+ttlMs}});await done;}
+      catch(error){try{tx.abort();}catch{}await done.catch(()=>{});throw error;}
+    },
+    async releaseLease(ownerUid,token){
+      const id=META_PREFIX+"lease:"+ownerUid,tx=db.transaction("vaultMeta","readwrite"),done=transactionDone(tx),store=tx.objectStore("vaultMeta");
+      try{const current=await requestResult(store.get(id));if(current?.value?.ownerUid===ownerUid&&current.value.token===token)store.delete(id);await done;}
+      catch(error){try{tx.abort();}catch{}await done.catch(()=>{});throw error;}
+    },
+    async commitBatchAndManifest(name,rows,options){
+      const {manifest,expectedCursor,leaseToken,nowMs,leaseTtlMs}=options||{};
+      if(!Array.isArray(rows)||rows.length>500||!Number.isSafeInteger(expectedCursor)||expectedCursor<0||typeof leaseToken!=="string"||!Number.isSafeInteger(nowMs)||!Number.isSafeInteger(leaseTtlMs)||leaseTtlMs<1000||leaseTtlMs>300000)throw new Error("Commit atómico de migración inválido.");
+      const physical=assertStore(name,db),ownerUid=manifest?.ownerUid;if(typeof ownerUid!=="string"||!ownerUid)throw new Error("Falta propietario del commit.");
+      const seen=new Set();for(const row of rows){assertOpaqueOwnerRow(row);if(row.ownerUid!==ownerUid||seen.has(row.id))throw new Error("Lote inválido o mezclado.");seen.add(row.id);}
+      const leaseId=META_PREFIX+"lease:"+ownerUid,key=manifestKey(manifest.id),tx=db.transaction(["vaultMeta",physical],"readwrite"),done=transactionDone(tx),meta=tx.objectStore("vaultMeta"),store=tx.objectStore(physical);
+      try{const leaseRow=await requestResult(meta.get(leaseId));const manifestRow=await requestResult(meta.get(key));const lease=leaseRow?.value,current=manifestRow?.value;
+        if(!lease||lease.ownerUid!==ownerUid||lease.token!==leaseToken||lease.expiresAt<=nowMs)throw new Error("Lease ausente, vencido o ajeno; commit rechazado.");
+        if(!current||current.status!=="staging"||current.ownerUid!==ownerUid||current.sourceFingerprint!==manifest.sourceFingerprint||stable(current.profileIds)!==stable(manifest.profileIds)||stable(current.counts)!==stable(manifest.counts)||current.cursors?.[name]!==expectedCursor||manifest.cursors?.[name]!==expectedCursor+rows.length)throw new Error("Cursor/manifiesto obsoleto; lote no aplicado.");
+        if(rows.some(row=>!current.profileIds.includes(row.profileId)))throw new Error("Perfil ajeno al manifiesto.");
+        const existingRows=await requestResult(store.getAll()),byId=new Map(existingRows.map(row=>[row.id,row]));
+        for(const row of rows){const previous=byId.get(row.id);if(previous!==undefined&&stable(previous)!==stable(row))throw new Error("Colisión de clave física.");}
+        for(const row of rows)if(!byId.has(row.id))store.add(structuredClone(row));
+        meta.put({id:key,value:structuredClone(manifest)});meta.put({id:leaseId,value:{...lease,expiresAt:nowMs+leaseTtlMs}});await done;
+      }catch(error){try{tx.abort();}catch{}await done.catch(()=>{});throw error;}
+    },
     async readRows(name,ownerUid){
       if(typeof ownerUid!=="string"||!ownerUid)throw new Error("La lectura de staging requiere UID propietario explícito.");
       const physical=assertStore(name,db),tx=db.transaction(physical,"readonly"),done=transactionDone(tx);
