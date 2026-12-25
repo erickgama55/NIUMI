@@ -771,8 +771,8 @@ export class FamilyVaultRuntime {
 
   /** Revalidates the canonical owner binding before account-scoped operations. */
   async assertOwnerIdentity(authenticatedUid) {
-    if(this.state!=="ready"||this.activeProfileId!=="owner"||!this.base) {
-      throw new Error("El perfil propietario debe estar desbloqueado para validar la identidad.");
+    if(this.state!=="ready"||!this.base) {
+      throw new Error("La bóveda familiar debe estar desbloqueada para validar la identidad.");
     }
     const generation=this.sessionGeneration;
     const state=await this.base.getPreference("_familyAccessState");
