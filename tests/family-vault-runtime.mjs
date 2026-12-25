@@ -164,6 +164,11 @@ assert.deepEqual(ownerClaim.binding,{
 });
 assert.equal((await runtime.base.getPreference("_familyAccessState")).ownerIdentity.uid,
   "firebase-owner-uid-001","Owner binding must persist inside the encrypted family access state.");
+await runtime.lock();
+await assert.rejects(()=>runtime.unlockProfile({familyVaultKey:family.key,profileId:"owner",pin:"135790",authenticatedUid:"firebase-other-uid"}),
+  /no coincide con el propietario/);
+assert.equal(runtime.state,"locked","A mismatched Firebase UID must never install the owner profile.");
+await runtime.unlockProfile({familyVaultKey:family.key,profileId:"owner",pin:"135790",authenticatedUid:"firebase-owner-uid-001"});
 let claimContextChecks=0;
 const contextCheckedClaim=await runtime.claimOwnerIdentity({
   authenticatedUid:"firebase-owner-uid-001",online:true,confirmed:true,masterPin:"135790",
