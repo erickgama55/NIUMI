@@ -346,6 +346,39 @@ await assert.rejects(() => switchingCoordinator.syncOnce(),
 assert.ok(pending.some(row => row.opId === switchRow.opId),
   "A profile switch during upload must leave the local outbox row available for idempotent retry.");
 
+// A profile switch during remote download must prevent both inbox acceptance
+// and cursor advancement in the session that initiated the request.
+const downloadDb = fakeIndexedDb();
+const downloadRuntime = {
+  state: "ready", activeProfileId: "owner", sessionGeneration: 11,
+  base: {
+    async allOutbox() { return []; },
+    async removeOutbox() {}
+  },
+  db: downloadDb
+};
+const downloadSdk = {
+  ...sdk,
+  async getDocs(query) {
+    const result = await sdk.getDocs(query);
+    const basePath = query.baseRef?.path?.join("/") || "";
+    if (basePath.endsWith("/operations")) {
+      downloadRuntime.sessionGeneration++;
+      downloadRuntime.activeProfileId = "another-profile";
+    }
+    return result;
+  }
+};
+const downloadCoordinator = createFamilyVaultSyncCoordinator({
+  enabled: true, runtime: downloadRuntime, firestoreDb: {}, uid: "uid-audit", sdk: downloadSdk
+});
+await assert.rejects(() => downloadCoordinator.syncOnce(),
+  /sesión o el perfil activo cambió durante la sincronización/);
+assert.equal(downloadDb.stores.get("profileVaultInbox").size, 0,
+  "A profile switch during download must not accept the fetched page into the inbox.");
+assert.equal(downloadDb.stores.get("vaultMeta").has("familyVaultInboxCursor:owner"), false,
+  "A profile switch during download must not advance the inbox cursor.");
+
 // A plaintext outbox row is never transported: the local adapter filters it
 // out and the remote store gains no document.
 pending.push({
