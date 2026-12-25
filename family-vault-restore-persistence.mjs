@@ -16,9 +16,10 @@ const STORES = Object.freeze({
   outbox: "familyRestoreVaultOutbox",
   inbox: "familyRestoreVaultInbox",
   clocks: "familyRestoreVaultClocks",
-  cursors: "familyRestoreVaultCursors"
+  cursors: "familyRestoreVaultCursors",
+  tombstones: "familyRestoreVaultTombstones"
 });
-const KEY = Object.freeze({ records: "id", preferences: "key", outbox: "opId", inbox: "id", clocks: "id", cursors: "id" });
+const KEY = Object.freeze({ records: "id", preferences: "key", outbox: "opId", inbox: "id", clocks: "id", cursors: "id", tombstones: "id" });
 const stable = value => {
   if (Array.isArray(value)) return `[${value.map(stable).join(",")}]`;
   if (value && typeof value === "object") return `{${Object.keys(value).sort().map(k => `${JSON.stringify(k)}:${stable(value[k])}`).join(",")}}`;
@@ -40,7 +41,7 @@ function assertPlan(plan) {
   }
   if (!plan.causalState || plan.causalState.version !== 1 ||
       !Array.isArray(plan.causalState.inbox) || !Array.isArray(plan.causalState.clocks) ||
-      !Array.isArray(plan.causalState.cursors)) throw new Error("El plan no contiene estado causal V2 válido.");
+      !Array.isArray(plan.causalState.cursors) || !Array.isArray(plan.causalState.tombstones)) throw new Error("El plan no contiene estado causal V2 válido.");
   for (const kind of ["records", "preferences", "outbox"]) if (!Array.isArray(plan[kind])) {
     throw new Error(`Falta el conjunto de ${kind}.`);
   }
@@ -95,7 +96,7 @@ export async function persistFamilyVaultRestorePlan({
     // A different, explicitly selected backup may start a fresh staging cycle.
     // Active profileVault stores are independent and remain untouched.
     for (const group of ["records","preferences","outbox"]) await repository.clear(group);
-    for (const group of ["inbox","clocks","cursors"]) await causalRepository.clear(group);
+    for (const group of ["inbox","clocks","cursors","tombstones"]) await causalRepository.clear(group);
     previous = null;
   }
   if (previous?.sourceFingerprint && previous.sourceFingerprint !== sourceFingerprint) {
@@ -112,7 +113,8 @@ export async function persistFamilyVaultRestorePlan({
   const causalGroups = [
     { name: "inbox", rows: plan.causalState.inbox.map(row => ({ ...row, id: `${row.profileId}::${row.opId}` })) },
     { name: "clocks", rows: plan.causalState.clocks },
-    { name: "cursors", rows: plan.causalState.cursors.map(row => ({ ...row, id: `familyVaultInboxCursor:${row.profileId}` })) }
+    { name: "cursors", rows: plan.causalState.cursors.map(row => ({ ...row, id: `familyVaultInboxCursor:${row.profileId}` })) },
+    { name: "tombstones", rows: plan.causalState.tombstones.map(row => ({ ...row, id: `familyVaultProfileTombstone:${row.profileId}` })) }
   ];
   const total = groups.concat(causalGroups).reduce((sum, group) => sum + group.rows.length, 0);
   if (!previous) {
@@ -127,11 +129,11 @@ export async function persistFamilyVaultRestorePlan({
   await metaAdapter.writeMeta("familyVaultRestore", {
     status: "staging", version: VERSION, sourceFingerprint,
     profileIds: plan.profileIds, counts: { records: plan.records.length, preferences: preferences.length, outbox: plan.outbox.length,
-      inbox: plan.causalState.inbox.length, clocks: plan.causalState.clocks.length, cursors: plan.causalState.cursors.length },
+      inbox: plan.causalState.inbox.length, clocks: plan.causalState.clocks.length, cursors: plan.causalState.cursors.length, tombstones: plan.causalState.tombstones.length },
     total, completed, startedAt, updatedAt: new Date().toISOString()
   });
   for (const group of groups.concat(causalGroups)) {
-    const target = ["inbox","clocks","cursors"].includes(group.name) ? causalRepository : repository;
+    const target = ["inbox","clocks","cursors","tombstones"].includes(group.name) ? causalRepository : repository;
     for (let offset = 0; offset < group.rows.length; offset += batchSize) {
       for (const row of group.rows.slice(offset, offset + batchSize)) {
         await target.put(group.name, row);
@@ -222,7 +224,7 @@ export function createIndexedDbFamilyVaultRestoreRepository(db, familyVaultKey) 
       tx.objectStore(physical).clear(); await finished;
     }
   };
-  const causalStores = Object.freeze({ inbox: STORES.inbox, clocks: STORES.clocks, cursors: STORES.cursors });
+  const causalStores = Object.freeze({ inbox: STORES.inbox, clocks: STORES.clocks, cursors: STORES.cursors, tombstones: STORES.tombstones });
   const causalPhysical = name => {
     const physical = causalStores[name];
     if (!physical) throw new Error("Almacén causal de restauración no permitido.");
