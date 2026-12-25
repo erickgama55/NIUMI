@@ -650,6 +650,14 @@ const restorePlan=await prepareFamilyVaultBackupRestore(
   familyEnvelope,"family-restore-test-passphrase",family.key
 );
 const restoreTarget=createIndexedDbFamilyVaultRestoreRepository(db,family.key);
+const causalStageFixture={id:"clock:owner:restore-stage",profileId:"owner",version:1,clock:{"device-owner-0001":1},frontier:[]};
+await restoreTarget.causalRepository.put("clocks",causalStageFixture);
+const encryptedCausalStage=db.stores.get("familyRestoreVaultClocks").get(causalStageFixture.id);
+assert.equal(encryptedCausalStage.encrypted,true);
+assert.ok(encryptedCausalStage.envelope);
+assert.ok(!JSON.stringify(encryptedCausalStage).includes("device-owner-0001"));
+assert.deepEqual(await restoreTarget.causalRepository.getAll("clocks"),[causalStageFixture]);
+await restoreTarget.causalRepository.clear("clocks");
 const stagedRestore=await persistFamilyVaultRestorePlan({
   plan:restorePlan,repository:restoreTarget.repository,causalRepository:restoreTarget.causalRepository,metaAdapter:restoreTarget.metaAdapter,batchSize:1
 });
