@@ -47,6 +47,7 @@ for (const profileId of ["owner", patyId]) {
   const packet = await encryptFamilyProfileValue(profileId, "preferences", key, { theme: "dark" }, keys.get(profileId));
   preferences.push({ key, value: { __niumiFamilyEncryptedV1: true, packet }, updatedAt: "2026-12-16T08:00:00.000Z" });
 }
+const causalState = { version: 1, inbox: [], clocks: [], cursors: [] };
 const outbox = [];
 for (const profileId of ["owner", patyId]) {
   outbox.push(await outboxRow(profileId, {
@@ -68,13 +69,13 @@ const contradictoryDelete = await outboxRow("owner", {
   createdAt: "2026-12-16T09:00:00.000Z"
 }, keys.get("owner"));
 await assert.rejects(() => createFamilyVaultBackupEnvelope({
-  familyAccessState: state, records, preferences, outbox: [contradictoryDelete],
+  familyAccessState: state, records, preferences, outbox: [contradictoryDelete], causalState,
   familyVaultKey: sourceVault.key, keyResolver: id => keys.get(id),
   passphrase: "portable-family-backup-passphrase"
 }), /eliminación pendiente contradice/);
 
 const envelope = await createFamilyVaultBackupEnvelope({
-  familyAccessState: state, records, preferences, outbox,
+  familyAccessState: state, records, preferences, outbox, causalState,
   familyVaultKey: sourceVault.key, keyResolver: id => keys.get(id),
   passphrase: "portable-family-backup-passphrase"
 });
@@ -92,8 +93,10 @@ const plan = await prepareFamilyVaultBackupRestore(
 assert.equal(plan.mode, "preflight-only");
 assert.equal(plan.writesNothing, true);
 assert.equal(plan.activatesNothing, true);
-assert.deepEqual(plan.counts, { records: 2, preferences: 2, outbox: 3 });
+assert.deepEqual(plan.counts, { records: 2, preferences: 2, outbox: 3, inbox: 0, clocks: 0, cursors: 0 });
 assert.deepEqual(plan.profileIds, ["owner", patyId]);
+assert.deepEqual(plan.causalState, causalState);
+assert.equal(plan.format, "NIUMI-FAMILY-RESTORE-PLAN-V2");
 assert.ok(plan.familyAccessState.ownerDataKey.wrappedKey);
 assert.ok(plan.familyAccessState.profiles[0].dataKey.wrappedKey);
 assert.ok(!JSON.stringify(plan).includes("keyMaterial"));
@@ -223,9 +226,9 @@ const corruptPayloadEnvelope = await (async () => {
   // Construct a valid outer envelope containing a deliberately incomplete family manifest.
   const { encryptBackupEnvelope } = await import("../backup-crypto.mjs");
   return encryptBackupEnvelope({
-    application: "NIUMI-FAMILY-BACKUP", version: 1,
+    application: "NIUMI-FAMILY-BACKUP", version: 2,
     familyAccessState: state, profileKeys: [{ profileId: "owner", keyMaterial: "bad" }],
-    records: [], preferences: [], outbox: []
+    records: [], preferences: [], outbox: [], causalState
   }, "portable-family-backup-passphrase");
 })();
 await assert.rejects(
