@@ -146,6 +146,29 @@ try {
     packet: { ...operation.packet, recordId: recipientOperationId },
     createdAt: "2026-12-24T12:02:00.000Z" };
   await assertSucceeds(setDoc(doc(stranger, profilePath + "/operations/op_" + "f".repeat(64)), recipientOperation));
+  // Epoch rotation invalidates the old envelope automatically; a stale grant
+  // cannot continue reading or writing with the previous profile DEK.
+  await assertSucceeds(updateDoc(anchorRef, { status: "migrating" }));
+  const epoch3Batch = writeBatch(owner);
+  epoch3Batch.set(doc(owner, profilePath + "/epochManifests/3"), {
+    version: 1, epoch: 3, prevEpoch: 2,
+    manifestHash: "3333333333333333333333333333333333333333333333333333333333333333",
+    prevManifestHash: "2222222222222222222222222222222222222222222222222222222222222222",
+    keyVersion: 3, createdAt: "2026-12-24T12:03:00.000Z"
+  });
+  epoch3Batch.update(anchorRef, {
+    epoch: 3, status: "active",
+    manifestHash: "3333333333333333333333333333333333333333333333333333333333333333",
+    prevManifestHash: "2222222222222222222222222222222222222222222222222222222222222222",
+    updatedAt: "2026-12-24T12:03:00.000Z"
+  });
+  await assertSucceeds(epoch3Batch.commit());
+  await assertFails(getDoc(doc(stranger, profilePath + "/epochAnchor/current")));
+  await assertFails(getDoc(doc(stranger, profilePath + "/epochManifests/2")));
+  await assertFails(getDoc(doc(stranger, profilePath + "/operations/op_" + "f".repeat(64))));
+  await assertFails(setDoc(doc(stranger, profilePath + "/operations/op_" + "e".repeat(64)),
+    { ...recipientOperation, operationId: "outbox:" + "e".repeat(64),
+      packet: { ...recipientOperation.packet, recordId: "outbox:" + "e".repeat(64) } }));
   await assertSucceeds(updateDoc(grantRef, {
     status: "revoked", revokedBy: ownerUid, revokedAt: new Date("2026-12-24T12:03:00.000Z")
   }));
