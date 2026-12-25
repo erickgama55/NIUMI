@@ -4,7 +4,9 @@ Desde el 2026-12-23, **Profesionales**, **Recuperación**, **Rendimiento deporti
 
 Para reactivar uno en el futuro: vuelve a añadir su botón `.nav-item[data-page]` en el hub correspondiente de `index.html`, quítalo de `HIDDEN_MODULES` en `app.js` y actualiza `tests/poda-hubs-inicio.mjs`.
 
-# NIÚMI 3.2.5 — Nutrición adaptativa y Fito por perfil
+# NIÚMI — aplicación y notas funcionales
+
+> Este README reúne documentación de distintas entregas. No debe usarse como identificador de la versión desplegada. Consulta `index.html` para la versión declarada por la interfaz y `sw.js` para la versión de caché offline; son identificadores distintos.
 
 La calculadora nutricional utiliza la evaluación personal confirmada para proponer energía y macronutrientes con criterios explícitos. Las metas anteriores se conservan por perfil. Fito IA remoto exige un `profileId` explícito y en esta versión solo autoriza `owner`; los perfiles familiares no se convierten automáticamente en perfiles Firebase y permanecen en modo local.
 
@@ -16,7 +18,7 @@ Un perfil sin catálogo personal puede confirmar ingredientes frecuentes del reg
 
 La ficha personal del perfil siempre manda: la semilla solo se ofrece como respaldo etiquetado cuando no hay ficha personal compatible, nunca se preselecciona y los gramos siempre los confirma la persona. Al pedir recordar una ficha semilla, se materializa como ficha personal editable de ese perfil; la salchicha semilla no tiene marca y no puede recordarse como identidad confirmada hasta indicar la marca en la ficha personal.
 
-# NIÚMI 3.2.3 — Registro rápido universal
+## Registro rápido universal (introducido en 3.2.3)
 
 NIÚMI incorpora un botón flotante «Registrar» disponible desde todos los módulos. Permite crear registros de comida, hidratación, ejercicio, sueño, hábitos, mediciones, suplementos y medicamentos sin abandonar la pantalla actual. Incluye favoritos por perfil y reutilización de los cinco registros recientes. Los formularios reutilizan los campos, validaciones y almacenamiento existentes.
 
