@@ -37,6 +37,12 @@ try{
       counts:{records:1,preferences:0,outbox:0,inbox:0,clocks:0,cursors:0,tombstones:0},
       cursors:{records:0,preferences:0,outbox:0,inbox:0,clocks:0,cursors:0,tombstones:0}};
     await adapter.writeManifest(manifest);
+    let prematureVerified=false;
+    try{await adapter.writeManifest({...manifest,status:"verified"});}catch{prematureVerified=true;}
+    if(!prematureVerified)throw new Error("Incomplete manifest was marked verified.");
+    let invalidCursor=false;
+    try{await adapter.writeManifest({...manifest,cursors:{...manifest.cursors,records:2}});}catch{invalidCursor=true;}
+    if(!invalidCursor)throw new Error("Out-of-range durable cursor was accepted.");
     const row={id:"owner-uid::owner::record::abc",ownerUid:"owner-uid",profileId:"owner",
       encrypted:true,familyEncrypted:true,envelope:{version:1,ciphertext:"opaque"}};
     await adapter.putBatch("records",[row]);
