@@ -20,7 +20,7 @@ async function fingerprint(value) {
 }
 function assertAdapter(source,staging) {
   if(typeof source?.readSnapshot!=="function") throw new TypeError("Falta el lector autenticado del snapshot de origen.");
-  for(const method of ["readManifest","writeManifest","readRows","putBatch","acquireLease","releaseLease","commitBatchAndManifest"]) {
+  for(const method of ["readManifest","writeManifest","readRows","putBatch","acquireLease","releaseLease","commitBatchAndManifest","finalizeVerifiedManifest"]) {
     if(typeof staging?.[method]!=="function") throw new TypeError(`Falta staging.${method}().`);
   }
 }
@@ -125,7 +125,7 @@ export function createFamilyVaultOwnerScopedMigrationCoordinator({
           throw new Error("El origen cambió durante el staging; se requiere un nuevo snapshot antes de verificar.");
         }
         manifest={...manifest,status:"verified",verifiedAt:now(),updatedAt:now(),counts};
-        await staging.writeManifest(manifest);
+        await staging.finalizeVerifiedManifest(manifest,{leaseToken:lease.token,nowMs:Date.now()});
         return manifest;
       } finally {
         if(lease) await staging.releaseLease(lease.ownerUid,lease.token).catch(()=>{});
