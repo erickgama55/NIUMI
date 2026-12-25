@@ -681,6 +681,20 @@ assert.equal(db.stores.get("profileVaultRecords").size,4,
 db.stores.get("profileVaultClocks").clear();
 db.stores.get("profileVaultInbox").clear();
 
+// A persisted remote cursor is causal history even if inbox and clocks are empty.
+db.stores.get("vaultMeta").set("familyVaultInboxCursor:owner",{
+  id:"familyVaultInboxCursor:owner",value:"remote-cursor-after-restore"
+});
+await assert.rejects(
+  ()=>runtime.activateRestore({familyVaultKey:family.key,authorizationPin:"135790",masterPin:"135790",
+    profileId:"owner",pin:"135790"}),
+  /historial causal local/
+);
+assert.equal(runtime.state,"ready","A cursor-only causal-history restore refusal must preserve the active vault.");
+assert.equal(db.stores.get("profileVaultRecords").size,4,
+  "A cursor-only restore refusal must not replace active records.");
+db.stores.get("vaultMeta").delete("familyVaultInboxCursor:owner");
+
 const restored=await runtime.activateRestore({
   familyVaultKey:family.key,authorizationPin:"135790",masterPin:"135790",profileId:"owner",pin:"135790"
 });
