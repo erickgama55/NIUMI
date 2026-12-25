@@ -65,10 +65,38 @@ export function createIndexedDbFamilyVaultOwnerMigrationStagingAdapter(db){
          !manifest.sourceFingerprint||!manifest.cursors||!manifest.counts) {
         throw new Error("Manifiesto durable de migración inválido.");
       }
+      if(manifest.id!==`family-owner-migration:v1:${manifest.ownerUid}`) {
+        throw new Error("La identidad del manifiesto no coincide con el UID propietario.");
+      }
       const key=manifestKey(manifest.id);
-      const tx=db.transaction("vaultMeta","readwrite"),done=transactionDone(tx);
-      tx.objectStore("vaultMeta").put({id:key,value:structuredClone(manifest)});
-      await done;
+      const tx=db.transaction("vaultMeta","readwrite"),done=transactionDone(tx),store=tx.objectStore("vaultMeta");
+      try {
+        const previous=(await requestResult(store.get(key)))?.value;
+        if(previous) {
+          if(previous.ownerUid!==manifest.ownerUid||previous.sourceFingerprint!==manifest.sourceFingerprint||
+             stable(previous.profileIds)!==stable(manifest.profileIds)||stable(previous.counts)!==stable(manifest.counts)) {
+            tx.abort();
+            throw new Error("El manifiesto no puede cambiar de propietario, origen, perfiles o conteos.");
+          }
+          if(previous.status==="verified"&&manifest.status!=="verified") {
+            tx.abort();
+            throw new Error("El manifiesto verificado no puede retroceder a staging.");
+          }
+          for(const name of Object.keys(manifest.cursors)) {
+            if(!Number.isSafeInteger(manifest.cursors[name])||
+               manifest.cursors[name]<(previous.cursors?.[name]??0)) {
+              tx.abort();
+              throw new Error("El cursor durable no puede retroceder ni ser inválido.");
+            }
+          }
+        }
+        store.put({id:key,value:structuredClone(manifest)});
+        await done;
+      } catch(error) {
+        try { tx.abort(); } catch {}
+        await done.catch(()=>{});
+        throw error;
+      }
     },
     async readRows(name){
       const physical=assertStore(name,db),tx=db.transaction(physical,"readonly"),done=transactionDone(tx);
@@ -100,6 +128,7 @@ export function createIndexedDbFamilyVaultOwnerMigrationStagingAdapter(db){
         await done;
       }catch(error){
         try{tx.abort();}catch{}
+        await done.catch(()=>{});
         throw error;
       }
     }
