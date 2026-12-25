@@ -82,6 +82,21 @@ try{
         throw new Error("Coordinator durable readback mismatch: "+name);
       }
     }
+    const leaseNow=100000,leaseToken="lease-owner-1";
+    await adapter.acquireLease("owner-uid",leaseToken,leaseNow,60000);
+    let competingLeaseRejected=false;
+    try{await adapter.acquireLease("owner-uid","lease-owner-2",leaseNow+1,60000);}catch{competingLeaseRejected=true;}
+    if(!competingLeaseRejected)throw new Error("A second active owner lease was accepted.");
+    const staleManifest={...manifest,cursors:{...manifest.cursors,records:1}};
+    let staleCursorRejected=false;
+    try{await adapter.commitBatchAndManifest("records",[],{manifest:staleManifest,expectedCursor:1,leaseToken,nowMs:leaseNow+2,leaseTtlMs:60000});}catch{staleCursorRejected=true;}
+    if(!staleCursorRejected)throw new Error("A stale cursor commit was accepted.");
+    const unchanged=await adapter.readManifest(manifest.id);
+    if(unchanged.cursors.records!==0)throw new Error("Rejected stale cursor advanced durable manifest.");
+    await adapter.releaseLease("owner-uid",leaseToken);
+    let staleLeaseRejected=false;
+    try{await adapter.finalizeVerifiedManifest({...manifest,status:"verified"},{leaseToken,nowMs:leaseNow+3});}catch{staleLeaseRejected=true;}
+    if(!staleLeaseRejected)throw new Error("Finalization without a live lease was accepted.");
     const restored=await adapter.readManifest(manifest.id);
     if(restored.sourceFingerprint!==manifest.sourceFingerprint)throw new Error("Durable manifest readback failed.");
     const secondManifest={...manifest,id:"family-owner-migration:v1:other-uid",ownerUid:"other-uid",
