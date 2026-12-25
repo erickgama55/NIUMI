@@ -769,6 +769,20 @@ export class FamilyVaultRuntime {
     return Object.freeze({status:"claimed",binding});
   }
 
+  /** Revalidates the canonical owner binding before account-scoped operations. */
+  async assertOwnerIdentity(authenticatedUid) {
+    if(this.state!=="ready"||this.activeProfileId!=="owner"||!this.base) {
+      throw new Error("El perfil propietario debe estar desbloqueado para validar la identidad.");
+    }
+    const generation=this.sessionGeneration;
+    const state=await this.base.getPreference("_familyAccessState");
+    if(this.state!=="ready"||this.activeProfileId!=="owner"||this.sessionGeneration!==generation) {
+      throw new Error("La sesión cambió durante la verificación de identidad del propietario.");
+    }
+    if(!state?.ownerIdentity) throw new Error("La bóveda aún no tiene una identidad propietaria vinculada.");
+    return assertFamilyVaultOwnerBinding(state.ownerIdentity,authenticatedUid);
+  }
+
   /**
    * Performs a complete family-vault DEK rotation while the owner profile is
    * unlocked. Every outer repository envelope and every profile-key wrapper
