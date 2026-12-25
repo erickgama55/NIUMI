@@ -43,4 +43,32 @@ await assert.rejects(() => encryptFamilySharedProfileValue(
 assert.equal(FAMILY_SHARED_PROFILE_NAMESPACE_CRYPTO.ownerUidAuthenticated, true);
 assert.equal(FAMILY_SHARED_PROFILE_NAMESPACE_CRYPTO.applicationRoutingActivated, false);
 assert.equal(FAMILY_SHARED_PROFILE_NAMESPACE_CRYPTO.productionSyncActivated, false);
+
+for (const store of ["preferences", "outbox", "fito"]) {
+  const logicalId = `shared-${store}-id`;
+  const payload = { store, owner: ownerA, value: "private" };
+  const packet = await encryptFamilySharedProfileValue(
+    ownerA, "same-profile", store, logicalId, payload, sharedKey.key
+  );
+  assert.deepEqual(await decryptFamilySharedProfileValue(
+    ownerA, "same-profile", store, logicalId, packet, sharedKey.key
+  ), payload, `Owner-scoped ${store} payload must round-trip.`);
+  await assert.rejects(() => decryptFamilySharedProfileValue(
+    ownerB, "same-profile", store, logicalId, packet, sharedKey.key
+  ), /no pertenece|autenticar|descifrar|incorrecta/i,
+  `Owner-scoped ${store} payload must reject another owner.`);
+  await assert.rejects(() => decryptFamilySharedProfileValue(
+    ownerA, "same-profile", store, logicalId + "-tampered", packet, sharedKey.key
+  ), /no pertenece/,
+  `Owner-scoped ${store} payload must reject a changed logical ID.`);
+}
+const tamperedOwner = { ...packetA, ownerUid: ownerB };
+await assert.rejects(() => decryptFamilySharedProfileValue(
+  ownerB, "same-profile", "records", "same-record", tamperedOwner, sharedKey.key
+), /no pertenece/);
+const tamperedStore = { ...packetA, store: "fito" };
+await assert.rejects(() => decryptFamilySharedProfileValue(
+  ownerA, "same-profile", "records", "same-record", tamperedStore, sharedKey.key
+), /no pertenece/);
+
 console.log("NIÚMI owner-scoped shared-profile cryptographic namespace isolation: PASS");
