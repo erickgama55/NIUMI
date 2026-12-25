@@ -3,7 +3,7 @@ import { webcrypto } from "node:crypto";
 import { indexedDB } from "fake-indexeddb";
 globalThis.crypto ||= webcrypto;
 
-import { createVault } from "../vault-crypto.mjs";
+import { createVault, unlockVaultWithPassword } from "../vault-crypto.mjs";
 import {
   createFamilyProfileDataKey, exportFamilyProfileDataKeyMaterial,
   encryptFamilyProfileValue, decryptFamilyProfileValue
@@ -104,8 +104,11 @@ assert.ok(persistedRaw.descriptor.wrappedKey);
 
 db.close();
 const reopened = await openDb(dbName);
+const recipientVaultAfterRestartKey = await unlockVaultWithPassword(
+  recipientVault.vault, "recipient shared profile passphrase"
+);
 const afterRestartStore = createIndexedDbFamilySharedProfileGrantStore(reopened, {
-  recipientUid, familyVaultKey: recipientVault.key
+  recipientUid, familyVaultKey: recipientVaultAfterRestartKey
 });
 const afterRestart = await afterRestartStore.unlock({ ownerUid, profileId });
 assert.deepEqual(await decryptFamilyProfileValue(profileId, "records", "owner-record-1",
