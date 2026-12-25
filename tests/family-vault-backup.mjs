@@ -148,6 +148,8 @@ const restoreRepositoryAdapter = {
   clear: store => restoreAdapter.clear(store === "vaultRecords" ? "familyRestoreVaultRecords" : store === "vaultPreferences" ? "familyRestoreVaultPreferences" : "familyRestoreVaultOutbox")
 };
 const encryptedRestoreRepository = new EncryptedVaultRepository({ adapter: restoreRepositoryAdapter, key: destinationVault.key });
+const causalStageStores = { inbox: new Map(), clocks: new Map(), cursors: new Map() };
+const causalRestoreRepository = { async put(store,row){causalStageStores[store].set(row.id,structuredClone(row));}, async getAll(store){return [...causalStageStores[store].values()].map(row=>structuredClone(row));}, async clear(store){causalStageStores[store].clear();} };
 const restoreMeta = new Map();
 const restoreMetaAdapter = {
   async readMeta(key) { return structuredClone(restoreMeta.get(key) || null); },
@@ -155,7 +157,7 @@ const restoreMetaAdapter = {
 };
 restoreAdapter.failAt = 2;
 await assert.rejects(
-  () => persistFamilyVaultRestorePlan({ plan, repository: encryptedRestoreRepository, metaAdapter: restoreMetaAdapter, batchSize: 1 }),
+  () => persistFamilyVaultRestorePlan({ plan, repository: encryptedRestoreRepository, causalRepository: causalRestoreRepository, metaAdapter: restoreMetaAdapter, batchSize: 1 }),
   /restore staging interruption/
 );
 assert.equal(restoreMeta.get("familyVaultRestore").status, "staging");
@@ -170,7 +172,7 @@ const persistedRestore = await persistFamilyVaultRestorePlan({
 });
 assert.equal(persistedRestore.status, "verified-not-activated");
 assert.equal(persistedRestore.activeStoresUntouched, true);
-assert.deepEqual(persistedRestore.counts, { records: 2, preferences: 3, outbox: 3 });
+assert.deepEqual(persistedRestore.counts, { records: 2, preferences: 3, outbox: 3, inbox: 0, clocks: 0, cursors: 0 });
 const restoredAdminPreference = await encryptedRestoreRepository.getAll("preferences");
 assert.ok(restoredAdminPreference.some(row => row.key === "_familyAccessState"));
 assert.deepEqual(restoredAdminPreference.find(row => row.key === "_familyAccessState").value.profiles[0].id, patyId);
