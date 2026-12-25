@@ -179,7 +179,9 @@ assert.equal(FAMILY_VAULT_SYNC_COORDINATOR.appIntegrationEnabled, false);
 assert.equal(FAMILY_VAULT_SYNC_COORDINATOR.productionSyncActivated, false);
 assert.equal(FAMILY_VAULT_SYNC_ENGINE.appIntegrationEnabled, false);
 assert.equal(FAMILY_VAULT_REMOTE_PROTOCOL.networkEnabled, false);
-assert.ok(!app.includes("family-vault-sync-coordinator"), "app.js must not import the sync coordinator yet");
+assert.ok(app.includes("family-vault-sync-coordinator"), "app.js may import the staged coordinator");
+assert.ok(app.includes("family-vault-sync-session"), "app.js may import the staged session helper");
+assert.ok(app.includes("const FAMILY_VAULT_SYNC_ENABLED=false"), "staged app integration must remain disabled");
 assert.ok(!app.includes("syncFamilyVaultOnce"), "app.js must not run encrypted sync yet");
 assert.ok(!app.includes("createFirestoreFamilyVaultRemoteAdapter"), "app.js must not build the Firestore transport yet");
 
