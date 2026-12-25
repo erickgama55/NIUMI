@@ -323,7 +323,7 @@ service cloud.firestore {
           let member = get(memberPath('niumioax-main', recipientUid));
           let keyPath = /databases/$(database)/documents/users/$(recipientUid)/familyVaultRecipientKeys/$(request.resource.data.keyId);
           let anchor = get(vaultAnchorPath());
-          let manifest = get(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/$(string(request.resource.data.epoch));
+          let manifest = get(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/$(string(request.resource.data.epoch)));
           return request.resource.data.keys().hasOnly(['ownerUid', 'recipientUid', 'profileId', 'inviteId', 'keyId', 'epoch', 'keyVersion', 'status', 'envelope', 'createdAt'])
             && request.resource.data.ownerUid == uid
             && request.resource.data.recipientUid == recipientUid
