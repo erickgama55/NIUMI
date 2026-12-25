@@ -337,6 +337,9 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
      * every replacement envelope before invoking it.
      */
     async applyVaultRotation({puts=[],descriptor,expected,profileId=null,inboxPuts=[],inboxExpected=null,causalExpected=null}={}) {
+      inboxPuts=inboxPuts??[];
+      inboxExpected=inboxExpected??[];
+      causalExpected=causalExpected??{clocks:[],cursors:[]};
       if(!Array.isArray(puts)||!expected||typeof expected!=="object"||
          !descriptor||descriptor.application!=="NIUMI-VAULT"||
          descriptor.cipher!=="AES-256-GCM"||descriptor.version!==1||
