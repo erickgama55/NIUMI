@@ -128,11 +128,13 @@ try {
   assert.equal(typeof received.nextCursor, "string");
   const exhausted = await deviceA.listPage(deviceProfileId, received.nextCursor, 10, 1);
   assert.equal(exhausted.documents.length, 0);
-  await assert.rejects(() => deviceB.createIfAbsent(deviceProfileId, deviceADocumentId,
+  const conflictingRetry = await deviceB.createIfAbsent(deviceProfileId, deviceADocumentId,
     { ...deviceAOperation, packet: { ...deviceAOperation.packet,
-      envelope: { ...deviceAOperation.packet.envelope, data: "different-ciphertext" } } }),
-    /no coincide|no coincide|protocolo E2EE/i,
-    "An immutable remote operation must reject a conflicting retry.");
+      envelope: { ...deviceAOperation.packet.envelope, data: "different-ciphertext" } } });
+  assert.deepEqual(conflictingRetry, deviceAOperation,
+    "An immutable remote operation must return the original value without overwriting it.");
+  assert.deepEqual((await deviceB.listPage(deviceProfileId, null, 10, 1)).documents[0].data,
+    deviceAOperation, "A conflicting retry must leave the original remote ciphertext unchanged.");
 
   console.log("NIÚMI Family Vault Firestore ownership, opaque payload and immutability rules: PASS");
 } finally {
