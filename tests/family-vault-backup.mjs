@@ -63,6 +63,30 @@ outbox.push(await outboxRow("owner", {
   profileId: "owner", updatedAt: "2026-12-16T09:00:00.000Z",
   createdAt: "2026-12-16T09:00:00.000Z"
 }, keys.get("owner")));
+
+// Exercise non-empty causal backup state: an authenticated pending inbox packet,
+// a persisted two-branch frontier, and the opaque remote pagination cursor.
+const pendingInboxOperation = await outboxRow("owner", {
+  opId: "record:r3", entity: "record", action: "delete", id: "r3",
+  profileId: "owner", updatedAt: "2026-12-16T10:00:00.000Z",
+  createdAt: "2026-12-16T10:00:00.000Z"
+}, keys.get("owner"));
+causalState.inbox.push({
+  ...pendingInboxOperation, status: "pending"
+});
+const causalClock = { "device-peer-0001": 2, "device-local-0001": 1 };
+const causalFrontier = [
+  { opId: "record:r3", entity: "record", action: "delete", clock: { "device-peer-0001": 2 } },
+  { opId: "record:r4", entity: "record", action: "upsert", clock: { "device-local-0001": 1 } }
+];
+causalState.clocks.push({
+  id: "clock:" + "a".repeat(64), profileId: "owner", version: 1,
+  clock: causalClock, frontier: causalFrontier, lastApplied: causalFrontier[0]
+});
+causalState.cursors.push({
+  profileId: "owner", value: JSON.stringify({ version: 1, createdAt: "2026-12-16T10:00:00.000Z",
+    documentId: "op_" + "c".repeat(64) })
+});
 const contradictoryDelete = await outboxRow("owner", {
   opId: "record:r1", entity: "record", action: "delete", id: "r1",
   profileId: "owner", updatedAt: "2026-12-16T09:00:00.000Z",
@@ -93,7 +117,7 @@ const plan = await prepareFamilyVaultBackupRestore(
 assert.equal(plan.mode, "preflight-only");
 assert.equal(plan.writesNothing, true);
 assert.equal(plan.activatesNothing, true);
-assert.deepEqual(plan.counts, { records: 2, preferences: 2, outbox: 3, inbox: 0, clocks: 0, cursors: 0 });
+assert.deepEqual(plan.counts, { records: 2, preferences: 2, outbox: 3, inbox: 1, clocks: 1, cursors: 1 });
 assert.deepEqual(plan.profileIds, ["owner", patyId]);
 assert.deepEqual(plan.causalState, causalState);
 assert.equal(plan.format, "NIUMI-FAMILY-RESTORE-PLAN-V2");
@@ -172,12 +196,21 @@ const persistedRestore = await persistFamilyVaultRestorePlan({
 });
 assert.equal(persistedRestore.status, "verified-not-activated");
 assert.equal(persistedRestore.activeStoresUntouched, true);
-assert.deepEqual(persistedRestore.counts, { records: 2, preferences: 3, outbox: 3, inbox: 0, clocks: 0, cursors: 0 });
+assert.deepEqual(persistedRestore.counts, { records: 2, preferences: 3, outbox: 3, inbox: 1, clocks: 1, cursors: 1 });
 const restoredAdminPreference = await encryptedRestoreRepository.getAll("preferences");
 assert.ok(restoredAdminPreference.some(row => row.key === "_familyAccessState"));
 assert.deepEqual(restoredAdminPreference.find(row => row.key === "_familyAccessState").value.profiles[0].id, patyId);
 assert.deepEqual(await encryptedRestoreRepository.getAll("records"), plan.records);
 assert.deepEqual(await encryptedRestoreRepository.getAll("outbox"), plan.outbox);
+assert.equal(causalStageStores.inbox.size, 1, "A pending authenticated inbox packet must be staged.");
+assert.equal(causalStageStores.clocks.size, 1, "The full causal clock frontier must be staged.");
+assert.equal(causalStageStores.cursors.size, 1, "The remote pagination cursor must be staged.");
+const stagedInbox = [...causalStageStores.inbox.values()][0];
+assert.equal(stagedInbox.status, "pending");
+assert.equal(stagedInbox.opId, causalState.inbox[0].opId);
+assert.deepEqual([...causalStageStores.clocks.values()][0].frontier, causalFrontier);
+assert.deepEqual([...causalStageStores.cursors.values()][0].value, causalState.cursors[0].value);
+assert.equal(restoreAdapter.stores.vaultRecords.size, 0, "Causal restore staging must not activate records.");
 await assert.rejects(
   () => persistFamilyVaultRestorePlan({ plan: { ...plan, profileIds: ["owner"] }, repository: encryptedRestoreRepository, causalRepository: causalRestoreRepository, metaAdapter: restoreMetaAdapter }),
   /plan de restauración familiar|manifiesto de claves|perfiles del plan cambió/
