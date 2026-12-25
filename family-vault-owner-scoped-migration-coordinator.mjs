@@ -52,7 +52,8 @@ export function createFamilyVaultOwnerScopedMigrationCoordinator({
         const snapshot=await source.readSnapshot();
         assertSnapshot(snapshot);
         await assertIdentity(snapshot.ownerUid,snapshot.profileIds);
-        const sourceFingerprint=await fingerprint(snapshot);
+        const sourceFingerprint=typeof snapshot.sourceFingerprint==="string"&&/^[a-f0-9]{64}$/.test(snapshot.sourceFingerprint)
+          ?snapshot.sourceFingerprint:await fingerprint(snapshot);
         const datasets=await transformSnapshot(snapshot);
         assertDatasets(datasets);
         const counts=Object.fromEntries(DATASETS.map(name=>[name,datasets[name].length]));
