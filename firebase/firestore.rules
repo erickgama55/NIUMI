@@ -411,13 +411,7 @@ service cloud.firestore {
     }
   }
 }
-)
-          && getAfter(manifestPath).data.prevManifestHash is string
-          && getAfter(manifestPath).data.keyVersion is int
-          && getAfter(manifestPath).data.createdAt is string;
-      }
 
-      // Ancla anti-rollback: cada época debe publicarse atómicamente con su manifiesto.
       match /epochAnchor/current {
         allow get: if signedIn()
           && request.auth.uid == uid
