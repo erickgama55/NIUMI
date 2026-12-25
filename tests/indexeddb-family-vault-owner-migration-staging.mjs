@@ -91,6 +91,10 @@ try{
     let staleCursorRejected=false;
     try{await adapter.commitBatchAndManifest("records",[],{manifest:staleManifest,expectedCursor:1,leaseToken,nowMs:leaseNow+2,leaseTtlMs:60000});}catch{staleCursorRejected=true;}
     if(!staleCursorRejected)throw new Error("A stale cursor commit was accepted.");
+    const crossDatasetManifest={...manifest,cursors:{...manifest.cursors,preferences:1}};
+    let crossDatasetAdvanceRejected=false;
+    try{await adapter.commitBatchAndManifest("records",[],{manifest:crossDatasetManifest,expectedCursor:0,leaseToken,nowMs:leaseNow+2,leaseTtlMs:60000});}catch{crossDatasetAdvanceRejected=true;}
+    if(!crossDatasetAdvanceRejected)throw new Error("A batch advanced a different dataset cursor.");
     const unchanged=await adapter.readManifest(manifest.id);
     if(unchanged.cursors.records!==0)throw new Error("Rejected stale cursor advanced durable manifest.");
     await adapter.releaseLease("owner-uid",leaseToken);
