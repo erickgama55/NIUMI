@@ -22,7 +22,7 @@ assert.deepEqual(staged.counts,{inbox:1,clocks:1,cursors:2,tombstones:1});
 for(const dataset of ["inbox","clocks","cursors","tombstones"]) for(const row of staged[dataset]) {
   assert.equal(row.encrypted,true,`${dataset} row is encrypted`);
   assert.equal(row.familyEncrypted,true,`${dataset} row is marked family encrypted`);
-  assert.equal(typeof row.ownerUid,"undefined","owner UID remains bound in the encrypted envelope context, not duplicated in plaintext row");
+  assert.equal(row.ownerUid,owner,`${dataset} row is bound to the authenticated owner`);
 }
 assert.equal(staged.tombstones[0].profileId,"owner","Tombstones use the surviving owner key, not the deleted profile key.");
 assert.deepEqual(await decryptFamilySharedProfileValue(owner,"owner","tombstones","familyVaultProfileTombstone:deleted-profile",staged.tombstones[0].envelope,key),
