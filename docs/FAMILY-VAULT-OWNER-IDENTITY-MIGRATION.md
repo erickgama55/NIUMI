@@ -79,6 +79,28 @@ A missing or unattributable legacy row is a migration error, not a row to skip. 
 - The final cutover is a single IndexedDB readwrite transaction that checks the verified migration ID/fingerprint and atomically changes the active namespace marker. It must not perform expensive crypto inside that transaction.
 - After cutover, verify a fresh unlock and read-only counts. Do not delete legacy data in the same release. Retention/deletion is a separate later operation after tested backup and rollback.
 
+## 5A. Durable IndexedDB staging implementation
+
+The application database schema is now version 12 and creates seven isolated stores:
+`familyOwnerMigrationRecords`, `familyOwnerMigrationPreferences`,
+`familyOwnerMigrationOutbox`, `familyOwnerMigrationInbox`,
+`familyOwnerMigrationClocks`, `familyOwnerMigrationCursors`, and
+`familyOwnerMigrationTombstones`.
+
+`indexeddb-family-vault-owner-migration-staging.mjs` exposes a narrow adapter
+for those stores and namespaced `vaultMeta` manifests. It accepts only
+owner/profile-labelled encrypted envelopes, writes each batch in one IndexedDB
+readwrite transaction, treats identical retries as idempotent, and rejects
+conflicting physical-key collisions. Manifest writes preserve owner, source
+fingerprint, profile set and counts; cursors cannot move backwards and a
+verified manifest cannot return to staging.
+
+The adapter is intentionally not wired into `FamilyVaultRuntime` or
+application routing. No legacy store is read, cleared, or changed by it.
+Schema creation alone does not constitute a migration, and no production
+sync or cutover is enabled. Browser-native IndexedDB tests cover idempotent
+retry, conflict rejection, manifest persistence, and source-store isolation.
+
 ## 6. Session and concurrency guards
 
 - Capture session generation, authenticated UID and active profile before staging and re-check them before each batch and final cutover.
