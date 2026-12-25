@@ -145,6 +145,18 @@ export function createIndexedDbFamilyVaultOwnerMigrationStagingAdapter(db){
         meta.put({id:key,value:structuredClone(manifest)});meta.put({id:leaseId,value:{...lease,expiresAt:nowMs+leaseTtlMs}});await done;
       }catch(error){try{tx.abort();}catch{}await done.catch(()=>{});throw error;}
     },
+    async finalizeVerifiedManifest(manifest,{leaseToken,nowMs}){
+      if(!manifest||manifest.status!=="verified"||typeof leaseToken!=="string"||!Number.isSafeInteger(nowMs))throw new Error("Finalización verificada inválida.");
+      const ownerUid=manifest.ownerUid,key=manifestKey(manifest.id),leaseId=META_PREFIX+"lease:"+ownerUid;
+      if(manifest.id!=="family-owner-migration:v1:"+ownerUid||DATASETS.some(name=>manifest.cursors?.[name]!==manifest.counts?.[name]))throw new Error("No se puede finalizar un manifiesto incompleto.");
+      const tx=db.transaction("vaultMeta","readwrite"),done=transactionDone(tx),meta=tx.objectStore("vaultMeta");
+      try{
+        const lease=(await requestResult(meta.get(leaseId)))?.value,current=(await requestResult(meta.get(key)))?.value;
+        if(!lease||lease.ownerUid!==ownerUid||lease.token!==leaseToken||lease.expiresAt<=nowMs)throw new Error("Lease vencido o ajeno; finalización rechazada.");
+        if(!current||current.status!=="staging"||current.ownerUid!==ownerUid||current.sourceFingerprint!==manifest.sourceFingerprint||stable(current.profileIds)!==stable(manifest.profileIds)||stable(current.counts)!==stable(manifest.counts)||DATASETS.some(name=>current.cursors?.[name]!==manifest.cursors?.[name]))throw new Error("Manifiesto obsoleto; finalización rechazada.");
+        meta.put({id:key,value:structuredClone(manifest)});await done;
+      }catch(error){try{tx.abort();}catch{}await done.catch(()=>{});throw error;}
+    },
     async readRows(name,ownerUid){
       if(typeof ownerUid!=="string"||!ownerUid)throw new Error("La lectura de staging requiere UID propietario explícito.");
       const physical=assertStore(name,db),tx=db.transaction(physical,"readonly"),done=transactionDone(tx);
