@@ -127,6 +127,7 @@ export class EncryptedVaultRepository {
         if(replacement&&stable(original)!==stable(replacement.expected)) {
           throw new Error("Los datos cambiaron durante la preparación de la rotación.");
         }
+        if(profileId!==null&&!replacement) continue;
         const item=replacement?replacement.item:original;
         if(this.#id(kind,item)!==row.id) throw new Error("La rotación no puede cambiar identificadores.");
         const envelope=await encryptVaultValue(newKey,item,context(kind,row.id));
