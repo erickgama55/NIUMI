@@ -66,4 +66,5 @@ await assert.rejects(
   () => rotateFamilyProfileDataKey("erick", paty.descriptor, familyVaultKey),
   /no corresponde/
 );
-\nconsole.log("NIÚMI family profile crypto primitives: PASS");
+
+console.log("NIÚMI family profile crypto primitives: PASS");
