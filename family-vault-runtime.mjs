@@ -639,15 +639,24 @@ export class FamilyVaultRuntime {
     if(this.state!=="ready"||this.activeProfileId!=="owner"||!this.keyring||!this.repository) {
       throw new Error("La rotación de la clave maestra requiere el perfil principal desbloqueado.");
     }
+    const sessionGeneration=this.sessionGeneration;
+    const assertSessionCurrent=()=>{
+      if(this.state!=="ready"||this.activeProfileId!=="owner"||
+         this.sessionGeneration!==sessionGeneration) {
+        throw new Error("La sesión cambió durante la rotación; la bóveda permanece bloqueada.");
+      }
+    };
     if(!newFamilyVaultKey||!newVaultDescriptor||newVaultDescriptor.application!=="NIUMI-VAULT"||
        newVaultDescriptor.cipher!=="AES-256-GCM"||newVaultDescriptor.version!==1) {
       throw new Error("La nueva clave o el descriptor de bóveda no son válidos.");
     }
     const previousDescriptor=await readMeta(this.db,"descriptor");
+    assertSessionCurrent();
     if(!previousDescriptor||previousDescriptor.createdAt===newVaultDescriptor.createdAt) {
       throw new Error("El descriptor nuevo debe identificar una DEK distinta.");
     }
     const accessItem=await this.repository.get("preferences","_familyAccessState");
+    assertSessionCurrent();
     const currentState=accessItem?.value;
     if(!currentState||!Array.isArray(currentState.profiles)) {
       throw new Error("No se pudo autenticar el manifiesto de perfiles para rotación.");
@@ -657,6 +666,7 @@ export class FamilyVaultRuntime {
     for(const [profileId,descriptor] of Object.entries(currentDescriptors)) {
       nextDescriptors[profileId]=await rewrapFamilyProfileDataKeyDescriptor(
         profileId,descriptor,this.familyVaultKey,newFamilyVaultKey);
+      assertSessionCurrent();
     }
     const nextState={...currentState,
       ownerDataKey:nextDescriptors.owner,
@@ -665,13 +675,19 @@ export class FamilyVaultRuntime {
       throw new Error("No se pudieron reenvolver todas las claves de perfil; rotación cancelada.");
     }
     const nextKeyring=new FamilyProfileKeyring({familyVaultKey:newFamilyVaultKey,descriptors:nextDescriptors});
-    await nextKeyring.unlockProfile("owner");
-    const nextAccessItem={...accessItem,value:nextState,updatedAt:new Date().toISOString()};
     try {
+      await nextKeyring.unlockProfile("owner");
+      assertSessionCurrent();
+      const nextAccessItem={...accessItem,value:nextState,updatedAt:new Date().toISOString()};
       const counts=await this.repository.rotateAll({
         newKey:newFamilyVaultKey,descriptor:newVaultDescriptor,
         replacements:[{kind:"preferences",expected:accessItem,item:nextAccessItem}]
       });
+      // The IndexedDB commit may finish after an explicit lock. In that case
+      // the new descriptor and envelopes are durable, but no key material is
+      // reinstalled into the invalidated runtime session. A fresh unlock uses
+      // the newly committed descriptor and credential.
+      assertSessionCurrent();
       const previousKeyring=this.keyring;
       previousKeyring.dispose();
       this.keyring=nextKeyring;
