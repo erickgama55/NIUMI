@@ -21,7 +21,8 @@ function assertKeyId(value) {
 }
 function assertPublicKey(publicKey) {
   if (!publicKey || publicKey.kty !== "EC" || publicKey.crv !== "P-256" ||
-      typeof publicKey.x !== "string" || typeof publicKey.y !== "string" || "d" in publicKey) {
+      typeof publicKey.x !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(publicKey.x) ||
+      typeof publicKey.y !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(publicKey.y) || "d" in publicKey) {
     throw new Error("La clave pública ECDH P-256 no es válida.");
   }
 }
@@ -38,8 +39,9 @@ function assertEnvelope(envelope, context) {
       envelope.context.keyVersion !== context.keyVersion ||
       !envelope.ephemeralPublicKey || envelope.ephemeralPublicKey.kty !== "EC" ||
       envelope.ephemeralPublicKey.crv !== "P-256" ||
-      typeof envelope.salt !== "string" || typeof envelope.iv !== "string" ||
-      typeof envelope.ciphertext !== "string") {
+      typeof envelope.salt !== "string" || !/^[A-Za-z0-9+/]{43}=$/.test(envelope.salt) ||
+      typeof envelope.iv !== "string" || !/^[A-Za-z0-9+/]{16}$/.test(envelope.iv) ||
+      typeof envelope.ciphertext !== "string" || !/^[A-Za-z0-9+/]{64}$/.test(envelope.ciphertext)) {
     throw new Error("El sobre de clave no coincide con el destinatario, perfil o versión.");
   }
 }
