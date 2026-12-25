@@ -805,12 +805,24 @@ export class FamilyVaultRuntime {
         throw new Error("Restauración bloqueada: existe historial causal local. Se requiere un protocolo de época causal antes de reemplazar la bóveda.");
       }
       const names=[...Object.values(STORE_MAP),"vaultMeta"];
-      const readStores=[...Object.values(RESTORE_STORE_MAP)];
+      const restoreCausalStoreMap=Object.freeze({
+        inbox:"familyRestoreVaultInbox",clocks:"familyRestoreVaultClocks",cursors:"familyRestoreVaultCursors"
+      });
+      const readStores=[...Object.values(RESTORE_STORE_MAP),...Object.values(restoreCausalStoreMap)];
       const readTx=this.db.transaction(readStores,"readonly"),readFinished=transactionDone(readTx);
-      const raw={};
+      const raw={},rawCausal={};
       for(const [logical,physical] of Object.entries(RESTORE_STORE_MAP)) {
         raw[logical]=await requestValue(readTx.objectStore(physical).getAll());
         if(raw[logical].some(row=>row?.encrypted!==true||!row.envelope)) throw new Error("El staging contiene filas no cifradas; restauración cancelada.");
+      }
+      for(const [logical,physical] of Object.entries(restoreCausalStoreMap)) {
+        rawCausal[logical]=await requestValue(readTx.objectStore(physical).getAll());
+        if(rawCausal[logical].some(row=>row?.encrypted!==true||!row.envelope||typeof row.id!=="string")) {
+          throw new Error("El staging causal contiene filas no cifradas o sin identidad; restauración cancelada.");
+        }
+        if(rawCausal[logical].length!==stagedCausalCounts[logical]) {
+          throw new Error(`El conteo de ${logical} en staging causal cambió después de la verificación; restauración cancelada.`);
+        }
       }
       await readFinished;
       assertSessionCurrent();
