@@ -349,7 +349,12 @@ service cloud.firestore {
           && request.resource.data.epoch == int(epochId)
           && request.resource.data.prevEpoch == request.resource.data.epoch - 1
           && request.resource.data.manifestHash is string
-          && request.resource.data.manifestHash.matches('^[0-9a-f]{64}
+          && request.resource.data.manifestHash.matches('^[0-9a-f]{64}$')
+          && (request.resource.data.epoch == 1
+            ? request.resource.data.prevManifestHash == 'genesis'
+            : request.resource.data.prevManifestHash.matches('^[0-9a-f]{64}$'))
+          && request.resource.data.keyVersion is int
+          && request.resource.data.keyVersion >= 1
           && request.resource.data.keyVersion is int
           && request.resource.data.createdAt is string;
         allow update, delete: if false;
