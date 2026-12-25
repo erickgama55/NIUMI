@@ -83,7 +83,7 @@ export function createFamilyVaultOwnerScopedMigrationCoordinator({
         }
         await assertIdentity(snapshot.ownerUid,snapshot.profileIds);
         for(const name of DATASETS) {
-          const readback=await staging.readRows(name);
+          const readback=await staging.readRows(name,snapshot.ownerUid);
           if(!Array.isArray(readback)||readback.length!==datasets[name].length) throw new Error(`Readback incompleto en ${name}; el namespace legacy sigue siendo autoritativo.`);
           const expected=new Map();
           for(const row of datasets[name]) {
