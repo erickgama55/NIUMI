@@ -83,3 +83,12 @@ Use three distinct authenticated contexts: owner, invited recipient A, and unrel
 ## Current safe boundary
 
 No new Firestore grant rules are active. No public key is registered or shared. No second account can open a profile through this helper alone. FAMILY_VAULT_SYNC_ENABLED=false remains mandatory. No production rules deployment, merge, billing activation or network sync is part of this work.
+
+
+### Owner-scoped shared-data cryptographic namespace (newly tested)
+
+- `family-vault-shared-profile-namespace.mjs` adds a cryptographic boundary for shared records, preferences, outbox and Fito payloads. It binds owner UID, profile ID, store and logical record ID into the authenticated envelope context.
+- The owner UID is included in the authenticated inner record identifier, not merely carried as unauthenticated display metadata. Two owners may therefore use the same profile ID and logical record ID without their packets being interchangeable.
+- `tests/family-vault-shared-profile-namespace.mjs` verifies round-trip decryption for two owners, rejects cross-owner substitution, and rejects store/record identity substitution.
+- The test is included in the existing `tests/*.mjs` CI sweep and passed in NIÚMI validation run for commit `5fb38ce7d9e7ac56a34e2ae5fdfa3b89ec7bf82f`.
+- This is a cryptographic building block only. Existing `ProfileEncryptedStorage`, IndexedDB physical keys, preferences, outbox, backup/restore, Fito context and active runtime still require a coordinated owner-aware migration and routing. Do not claim application-level shared namespace activation yet.
