@@ -2546,7 +2546,7 @@ async function createUnlockedVaultRuntime(key){
     if(familyStatus.status==="verified-not-activated"){
       const masterPin=await askSecret("La migración familiar está verificada. Introduce el PIN maestro para activar el almacenamiento cifrado por perfil.",{numeric:true});
       if(masterPin===null){runtime.lock();return null;}
-      await runtime.activate({familyVaultKey:key,masterPin,profileId:"owner",pin:masterPin});
+      await runtime.activate({familyVaultKey:key,masterPin,profileId:"owner",pin:masterPin,authenticatedUid:currentUser?.uid});
     }else{
       const ownerPin=await askSecret("Introduce el PIN maestro para abrir el perfil principal.",{numeric:true});
       if(ownerPin===null){runtime.lock();return null;}
