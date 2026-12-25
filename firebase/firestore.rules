@@ -273,11 +273,12 @@ service cloud.firestore {
           && getAfter(manifestPath).data.epoch == epoch
           && getAfter(manifestPath).data.prevEpoch == epoch - 1
           && getAfter(manifestPath).data.manifestHash is string
-          && getAfter(manifestPath).data.manifestHash.matches('^[0-9a-f]{64}
+          && getAfter(manifestPath).data.manifestHash.matches('^[0-9a-f]{64}$')
           && (epoch == 1
             ? getAfter(manifestPath).data.prevManifestHash == 'genesis'
-            : getAfter(manifestPath).data.prevManifestHash.matches('^[0-9a-f]{64}
+            : getAfter(manifestPath).data.prevManifestHash.matches('^[0-9a-f]{64}$'))
           && getAfter(manifestPath).data.keyVersion is int
+          && getAfter(manifestPath).data.keyVersion >= 1
           && getAfter(manifestPath).data.createdAt is string;
       }
 
