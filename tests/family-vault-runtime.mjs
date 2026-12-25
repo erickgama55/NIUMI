@@ -755,6 +755,13 @@ const stagedRestore=await persistFamilyVaultRestorePlan({
 });
 assert.equal(stagedRestore.status,"verified-not-activated");
 assert.equal((await metaAdapter.readMeta("familyVaultActive")).status,"active");
+const rowsBeforeForeignOwnerRestore=[...db.stores.get("profileVaultRecords").entries()];
+await assert.rejects(()=>runtime.activateRestore({
+  familyVaultKey:family.key,authorizationPin:"135790",masterPin:"135790",profileId:"owner",pin:"135790",
+  authenticatedUid:"firebase-other-uid"
+}),/no coincide con el propietario/);
+assert.deepEqual([...db.stores.get("profileVaultRecords").entries()],rowsBeforeForeignOwnerRestore,
+  "A backup restore from another Firebase owner must not replace the active namespace.");
 
 // Isolate this staging-tamper assertion from causal history created by earlier
 // fixtures. Restore the exact local state after the rejected activation.
@@ -900,7 +907,8 @@ for(const name of promotionStoreNames) {
 assert.equal(runtime.state,"ready","A rolled-back promotion must preserve the currently active vault.");
 
 const restored=await runtime.activateRestore({
-  familyVaultKey:family.key,authorizationPin:"135790",masterPin:"135790",profileId:"owner",pin:"135790"
+  familyVaultKey:family.key,authorizationPin:"135790",masterPin:"135790",profileId:"owner",pin:"135790",
+  authenticatedUid:"firebase-owner-uid-001"
 });
 assert.equal(restored.restored,true);
 assert.equal(runtime.listProfiles().length,3);
