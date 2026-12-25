@@ -2530,6 +2530,7 @@ async function runFamilyVaultSyncOnce(){
     throw new Error("La sincronización familiar requiere una cuenta verificada y membresía activa.");
   }
   if(!navigator.onLine)throw new Error("Conéctate a internet antes de sincronizar.");
+  await vaultRuntime.assertOwnerIdentity(currentUser.uid);
   await initializeFirebase();
   const sdk={collection,doc,getDoc,getDocs,runTransaction,query,where,orderBy,startAfter,limit,documentId};
   const coordinator=createFamilyVaultSyncCoordinator({
