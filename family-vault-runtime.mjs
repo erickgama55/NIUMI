@@ -649,7 +649,7 @@ export class FamilyVaultRuntime {
       return {state:this.state,profileId,counts};
     } catch(error) { prepared.keyring.dispose(); prepared.repository.dispose(); throw error; }
   }
-  async unlockProfile({familyVaultKey,profileId,pin}) {
+  async unlockProfile({familyVaultKey,profileId,pin,authenticatedUid}) {
     // A pending unlock must never install a session after an explicit lock.
     // Capture the lifecycle generation before the first asynchronous read and
     // re-check it after every await that could otherwise outlive the lock.
@@ -672,6 +672,12 @@ export class FamilyVaultRuntime {
     const prepared=await this.#prepare(familyVaultKey);
     try {
       assertSessionCurrent();
+      // When the caller has a live Firebase identity, compare it with the
+      // encrypted owner binding before authenticating or installing the owner
+      // session. Offline unlocks may omit authenticatedUid; they never infer it.
+      if(profileId==="owner"&&authenticatedUid!==undefined&&prepared.familyAccessState.ownerIdentity) {
+        assertFamilyVaultOwnerBinding(prepared.familyAccessState.ownerIdentity,authenticatedUid);
+      }
       const actualCounts={records:prepared.records.length,preferences:prepared.preferences.length,outbox:prepared.outbox.length};
       if(stable(actualCounts)!==stable(marker.counts)) throw new Error("Los conteos del namespace activo cambiaron; acceso bloqueado.");
       if(stable(prepared.profileIds)!==stable([...marker.profileIds].sort())) throw new Error("El manifiesto activo no coincide con las claves disponibles.");
