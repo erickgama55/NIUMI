@@ -53,6 +53,7 @@ try{
     await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});
     const targetTx=db.transaction("records","readonly"),targetReq=targetTx.objectStore("records").getAll();
     const legacyRows=await new Promise((resolve,reject)=>{targetReq.onsuccess=()=>resolve(targetReq.result);targetReq.onerror=()=>reject(targetReq.error);});
+    await new Promise((resolve,reject)=>{targetTx.oncomplete=resolve;targetTx.onerror=()=>reject(targetTx.error);targetTx.onabort=()=>reject(targetTx.error);});
     if(legacyRows.length!==1||legacyRows[0].id!=="legacy-untouched")throw new Error("Legacy source was modified.");
     db.close();
     await new Promise((resolve,reject)=>{const del=indexedDB.deleteDatabase(dbName);del.onsuccess=resolve;del.onerror=()=>reject(del.error);del.onblocked=()=>reject(new Error("Cleanup blocked"));});
