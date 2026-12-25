@@ -10,6 +10,7 @@ const rules = await readFile(new URL("../firebase/firestore.rules", import.meta.
 const env = await initializeTestEnvironment({ projectId, firestore: { rules } });
 const ownerUid = "vault-owner";
 const strangerUid = "vault-stranger";
+const outsiderUid = "vault-unrelated-member";
 const profileId = "owner";
 const documentId = "op_" + "a".repeat(64);
 const operationId = "outbox:" + "b".repeat(64);
@@ -30,7 +31,7 @@ try {
   await env.clearFirestore();
   await env.withSecurityRulesDisabled(async context => {
     const db = context.firestore();
-    for (const uid of [ownerUid, strangerUid]) {
+    for (const uid of [ownerUid, strangerUid, outsiderUid]) {
       const { setDoc: seed } = await import("firebase/firestore");
       await seed(doc(db, "groups/niumioax-main/members/" + uid),
         { uid, role: "member", status: "active",
@@ -47,6 +48,8 @@ try {
     { email: "owner@example.test", email_verified: true }).firestore();
   const stranger = env.authenticatedContext(strangerUid,
     { email: "stranger@example.test", email_verified: true }).firestore();
+  const outsider = env.authenticatedContext(outsiderUid,
+    { email: "outsider@example.test", email_verified: true }).firestore();
   const anonymous = env.unauthenticatedContext().firestore();
   const profilePath = "users/" + ownerUid + "/familyVaultProfiles/" + profileId;
   const anchorRef = doc(owner, profilePath + "/epochAnchor/current");
@@ -125,11 +128,15 @@ try {
     createdAt: new Date("2026-12-24T12:00:00.000Z")
   };
   await assertFails(getDoc(doc(stranger, profilePath + "/epochAnchor/current")));
+  await assertFails(getDoc(doc(outsider, profilePath + "/epochAnchor/current")));
+  await assertFails(getDocs(collection(outsider, profilePath + "/operations")));
   await assertSucceeds(setDoc(grantRef, grant));
   await assertSucceeds(getDoc(doc(stranger, profilePath + "/recipientGrants/" + strangerUid)));
   await assertSucceeds(getDoc(doc(stranger, profilePath + "/epochAnchor/current")));
   await assertSucceeds(getDoc(doc(stranger, profilePath + "/epochManifests/2")));
   await assertSucceeds(getDocs(collection(stranger, profilePath + "/operations")));
+  await assertFails(getDoc(doc(outsider, profilePath + "/recipientGrants/" + strangerUid)));
+  await assertFails(getDoc(doc(outsider, profilePath + "/epochAnchor/current")));
   await assertFails(setDoc(doc(stranger, profilePath + "/recipientGrants/" + strangerUid), grant));
   await assertFails(setDoc(doc(owner, profilePath + "/recipientGrants/vault-stranger-2"), {
     ...grant, recipientUid: "vault-stranger-2", inviteId: "wrong-invite"
