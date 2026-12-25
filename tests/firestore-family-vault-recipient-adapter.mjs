@@ -42,7 +42,7 @@ await assert.rejects(() => owner.createGrant({
   envelope: { ...envelope, context: { ...envelope.context, recipientUid: ownerUid } }
 }), /sobre de clave/);
 await assert.rejects(() => recipient.createGrant({
-  ownerUid: recipientUid, profileId, recipientUid: ownerUid, inviteId: "accepted-invite",
+  ownerUid, profileId, recipientUid: "third-party-recipient", inviteId: "accepted-invite",
   keyId, epoch: 4, keyVersion: 2, envelope
 }), /Solo el propietario/);
 await assert.rejects(() => owner.createGrant({
@@ -55,7 +55,7 @@ const created = await owner.createGrant({
 });
 assert.deepEqual(created, { ownerUid, recipientUid, profileId, epoch: 4, keyVersion: 2, status: "active" });
 const received = await recipient.getGrant({ ownerUid, profileId });
-assert.equal(received.envelope.ciphertext, "ciphertext");
+assert.equal(received.envelope.ciphertext, "A".repeat(64));
 assert.equal(received.recipientUid, recipientUid);
 await assert.rejects(() => owner.revokeGrant({ profileId, recipientUid: ownerUid }), /no puede revocar/);
 const revoked = await owner.revokeGrant({ profileId, recipientUid });
