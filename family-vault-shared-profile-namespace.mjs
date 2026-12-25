@@ -16,7 +16,7 @@ import {
 
 const UID = /^[A-Za-z0-9._:-]{1,128}$/;
 const PROFILE = /^[A-Za-z0-9_-]{1,128}$/;
-const STORES = new Set(["records", "preferences", "outbox", "fito"]);
+const STORES = new Set(["records", "preferences", "outbox"]);
 
 function assertIdentity(ownerUid, profileId, store, recordId) {
   if (typeof ownerUid !== "string" || !UID.test(ownerUid)) throw new Error("UID propietario inválido.");
