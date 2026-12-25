@@ -12,6 +12,7 @@ import { applyFamilyVaultInbox } from "../family-vault-inbox-apply.mjs";
 import { createFamilyVaultBackupEnvelope, prepareFamilyVaultBackupRestore } from "../family-vault-backup.mjs";
 import { persistFamilyVaultRestorePlan, createIndexedDbFamilyVaultRestoreRepository } from "../family-vault-restore-persistence.mjs";
 import { familyVaultClockKey } from "../family-vault-vector-clock-store.mjs";
+import { createFamilyVaultRuntimeOwnerScopedMigrationSource } from "../family-vault-owner-scoped-runtime-source.mjs";
 
 class FakeRequest {}
 class FakeDB {
@@ -231,6 +232,44 @@ await runtime.lock();
 await assert.rejects(()=>pendingUnlockAfterLock,/La sesión cambió durante el desbloqueo/);
 assert.equal(runtime.state,"locked","A stale asynchronous unlock must not revive a locked runtime.");
 await runtime.unlockProfile({familyVaultKey:family.key,profileId:"owner",pin:"135790"});
+// The runtime-to-staging bridge must transform all seven datasets while
+// administrator keys are temporarily unlocked, then restore owner-only access.
+await runtime.getStorage().saveRecord({
+  id:"owner-migration-source-probe",profileId:"owner",kind:"nutrition",data:{calories:321}
+});
+await runtime.getStorage().setPreference("profile:owner:migrationProbe",{enabled:true});
+const migrationSource=createFamilyVaultRuntimeOwnerScopedMigrationSource({
+  runtime,authenticatedUid:"firebase-owner-uid-001",masterPin:"135790"
+});
+const migrationSnapshot=await migrationSource.readSnapshot();
+assert.equal(migrationSnapshot.format,"NIUMI-FAMILY-OWNER-MIGRATION-SNAPSHOT");
+assert.equal(migrationSnapshot.ownerUid,"firebase-owner-uid-001");
+assert.deepEqual(migrationSnapshot.profileIds,["owner",state.profiles[0].id,added.id].sort());
+for(const dataset of ["records","preferences","outbox","inbox","clocks","cursors","tombstones"]) {
+  assert.ok(Array.isArray(migrationSnapshot.datasets[dataset]),
+    `The runtime bridge must supply the ${dataset} dataset.`);
+  assert.ok(migrationSnapshot.datasets[dataset].every(row=>
+    row.ownerUid==="firebase-owner-uid-001"&&row.encrypted===true&&row.envelope),
+    `Every staged ${dataset} row must be owner-bound ciphertext.`);
+}
+assert.ok(migrationSnapshot.datasets.records.some(row=>row.logicalId==="owner-migration-source-probe"));
+assert.ok(migrationSnapshot.datasets.preferences.some(row=>row.logicalId==="profile:owner:migrationProbe"));
+assert.ok(migrationSnapshot.datasets.outbox.length>0,
+  "The runtime bridge must include pending mutations as encrypted outbox rows.");
+assert.throws(()=>runtime.keyring.getKey(state.profiles[0].id),/no está desbloqueada/,
+  "The migration bridge must not leave other profile keys unlocked.");
+assert.ok(await runtime.getStorage().getRecord("owner-migration-source-probe"),
+  "The owner profile must remain usable after migration snapshot transformation.");
+await assert.rejects(()=>createFamilyVaultRuntimeOwnerScopedMigrationSource({
+  runtime,authenticatedUid:"firebase-attacker-uid",masterPin:"135790"
+}).readSnapshot(),/no coincide con el propietario/);
+let migrationContextChecks=0;
+await assert.rejects(()=>createFamilyVaultRuntimeOwnerScopedMigrationSource({
+  runtime,authenticatedUid:"firebase-owner-uid-001",masterPin:"135790",
+  assertAuthenticatedContext(){migrationContextChecks++;throw new Error("Firebase context revoked");}
+}).readSnapshot(),/Firebase context revoked/);
+assert.equal(migrationContextChecks,1,
+  "A revoked authenticated context must stop the read-only migration snapshot.");
 const inboxAdapter=runtime.getInboxAdapter();
 await inboxAdapter.acceptInboxAndCursor("owner",[],"owner-cursor",null);
 assert.equal(await inboxAdapter.getInboxCursor("owner"),"owner-cursor");
