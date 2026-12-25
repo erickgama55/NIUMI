@@ -18,6 +18,8 @@ import { authenticateFamilyAdmin, authenticateFamilyProfile, renameFamilyProfile
 import { rewrapFamilyProfileDataKeyDescriptor, rotateFamilyProfileDataKey } from "./family-profile-crypto.mjs";
 import { prepareFamilyProfileRotation } from "./family-profile-rotation.mjs";
 import { createIndexedDbFamilyVaultRestoreRepository } from "./family-vault-restore-persistence.mjs";
+import { createFamilyRecipientKeyPair } from "./family-profile-key-envelope.mjs";
+import { createIndexedDbFamilyRecipientKeyStore } from "./family-recipient-key-store.mjs";
 
 const META_CUTOVER = "familyVaultCutover";
 const META_ACTIVE = "familyVaultActive";
@@ -564,6 +566,25 @@ export class FamilyVaultRuntime {
     this.activeProfileId=null;
     this.familyVaultKey=null;
     this.state="locked";
+  }
+  /** Local recipient identity only; this never publishes a public key or grants access. */
+  async createRecipientKeyIdentity({recipientUid,keyId}={}) {
+    if(this.state!=="ready") throw new Error("Desbloquea Family Vault antes de crear una identidad de destinatario.");
+    const keyPair=await createFamilyRecipientKeyPair();
+    if(this.state!=="ready") throw new Error("La sesión se bloqueó durante la creación de la identidad.");
+    return createIndexedDbFamilyRecipientKeyStore(this.db).save({recipientUid,keyId,keyPair});
+  }
+  async getRecipientKeyIdentity({recipientUid,keyId}={}) {
+    if(this.state!=="ready") throw new Error("Desbloquea Family Vault para consultar una identidad local.");
+    return createIndexedDbFamilyRecipientKeyStore(this.db).get({recipientUid,keyId});
+  }
+  async listRecipientKeyIdentities(recipientUid) {
+    if(this.state!=="ready") throw new Error("Desbloquea Family Vault para consultar identidades locales.");
+    return createIndexedDbFamilyRecipientKeyStore(this.db).list(recipientUid);
+  }
+  async removeRecipientKeyIdentity({recipientUid,keyId}={}) {
+    if(this.state!=="ready") throw new Error("Desbloquea Family Vault para eliminar una identidad local.");
+    return createIndexedDbFamilyRecipientKeyStore(this.db).remove({recipientUid,keyId});
   }
   async #prepare(familyVaultKey, storeMap=STORE_MAP) {
     if(!familyVaultKey) throw new TypeError("La clave de la bóveda familiar es obligatoria.");
