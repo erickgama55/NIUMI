@@ -82,6 +82,24 @@ const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 
 {
   const snapshot=makeSnapshot(),staging=memoryStaging();
+  let reads=0;
+  const coordinator=createFamilyVaultOwnerScopedMigrationCoordinator({
+    source:{readSnapshot:async()=>{
+      reads++;
+      const value=structuredClone(snapshot);
+      if(reads===2)value.profileIds=["owner"];
+      return value;
+    }},
+    staging,transformSnapshot,verifyRow,batchSize:10
+  });
+  await assert.rejects(()=>coordinator.stageAndVerify(),/El origen cambió/);
+  const manifest=await staging.readManifest("family-owner-migration:v1:firebase-owner-123");
+  assert.equal(manifest.status,"staging",
+    "A profile membership change must block verification even when row data fingerprint is unchanged.");
+}
+
+{
+  const snapshot=makeSnapshot(),staging=memoryStaging();
   const coordinator=createFamilyVaultOwnerScopedMigrationCoordinator({
     source:{readSnapshot:async()=>structuredClone(snapshot)},staging,transformSnapshot,
     verifyRow:async()=>false,batchSize:10
