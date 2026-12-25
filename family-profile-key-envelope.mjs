@@ -27,6 +27,12 @@ function assertContext(context) {
     throw new Error("Época o versión de clave inválida.");
   }
 }
+function contextMatches(actual, expected) {
+  if (!actual || typeof actual !== "object") return false;
+  const fields = ["version", "ownerUid", "recipientUid", "profileId", "epoch", "keyVersion"];
+  const keys = Object.keys(actual);
+  return keys.length === fields.length && fields.every(key => actual[key] === (key === "version" ? VERSION : expected[key]));
+}
 function contextBytes(context) {
   assertContext(context);
   return encoder.encode(JSON.stringify({
@@ -78,7 +84,7 @@ export async function createFamilyProfileKeyEnvelope({ rawProfileKey, recipientP
   try {
     const recipient = await subtle().importKey("jwk", recipientPublicKey,
       { name: "ECDH", namedCurve: "P-256" }, false, []);
-    const ephemeral = await subtle().generateKey({ name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
+    const ephemeral = await subtle().generateKey({ name: "ECDH", namedCurve: "P-256" }, false, ["deriveBits"]);
     shared = new Uint8Array(await subtle().deriveBits({ name: "ECDH", public: recipient }, ephemeral.privateKey, 256));
     const salt = crypto.getRandomValues(new Uint8Array(32));
     const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -103,7 +109,7 @@ export async function openFamilyProfileKeyEnvelope({ envelope, recipientPrivateK
   const aad = contextBytes(expectedContext);
   if (!envelope || envelope.application !== "NIUMI-FAMILY-PROFILE-KEY" ||
       envelope.version !== VERSION || envelope.algorithm !== "ECDH-P256/HKDF-SHA256/AES-256-GCM" ||
-      JSON.stringify(envelope.context) !== decoder.decode(aad) ||
+      !contextMatches(envelope.context, expectedContext) ||
       !recipientPrivateKey || recipientPrivateKey.algorithm?.name !== "ECDH") {
     throw new Error("El sobre no corresponde a esta cuenta, perfil o época.");
   }
