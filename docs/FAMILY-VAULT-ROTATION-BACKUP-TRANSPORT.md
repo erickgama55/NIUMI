@@ -409,7 +409,7 @@ dispositivo, navegador ni código del mismo origen.
 | Sesiones y bloqueo | **Aprobado en pruebas de ciclo de vida** | dispose() invalida llavero/repositorio; generación de sesión invalida capacidades inbox antiguas; referencias previas no pueden reactivar el objeto invalidado. La transición interna autenticada usa lock() suave y no debe exponerse como cierre terminal. |
 | Respaldos y restauración | **Aprobado para sobre cifrado y preflight** | Contraseña incorrecta y alteración se rechazan; se validan claves por perfil y filas cifradas; restore preflight no escribe ni activa. La restauración completa y el tratamiento de copias descargadas/staging siguen siendo responsabilidad explícita del usuario y del flujo de recuperación. |
 | Recuperación y revocación | **Limitación documentada; no equivale a revocación** | Cambiar contraseña o clave de recuperación re-envuelve la misma DEK. La rotación familiar real está en #253 pero no rota DEK individuales de perfil; no afirmar revocación de una clave de perfil filtrada. |
-| Inbox y sincronización | **Aprobado en pruebas de rama; no habilitado** | Autenticación exterior e interior, perfil/identidad, anti-repetición, frontera causal y commit atómico aplicado/ignorado/conflicto; pruebas de reintento/reinicio. No hay integración con app.js, onboarding real de segundo dispositivo ni sincronización de producción. |
+| Inbox y sincronización | **Aprobado en pruebas locales y de emulador; no habilitado** | Autenticación exterior e interior, perfil/identidad, anti-repetición, frontera causal y commit atómico aplicado/ignorado/conflicto; pruebas de reintento/reinicio y roundtrip cifrado con dos clientes autenticados independientes en Firestore Emulator. `app.js` prepara la pasada manual, pero `FAMILY_VAULT_SYNC_ENABLED=false`; no hay onboarding real de segundo dispositivo ni sincronización de producción. |
 | Logs y metadatos | **Parcial** | Los módulos criptográficos/runtime auditados no contienen llamadas console.* y los errores no imprimen payloads. IDs, perfil, fechas, estados y parte de la frontera causal permanecen visibles como metadatos; no se ha probado una auditoría de telemetría/errores del navegador o del hosting. |
 | Eliminación | **Parcial; no es borrado total** | La purga actual elimina filas/cursor etiquetados del perfil; relojes legacy sin profileId, respaldos descargados y staging/copias legacy pueden permanecer. No prometer borrado criptográfico o físico completo. |
 | Permisos | **Aprobado dentro del modelo familiar declarado** | PIN individual no autentica como administrador y PIN maestro no autentica como perfil individual. El administrador conserva capacidades globales; no hay aislamiento contra el propietario del dispositivo o código del mismo origen. |
@@ -547,13 +547,14 @@ incluidos en el precache del service worker.
 Esta integración es solo una preparación controlada: no habilita sync real,
 no despliega reglas Firestore, no fusiona el PR ni toca producción. La
 rotación individual de DEK ya está implementada, conectada a la interfaz y
-cubierta por pruebas de rotación, aislamiento y concurrencia. Siguen abiertos
-la validación integral de dos dispositivos contra el emulador, el onboarding
-del segundo dispositivo y la revisión final de reglas antes de cualquier
-activación de transporte. El precache incluye el grafo de módulos de la ruta
-Family Vault. La validación general y las pruebas de privacidad RANK del head
-actual del PR finalizaron correctamente en CI; esto no sustituye la prueba
-integral de dos dispositivos ni autoriza activar sincronización.
+cubierta por pruebas de rotación, aislamiento y concurrencia. El roundtrip de transporte cifrado con dos clientes autenticados independientes,
+la aplicación del inbox, los conflictos y la recuperación tras reinicio ya
+pasan en Firestore Emulator en CI. Siguen abiertos el onboarding real del
+segundo dispositivo, el handoff de claves entre épocas y la revisión final de
+reglas antes de cualquier activación de transporte. El precache incluye el
+grafo de módulos de la ruta Family Vault. La validación general y las pruebas
+de privacidad RANK del head actual del PR finalizaron correctamente en CI;
+esto no autoriza activar sincronización.
 
 ## 15. Protocolo pendiente de transferencia causal para respaldos
 
