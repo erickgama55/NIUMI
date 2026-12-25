@@ -26,7 +26,7 @@ export function createFamilyVaultRuntimeOwnerScopedMigrationSource({
             const staged=await prepareFamilyOwnerScopedProfileRows({
               ownerUid:snapshot.ownerUid,profileId:profile.profileId,
               profileKey:await profileKeyResolver(profile.profileId),
-              records:profile.records,preferences:profile.preferences,outbox:profile.outbox
+              records:profile.records,preferences:profile.preferences.filter(item=>!item.key.startsWith("_")),outbox:profile.outbox
             });
             records.push(...staged.records);
             preferences.push(...staged.preferences);
