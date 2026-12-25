@@ -1133,13 +1133,14 @@ export class FamilyVaultRuntime {
         ...Object.values(restoreCausalStoreMap)])];
       const writeTx=this.db.transaction(promotionStores,"readwrite"),writeFinished=transactionDone(writeTx);
       try {
-        const [liveInbox,liveClocks,liveMeta,stagedInboxNow,stagedClocksNow,stagedCursorsNow]=await Promise.all([
+        const [liveInbox,liveClocks,liveMeta,stagedInboxNow,stagedClocksNow,stagedCursorsNow,stagedTombstonesNow]=await Promise.all([
           requestValue(writeTx.objectStore("profileVaultInbox").getAll()),
           requestValue(writeTx.objectStore("profileVaultClocks").getAll()),
           requestValue(writeTx.objectStore("vaultMeta").getAll()),
           requestValue(writeTx.objectStore(restoreCausalStoreMap.inbox).getAll()),
           requestValue(writeTx.objectStore(restoreCausalStoreMap.clocks).getAll()),
-          requestValue(writeTx.objectStore(restoreCausalStoreMap.cursors).getAll())
+          requestValue(writeTx.objectStore(restoreCausalStoreMap.cursors).getAll()),
+          requestValue(writeTx.objectStore(restoreCausalStoreMap.tombstones).getAll())
         ]);
         const liveCursors=liveMeta.filter(row=>typeof row?.id==="string"&&row.id.startsWith("familyVaultInboxCursor:"));
         if(liveInbox.length||liveClocks.length||liveCursors.length) {
@@ -1147,7 +1148,8 @@ export class FamilyVaultRuntime {
         }
         if(stable(stagedInboxNow)!==stable(rawCausal.inbox)||
            stable(stagedClocksNow)!==stable(rawCausal.clocks)||
-           stable(stagedCursorsNow)!==stable(rawCausal.cursors)) {
+           stable(stagedCursorsNow)!==stable(rawCausal.cursors)||
+           stable(stagedTombstonesNow)!==stable(rawCausal.tombstones)) {
           throw new Error("El staging causal cambió durante la promoción; restauración cancelada.");
         }
         for(const [target,physical] of Object.entries(STORE_MAP)) {
@@ -1160,6 +1162,7 @@ export class FamilyVaultRuntime {
         for(const row of clockRows) activeClocks.put(row);
         const meta=writeTx.objectStore("vaultMeta");
         for(const row of cursorRows) meta.put(row);
+        meta.put({id:"familyVaultProfileTombstones",value:{version:1,profiles:causalRows.tombstones.map(row=>({profileId:row.profileId,removedAt:row.removedAt}))}});
         const active={version:1,status:"active",namespace:"profileVault",sourceFingerprint:staged.sourceFingerprint,
           profileIds:staged.profileIds,counts,causalCounts:stagedCausalCounts,
           activatedAt:new Date().toISOString(),restored:true};
