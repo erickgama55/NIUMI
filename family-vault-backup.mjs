@@ -8,6 +8,7 @@
 import { encryptBackupEnvelope, decryptBackupEnvelope } from "./backup-crypto.mjs";
 import {
   decryptFamilyProfileValue,
+  encryptFamilyProfileValue,
   exportFamilyProfileDataKeyMaterial,
   importFamilyProfileDataKeyMaterial
 } from "./family-profile-crypto.mjs";
@@ -196,6 +197,7 @@ async function validateCausalState(causalState, profileIds, keyResolver) {
   assertArray(causalState.inbox, "inbox causal", MAX_INBOX);
   assertArray(causalState.clocks, "relojes causales", MAX_CLOCKS);
   assertArray(causalState.cursors, "cursores causales", 129);
+  assertArray(causalState.tombstones || [], "tombstones de perfiles", 128);
   const inboxIds = new Set();
   for (const row of causalState.inbox) {
     assertId(row?.profileId);
@@ -245,7 +247,16 @@ async function validateCausalState(causalState, profileIds, keyResolver) {
     if (cursorIds.has(cursor.profileId)) throw new Error("El respaldo contiene más de un cursor por perfil.");
     cursorIds.add(cursor.profileId);
   }
-  return structuredClone({ version: CAUSAL_VERSION, inbox: causalState.inbox, clocks: causalState.clocks, cursors: causalState.cursors });
+  const tombstoneIds = new Set();
+  for (const row of causalState.tombstones || []) {
+    if (!row || typeof row.profileId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(row.profileId) ||
+        profileIds.has(row.profileId) || typeof row.removedAt !== "string" ||
+        !Number.isFinite(Date.parse(row.removedAt))) throw new Error("Tombstone inválido o contradictorio con un perfil activo.");
+    if (tombstoneIds.has(row.profileId)) throw new Error("El respaldo contiene tombstones duplicados.");
+    tombstoneIds.add(row.profileId);
+  }
+  return structuredClone({ version: CAUSAL_VERSION, inbox: causalState.inbox, clocks: causalState.clocks,
+    cursors: causalState.cursors, tombstones: causalState.tombstones || [] });
 }
 
 function descriptorMap(state) {
@@ -276,6 +287,12 @@ export async function createFamilyVaultBackupEnvelope({
   }
   await validateEncryptedRows({ profileIds, records, preferences, outbox, keyResolver });
   const validatedCausalState = await validateCausalState(causalState, profileIds, keyResolver);
+  for (const tombstone of validatedCausalState.tombstones) {
+    const logicalId = `familyVaultProfileTombstone:${tombstone.profileId}`;
+    tombstone.packet = await encryptFamilyProfileValue("owner", "tombstones", logicalId, tombstone, keyResolver("owner"));
+    tombstone.kind = "family-encrypted-tombstone-v1";
+    delete tombstone.removedAt;
+  }
   const payload = {
     application: FORMAT,
     version: VERSION,
@@ -343,6 +360,15 @@ export async function prepareFamilyVaultBackupRestore(envelope, passphrase, dest
     keyResolver
   });
   const causalState = await validateCausalState(payload.causalState, profileIds, keyResolver);
+  for (const tombstone of causalState.tombstones) {
+    if (tombstone.kind !== "family-encrypted-tombstone-v1" || !tombstone.packet) throw new Error("Tombstone del respaldo sin cifrado de perfil.");
+    const logicalId = `familyVaultProfileTombstone:${tombstone.profileId}`;
+    const value = await decryptFamilyProfileValue("owner", "tombstones", logicalId, tombstone.packet, keyResolver("owner"));
+    if (value?.profileId !== tombstone.profileId || typeof value?.removedAt !== "string" || !Number.isFinite(Date.parse(value.removedAt))) {
+      throw new Error("La identidad del tombstone cifrado no coincide.");
+    }
+    tombstone.removedAt = value.removedAt;
+  }
   const descriptors = descriptorMap(restoredState);
   if ([...profileIds].some(id => descriptors[id]?.profileId !== id)) throw new Error("No se pudieron reconstruir los descriptores de perfil.");
   return Object.freeze({
@@ -355,7 +381,7 @@ export async function prepareFamilyVaultBackupRestore(envelope, passphrase, dest
     profileIds: Object.freeze([...profileIds].sort()),
     createdAt: payload.createdAt,
     counts: Object.freeze({ records: payload.records.length, preferences: payload.preferences.length, outbox: payload.outbox.length,
-      inbox: causalState.inbox.length, clocks: causalState.clocks.length, cursors: causalState.cursors.length }),
+      inbox: causalState.inbox.length, clocks: causalState.clocks.length, cursors: causalState.cursors.length, tombstones: causalState.tombstones.length }),
     writesNothing: true,
     activatesNothing: true,
     mode: "preflight-only"
