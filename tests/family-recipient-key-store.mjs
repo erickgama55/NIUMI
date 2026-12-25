@@ -19,6 +19,14 @@ const loaded=await store.get({recipientUid:"recipient-a",keyId:"device-key-0001"
 assert.equal(loaded.privateKey.extractable,false);
 assert.equal(loaded.privateKey.type,"private");
 assert.deepEqual(loaded.publicKey,saved.publicKey);
+const duplicatePair=await createFamilyRecipientKeyPair();
+await assert.rejects(()=>store.save({recipientUid:"recipient-a",keyId:"device-key-0001",keyPair:duplicatePair}),
+  /no se reemplaza una clave/);
+const stillOriginal=await store.get({recipientUid:"recipient-a",keyId:"device-key-0001"});
+assert.deepEqual(stillOriginal.publicKey,saved.publicKey,
+  "A repeated key ID must never replace the private key that may already have active grants.");
+assert.deepEqual(await store.save({recipientUid:"recipient-a",keyId:"device-key-0001",keyPair:pair}),saved,
+  "Saving the exact same key identity is idempotent.");
 assert.equal(await store.get({recipientUid:"recipient-b",keyId:"device-key-0001"}),null);
 assert.deepEqual((await store.list("recipient-a")).map(row=>row.keyId),["device-key-0001"]);
 assert.deepEqual(await store.list("recipient-b"),[]);
