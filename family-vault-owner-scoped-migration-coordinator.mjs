@@ -115,7 +115,9 @@ export function createFamilyVaultOwnerScopedMigrationCoordinator({
         const finalSnapshot=await source.readSnapshot();
         assertSnapshot(finalSnapshot);
         await assertIdentity(finalSnapshot.ownerUid,finalSnapshot.profileIds);
-        if(finalSnapshot.ownerUid!==snapshot.ownerUid||await fingerprint(finalSnapshot)!==sourceFingerprint) {
+        const finalFingerprint=typeof finalSnapshot.sourceFingerprint==="string"&&/^[a-f0-9]{64}$/.test(finalSnapshot.sourceFingerprint)
+          ?finalSnapshot.sourceFingerprint:await fingerprint(finalSnapshot);
+        if(finalSnapshot.ownerUid!==snapshot.ownerUid||finalFingerprint!==sourceFingerprint) {
           throw new Error("El origen cambió durante el staging; se requiere un nuevo snapshot antes de verificar.");
         }
         manifest={...manifest,status:"verified",verifiedAt:now(),updatedAt:now(),counts};
