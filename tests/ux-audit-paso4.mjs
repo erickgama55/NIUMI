@@ -166,4 +166,18 @@ assert.match(css, /@media\(pointer:coarse\)\{[^}]*font-size:16px!important/,
 assert.match(css, /env\(safe-area-inset-bottom\)/, "safe-area inferior presente");
 assert.match(css, /100dvh/, "dvh presente para Safari");
 
+// --- Family Vault: rotación individual de clave desde administración ---
+assert.match(app, /id="rotateLocalProfileDataKey"/,
+  "administración familiar ofrece el formulario de rotación individual");
+assert.match(app, /id="familyRotateDataKeyProfile"/,
+  "la rotación individual permite seleccionar el perfil integrante");
+assert.match(app, /rotateProfileDataEncryptionKey\(\{profileId,masterPin\}\)/,
+  "la interfaz invoca el runtime con el perfil y PIN maestro");
+assert.match(app, /activeProfileId!=="owner"/,
+  "la rotación individual exige la sesión del perfil principal");
+assert.match(app, /familyRuntime\|\|!profiles\.length/,
+  "el control individual solo se muestra con perfiles familiares activos");
+assert.match(app, /Respaldo familiar reciente/,
+  "la confirmación advierte que conviene disponer de un respaldo reciente");
+
 console.log("ux-audit-paso4: OK");
