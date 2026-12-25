@@ -266,8 +266,18 @@ service cloud.firestore {
       function vaultAnchorPath() {
         return /databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochAnchor/current;
       }
+      function epochManifestAfter(epoch) {
+        let manifestPath = /databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/$(epoch);
+        return existsAfter(manifestPath)
+          && getAfter(manifestPath).data.epoch == epoch
+          && getAfter(manifestPath).data.prevEpoch == epoch - 1
+          && getAfter(manifestPath).data.manifestHash is string
+          && getAfter(manifestPath).data.prevManifestHash is string
+          && getAfter(manifestPath).data.keyVersion is int
+          && getAfter(manifestPath).data.createdAt is string;
+      }
 
-      // Ancla anti-rollback: monotonía estricta de epoch.
+      // Ancla anti-rollback: cada época debe publicarse atómicamente con su manifiesto.
       match /epochAnchor/current {
         allow get: if signedIn()
           && request.auth.uid == uid
@@ -284,7 +294,10 @@ service cloud.firestore {
           && request.resource.data.status in ['active', 'migrating']
           && request.resource.data.manifestHash is string
           && request.resource.data.prevManifestHash == 'genesis'
-          && request.resource.data.updatedAt is string;
+          && request.resource.data.updatedAt is string
+          && epochManifestAfter(1)
+          && getAfter(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/1).data.manifestHash == request.resource.data.manifestHash
+          && getAfter(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/1).data.prevManifestHash == 'genesis';
         allow update: if signedIn()
           && request.auth.uid == uid
           && activeMember('niumioax-main')
@@ -296,9 +309,16 @@ service cloud.firestore {
           && (
             (request.resource.data.epoch == resource.data.epoch
               && request.resource.data.manifestHash == resource.data.manifestHash
-              && request.resource.data.prevManifestHash == resource.data.prevManifestHash)
+              && request.resource.data.prevManifestHash == resource.data.prevManifestHash
+              && (request.resource.data.status == resource.data.status
+                || (resource.data.status == 'active' && request.resource.data.status == 'migrating')
+                || (resource.data.status == 'migrating' && request.resource.data.status == 'active')))
             || (request.resource.data.epoch == resource.data.epoch + 1
-              && request.resource.data.prevManifestHash == resource.data.manifestHash)
+              && request.resource.data.prevManifestHash == resource.data.manifestHash
+              && request.resource.data.status in ['active', 'migrating']
+              && epochManifestAfter(request.resource.data.epoch)
+              && getAfter(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/$(request.resource.data.epoch)).data.manifestHash == request.resource.data.manifestHash
+              && getAfter(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/$(request.resource.data.epoch)).data.prevManifestHash == resource.data.manifestHash)
           )
           && request.resource.data.status in ['active', 'migrating']
           && request.resource.data.updatedAt is string;
