@@ -1013,7 +1013,7 @@ assert.equal(runtime.activeProfileId,state.profiles[0].id);
 assert.deepEqual((await runtime.getStorage().allRecords()).map(x=>x.data.privateFor).filter(Boolean),[state.profiles[0].id],
   "Profile unlock must expose only records tagged for the active profile.");
 await assert.rejects(()=>runtime.getStorage().getPreference("_familyAccessState"),/reservada al perfil propietario/);
-assert.equal(db.stores.get("profileVaultRecords").size,4,"Activation and unlock must not move or rewrite staged rows.");
+assert.equal(db.stores.get("profileVaultRecords").size,5,"Activation and unlock must not move or rewrite staged rows, including the profile-rotation fixture.");
 // A family-profile purge is scoped to the selected profile and is atomic
 // across active rows, inbox packets, causal clocks and the inbox cursor.
 const purgeProfileId=state.profiles[0].id;
