@@ -84,8 +84,9 @@ try{
     }
     const leaseNow=100000,leaseToken="lease-owner-1";
     await adapter.acquireLease("owner-uid",leaseToken,leaseNow,60000);
+    await adapter.acquireLease("owner-uid",leaseToken,leaseNow+30000,60000);
     let competingLeaseRejected=false;
-    try{await adapter.acquireLease("owner-uid","lease-owner-2",leaseNow+1,60000);}catch{competingLeaseRejected=true;}
+    try{await adapter.acquireLease("owner-uid","lease-owner-2",leaseNow+60001,60000);}catch{competingLeaseRejected=true;}
     if(!competingLeaseRejected)throw new Error("A second active owner lease was accepted.");
     const staleManifest={...manifest,cursors:{...manifest.cursors,records:1}};
     let staleCursorRejected=false;
