@@ -33,7 +33,8 @@ try {
     for (const uid of [ownerUid, strangerUid]) {
       const { setDoc: seed } = await import("firebase/firestore");
       await seed(doc(db, "groups/niumioax-main/members/" + uid),
-        { uid, role: "member", status: "active" });
+        { uid, role: "member", status: "active",
+          ...(uid === strangerUid ? { inviteId: "accepted-invite-for-stranger" } : {}) });
     }
     const { setDoc: seedAnchor } = await import("firebase/firestore");
     const profilePath = "users/" + ownerUid + "/familyVaultProfiles/" + profileId;
@@ -98,6 +99,55 @@ try {
   await assertFails(deleteDoc(ownerRef));
   await assertFails(setDoc(doc(owner, "users/" + ownerUid + "/familyVaultProfiles/" + profileId + "/operations/op_" + "c".repeat(64)),
     { ...operation, plaintext: "must be rejected" }));
+
+  // Group membership alone is not a vault grant. The owner must issue a
+  // recipient-bound envelope after the recipient registers a public key.
+  const recipientKeyId = "recipient-device-0001";
+  await assertSucceeds(setDoc(doc(stranger, "users/" + strangerUid + "/familyVaultRecipientKeys/" + recipientKeyId), {
+    recipientUid: strangerUid, keyId: recipientKeyId, algorithm: "ECDH-P256", version: 1,
+    publicKey: { kty: "EC", crv: "P-256", x: "recipient-public-x", y: "recipient-public-y", ext: true, key_ops: [] },
+    status: "active", createdAt: new Date("2026-12-24T12:00:00.000Z")
+  }));
+  const grantRef = doc(owner, profilePath + "/recipientGrants/" + strangerUid);
+  const grant = {
+    ownerUid, recipientUid: strangerUid, profileId,
+    inviteId: "accepted-invite-for-stranger", keyId: recipientKeyId,
+    epoch: 2, keyVersion: 2, status: "active",
+    envelope: {
+      application: "NIUMI-FAMILY-PROFILE-KEY", version: 1,
+      algorithm: "ECDH-P256/HKDF-SHA256/AES-256-GCM",
+      context: { version: 1, ownerUid, recipientUid: strangerUid, profileId, epoch: 2, keyVersion: 2 },
+      ephemeralPublicKey: { kty: "EC", crv: "P-256", x: "ephemeral-x", y: "ephemeral-y" },
+      salt: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+      iv: "AAAAAAAAAAAAAAAA",
+      ciphertext: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+    },
+    createdAt: new Date("2026-12-24T12:00:00.000Z")
+  };
+  await assertFails(getDoc(doc(stranger, profilePath + "/epochAnchor/current")));
+  await assertSucceeds(setDoc(grantRef, grant));
+  await assertSucceeds(getDoc(doc(stranger, profilePath + "/recipientGrants/" + strangerUid)));
+  await assertSucceeds(getDoc(doc(stranger, profilePath + "/epochAnchor/current")));
+  await assertSucceeds(getDoc(doc(stranger, profilePath + "/epochManifests/2")));
+  await assertSucceeds(getDocs(collection(stranger, profilePath + "/operations")));
+  await assertFails(setDoc(doc(stranger, profilePath + "/recipientGrants/" + strangerUid), grant));
+  await assertFails(setDoc(doc(owner, profilePath + "/recipientGrants/vault-stranger-2"), {
+    ...grant, recipientUid: "vault-stranger-2", inviteId: "wrong-invite"
+  }));
+  const recipientOperationId = "outbox:" + "f".repeat(64);
+  const recipientOperation = { ...operation, operationId: recipientOperationId,
+    packet: { ...operation.packet, recordId: recipientOperationId },
+    createdAt: "2026-12-24T12:02:00.000Z" };
+  await assertSucceeds(setDoc(doc(stranger, profilePath + "/operations/op_" + "f".repeat(64)), recipientOperation));
+  await assertSucceeds(updateDoc(grantRef, {
+    status: "revoked", revokedBy: ownerUid, revokedAt: new Date("2026-12-24T12:03:00.000Z")
+  }));
+  await assertFails(getDoc(doc(stranger, profilePath + "/recipientGrants/" + strangerUid)));
+  await assertFails(getDoc(doc(stranger, profilePath + "/epochAnchor/current")));
+  await assertFails(getDoc(doc(stranger, profilePath + "/operations/op_" + "f".repeat(64))));
+  await assertFails(setDoc(doc(stranger, profilePath + "/operations/op_" + "e".repeat(64)),
+    { ...recipientOperation, operationId: "outbox:" + "e".repeat(64),
+      packet: { ...recipientOperation.packet, recordId: "outbox:" + "e".repeat(64) } }));
 
   // Exercise the actual Firestore adapter through two independent authenticated
   // clients representing two devices owned by the same verified Firebase UID.
