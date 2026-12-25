@@ -308,7 +308,7 @@ async function bindLocalFamilyAccess(){
         const submit=switchForm.querySelector('button[type="submit"]');
         submit.disabled=true;switchPin.disabled=true;switchError.textContent="Comprobando acceso…";
         try{
-          await vaultRuntime.unlockProfile({familyVaultKey:vaultSessionKey,profileId,pin});
+          await vaultRuntime.unlockProfile({familyVaultKey:vaultSessionKey,profileId,pin,authenticatedUid:currentUser?.uid});
           purgeTransientProfileState();
           activeProfileId=profileId;
           familyProfiles=safeProfiles.map(profile=>({id:profile.id,name:profile.name}));
@@ -2550,7 +2550,7 @@ async function createUnlockedVaultRuntime(key){
     }else{
       const ownerPin=await askSecret("Introduce el PIN maestro para abrir el perfil principal.",{numeric:true});
       if(ownerPin===null){runtime.lock();return null;}
-      await runtime.unlockProfile({familyVaultKey:key,profileId:"owner",pin:ownerPin});
+      await runtime.unlockProfile({familyVaultKey:key,profileId:"owner",pin:ownerPin,authenticatedUid:currentUser?.uid});
     }
     return runtime;
   }
