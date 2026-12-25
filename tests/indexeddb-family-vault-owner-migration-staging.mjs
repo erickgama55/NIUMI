@@ -40,6 +40,9 @@ try{
     let prematureVerified=false;
     try{await adapter.writeManifest({...manifest,status:"verified"});}catch{prematureVerified=true;}
     if(!prematureVerified)throw new Error("Incomplete manifest was marked verified.");
+    let bypassedAtomicCommit=false;
+    try{await adapter.writeManifest({...manifest,cursors:{...manifest.cursors,records:1}});}catch{bypassedAtomicCommit=true;}
+    if(!bypassedAtomicCommit)throw new Error("Manifest write advanced a cursor without atomically committing its rows.");
     let invalidCursor=false;
     try{await adapter.writeManifest({...manifest,cursors:{...manifest.cursors,records:2}});}catch{invalidCursor=true;}
     if(!invalidCursor)throw new Error("Out-of-range durable cursor was accepted.");
