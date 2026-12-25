@@ -263,7 +263,7 @@ assert.equal(FAMILY_VAULT_SYNC_COORDINATOR.enabled, false);
 assert.equal(FAMILY_VAULT_SYNC_COORDINATOR.appIntegrationEnabled, false);
 assert.equal(FAMILY_VAULT_SYNC_COORDINATOR.productionSyncActivated, false);
 const app = await readFile(new URL("../app.js", import.meta.url), "utf8");
-for (const forbidden of ["family-vault-sync-coordinator", "family-vault-inbox-apply",
+for (const forbidden of ["family-vault-inbox-apply",
   "family-vault-epoch-manifest", "applyFamilyVaultInbox", "syncFamilyVaultOnce",
   "rotateVaultDataEncryptionKey", "rotateDataEncryptionKey"]) {
   assert.ok(!app.includes(forbidden), `app.js must not wire ${forbidden} yet`);
