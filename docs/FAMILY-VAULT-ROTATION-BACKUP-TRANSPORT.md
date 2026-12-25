@@ -547,3 +547,57 @@ reglas siguen siendo requisitos abiertos. La primera ejecución de CI tras el
 cableado detectó que el precache omitía `family-vault-inbox-apply.mjs` y
 dependencias transitivas; se corrigió el precache para incluir el grafo de
 módulos requerido. La corrección debe superar nuevamente CI antes de avanzar.
+
+## 15. Protocolo pendiente de transferencia causal para respaldos
+
+La restauración sigue siendo deliberadamente fail-closed cuando el dispositivo
+destino conserva inbox, relojes vectoriales o cursores. No se debe resolver
+ese bloqueo borrando esas tablas: hacerlo permitiría reentregas antiguas,
+resurrección de tombstones o pérdida de ramas concurrentes.
+
+Antes de habilitar restauración causal, el formato portable debe incorporar
+un bloque `causalState` autenticado por el sobre cifrado, versionado de forma
+independiente del formato de respaldo:
+
+```text
+causalState: {
+  version: 1,
+  inbox: [opaque encrypted inbox rows, including terminal status],
+  clocks: [profile/entity hashed key, profileId, clock, lastApplied, frontier],
+  cursors: [{ profileId, value }]
+}
+```
+
+Invariantes obligatorias del bloque:
+
+- Cada fila inbox debe pertenecer a un perfil incluido en el manifiesto,
+  conservar el identificador remoto inmutable y el sobre cifrado íntegro.
+  Los estados permitidos son pending, applied, ignored y conflict; los estados
+  terminales no se pueden degradar a pending durante importación.
+- Cada reloj debe tener una identidad de perfil válida, una clave de entidad
+  derivada de forma verificable, contadores vectoriales válidos y una frontera
+  de hasta 256 operaciones. `lastApplied` no sustituye una frontera de
+  conflicto no vacía.
+- Debe existir como máximo un cursor por perfil. El cursor es opaco y se
+  conserva exactamente, incluido null si se registra explícitamente.
+- La validación debe rechazar perfiles desconocidos, IDs duplicados,
+  colisiones de identidad con contenido distinto, fronteras mal formadas,
+  estados terminales desconocidos y límites excedidos.
+- El hash del plan de restauración debe cubrir records, preferences, outbox y
+  todo `causalState`; un cambio del bloque durante staging invalida el plan.
+- La promoción debe escribir records, preferences, outbox, inbox, relojes y
+  cursores en una sola transacción IndexedDB. Nunca se debe promover el
+  namespace de datos y después copiar el historial causal en otra transacción.
+- La política anti-rollback debe comparar la época/manifiesto autenticado
+  del respaldo con el ancla local/remota disponible. Si no se puede demostrar
+  continuidad o el respaldo es anterior al estado conocido, se rechaza la
+  restauración; la contraseña correcta por sí sola no autoriza rollback.
+- La importación no puede activar red, publicar manifiestos ni desplegar
+  reglas. La prueba inicial debe usar emulador y stores aislados.
+
+Orden de implementación: (1) snapshot read-only desde IndexedDB y esquema
+canónico; (2) validación criptográfica/semántica y pruebas de round-trip;
+(3) staging cifrado del bloque causal; (4) promoción atómica de los seis
+conjuntos; (5) pruebas de rollback, tombstones, conflictos y cursores; y solo
+entonces (6) habilitar la restauración causal. Hasta completar esos pasos,
+el bloqueo actual de restauración permanece como protección necesaria.
