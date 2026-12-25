@@ -743,7 +743,15 @@ export class FamilyVaultRuntime {
     try {
       assertSessionCurrent();
       const counts={records:prepared.records.length,preferences:prepared.preferences.length,outbox:prepared.outbox.length};
-      if(stable(counts)!==stable(staged.counts)||stable(prepared.profileIds)!==stable([...staged.profileIds].sort())) {
+      const stagedCausalCounts={inbox:staged.counts?.inbox??0,clocks:staged.counts?.clocks??0,cursors:staged.counts?.cursors??0};
+      if(Object.values(stagedCausalCounts).some(count=>!Number.isInteger(count)||count<0)) {
+        throw new Error("Los conteos causales del staging son inválidos; restauración bloqueada.");
+      }
+      if(Object.values(stagedCausalCounts).some(count=>count!==0)) {
+        throw new Error("La restauración contiene historial causal staged; la promoción atómica aún no está habilitada.");
+      }
+      const verifiedCounts={...counts,...stagedCausalCounts};
+      if(stable(verifiedCounts)!==stable(staged.counts)||stable(prepared.profileIds)!==stable([...staged.profileIds].sort())) {
         throw new Error("El staging familiar cambió después de su verificación. No se reemplazó la bóveda activa.");
       }
       const admin=await authenticateFamilyAdmin(prepared.familyAccessState,masterPin);
