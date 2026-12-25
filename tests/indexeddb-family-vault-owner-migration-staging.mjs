@@ -48,6 +48,11 @@ try{
     if(!invalidCursor)throw new Error("Out-of-range durable cursor was accepted.");
     const row={id:"owner-uid::owner::record::abc",ownerUid:"owner-uid",profileId:"owner",
       encrypted:true,familyEncrypted:true,envelope:{version:1,ciphertext:"opaque"}};
+    let writeWithoutLeaseRejected=false;
+    try{await adapter.putBatch("records",[row]);}catch{writeWithoutLeaseRejected=true;}
+    if(!writeWithoutLeaseRejected)throw new Error("Legacy staging writer accepted a batch without an owner lease.");
+    const legacyLeaseToken="legacy-test-owner-lease";
+    await adapter.acquireLease("owner-uid",legacyLeaseToken,Date.now(),60000);
     await adapter.putBatch("records",[row]);
     await adapter.putBatch("records",[row]);
     const rows=await adapter.readRows("records","owner-uid");
@@ -125,7 +130,11 @@ try{
     await adapter.writeManifest(secondManifest);
     const secondRow={id:"other-uid::owner::record::abc",ownerUid:"other-uid",profileId:"owner",
       encrypted:true,familyEncrypted:true,envelope:{version:1,ciphertext:"other-owner-opaque"}};
+    const secondOwnerLease="legacy-test-other-owner-lease";
+    await adapter.acquireLease("other-uid",secondOwnerLease,Date.now(),60000);
     await adapter.putBatch("records",[secondRow]);
+    await adapter.releaseLease("other-uid",secondOwnerLease);
+    await adapter.releaseLease("owner-uid",legacyLeaseToken);
     const firstOwnerRows=await adapter.readRows("records","owner-uid");
     const secondOwnerRows=await adapter.readRows("records","other-uid");
     if(firstOwnerRows.length!==1||firstOwnerRows[0].ownerUid!=="owner-uid"||
