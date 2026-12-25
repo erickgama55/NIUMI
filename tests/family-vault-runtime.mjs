@@ -234,6 +234,9 @@ await runtime.unlockProfile({familyVaultKey:family.key,profileId:"owner",pin:"13
 const inboxAdapter=runtime.getInboxAdapter();
 await inboxAdapter.acceptInboxAndCursor("owner",[],"owner-cursor",null);
 assert.equal(await inboxAdapter.getInboxCursor("owner"),"owner-cursor");
+// Seed the tombstone ledger before capturing the read-only snapshot baseline.
+const snapshotTombstones={version:1,profiles:[{profileId:"deleted-profile",removedAt:"2026-12-24T12:00:00.000Z"}]};
+db.stores.get("vaultMeta").set("familyVaultProfileTombstones",{id:"familyVaultProfileTombstones",value:snapshotTombstones});
 const causalStoresBeforeSnapshot={
   inbox:[...db.stores.get("profileVaultInbox").entries()],
   clocks:[...db.stores.get("profileVaultClocks").entries()],
@@ -247,8 +250,6 @@ assert.deepEqual(emptyCausalSnapshot.inbox,[]);
 assert.deepEqual(emptyCausalSnapshot.clocks,[]);
 assert.deepEqual(emptyCausalSnapshot.cursors,[{profileId:"owner",value:"owner-cursor"}]);
 // The causal snapshot must carry the anti-resurrection ledger without writing it.
-const snapshotTombstones={version:1,profiles:[{profileId:"deleted-profile",removedAt:"2026-12-24T12:00:00.000Z"}]};
-db.stores.get("vaultMeta").set("familyVaultProfileTombstones",{id:"familyVaultProfileTombstones",value:snapshotTombstones});
 const tombstoneSnapshot=await runtime.exportCausalStateSnapshot();
 assert.deepEqual(tombstoneSnapshot.tombstones,snapshotTombstones.profiles);
 db.stores.get("vaultMeta").set("familyVaultProfileTombstones",{id:"familyVaultProfileTombstones",value:{version:1,profiles:[{profileId:"deleted-profile",removedAt:"not-a-date"}]}});
