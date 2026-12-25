@@ -73,6 +73,9 @@ try {
   };
   await assertFails(prepareEpoch2Batch().commit());
   await assertSucceeds(updateDoc(anchorRef, { status: "migrating" }));
+  // The migration window must reject operation writes until the new epoch
+  // manifest and active anchor are committed together.
+  await assertFails(setDoc(doc(owner, profilePath + "/operations/" + documentId), operation));
   await assertSucceeds(prepareEpoch2Batch().commit());
   await assertFails(updateDoc(anchorRef, { manifestHash: "4444444444444444444444444444444444444444444444444444444444444444" }));
   await assertSucceeds(updateDoc(anchorRef, { status: "migrating" }));
