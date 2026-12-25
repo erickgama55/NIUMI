@@ -47,7 +47,7 @@ export async function prepareFamilyOwnerScopedProfileRows({
     unique(value.id,seenRecords,"records");
     const id=familySharedProfilePhysicalKey(ownerUid,profileId,"records",value.id);
     const packet=await encryptFamilySharedProfileValue(ownerUid,profileId,"records",value.id,value,profileKey);
-    nextRecords.push({id,logicalId:value.id,profileId,kind:"family-shared-record-v1",
+    nextRecords.push({id,logicalId:value.id,ownerUid,profileId,kind:"family-shared-record-v1",
       encrypted:true,familyEncrypted:true,envelope:packet,
       createdAt:value.createdAt||null,updatedAt:value.updatedAt||value.createdAt||null});
   }
@@ -60,7 +60,7 @@ export async function prepareFamilyOwnerScopedProfileRows({
     unique(item.key,seenPreferences,"preferences");
     const id=familySharedProfilePhysicalKey(ownerUid,profileId,"preferences",item.key);
     const packet=await encryptFamilySharedProfileValue(ownerUid,profileId,"preferences",item.key,item.value,profileKey);
-    nextPreferences.push({id,key:item.key,profileId,encrypted:true,familyEncrypted:true,
+    nextPreferences.push({id,key:item.key,ownerUid,profileId,encrypted:true,familyEncrypted:true,
       envelope:packet,updatedAt:item.updatedAt||null});
   }
   for(const operation of outbox) {
@@ -72,7 +72,7 @@ export async function prepareFamilyOwnerScopedProfileRows({
     unique(operation.opId,seenOutbox,"outbox");
     const id=await familySharedProfileOutboxKey(ownerUid,profileId,operation.opId);
     const packet=await encryptFamilySharedProfileValue(ownerUid,profileId,"outbox",operation.opId,operation,profileKey);
-    nextOutbox.push({id,opId:operation.opId,profileId,kind:"family-shared-outbox-v1",
+    nextOutbox.push({id,opId:operation.opId,ownerUid,profileId,kind:"family-shared-outbox-v1",
       encrypted:true,familyEncrypted:true,envelope:packet,createdAt:operation.createdAt||null});
   }
   return Object.freeze({
