@@ -268,13 +268,13 @@ service cloud.firestore {
       }
       function epochManifestAfter(epoch) {
         let manifestPath = /databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/$(epoch);
-        let manifest = getAfter(manifestPath);
-        return manifest.data.epoch == epoch
-          && manifest.data.prevEpoch == epoch - 1
-          && manifest.data.manifestHash is string
-          && manifest.data.prevManifestHash is string
-          && manifest.data.keyVersion is int
-          && manifest.data.createdAt is string;
+        return existsAfter(manifestPath)
+          && getAfter(manifestPath).data.epoch == epoch
+          && getAfter(manifestPath).data.prevEpoch == epoch - 1
+          && getAfter(manifestPath).data.manifestHash is string
+          && getAfter(manifestPath).data.prevManifestHash is string
+          && getAfter(manifestPath).data.keyVersion is int
+          && getAfter(manifestPath).data.createdAt is string;
       }
 
       // Ancla anti-rollback: cada época debe publicarse atómicamente con su manifiesto.
