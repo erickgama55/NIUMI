@@ -1376,6 +1376,19 @@ export class FamilyVaultRuntime {
         ...(row.lastApplied===undefined?{}:{lastApplied:structuredClone(row.lastApplied)}),
         frontier:structuredClone(frontier),version:1};
     }).sort((a,b)=>a.profileId.localeCompare(b.profileId)||a.id.localeCompare(b.id));
+    const tombstoneMeta=metaRows.find(row=>row?.id==="familyVaultProfileTombstones");
+    const tombstoneValue=tombstoneMeta?.value;
+    if(tombstoneValue!==undefined&&tombstoneValue!==null&&(tombstoneValue.version!==1||
+       !Array.isArray(tombstoneValue.profiles)||tombstoneValue.profiles.some(item=>
+         typeof item?.profileId!=="string"||! /^[A-Za-z0-9_-]{1,128}$/.test(item.profileId)||
+         typeof item.removedAt!=="string"||!item.removedAt||!Number.isFinite(Date.parse(item.removedAt))))) {
+      throw new Error("Registro de perfiles eliminados inválido durante la exportación causal.");
+    }
+    const tombstones=(tombstoneValue?.profiles||[]).map(item=>({profileId:item.profileId,removedAt:item.removedAt}))
+      .sort((a,b)=>a.profileId.localeCompare(b.profileId));
+    if(new Set(tombstones.map(item=>item.profileId)).size!==tombstones.length||tombstones.some(item=>known.has(item.profileId))) {
+      throw new Error("Registro de perfiles eliminados duplicado o contradictorio con perfiles activos.");
+    }
     const cursors=[];
     for(const row of metaRows) {
       if(typeof row?.id!=="string"||!row.id.startsWith("familyVaultInboxCursor:")) continue;
@@ -1390,7 +1403,7 @@ export class FamilyVaultRuntime {
     assertCurrent();
     return Object.freeze({format:"NIUMI-FAMILY-CAUSAL-SNAPSHOT",version:1,
       profileIds:Object.freeze(profileIds),inbox:Object.freeze(inbox),
-      clocks:Object.freeze(clocks),cursors:Object.freeze(cursors)});
+      clocks:Object.freeze(clocks),cursors:Object.freeze(cursors),tombstones:Object.freeze(tombstones)});
   }
   /**
    * Returns an inbox adapter bound to the currently unlocked profile.
