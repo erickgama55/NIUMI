@@ -31,6 +31,11 @@ function memoryStaging({failOnce=false}={}) {
       for(const row of rows){const old=byId.get(row.id);if(old&&!same(old,row))throw new Error("conflicting duplicate target row");byId.set(row.id,structuredClone(row));}
       datasets.set(name,[...byId.values()]);manifests.set(manifest.id,structuredClone(manifest));successfulBatches++;
     },
+    async finalizeVerifiedManifest(manifest,{leaseToken}){
+      if(!activeLease||activeLease.ownerUid!==manifest.ownerUid||activeLease.token!==leaseToken)throw new Error("lease invalid at finalize");
+      if(Object.values(manifest.cursors).some((cursor,index)=>cursor!==Object.values(manifest.counts)[index]))throw new Error("incomplete finalize");
+      manifests.set(manifest.id,structuredClone(manifest));
+    },
     async readManifest(id){return manifests.get(id)||null;},
     async writeManifest(value){manifests.set(value.id,structuredClone(value));},
     async readRows(name){return structuredClone(datasets.get(name)||[]);},
