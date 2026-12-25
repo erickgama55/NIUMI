@@ -272,6 +272,21 @@ await assert.rejects(()=>createFamilyVaultRuntimeOwnerScopedMigrationSource({
 }).readSnapshot(),/Firebase context revoked/);
 assert.equal(migrationContextChecks,1,
   "A revoked authenticated context must stop the read-only migration snapshot.");
+// Remove migration-probe writes so the pre-existing runtime suite retains its
+// original empty causal baseline and independent backup/restore fixture counts.
+for(const operation of await runtime.getStorage().allOutbox()) {
+  if(operation.id==="owner-migration-source-probe"||
+     operation.id==="profile:owner:migrationProbe") {
+    await runtime.getStorage().removeOutbox(operation.opId);
+  }
+}
+await runtime.base.deleteRecord("owner::"+encodeURIComponent("owner-migration-source-probe"),
+  undefined,"owner",{enqueue:false});
+db.stores.get("profileVaultPreferences").delete("profile:owner:migrationProbe");
+db.stores.get("profileVaultClocks").delete(
+  await familyVaultClockKey("owner","record:owner-migration-source-probe"));
+db.stores.get("profileVaultClocks").delete(
+  await familyVaultClockKey("owner","preference:profile:owner:migrationProbe"));
 const inboxAdapter=runtime.getInboxAdapter();
 await inboxAdapter.acceptInboxAndCursor("owner",[],"owner-cursor",null);
 assert.equal(await inboxAdapter.getInboxCursor("owner"),"owner-cursor");
@@ -288,9 +303,7 @@ assert.equal(initialCausalSnapshot.format,"NIUMI-FAMILY-CAUSAL-SNAPSHOT");
 assert.equal(initialCausalSnapshot.version,1);
 assert.deepEqual(initialCausalSnapshot.profileIds,["owner",state.profiles[0].id,added.id].sort());
 assert.deepEqual(initialCausalSnapshot.inbox,[]);
-assert.ok(initialCausalSnapshot.clocks.length>=2,
-  "The runtime migration-source probe must preserve the record and preference causal clocks.");
-assert.ok(initialCausalSnapshot.clocks.every(row=>row.profileId==="owner"));
+assert.deepEqual(initialCausalSnapshot.clocks,[]);
 assert.deepEqual(initialCausalSnapshot.cursors,[{profileId:"owner",value:"owner-cursor"}]);
 // The causal snapshot must carry the anti-resurrection ledger without writing it.
 const tombstoneSnapshot=await runtime.exportCausalStateSnapshot();
