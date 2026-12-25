@@ -8,7 +8,7 @@ import {
 } from "../family-vault-shared-profile-physical-keys.mjs";
 
 const ownerA="owner-account-a", ownerB="owner-account-b", profile="same-profile";
-for (const store of ["records","preferences","outbox"]) {
+for (const store of ["records","preferences","outbox","inbox","clocks","cursors","tombstones"]) {
   const a=familySharedProfilePhysicalKey(ownerA,profile,store,"same-id");
   const b=familySharedProfilePhysicalKey(ownerB,profile,store,"same-id");
   assert.notEqual(a,b,`${store} physical keys must isolate owners`);
@@ -36,6 +36,6 @@ assert.match(outboxA,/^family-shared-outbox:v1:[0-9a-f]{64}$/);
 await assert.rejects(()=>familySharedProfileOutboxKey("",profile,"operation-1"),/UID propietario inválido/);
 assert.equal(FAMILY_SHARED_PROFILE_PHYSICAL_KEYS.ownerScoped,true);
 assert.equal(FAMILY_SHARED_PROFILE_PHYSICAL_KEYS.liveIndexedDbRoutingActivated,false);
-assert.deepEqual(FAMILY_SHARED_PROFILE_PHYSICAL_KEYS.physicalStores,["records","preferences","outbox","inbox","clocks","cursors"]);
+assert.deepEqual(FAMILY_SHARED_PROFILE_PHYSICAL_KEYS.physicalStores,["records","preferences","outbox","inbox","clocks","cursors","tombstones"]);
 assert.equal(FAMILY_SHARED_PROFILE_PHYSICAL_KEYS.fitoStorage,"records");
 console.log("NIÚMI owner-scoped physical key derivation: PASS");
