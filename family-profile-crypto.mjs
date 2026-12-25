@@ -129,8 +129,7 @@ export async function rotateFamilyProfileDataKey(profileId, descriptor, familyVa
   // must never be silently replaced by a fresh key.
   await unlockFamilyProfileDataKey(profileId, descriptor, familyVaultKey);
   const created = await createFamilyProfileDataKey(profileId, familyVaultKey);
-  if (created.descriptor.wrappedKey.ciphertext === descriptor.wrappedKey?.ciphertext &&
-      created.descriptor.wrappedKey.iv === descriptor.wrappedKey?.iv) {
+  if (JSON.stringify(created.descriptor.wrappedKey) === JSON.stringify(descriptor.wrappedKey)) {
     throw new Error("No se generó una clave de perfil nueva.");
   }
   return created;
