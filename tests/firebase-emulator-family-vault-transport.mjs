@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { initializeTestEnvironment, assertSucceeds, assertFails } from "@firebase/rules-unit-testing";
-import { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, writeBatch, runTransaction, query, where, orderBy, startAfter, limit, documentId } from "firebase/firestore";
+import { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, writeBatch, runTransaction, query, where, orderBy, startAfter, limit, documentId as firestoreDocumentId } from "firebase/firestore";
 import { createFirestoreFamilyVaultRemoteAdapter } from "../firestore-family-vault-remote-adapter.mjs";
 import { createFamilyVaultEpochManifest } from "../family-vault-epoch-manifest.mjs";
 
@@ -102,7 +102,7 @@ try {
     });
   });
   const sdk = { collection, doc, getDoc, getDocs, runTransaction, query, where,
-    orderBy, startAfter, limit, documentId };
+    orderBy, startAfter, limit, documentId: firestoreDocumentId };
   const deviceA = createFirestoreFamilyVaultRemoteAdapter({ db: owner, uid: ownerUid, sdk });
   const deviceB = createFirestoreFamilyVaultRemoteAdapter({ db: env.authenticatedContext(ownerUid,
     { email: "owner@example.test", email_verified: true }).firestore(), uid: ownerUid, sdk });
