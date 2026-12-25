@@ -367,6 +367,8 @@ service cloud.firestore {
         }
         function validGrant() {
           let anchor = get(vaultAnchorPath());
+          let manifestPath = /databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/$(anchor.data.epoch);
+          let manifest = get(manifestPath);
           let keyPath = /databases/$(database)/documents/users/$(recipientUid)/familyVaultRecipientKeys/$(request.resource.data.keyId);
           return request.resource.data.keys().hasOnly([
               'ownerUid', 'recipientUid', 'profileId', 'inviteId', 'keyId',
@@ -383,13 +385,22 @@ service cloud.firestore {
             && get(keyPath).data.status == 'active'
             && get(keyPath).data.recipientUid == recipientUid
             && request.resource.data.epoch == anchor.data.epoch
+            && exists(manifestPath)
             && request.resource.data.keyVersion is int
-            && request.resource.data.keyVersion >= 1
+            && request.resource.data.keyVersion == manifest.data.keyVersion
             && request.resource.data.status == 'active'
             && request.resource.data.envelope is map
+            && request.resource.data.envelope.keys().hasOnly([
+              'application', 'version', 'algorithm', 'context',
+              'ephemeralPublicKey', 'salt', 'iv', 'ciphertext'
+            ])
             && request.resource.data.envelope.application == 'NIUMI-FAMILY-PROFILE-KEY'
             && request.resource.data.envelope.version == 1
             && request.resource.data.envelope.algorithm == 'ECDH-P256/HKDF-SHA256/AES-256-GCM'
+            && request.resource.data.envelope.context is map
+            && request.resource.data.envelope.context.keys().hasOnly([
+              'version', 'ownerUid', 'recipientUid', 'profileId', 'epoch', 'keyVersion'
+            ])
             && request.resource.data.envelope.context.ownerUid == uid
             && request.resource.data.envelope.context.recipientUid == recipientUid
             && request.resource.data.envelope.context.profileId == profileId
