@@ -142,6 +142,29 @@ const activated=await runtime.activate({familyVaultKey:family.key,authorizationP
 assert.equal(activated.state,"ready");
 assert.equal(activated.profileId,"owner");
 assert.deepEqual(runtime.listProfiles().map(profile=>profile.id),["owner",state.profiles[0].id]);
+const ownerClaim=await runtime.claimOwnerIdentity({
+  authenticatedUid:"firebase-owner-uid-001",online:true,confirmed:true,masterPin:"135790"
+});
+assert.equal(ownerClaim.status,"claimed");
+assert.deepEqual(ownerClaim.binding,{
+  version:1,uid:"firebase-owner-uid-001",claimedAt:ownerClaim.binding.claimedAt,
+  method:"authenticated-owner-claim"
+});
+assert.equal((await runtime.base.getPreference("_familyAccessState")).ownerIdentity.uid,
+  "firebase-owner-uid-001","Owner binding must persist inside the encrypted family access state.");
+assert.equal((await runtime.claimOwnerIdentity({
+  authenticatedUid:"firebase-owner-uid-001",online:true,confirmed:true,masterPin:"135790"
+})).status,"already-claimed","The same authenticated UID must be idempotent.");
+await assert.rejects(()=>runtime.claimOwnerIdentity({
+  authenticatedUid:"firebase-other-uid",online:true,confirmed:true,masterPin:"135790"
+}),/no coincide con el propietario ya vinculado/);
+await assert.rejects(()=>runtime.claimOwnerIdentity({
+  authenticatedUid:"firebase-owner-uid-001",online:false,confirmed:true,masterPin:"135790"
+}),/requiere conexión/);
+await assert.rejects(()=>runtime.claimOwnerIdentity({
+  authenticatedUid:"firebase-owner-uid-001",online:true,confirmed:false,masterPin:"135790"
+}),/confirmación explícita/);
+
 const added=await runtime.addProfile({name:"Monse",pin:"112233",masterPin:"135790"});
 assert.equal(added.name,"Monse");
 assert.equal(runtime.listProfiles().length,3);
