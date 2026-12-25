@@ -133,8 +133,16 @@ Validado en la rama PR #253 (sin integración de producción):
    confirmar la primera operación de un lote; una instancia nueva reintenta
    solo las pendientes y conserva los estados terminales y la frontera causal.
 3. CI #1632 ejecutó la suite automatizada y Firestore Emulator con resultado
-   success. Estas pruebas usan harnesses locales/falsos para el flujo de dos
-   dispositivos; no son una prueba en dos teléfonos ni habilitan red real.
+   success para el commit anterior a las últimas correcciones documentales y
+   de guardia de sesión. Estas pruebas usan harnesses locales/falsos para el
+   flujo de dos dispositivos; no son una prueba en dos teléfonos ni habilitan
+   red real.
+4. El coordinador ahora comprueba la misma generación de sesión y perfil en
+   cada frontera local de transporte. Si la sesión cambia mientras Firestore
+   está en curso, no confirma la eliminación de la operación local ni acepta
+   una página descargada con el cursor anterior. La operación remota inmutable
+   que ya alcanzó Firestore puede quedar publicada, pero el outbox local se
+   conserva para reintentar idempotentemente.
 
 Falta para activar:
 1. Cableado controlado en `app.js`: importar coordinador y etapa de aplicación
