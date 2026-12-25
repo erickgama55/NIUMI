@@ -389,9 +389,11 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
       }
       for(const storeName of storeNames) {
         const expectedIds=new Set(expectedRows[storeName].map(row=>row?.id));
-        if(expectedIds.size!==expectedRows[storeName].length||seen.get(storeName).size!==expectedIds.size||
-           [...expectedIds].some(id=>!seen.get(storeName).has(id))) {
-          throw new Error("La rotación no contiene una sustitución exacta de todas las filas.");
+        if(expectedIds.size!==expectedRows[storeName].length||
+           (profileId===null&&(seen.get(storeName).size!==expectedIds.size||
+             [...expectedIds].some(id=>!seen.get(storeName).has(id))))||
+           (profileId!==null&&[...seen.get(storeName)].some(id=>!expectedIds.has(id)))) {
+          throw new Error("La rotación no contiene un conjunto válido de sustituciones.");
         }
       }
       const txStores=[...storeNames,"vaultMeta",
@@ -421,7 +423,7 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
         }
         for(const storeName of storeNames) {
           const store=tx.objectStore(storeName);
-          store.clear();
+          if(profileId===null) store.clear();
           for(const entry of mappedPuts) if(entry.store===storeName) store.put(entry.row);
         }
         if(profileId!==null) {
