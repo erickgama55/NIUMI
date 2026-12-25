@@ -48,7 +48,7 @@ export function createIndexedDbFamilyRecipientKeyStore(db) {
       const done=transactionDone(tx),objectStore=tx.objectStore(STORE);
       const existing=await requestResult(objectStore.get(id));
       if(existing) {
-        try{tx.abort();}catch{}
+        await done;
         if(existing.kind==="family-recipient-key"&&existing.version===VERSION&&
             existing.recipientUid===recipientUid&&existing.keyId===keyId&&
             existing.publicKey?.kty===keyPair.publicKey.kty&&existing.publicKey?.crv===keyPair.publicKey.crv&&
