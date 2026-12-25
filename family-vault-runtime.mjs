@@ -1401,6 +1401,75 @@ export class FamilyVaultRuntime {
   }
 
   /**
+   * Read-only, owner-authenticated migration snapshot. The administrator PIN
+   * authorizes temporary access to every profile key; the Firebase UID must
+   * match the immutable encrypted owner binding. No rows or routing markers
+   * are changed by this export.
+   */
+  async exportOwnerScopedMigrationSnapshot({authenticatedUid,masterPin,assertAuthenticatedContext}={}) {
+    if(this.state!=="ready"||this.activeProfileId!=="owner"||!this.keyring||!this.base) {
+      throw new Error("La migración requiere el perfil propietario desbloqueado.");
+    }
+    const generation=this.sessionGeneration;
+    const assertCurrent=()=>{
+      if(this.state!=="ready"||this.activeProfileId!=="owner"||this.sessionGeneration!==generation) {
+        throw new Error("La sesión cambió durante la exportación; no se produjo un snapshot.");
+      }
+      if(typeof assertAuthenticatedContext==="function") assertAuthenticatedContext();
+    };
+    assertCurrent();
+    await this.assertOwnerIdentity(authenticatedUid);
+    assertCurrent();
+    const state=await this.base.getPreference("_familyAccessState");
+    assertCurrent();
+    if(!state||!state.ownerIdentity||!Array.isArray(state.profiles)) {
+      throw new Error("El estado cifrado de acceso familiar no contiene identidad y perfiles válidos.");
+    }
+    const authorization=await authenticateFamilyAdmin(state,masterPin);
+    assertCurrent();
+    await this.base.setPreference("_familyAccessState",authorization.state);
+    assertCurrent();
+    if(!authorization.authenticated) {
+      throw new Error(authorization.reason==="locked"
+        ?"Administrador bloqueado temporalmente."
+        :"PIN maestro incorrecto; la exportación fue rechazada.");
+    }
+    await this.keyring.unlockAllForAdministrator();
+    assertCurrent();
+    const profileIds=this.profiles.map(profile=>profile.id).sort();
+    if(!profileIds.includes("owner")||new Set(profileIds).size!==profileIds.length) {
+      throw new Error("El manifiesto de perfiles activos es inválido.");
+    }
+    const profiles=[];
+    for(const profileId of profileIds) {
+      assertCurrent();
+      const facade=new ProfileEncryptedStorage({
+        base:this.base,activeProfileId:()=>profileId,
+        keyResolver:id=>this.keyring.getKey(id),
+        canReadInternalPreference:()=>profileId==="owner",
+        deviceId:this.deviceId,
+        clockResolver:async()=>{throw new Error("El snapshot de migración es de solo lectura.");}
+      });
+      const [records,preferences,outbox]=await Promise.all([
+        facade.allRecords(),facade.allPreferences(),facade.allOutbox()
+      ]);
+      assertCurrent();
+      profiles.push(Object.freeze({profileId,records:Object.freeze(records),
+        preferences:Object.freeze(preferences),outbox:Object.freeze(outbox)}));
+    }
+    const causal=await this.exportCausalStateSnapshot();
+    assertCurrent();
+    if(stable(causal.profileIds)!==stable(profileIds)) {
+      throw new Error("Los perfiles del snapshot de datos y del estado causal no coinciden.");
+    }
+    return Object.freeze({
+      format:"NIUMI-FAMILY-OWNER-MIGRATION-SNAPSHOT",version:1,
+      ownerUid:authenticatedUid,profileIds:Object.freeze(profileIds),
+      profiles:Object.freeze(profiles),causal
+    });
+  }
+
+  /**
    * Read-only, administrator-authorized snapshot of portable causal metadata.
    * Encrypted inbox packets remain opaque; no profile keys or domain values
    * are returned. The snapshot is deliberately not connected to backup V1.
