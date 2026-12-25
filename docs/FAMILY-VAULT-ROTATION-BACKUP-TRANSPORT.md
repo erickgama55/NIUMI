@@ -531,8 +531,19 @@ La sesión:
 - Tiene pruebas unitarias para el camino correcto, modo desactivado, resultado
   inesperado y cambio de sesión entre transporte y aplicación.
 
-Este módulo es una frontera reutilizable, **no equivale todavía al cableado de
-`app.js`**. No se habilita sync real, no se despliegan reglas Firestore y no
-se fusiona el PR. La validación de la integración completa de dos dispositivos,
-el onboarding de segundo dispositivo, el protocolo de rotación individual de
-DEK y la revisión final de reglas siguen siendo requisitos abiertos.
+La integración de `app.js` ya importa el coordinador y la sesión y
+prepara una función de pasada manual con las dependencias Firestore requeridas.
+La constante `FAMILY_VAULT_SYNC_ENABLED` permanece fijada en `false`; por
+tanto, la función retorna `disabled` antes de validar la sesión, inicializar
+Firebase o acceder a la red. No existe un listener ni un disparador automático
+que pueda iniciar esta ruta. Los módulos de la ruta y sus dependencias quedan
+incluidos en el precache del service worker.
+
+Esta integración es solo una preparación controlada: no habilita sync real,
+no despliega reglas Firestore, no fusiona el PR ni toca producción. La
+validación de dos dispositivos contra el emulador, el onboarding de segundo
+dispositivo, el protocolo de rotación individual de DEK y la revisión final de
+reglas siguen siendo requisitos abiertos. La primera ejecución de CI tras el
+cableado detectó que el precache omitía `family-vault-inbox-apply.mjs` y
+dependencias transitivas; se corrigió el precache para incluir el grafo de
+módulos requerido. La corrección debe superar nuevamente CI antes de avanzar.
