@@ -407,7 +407,7 @@ dispositivo, navegador ni código del mismo origen.
 | Aislamiento de perfiles | **Aprobado dentro del modelo de amenazas declarado** | Un perfil no obtiene la clave de otro y los paquetes ligados a otro perfil/registro se rechazan. El administrador sí puede recuperar todos los perfiles por diseño; código JavaScript del mismo origen no queda aislado por los PIN. |
 | PIN | **Aprobado como control de acceso local, no como cifrado** | PIN de seis dígitos almacenado como verificador PBKDF2-SHA256 con salt y bloqueo progresivo. No es una defensa contra quien controla el dispositivo o el origen de la aplicación. |
 | Sesiones y bloqueo | **Aprobado en pruebas de ciclo de vida** | dispose() invalida llavero/repositorio; generación de sesión invalida capacidades inbox antiguas; referencias previas no pueden reactivar el objeto invalidado. La transición interna autenticada usa lock() suave y no debe exponerse como cierre terminal. |
-| Respaldos y restauración | **Aprobado para sobre cifrado y preflight** | Contraseña incorrecta y alteración se rechazan; se validan claves por perfil y filas cifradas; restore preflight no escribe ni activa. La restauración completa y el tratamiento de copias descargadas/staging siguen siendo responsabilidad explícita del usuario y del flujo de recuperación. |
+| Respaldos y restauración | **Aprobado en pruebas locales para staging y activación atómica** | El preflight valida el sobre y no escribe; el staging cifra records, preferences, outbox e historial causal; `activateRestore()` autentica administrador/perfil, vuelve a validar y promueve los seis conjuntos en una transacción IndexedDB. Rechaza staging alterado, sesión bloqueada, PIN incorrecto, perfiles eliminados y destino con historial causal local. No es onboarding remoto ni prueba de continuidad anti-rollback entre épocas. |
 | Recuperación y revocación | **Limitación documentada; no equivale a revocación** | Cambiar contraseña o clave de recuperación re-envuelve la misma DEK. La rotación familiar real está en #253 pero no rota DEK individuales de perfil; no afirmar revocación de una clave de perfil filtrada. |
 | Inbox y sincronización | **Aprobado en pruebas locales y de emulador; no habilitado** | Autenticación exterior e interior, perfil/identidad, anti-repetición, frontera causal y commit atómico aplicado/ignorado/conflicto; pruebas de reintento/reinicio y roundtrip cifrado con dos clientes autenticados independientes en Firestore Emulator. `app.js` prepara la pasada manual, pero `FAMILY_VAULT_SYNC_ENABLED=false`; no hay onboarding real de segundo dispositivo ni sincronización de producción. |
 | Logs y metadatos | **Parcial** | Los módulos criptográficos/runtime auditados no contienen llamadas console.* y los errores no imprimen payloads. IDs, perfil, fechas, estados y parte de la frontera causal permanecen visibles como metadatos; no se ha probado una auditoría de telemetría/errores del navegador o del hosting. |
@@ -556,16 +556,10 @@ grafo de módulos de la ruta Family Vault. La validación general y las pruebas
 de privacidad RANK del head actual del PR finalizaron correctamente en CI;
 esto no autoriza activar sincronización.
 
-## 15. Protocolo pendiente de transferencia causal para respaldos
+## 15. Restauración causal portable: activación local implementada
 
-La restauración sigue siendo deliberadamente fail-closed cuando el dispositivo
-destino conserva inbox, relojes vectoriales o cursores. No se debe resolver
-ese bloqueo borrando esas tablas: hacerlo permitiría reentregas antiguas,
-resurrección de tombstones o pérdida de ramas concurrentes.
-
-Antes de habilitar restauración causal, el formato portable debe incorporar
-un bloque `causalState` autenticado por el sobre cifrado, versionado de forma
-independiente del formato de respaldo:
+El formato portable ya incluye un bloque `causalState` autenticado dentro del
+sobre cifrado y versionado de forma independiente:
 
 ```text
 causalState: {
@@ -576,40 +570,45 @@ causalState: {
 }
 ```
 
-Invariantes obligatorias del bloque:
+Implementado y cubierto por pruebas locales:
 
-- Cada fila inbox debe pertenecer a un perfil incluido en el manifiesto,
-  conservar el identificador remoto inmutable y el sobre cifrado íntegro.
-  Los estados permitidos son pending, applied, ignored y conflict; los estados
-  terminales no se pueden degradar a pending durante importación.
-- Cada reloj debe tener una identidad de perfil válida, una clave de entidad
-  derivada de forma verificable, contadores vectoriales válidos y una frontera
-  de hasta 256 operaciones. `lastApplied` no sustituye una frontera de
-  conflicto no vacía.
-- Debe existir como máximo un cursor por perfil. El cursor es opaco y se
-  conserva exactamente, incluido null si se registra explícitamente.
-- La validación debe rechazar perfiles desconocidos, IDs duplicados,
-  colisiones de identidad con contenido distinto, fronteras mal formadas,
-  estados terminales desconocidos y límites excedidos.
-- El hash del plan de restauración debe cubrir records, preferences, outbox y
-  todo `causalState`; un cambio del bloque durante staging invalida el plan.
-- La promoción debe escribir records, preferences, outbox, inbox, relojes y
-  cursores en una sola transacción IndexedDB. Nunca se debe promover el
-  namespace de datos y después copiar el historial causal en otra transacción.
-- La política anti-rollback debe comparar la época/manifiesto autenticado
-  del respaldo con el ancla local/remota disponible. Si no se puede demostrar
-  continuidad o el respaldo es anterior al estado conocido, se rechaza la
-  restauración; la contraseña correcta por sí sola no autoriza rollback.
-- La importación no puede activar red, publicar manifiestos ni desplegar
-  reglas. La prueba inicial debe usar emulador y stores aislados.
+- El exportador valida identidad de perfil, IDs, sobres cifrados, estados del
+  inbox, relojes vectoriales, fronteras causales y cursores.
+- El preflight descifra y valida el respaldo sin escribir ni activar datos.
+- El staging cifra de nuevo records, preferences, outbox, inbox, clocks y
+  cursors en stores separados. Verifica conteos y contenido y termina como
+  `verified-not-activated`; los stores activos no se tocan.
+- `FamilyVaultRuntime.activateRestore()` exige autorización del administrador
+  actual, vuelve a autenticar el administrador y el PIN del perfil destino,
+  valida todos los perfiles y sobres, y comprueba que el staging no haya
+  cambiado.
+- La promoción de los seis conjuntos y los marcadores activos ocurre en una
+  única transacción IndexedDB. Si la transacción falla, los stores activos y
+  sus marcadores permanecen intactos.
+- El runtime rechaza restauraciones con historial causal local previo en el
+  destino. No borra inbox, relojes ni cursores para forzar una restauración.
+- La restauración conserva el estado terminal del inbox, la frontera causal y
+  los cursores del respaldo. El staging se conserva para auditoría.
 
-Orden de implementación: (1) snapshot read-only desde IndexedDB y esquema
-canónico; (2) validación criptográfica/semántica y pruebas de round-trip;
-(3) staging cifrado del bloque causal; (4) promoción atómica de los seis
-conjuntos; (5) pruebas de rollback, tombstones, conflictos y cursores; y solo
-entonces (6) habilitar la restauración causal. Hasta completar esos pasos,
-el bloqueo actual de restauración permanece como protección necesaria.
+Pruebas de fallo cubren staging alterado, PIN incorrecto, cambio de sesión,
+perfiles eliminados, historial causal local y fallo de la transacción final.
+También existe una prueba positiva de restauración con inbox, reloj y cursor
+no vacíos.
 
+Límites todavía abiertos:
+
+- Esta activación es una operación local de recuperación/importación; no es
+  todavía un flujo guiado de onboarding de un segundo dispositivo.
+- No publica una nueva época remota ni completa el handoff de claves/estado
+  causal con Firestore. No se debe habilitar sincronización de producción.
+- No existe todavía una prueba integral de anti-rollback que compare la época
+  autenticada del respaldo con un ancla remota autoritativa.
+- El destino con historial causal local se bloquea deliberadamente; no se
+  intenta reconciliar dos historiales independientes.
+
+La activación local de un respaldo causal está implementada y probada en la
+rama; el onboarding remoto y el handoff entre épocas siguen pendientes. Hasta
+validarlos, `FAMILY_VAULT_SYNC_ENABLED=false` permanece obligatorio.
 
 ## 21. Rotación individual de DEK de perfil (PR #253)
 
