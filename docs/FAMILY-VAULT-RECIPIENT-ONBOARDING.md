@@ -1,6 +1,26 @@
 # Family Vault: recipient onboarding protocol (design gate)
 
-Status: cryptographic envelope primitive implemented in draft PR #253; end-to-end onboarding is NOT implemented and sync remains disabled.
+Status: recipient ECDH identity storage, envelope primitive, Firestore recipient adapter, and staged recipient-scoped rules are implemented in draft PR #253. App-level invitation/onboarding UI and live sync remain disabled/not integrated.
+
+## Implemented recipient-access foundation (draft PR #253)
+
+The following pieces now exist in the branch:
+
+- Public recipient-key registration at `users/{recipientUid}/familyVaultRecipientKeys/{keyId}`. The authenticated recipient can create a public P-256 JWK record; updates, deletes and collection listing are denied. The private CryptoKey remains non-extractable and local.
+- Owner-scoped profile grant at `users/{ownerUid}/familyVaultProfiles/{profileId}/recipientGrants/{recipientUid}`. Only the profile owner can create or revoke it. Creation checks the accepted group-member record, its exact `inviteId`, the recipient's active public key, the active epoch and the manifest's key version.
+- Grant envelope context is bound to owner UID, recipient UID, profile ID, epoch and key version. Firestore rules validate the envelope structure and encoded P-256 material lengths; the client adapter independently validates the same identity/version binding.
+- An active grant permits the exact recipient to read the grant, current epoch anchor/manifests and encrypted profile operations, and to append encrypted operations. A group member without a grant remains denied. Revocation blocks subsequent reads and writes; it cannot erase data or keys already obtained by a recipient.
+- `firestore-family-vault-recipient-adapter.mjs` exposes public-key registration/lookup, owner grant issuance, recipient grant retrieval and owner revocation. It transports public JWKs and encrypted envelopes only.
+
+The Firestore emulator suite now exercises an owner, an invited recipient and a separate active group member without a grant, including pre-grant denial, grant acceptance, recipient operation write, and post-revocation denial. A separate adapter unit test covers identity mismatch, missing keys, owner-only issuance and revocation.
+
+### Still intentionally not enabled
+
+- The app does not yet invoke this adapter from invitation acceptance or the family administration UI.
+- No real recipient device has been onboarded through the application.
+- No grant has been issued in production and no Firestore rules have been deployed.
+- Sync remains disabled. No automatic triggers, production deployment, billing or paid service is enabled.
+- The owner-side app flow still needs to unlock the selected profile key locally, create the envelope and call the adapter; the recipient-side flow must open the envelope and import the profile DEK locally before the second account can use the vault.
 
 ## Existing invitation is not a vault grant
 
