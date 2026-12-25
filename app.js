@@ -100,7 +100,7 @@ let firebaseApp=null,auth=null,cloud=null,currentUser=null,currentMembership=nul
 const NIUMI_GROUP_ID="niumioax-main";
 // Staged integration only. Keep false until rules and two-device rollout are explicitly approved.
 const FAMILY_VAULT_SYNC_ENABLED=false;
-const APP_VERSION="3.3.0-integral-wellbeing",DB="niumi_integral_10",VER=10,STORE="records",PREF="prefs",OUTBOX="outbox",VAULT="vaultMeta";
+const APP_VERSION="3.3.0-integral-wellbeing",DB="niumi_integral_10",VER=11,STORE="records",PREF="prefs",OUTBOX="outbox",VAULT="vaultMeta";
 let vaultDescriptor=null,vaultSessionKey=null,vaultRuntime=null,vaultRememberDeviceUntil=null,vaultPlaintextPurged=false,vaultLifecycle=null,vaultVisibilityHandler=null,vaultPageHideHandler=null,vaultShield=null,vaultRestorePlan=null;
 function encryptedStorage(){if(!vaultDescriptor)return null;if(!vaultRuntime)throw new Error("La bóveda está configurada pero no está disponible. Se bloqueó el acceso sin usar datos en texto claro.");return vaultRuntime.getStorage();}
 function assertLegacyCloudSyncAllowed(operation="sincronización"){return assertFamilyVaultLegacyCloudSyncAllowed(operation,!!vaultDescriptor)}
