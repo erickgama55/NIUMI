@@ -4,7 +4,7 @@
  * The source snapshot is read-only and already structurally authenticated by
  * the runtime. Every target row is additionally encrypted with owner/profile/
  * store/logical-ID context. This module never writes IndexedDB or activates
- * routing; tombstones remain a separate migration gate.
+ * routing; tombstones are preserved under the owner profile key so deleted-profile keys are not required.
  */
 import { encryptFamilySharedProfileValue } from "./family-vault-shared-profile-namespace.mjs";
 import { familySharedProfilePhysicalKey } from "./family-vault-shared-profile-physical-keys.mjs";
@@ -32,9 +32,9 @@ export async function prepareFamilyOwnerScopedCausalRows({ownerUid,snapshot,prof
      !Array.isArray(snapshot.profileIds)||!snapshot.profileIds.length)throw new Error("Snapshot causal incompatible.");
   const profiles=new Set(snapshot.profileIds);
   if(profiles.size!==snapshot.profileIds.length||[...profiles].some(id=>typeof id!=="string"||!PROFILE.test(id)))throw new Error("Manifiesto causal de perfiles inválido.");
-  for(const name of ["inbox","clocks","cursors"])assertArray(snapshot[name],name);
-  const seen={inbox:new Set(),clocks:new Set(),cursors:new Set()};
-  const output={inbox:[],clocks:[],cursors:[]};
+  for(const name of ["inbox","clocks","cursors","tombstones"])assertArray(snapshot[name],name);
+  const seen={inbox:new Set(),clocks:new Set(),cursors:new Set(),tombstones:new Set()};
+  const output={inbox:[],clocks:[],cursors:[],tombstones:[]};
   for(const row of snapshot.inbox){
     if(!row||!profiles.has(row.profileId)||typeof row.opId!=="string"||!OP.test(row.opId)||
        row.kind!=="family-outbox-v1"||row.familyEncrypted!==true||!row.packet||
@@ -73,9 +73,23 @@ export async function prepareFamilyOwnerScopedCausalRows({ownerUid,snapshot,prof
     const envelope=await encryptFamilySharedProfileValue(ownerUid,row.profileId,"cursors",logicalId,{profileId:row.profileId,value:row.value},key);
     output.cursors.push({id,profileId:row.profileId,logicalId,kind:"family-shared-cursor-v1",encrypted:true,envelope});
   }
+  const ownerKey=await profileKeyResolver("owner");
+  if(!ownerKey)throw new Error("Falta la clave del perfil principal para migrar tombstones.");
+  for(const row of snapshot.tombstones){
+    if(!row||typeof row.profileId!=="string"||!PROFILE.test(row.profileId)||profiles.has(row.profileId)||
+       typeof row.removedAt!=="string"||!row.removedAt||!Number.isFinite(Date.parse(row.removedAt)))
+      throw new Error("Tombstone inválido, duplicado o contradictorio con perfiles activos.");
+    const logicalId="familyVaultProfileTombstone:"+row.profileId;
+    const id=familySharedProfilePhysicalKey(ownerUid,"owner","tombstones",logicalId);
+    unique(id,seen.tombstones,"tombstones");
+    const envelope=await encryptFamilySharedProfileValue(ownerUid,"owner","tombstones",logicalId,
+      {profileId:row.profileId,removedAt:row.removedAt},ownerKey);
+    output.tombstones.push({id,profileId:"owner",logicalId,kind:"family-shared-profile-tombstone-v1",encrypted:true,envelope});
+  }
   return Object.freeze({ownerUid,version:1,inbox:Object.freeze(output.inbox),clocks:Object.freeze(output.clocks),
-    cursors:Object.freeze(output.cursors),counts:Object.freeze({inbox:output.inbox.length,clocks:output.clocks.length,cursors:output.cursors.length}),
-    tombstonesIncluded:false});
+    cursors:Object.freeze(output.cursors),tombstones:Object.freeze(output.tombstones),
+    counts:Object.freeze({inbox:output.inbox.length,clocks:output.clocks.length,cursors:output.cursors.length,tombstones:output.tombstones.length}),
+    tombstonesIncluded:true});
 }
-export const FAMILY_OWNER_SCOPED_CAUSAL_STAGING=Object.freeze({version:1,encryptedStores:Object.freeze(["inbox","clocks","cursors"]),
-  writesIndexedDb:false,liveRoutingActivated:false,tombstonesIncluded:false});
+export const FAMILY_OWNER_SCOPED_CAUSAL_STAGING=Object.freeze({version:1,encryptedStores:Object.freeze(["inbox","clocks","cursors","tombstones"]),
+  writesIndexedDb:false,liveRoutingActivated:false,tombstonesIncluded:true});
