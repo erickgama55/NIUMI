@@ -355,7 +355,6 @@ service cloud.firestore {
             : request.resource.data.prevManifestHash.matches('^[0-9a-f]{64}$'))
           && request.resource.data.keyVersion is int
           && request.resource.data.keyVersion >= 1
-          && request.resource.data.keyVersion is int
           && request.resource.data.createdAt is string;
         allow update, delete: if false;
       }
