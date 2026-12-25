@@ -8,12 +8,12 @@ const html = read("index.html");
 const sw = read("sw.js");
 const audit = read("docs/AUDITORIA-INTEGRAL-2026-12-25.md");
 
-assert.match(html, /versión 3\.3\.0/, "The app's declared UI version must remain explicit.");
-assert.match(sw, /niumi-shell-v3\.3\.50-integral-paso3-paso4/,
+assert.match(html, /versión 3\\.3\\.0/, "The app's declared UI version must remain explicit.");
+assert.match(sw, /niumi-shell-v3\\.3\\.50-integral-paso3-paso4/,
   "The service-worker cache identifier must remain independently versioned.");
-assert.doesNotMatch(readme.split("\n").slice(0, 20).join("\n"), /# NIÚMI 3\.2\.5/,
-  "README must not present 3.2.5 as the current release.");
-assert.doesNotMatch(deployment.split("\n").slice(0, 12).join("\n"), /# Despliegue y actualización de NIÚMI 3\.2\.5/,
+assert.doesNotMatch(readme, /# NIÚMI 3\\.2\\.(?:3|5)/,
+  "README must not present historical headings as the current release.");
+assert.doesNotMatch(deployment, /# Despliegue y actualización de NIÚMI 3\\.2\\.5/,
   "Deployment guide must not present 3.2.5 as current.");
 assert.match(deployment, /release aprobado/, "Deployment must require the approved release.");
 for (const area of ["Línea base y arquitectura", "Versiones y documentación", "Nutrición y entrenamiento",
