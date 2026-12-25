@@ -1068,7 +1068,8 @@ export class FamilyVaultRuntime {
       }
       const names=[...Object.values(STORE_MAP),"vaultMeta"];
       const restoreCausalStoreMap=Object.freeze({
-        inbox:"familyRestoreVaultInbox",clocks:"familyRestoreVaultClocks",cursors:"familyRestoreVaultCursors"
+        inbox:"familyRestoreVaultInbox",clocks:"familyRestoreVaultClocks",cursors:"familyRestoreVaultCursors",
+        tombstones:"familyRestoreVaultTombstones"
       });
       const readStores=[...Object.values(RESTORE_STORE_MAP),...Object.values(restoreCausalStoreMap)];
       const readTx=this.db.transaction(readStores,"readonly"),readFinished=transactionDone(readTx);
@@ -1094,7 +1095,8 @@ export class FamilyVaultRuntime {
         causalRows={
           inbox:await causalRestore.causalRepository.getAll("inbox"),
           clocks:await causalRestore.causalRepository.getAll("clocks"),
-          cursors:await causalRestore.causalRepository.getAll("cursors")
+          cursors:await causalRestore.causalRepository.getAll("cursors"),
+          tombstones:await causalRestore.causalRepository.getAll("tombstones")
         };
       } finally { causalRestore.repository.dispose(); }
       const knownProfiles=new Set(prepared.profileIds);
@@ -1124,7 +1126,7 @@ export class FamilyVaultRuntime {
         return row;
       });
       if(inboxRows.length!==stagedCausalCounts.inbox||clockRows.length!==stagedCausalCounts.clocks||
-         cursorRows.length!==stagedCausalCounts.cursors) {
+         cursorRows.length!==stagedCausalCounts.cursors||causalRows.tombstones.length!==stagedCausalCounts.tombstones) {
         throw new Error("Los conteos causales descifrados no coinciden con el manifiesto staged.");
       }
       const promotionStores=[...new Set([...names,"profileVaultInbox","profileVaultClocks",
