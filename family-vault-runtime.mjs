@@ -1457,7 +1457,8 @@ export class FamilyVaultRuntime {
         ]);
         assertCurrent();
         profiles.push(Object.freeze({profileId,records:Object.freeze(records),
-          preferences:Object.freeze(preferences),outbox:Object.freeze(outbox)}));
+          preferences:Object.freeze(preferences.filter(item=>typeof item?.key==="string"&&item.key.startsWith(`profile:${profileId}:`))),
+          outbox:Object.freeze(outbox)}));
       }
       const causal=await this.exportCausalStateSnapshot();
       assertCurrent();
