@@ -962,6 +962,50 @@ oldProfileProbeKeyring.dispose();
 newProfileProbeKeyring.dispose();
 await runtime.unlockProfile({familyVaultKey:rotatedFamily.key,profileId:"owner",pin:"135790"});
 
+// A concurrent inbox write between staging and the final transaction must
+// abort profile-key rotation without replacing any encrypted repository row,
+// descriptor, or inbox packet. The concurrent write itself remains intact.
+const beforeConcurrentProfileRotation={
+  records:structuredClone([...db.stores.get("profileVaultRecords").entries()]),
+  preferences:structuredClone([...db.stores.get("profileVaultPreferences").entries()]),
+  outbox:structuredClone([...db.stores.get("profileVaultOutbox").entries()]),
+  descriptor:structuredClone(db.stores.get("vaultMeta").get("descriptor")),
+  inbox:structuredClone([...db.stores.get("profileVaultInbox").entries()])
+};
+const concurrentInboxId=rotatingProfileId+"::"+"outbox:"+"c".repeat(64);
+const concurrentInboxRow={
+  id:concurrentInboxId,profileId:rotatingProfileId,opId:"outbox:"+"c".repeat(64),
+  kind:"family-outbox-v1",familyEncrypted:true,packet:{ciphertext:"concurrent-inbox-packet"},
+  status:"pending"
+};
+const rotateAllBeforeInboxRace=runtime.repository.rotateAll.bind(runtime.repository);
+runtime.repository.rotateAll=async args=>{
+  db.stores.get("profileVaultInbox").set(concurrentInboxId,structuredClone(concurrentInboxRow));
+  return rotateAllBeforeInboxRace(args);
+};
+await assert.rejects(()=>runtime.rotateProfileDataEncryptionKey({
+  profileId:rotatingProfileId,masterPin:"135790"
+}),/inbox o el estado causal cambió durante la rotación/);
+runtime.repository.rotateAll=rotateAllBeforeInboxRace;
+assert.deepEqual([...db.stores.get("profileVaultRecords").entries()],beforeConcurrentProfileRotation.records,
+  "A concurrent inbox change must not partially rotate profile records.");
+assert.deepEqual([...db.stores.get("profileVaultPreferences").entries()],beforeConcurrentProfileRotation.preferences,
+  "A concurrent inbox change must not partially rotate profile preferences.");
+assert.deepEqual([...db.stores.get("profileVaultOutbox").entries()],beforeConcurrentProfileRotation.outbox,
+  "A concurrent inbox change must not partially rotate profile outbox.");
+assert.deepEqual(db.stores.get("vaultMeta").get("descriptor"),beforeConcurrentProfileRotation.descriptor,
+  "A concurrent inbox change must not replace the family descriptor.");
+assert.deepEqual([...db.stores.get("profileVaultInbox").entries()],
+  [...beforeConcurrentProfileRotation.inbox,[concurrentInboxId,concurrentInboxRow]],
+  "The concurrently accepted inbox packet must remain intact after rotation aborts.");
+const stateAfterInboxRace=await runtime.base.getPreference("_familyAccessState");
+assert.deepEqual(familyProfileDescriptorsFromState(stateAfterInboxRace)[rotatingProfileId],
+  beforeProfileDescriptors[rotatingProfileId],
+  "A failed profile rotation must preserve the previous profile DEK descriptor.");
+assert.equal(runtime.state,"ready","A rejected concurrent rotation must leave the existing session usable.");
+assert.equal(runtime.activeProfileId,"owner");
+await runtime.unlockProfile({familyVaultKey:rotatedFamily.key,profileId:"owner",pin:"135790"});
+
 // If the atomic DEK replacement finishes after an explicit lock, the new
 // descriptor may be durable but the old runtime session must stay locked.
 const secondRotation=await rotateVaultDataEncryptionKey(rotatedFamily.vault,"family-runtime-test-long-passphrase");
