@@ -141,6 +141,7 @@ assert.equal(runtime.state,"locked","A failed activation must leave the runtime 
 const activated=await runtime.activate({familyVaultKey:family.key,authorizationPin:"135790",masterPin:"135790",profileId:"owner",pin:"135790"});
 assert.equal(activated.state,"ready");
 assert.equal(activated.profileId,"owner");
+await assert.rejects(()=>runtime.assertOwnerIdentity("firebase-owner-uid-001"),/aún no tiene una identidad propietaria vinculada/);
 assert.deepEqual(runtime.listProfiles().map(profile=>profile.id),["owner",state.profiles[0].id]);
 let interruptedClaimChecks=0;
 await assert.rejects(()=>runtime.claimOwnerIdentity({
