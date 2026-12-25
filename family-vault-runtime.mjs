@@ -20,7 +20,7 @@ import { prepareFamilyProfileRotation } from "./family-profile-rotation.mjs";
 import { createIndexedDbFamilyVaultRestoreRepository } from "./family-vault-restore-persistence.mjs";
 import { createFamilyRecipientKeyPair } from "./family-profile-key-envelope.mjs";
 import { createIndexedDbFamilyRecipientKeyStore } from "./family-recipient-key-store.mjs";
-import { createFamilyVaultOwnerBinding } from "./family-vault-owner-identity.mjs";
+import { createFamilyVaultOwnerBinding, assertFamilyVaultOwnerBinding } from "./family-vault-owner-identity.mjs";
 
 const META_CUTOVER = "familyVaultCutover";
 const META_ACTIVE = "familyVaultActive";
@@ -736,12 +736,12 @@ export class FamilyVaultRuntime {
     }
     const existing=authorization.state.ownerIdentity;
     if(existing) {
-      if(existing.version!==1||typeof existing.uid!=="string"||
-         existing.method!=="authenticated-owner-claim") {
-        throw new Error("El vínculo de propietario existente está dañado; no se modificó.");
-      }
-      if(existing.uid!==authenticatedUid) {
-        throw new Error("La cuenta autenticada no coincide con el propietario ya vinculado. No se reemplazó la identidad.");
+      try { assertFamilyVaultOwnerBinding(existing,authenticatedUid); }
+      catch(error) {
+        if(existing?.uid!==authenticatedUid) {
+          throw new Error("La cuenta autenticada no coincide con el propietario ya vinculado. No se reemplazó la identidad.");
+        }
+        throw error;
       }
       assertSession();
       await this.base.setPreference("_familyAccessState",authorization.state,new Date().toISOString());
