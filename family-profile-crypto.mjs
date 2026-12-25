@@ -114,6 +114,28 @@ export async function rewrapFamilyProfileDataKeyDescriptor(profileId,descriptor,
   } finally { raw.fill(0); }
 }
 
+
+/**
+ * Creates a genuinely new profile DEK after authenticating the current
+ * descriptor with the unlocked family key. Unlike rewrap, this deliberately
+ * does not preserve the old profile key. Callers must re-encrypt every
+ * profile-owned envelope and atomically replace descriptor plus data before
+ * making the returned key active.
+ */
+export async function rotateFamilyProfileDataKey(profileId, descriptor, familyVaultKey) {
+  assertProfileId(profileId);
+  if (!familyVaultKey) throw new TypeError("La bóveda familiar debe estar desbloqueada.");
+  // Authenticate the old descriptor first; malformed or foreign descriptors
+  // must never be silently replaced by a fresh key.
+  await unlockFamilyProfileDataKey(profileId, descriptor, familyVaultKey);
+  const created = await createFamilyProfileDataKey(profileId, familyVaultKey);
+  if (created.descriptor.wrappedKey.ciphertext === descriptor.wrappedKey?.ciphertext &&
+      created.descriptor.wrappedKey.iv === descriptor.wrappedKey?.iv) {
+    throw new Error("No se generó una clave de perfil nueva.");
+  }
+  return created;
+}
+
 /** Encrypts a profile-owned payload with that profile's independent key. */
 export async function encryptFamilyProfileValue(profileId, store, recordId, value, profileKey) {
   assertProfileId(profileId);
