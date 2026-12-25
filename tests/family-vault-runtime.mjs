@@ -641,7 +641,7 @@ const [backupRecords,backupPreferences,backupOutbox]=await Promise.all([
 const familyEnvelope=await createFamilyVaultBackupEnvelope({
   familyAccessState:backupState,records:backupRecords,
   preferences:backupPreferences.filter(item=>!item.key.startsWith("_")&&item.key!=="pendingDeletes"),
-  outbox:backupOutbox,familyVaultKey:family.key,keyResolver:id=>runtime.keyring.getKey(id),
+  outbox:backupOutbox,causalState:{version:1,inbox:[],clocks:[],cursors:[]},familyVaultKey:family.key,keyResolver:id=>runtime.keyring.getKey(id),
   passphrase:"family-restore-test-passphrase"
 });
 runtime.keyring.lock();
