@@ -21,6 +21,7 @@ import { createIndexedDbFamilyVaultRestoreRepository } from "./family-vault-rest
 import { createFamilyRecipientKeyPair } from "./family-profile-key-envelope.mjs";
 import { createIndexedDbFamilyRecipientKeyStore } from "./family-recipient-key-store.mjs";
 import { createFamilyVaultOwnerBinding, assertFamilyVaultOwnerBinding } from "./family-vault-owner-identity.mjs";
+import { decryptFamilySharedProfileValue } from "./family-vault-shared-profile-namespace.mjs";
 
 const META_CUTOVER = "familyVaultCutover";
 const META_ACTIVE = "familyVaultActive";
@@ -1480,6 +1481,56 @@ export class FamilyVaultRuntime {
       if(this.state==="ready"&&this.activeProfileId==="owner"&&this.sessionGeneration===generation) {
         await this.keyring.unlockProfile("owner");
       }
+    }
+  }
+
+  /**
+   * Authenticates a complete staged dataset while profile keys are temporarily
+   * unlocked. Plaintext never leaves this method; callers receive only a count.
+   */
+  async verifyOwnerScopedMigrationRows({authenticatedUid,masterPin,assertAuthenticatedContext,dataset,rows}={}) {
+    const allowed=new Set(["records","preferences","outbox","inbox","clocks","cursors","tombstones"]);
+    if(!allowed.has(dataset)||!Array.isArray(rows)) throw new Error("Conjunto de readback owner-scoped inválido.");
+    if(this.state!=="ready"||this.activeProfileId!=="owner"||!this.keyring) throw new Error("La verificación requiere la sesión propietaria desbloqueada.");
+    const generation=this.sessionGeneration;
+    const assertCurrent=()=>{
+      if(this.state!=="ready"||this.activeProfileId!=="owner"||this.sessionGeneration!==generation) throw new Error("La sesión cambió durante la verificación criptográfica.");
+      if(typeof assertAuthenticatedContext==="function") assertAuthenticatedContext();
+    };
+    assertCurrent();
+    await this.assertOwnerIdentity(authenticatedUid);
+    assertCurrent();
+    const state=await this.base.getPreference("_familyAccessState");
+    assertCurrent();
+    const authorization=await authenticateFamilyAdmin(state,masterPin);
+    assertCurrent();
+    await this.base.setPreference("_familyAccessState",authorization.state);
+    if(!authorization.authenticated) throw new Error("PIN maestro incorrecto; readback criptográfico rechazado.");
+    await this.keyring.unlockAllForAdministrator();
+    try {
+      const seen=new Set();
+      for(const row of rows) {
+        assertCurrent();
+        if(!row||row.ownerUid!==authenticatedUid||typeof row.profileId!=="string"||
+           typeof row.logicalId!=="string"||typeof row.id!=="string"||seen.has(row.id)||
+           row.encrypted!==true||row.familyEncrypted!==true||!row.envelope) throw new Error("Fila staging inválida o de otro propietario.");
+        seen.add(row.id);
+        const keyProfile=dataset==="tombstones"?"owner":row.profileId;
+        const key=this.keyring.getKey(keyProfile);
+        if(!key) throw new Error("No se pudo desbloquear la clave del perfil para verificar staging.");
+        const value=await decryptFamilySharedProfileValue(authenticatedUid,keyProfile,dataset,row.logicalId,row.envelope,key);
+        assertCurrent();
+        if(dataset==="records"&&value?.id!==row.logicalId) throw new Error("Identidad lógica de registro no coincide.");
+        if(dataset==="preferences"&&value?.key!==row.logicalId) throw new Error("Identidad lógica de preferencia no coincide.");
+        if(dataset==="outbox"&&value?.opId!==row.logicalId) throw new Error("Identidad lógica de outbox no coincide.");
+        if(dataset==="inbox"&&value?.opId!==row.logicalId) throw new Error("Identidad lógica de inbox no coincide.");
+        if(dataset==="clocks"&&value?.id!==row.logicalId) throw new Error("Identidad lógica de reloj no coincide.");
+        if(dataset==="cursors"&&value?.profileId!==row.profileId) throw new Error("Identidad lógica de cursor no coincide.");
+        if(dataset==="tombstones"&&(value?.profileId!==row.logicalId.replace(/^familyVaultProfileTombstone:/,""))) throw new Error("Identidad lógica de tombstone no coincide.");
+      }
+      return rows.length;
+    } finally {
+      if(this.state==="ready"&&this.activeProfileId==="owner"&&this.sessionGeneration===generation) await this.keyring.unlockProfile("owner");
     }
   }
 
