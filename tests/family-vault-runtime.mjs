@@ -142,6 +142,18 @@ const activated=await runtime.activate({familyVaultKey:family.key,authorizationP
 assert.equal(activated.state,"ready");
 assert.equal(activated.profileId,"owner");
 assert.deepEqual(runtime.listProfiles().map(profile=>profile.id),["owner",state.profiles[0].id]);
+let interruptedClaimChecks=0;
+await assert.rejects(()=>runtime.claimOwnerIdentity({
+  authenticatedUid:"firebase-owner-uid-001",online:true,confirmed:true,masterPin:"135790",
+  assertAuthenticatedContext(){
+    interruptedClaimChecks++;
+    if(interruptedClaimChecks===3) throw new Error("Firebase session changed during claim");
+  }
+}),/Firebase session changed during claim/);
+assert.equal(interruptedClaimChecks,3,
+  "The Firebase context must be revalidated after the asynchronous PIN authorization step.");
+assert.equal((await runtime.base.getPreference("_familyAccessState")).ownerIdentity,undefined,
+  "A session change after PIN authorization must not persist a new owner binding.");
 const ownerClaim=await runtime.claimOwnerIdentity({
   authenticatedUid:"firebase-owner-uid-001",online:true,confirmed:true,masterPin:"135790"
 });
