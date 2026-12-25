@@ -972,6 +972,75 @@ export class FamilyVaultRuntime {
     return this.profiles.map(profile=>({...profile}));
   }
   /**
+   * Read-only, administrator-authorized snapshot of portable causal metadata.
+   * Encrypted inbox packets remain opaque; no profile keys or domain values
+   * are returned. The snapshot is deliberately not connected to backup V1.
+   */
+  async exportCausalStateSnapshot() {
+    if(this.state!=="ready"||this.activeProfileId!=="owner"||!this.keyring) {
+      throw new Error("La exportación causal requiere la sesión del administrador principal.");
+    }
+    const generation=this.sessionGeneration;
+    const assertCurrent=()=>{
+      if(this.state!=="ready"||this.activeProfileId!=="owner"||this.sessionGeneration!==generation) {
+        throw new Error("La sesión cambió durante la lectura causal; vuelve a intentarlo.");
+      }
+    };
+    const profileIds=this.profiles.map(profile=>profile.id).sort();
+    if(!profileIds.length||profileIds[0]!=="owner"||new Set(profileIds).size!==profileIds.length) {
+      throw new Error("El manifiesto de perfiles activos es inválido.");
+    }
+    const tx=this.db.transaction(["profileVaultInbox","profileVaultClocks","vaultMeta"],"readonly");
+    const done=transactionDone(tx);
+    const [inboxRows,clockRows,metaRows]=await Promise.all([
+      requestValue(tx.objectStore("profileVaultInbox").getAll()),
+      requestValue(tx.objectStore("profileVaultClocks").getAll()),
+      requestValue(tx.objectStore("vaultMeta").getAll())
+    ]);
+    await done;
+    assertCurrent();
+    const known=new Set(profileIds);
+    const inbox=inboxRows.map(row=>{
+      if(!row||!known.has(row.profileId)||typeof row.opId!=="string"||
+         !/^outbox:[a-f0-9]{64}$/.test(row.opId)||row.kind!=="family-outbox-v1"||
+         row.familyEncrypted!==true||!row.packet||typeof row.packet!=="object"||
+         Array.isArray(row.packet)||!["pending","applied","ignored","conflict",undefined].includes(row.status)) {
+        throw new Error("El inbox causal contiene una fila inválida o de un perfil desconocido.");
+      }
+      return {profileId:row.profileId,opId:row.opId,kind:row.kind,
+        familyEncrypted:true,packet:structuredClone(row.packet),
+        ...(row.status===undefined?{}:{status:row.status}),
+        ...(row.createdAt===undefined?{}:{createdAt:row.createdAt})};
+    }).sort((a,b)=>a.profileId.localeCompare(b.profileId)||a.opId.localeCompare(b.opId));
+    const clocks=clockRows.map(row=>{
+      if(!row||typeof row.id!=="string"||!row.id.startsWith("clock:")||
+         !known.has(row.profileId)||row.version!==1) {
+        throw new Error("El almacén causal contiene un reloj sin perfil verificable o inválido.");
+      }
+      if(row.clock!==undefined) assertCausalClock(row.clock);
+      const frontier=persistedFrontier(row);
+      return {id:row.id,profileId:row.profileId,
+        ...(row.clock===undefined?{}:{clock:structuredClone(row.clock)}),
+        ...(row.lastApplied===undefined?{}:{lastApplied:structuredClone(row.lastApplied)}),
+        frontier:structuredClone(frontier),version:1};
+    }).sort((a,b)=>a.profileId.localeCompare(b.profileId)||a.id.localeCompare(b.id));
+    const cursors=[];
+    for(const row of metaRows) {
+      if(typeof row?.id!=="string"||!row.id.startsWith("familyVaultInboxCursor:")) continue;
+      const profileId=row.id.slice("familyVaultInboxCursor:".length);
+      if(!known.has(profileId)||!("value" in row)||
+         (row.value!==null&&(typeof row.value!=="string"||row.value.length>2048))) {
+        throw new Error("El cursor causal persistido es inválido o pertenece a un perfil desconocido.");
+      }
+      cursors.push({profileId,value:row.value});
+    }
+    cursors.sort((a,b)=>a.profileId.localeCompare(b.profileId));
+    assertCurrent();
+    return Object.freeze({format:"NIUMI-FAMILY-CAUSAL-SNAPSHOT",version:1,
+      profileIds:Object.freeze(profileIds),inbox:Object.freeze(inbox),
+      clocks:Object.freeze(clocks),cursors:Object.freeze(cursors)});
+  }
+  /**
    * Returns an inbox adapter bound to the currently unlocked profile.
    * Callers cannot use this runtime instance to read or write another profile.
    */
