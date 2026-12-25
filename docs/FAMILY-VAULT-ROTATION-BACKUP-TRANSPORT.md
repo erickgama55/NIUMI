@@ -513,3 +513,26 @@ queda condicionado a que Erick acepte conscientemente esa retención o autorice
 un trabajo separado que implemente y pruebe el procedimiento anterior. No se
 borró ningún dato local ni se cambió el comportamiento de producción en esta
 auditoría.
+
+## 20. Sesión coordinada de transporte y aplicación (paso de integración)
+
+Se añade `family-vault-sync-session.mjs` como frontera de una pasada completa:
+1. Ejecuta el coordinador de transporte cifrado.
+2. Comprueba que el mismo perfil y generación de sesión siguen activos.
+3. Solo ante `transported-not-applied` ejecuta `applyFamilyVaultInbox()`.
+4. Comprueba nuevamente la sesión y devuelve los conteos aplicados/ignorados/conflictos.
+
+La sesión:
+- Está desactivada por defecto y no inicializa Firebase, no programa tareas,
+  no registra listeners y no modifica reglas ni datos remotos.
+- Rechaza resultados inesperados del coordinador.
+- No aplica el inbox si el runtime se bloquea o cambia de perfil entre la
+  respuesta de red y el comienzo de la aplicación.
+- Tiene pruebas unitarias para el camino correcto, modo desactivado, resultado
+  inesperado y cambio de sesión entre transporte y aplicación.
+
+Este módulo es una frontera reutilizable, **no equivale todavía al cableado de
+`app.js`**. No se habilita sync real, no se despliegan reglas Firestore y no
+se fusiona el PR. La validación de la integración completa de dos dispositivos,
+el onboarding de segundo dispositivo, el protocolo de rotación individual de
+DEK y la revisión final de reglas siguen siendo requisitos abiertos.
