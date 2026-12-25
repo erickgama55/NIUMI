@@ -253,7 +253,7 @@ for(const dataset of ["records","preferences","outbox","inbox","clocks","cursors
     `Every staged ${dataset} row must be owner-bound ciphertext.`);
 }
 assert.ok(migrationSnapshot.datasets.records.some(row=>row.logicalId==="owner-migration-source-probe"));
-assert.ok(migrationSnapshot.datasets.preferences.some(row=>row.logicalId==="profile:owner:migrationProbe"));
+assert.ok(migrationSnapshot.datasets.preferences.some(row=>row.key==="profile:owner:migrationProbe"));
 assert.ok(migrationSnapshot.datasets.outbox.length>0,
   "The runtime bridge must include pending mutations as encrypted outbox rows.");
 assert.throws(()=>runtime.keyring.getKey(state.profiles[0].id),/no está desbloqueada/,
