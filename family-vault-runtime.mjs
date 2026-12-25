@@ -1324,6 +1324,70 @@ export class FamilyVaultRuntime {
     return this.profiles.map(profile=>({...profile}));
   }
   /**
+   * Exports the complete authenticated legacy source for owner-scoped migration.
+   * The administrator session is revalidated before and after every async read.
+   * Profile data is decrypted only in memory and the keyring is returned to the
+   * owner-only state before this method resolves.
+   */
+  async exportOwnerScopedMigrationSnapshot({authenticatedUid}={}) {
+    if(this.state!=="ready"||this.activeProfileId!=="owner"||!this.keyring||!this.base) {
+      throw new Error("La exportación integral requiere el perfil principal desbloqueado.");
+    }
+    const generation=this.sessionGeneration;
+    const assertCurrent=()=>{
+      if(this.state!=="ready"||this.activeProfileId!=="owner"||this.sessionGeneration!==generation) {
+        throw new Error("La sesión cambió durante la exportación integral; vuelve a autenticarte.");
+      }
+    };
+    await this.assertOwnerIdentity(authenticatedUid);
+    assertCurrent();
+    const ownerUid=authenticatedUid;
+    const profileIds=this.profiles.map(profile=>profile.id).sort();
+    if(!profileIds.includes("owner")||new Set(profileIds).size!==profileIds.length) {
+      throw new Error("El manifiesto de perfiles de la bóveda no es válido.");
+    }
+    const profileData=[];
+    try {
+      await this.keyring.unlockAllForAdministrator();
+      assertCurrent();
+      for(const profileId of profileIds) {
+        const facade=new ProfileEncryptedStorage({
+          base:this.base,
+          activeProfileId:()=>profileId,
+          keyResolver:id=>this.keyring.getKey(id),
+          canReadInternalPreference:()=>profileId==="owner",
+          deviceId:this.deviceId,
+          clockResolver:async()=>{throw new Error("La exportación de migración no admite mutaciones.");}
+        });
+        const [records,preferences,outbox]=await Promise.all([
+          facade.allRecords(),facade.allPreferences(),facade.allOutbox()
+        ]);
+        assertCurrent();
+        profileData.push({
+          profileId,
+          records,
+          preferences:preferences.filter(row=>typeof row?.key==="string"&&row.key.startsWith(`profile:${profileId}:`)),
+          outbox
+        });
+      }
+      const causal=await this.exportCausalStateSnapshot();
+      assertCurrent();
+      return Object.freeze({
+        format:"NIUMI-FAMILY-OWNER-MIGRATION-SNAPSHOT",
+        version:1,ownerUid,profileIds:Object.freeze(profileIds),
+        profiles:Object.freeze(profileData.map(item=>Object.freeze({
+          ...item,records:Object.freeze(item.records),preferences:Object.freeze(item.preferences),outbox:Object.freeze(item.outbox)
+        }))),
+        causal
+      });
+    } finally {
+      if(this.state==="ready"&&this.activeProfileId==="owner"&&this.sessionGeneration===generation) {
+        await this.keyring.unlockProfile("owner");
+      }
+    }
+  }
+
+  /**
    * Read-only, administrator-authorized snapshot of portable causal metadata.
    * Encrypted inbox packets remain opaque; no profile keys or domain values
    * are returned. The snapshot is deliberately not connected to backup V1.
