@@ -18,7 +18,7 @@ import { encryptVaultValue, decryptVaultValue } from "./vault-crypto.mjs";
 const VERSION = 1;
 const CIPHER = "AES-256-GCM";
 const encoder = new TextEncoder();
-const allowedStores = new Set(["records", "preferences", "outbox", "fito"]);
+const allowedStores = new Set(["records", "preferences", "outbox", "fito", "inbox", "clocks", "cursors"]);
 
 function subtle() {
   if (!globalThis.crypto?.subtle) throw new Error("WebCrypto seguro no está disponible.");
