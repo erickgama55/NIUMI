@@ -639,3 +639,41 @@ rotación en Privacidad.
 Validación del commit de interfaz `d2a156e`: NIÚMI validation y RANK alias
 privacy tests finalizaron con `success`. La rama permanece en PR #253 como
 borrador, sin merge ni despliegue de producción.
+
+
+## 17. Onboarding de un segundo usuario/dispositivo: límite comprobado
+
+La prueba de dos dispositivos existente no equivale todavía al onboarding
+familiar real:
+
+- `tests/family-vault-two-device-firestore-emulator.mjs` crea dos clientes
+  Firestore independientes con **el mismo Firebase UID**. También entrega
+  directamente la misma `familyVaultKey` a los dos runtimes de prueba.
+  Valida transporte cifrado, aplicación, conflictos y recuperación, pero no
+  valida una invitación aceptada por otra cuenta ni el intercambio de claves.
+- El transporte actual guarda datos bajo
+  `users/{uid}/familyVaultProfiles/{profileId}`. Las reglas exigen
+  `request.auth.uid == uid`. Por ello, un miembro invitado con otro UID,
+  aunque tenga membresía activa en el grupo, no puede leer ni escribir la
+  bóveda que pertenece al UID del propietario.
+- `FamilyProfileKeyring` envuelve las claves de perfil con la clave familiar
+  local. El flujo actual no crea ni consume un sobre de invitación que entregue
+  al segundo usuario una clave de perfil de forma autenticada y cifrada.
+
+**Conclusión:** la sincronización entre dos instalaciones de la misma cuenta
+está probada en emulador; el onboarding entre cuentas familiares distintas
+no está implementado. No debe describirse como una función terminada.
+
+No se debe resolver eliminando la condición `request.auth.uid == uid` ni
+concediendo acceso a cualquier `activeMember`: eso ampliaría el acceso a
+todas las bóvedas bajo el UID propietario sin una concesión específica por
+perfil. El diseño mínimo pendiente es una concesión explícita por perfil,
+vinculada a una invitación aceptada y al UID destinatario, más un sobre de
+clave de perfil cifrado para ese destinatario. El servidor debe poder validar
+la autorización sin recibir claves en claro; la revocación debe impedir nuevas
+lecturas/escrituras y el cliente debe fallar cerrado si la concesión no existe.
+
+Hasta implementar y probar ese flujo con dos UIDs distintos en Firestore
+Emulator, el segundo dispositivo solo puede considerarse cubierto cuando usa
+la misma identidad Firebase y ya dispone de las claves locales por un medio
+independiente. No activar reglas ni sincronización de producción para probarlo.
