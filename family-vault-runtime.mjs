@@ -15,7 +15,8 @@ import { authenticateFamilyVaultInboxRows } from "./family-vault-inbox-authentic
 import { reserveFamilyVaultVectorClock, familyVaultClockKey } from "./family-vault-vector-clock-store.mjs";
 import { FamilyProfileKeyring, familyProfileDescriptorsFromState, addFamilyProfileWithDataKey } from "./family-profile-keyring.mjs";
 import { authenticateFamilyAdmin, authenticateFamilyProfile, renameFamilyProfile, rotateFamilyMasterPin, removeFamilyProfileFromState } from "./family-profiles.mjs";
-import { rewrapFamilyProfileDataKeyDescriptor } from "./family-profile-crypto.mjs";
+import { rewrapFamilyProfileDataKeyDescriptor, rotateFamilyProfileDataKey } from "./family-profile-crypto.mjs";
+import { prepareFamilyProfileRotation } from "./family-profile-rotation.mjs";
 import { createIndexedDbFamilyVaultRestoreRepository } from "./family-vault-restore-persistence.mjs";
 
 const META_CUTOVER = "familyVaultCutover";
@@ -738,6 +739,106 @@ export class FamilyVaultRuntime {
       throw error;
     }
   }
+  /**
+   * Rotates one profile's independent DEK. Every profile-owned envelope,
+   * including pending/terminal inbox packets, and the descriptor are staged
+   * before a single CAS-protected IndexedDB transaction. Causal clocks and
+   * cursors are compared in that transaction and are never rewritten.
+   */
+  async rotateProfileDataEncryptionKey({profileId,masterPin}={}) {
+    if(this.state!=="ready"||this.activeProfileId!=="owner"||!this.keyring||!this.repository) {
+      throw new Error("La rotación de una clave individual requiere el perfil principal desbloqueado.");
+    }
+    if(typeof profileId!=="string"||!this.keyring.getDescriptor(profileId)) {
+      throw new Error("El perfil solicitado no tiene un descriptor de clave independiente.");
+    }
+    const sessionGeneration=this.sessionGeneration;
+    const assertSessionCurrent=()=>{
+      if(this.state!=="ready"||this.activeProfileId!=="owner"||this.sessionGeneration!==sessionGeneration) {
+        throw new Error("La sesión cambió durante la rotación individual; no se reinstalaron claves.");
+      }
+    };
+    const state=await this.#adminState(masterPin);
+    assertSessionCurrent();
+    const oldKeyring=this.keyring;
+    let nextKeyring=null;
+    try {
+      await oldKeyring.unlockAllForAdministrator();
+      assertSessionCurrent();
+      const oldKey=oldKeyring.getKey(profileId);
+      const previousDescriptor=oldKeyring.getDescriptor(profileId);
+      const created=await rotateFamilyProfileDataKey(profileId,previousDescriptor,this.familyVaultKey);
+      assertSessionCurrent();
+      const descriptors={...familyProfileDescriptorsFromState(state),[profileId]:created.descriptor};
+      const nextState={...state,
+        ownerDataKey:profileId==="owner"?created.descriptor:state.ownerDataKey,
+        profiles:state.profiles.map(profile=>profile.id===profileId
+          ? {...profile,dataKey:created.descriptor} : profile)};
+      if(profileId!=="owner"&&!state.profiles.some(profile=>profile.id===profileId)) {
+        throw new Error("El perfil solicitado no existe en el manifiesto familiar.");
+      }
+      const [records,preferences,outbox]=await Promise.all([
+        this.base.allRecords(),this.base.allPreferences(),this.base.allOutbox()
+      ]);
+      assertSessionCurrent();
+      const causalTx=this.db.transaction(["profileVaultInbox","profileVaultClocks","vaultMeta"],"readonly");
+      const causalDone=transactionDone(causalTx);
+      const [inboxExpected,clocks,metaRows]=await Promise.all([
+        requestValue(causalTx.objectStore("profileVaultInbox").getAll()),
+        requestValue(causalTx.objectStore("profileVaultClocks").getAll()),
+        requestValue(causalTx.objectStore("vaultMeta").getAll())
+      ]);
+      await causalDone;
+      assertSessionCurrent();
+      const cursors=metaRows.filter(row=>typeof row?.id==="string"&&row.id.startsWith("familyVaultInboxCursor:"));
+      const staged=await prepareFamilyProfileRotation({
+        profileId,oldKey,newKey:created.key,records,preferences,outbox,inbox:inboxExpected
+      });
+      assertSessionCurrent();
+      const recordById=new Map(records.map(row=>[row.id,row]));
+      const preferenceByKey=new Map(preferences.map(row=>[row.key,row]));
+      const outboxById=new Map(outbox.map(row=>[row.opId,row]));
+      const replacements=[
+        ...staged.records.map(item=>({kind:"records",expected:recordById.get(item.id),item})),
+        ...staged.preferences.map(item=>({kind:"preferences",expected:preferenceByKey.get(item.key),item})),
+        ...staged.outbox.map(item=>({kind:"outbox",expected:outboxById.get(item.opId),item})),
+        {kind:"preferences",expected:preferences.find(row=>row.key==="_familyAccessState"),
+          item:{key:"_familyAccessState",value:nextState,updatedAt:new Date().toISOString()}}
+      ];
+      if(replacements.some(entry=>!entry.expected)) {
+        throw new Error("La rotación perdió una fila durante la preparación; no se escribió ningún cambio.");
+      }
+      const familyDescriptor=await readMeta(this.db,"descriptor");
+      assertSessionCurrent();
+      if(!familyDescriptor||familyDescriptor.application!=="NIUMI-VAULT") {
+        throw new Error("No se encontró el descriptor maestro vigente; rotación cancelada.");
+      }
+      nextKeyring=new FamilyProfileKeyring({familyVaultKey:this.familyVaultKey,descriptors});
+      await nextKeyring.unlockProfile("owner");
+      assertSessionCurrent();
+      const counts=await this.repository.rotateAll({
+        newKey:this.familyVaultKey,descriptor:familyDescriptor,replacements,
+        profileId,inboxPuts:staged.inbox,inboxExpected,
+        causalExpected:{clocks,cursors}
+      });
+      assertSessionCurrent();
+      oldKeyring.dispose();
+      this.keyring=nextKeyring;
+      nextKeyring=null;
+      this.authenticatedInboxOps.clear();
+      return {rotated:true,profileId,counts:{
+        ...counts,profileRecords:staged.records.length,profilePreferences:staged.preferences.length,
+        profileOutbox:staged.outbox.length,profileInbox:staged.inbox.length
+      }};
+    } catch(error) {
+      nextKeyring?.dispose();
+      if(this.state==="ready"&&this.sessionGeneration===sessionGeneration&&this.keyring===oldKeyring) {
+        try { await oldKeyring.unlockProfile("owner"); } catch { this.lock(); }
+      }
+      throw error;
+    }
+  }
+
   /**
    * Atomically replace the active family namespace with a fully staged,
    * authenticated family restore. Restore staging remains intact for audit.
