@@ -57,14 +57,15 @@ export function createIndexedDbFamilyRecipientKeyStore(db) {
         }
         throw new Error("Esta identidad de dispositivo ya existe; no se reemplaza una clave que podría tener concesiones activas.");
       }
+      const createdAt=existing?.createdAt||new Date().toISOString();
       objectStore.put({id,kind:"family-recipient-key",version:VERSION,recipientUid,keyId,
         algorithm:"ECDH-P256",privateKey:keyPair.privateKey,
         publicKey:{kty:keyPair.publicKey.kty,crv:keyPair.publicKey.crv,
           x:keyPair.publicKey.x,y:keyPair.publicKey.y,ext:true,key_ops:[]},
-        createdAt:existing?.createdAt||new Date().toISOString(),updatedAt:new Date().toISOString()});
+        createdAt,updatedAt:new Date().toISOString()});
       await done;
       return publicResult({recipientUid,keyId,publicKey:keyPair.publicKey,
-        algorithm:"ECDH-P256",version:VERSION,createdAt:existing?.createdAt||new Date().toISOString()});
+        algorithm:"ECDH-P256",version:VERSION,createdAt});
     },
     async get({recipientUid,keyId}) {
       assertIdentity(recipientUid,keyId);
