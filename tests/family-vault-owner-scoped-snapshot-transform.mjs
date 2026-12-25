@@ -32,7 +32,7 @@ assert.deepEqual(await decryptFamilySharedProfileValue(owner,"owner","records","
 const familyRecord=datasets.records.find(row=>row.profileId===profile);
 assert.deepEqual(await decryptFamilySharedProfileValue(owner,profile,"records","profile-record",familyRecord.envelope,profileKey),
   snapshot.profiles[1].records[0]);
-await assert.rejects(()=>transformFamilyVaultOwnerMigrationSnapshot({...snapshot,ownerUid:"other-owner"},{profileKeyResolver:resolve}),/UID propietario inválido|propietario/);
+await assert.rejects(()=>transformFamilyVaultOwnerMigrationSnapshot({...snapshot,ownerUid:"invalid/owner"},{profileKeyResolver:resolve}),/UID propietario inválido|propietario/);
 await assert.rejects(()=>transformFamilyVaultOwnerMigrationSnapshot({...snapshot,profiles:snapshot.profiles.slice(0,1)},{profileKeyResolver:resolve}),/manifiesto integral/);
 await assert.rejects(()=>transformFamilyVaultOwnerMigrationSnapshot(snapshot,{profileKeyResolver:()=>null}),/Falta la clave/);
 assert.equal(FAMILY_OWNER_SCOPED_SNAPSHOT_TRANSFORM.complete,true);
