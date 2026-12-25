@@ -606,3 +606,34 @@ canónico; (2) validación criptográfica/semántica y pruebas de round-trip;
 conjuntos; (5) pruebas de rollback, tombstones, conflictos y cursores; y solo
 entonces (6) habilitar la restauración causal. Hasta completar esos pasos,
 el bloqueo actual de restauración permanece como protección necesaria.
+
+
+## 21. Rotación individual de DEK de perfil (PR #253)
+
+La rama de trabajo implementa y conecta una rotación explícita para un perfil
+individual. El administrador debe estar en el perfil principal desbloqueado;
+selecciona el perfil integrante e introduce el PIN maestro. La interfaz pide
+confirmación y recomienda disponer de un respaldo familiar reciente antes de
+continuar.
+
+El flujo ejecuta `FamilyVaultRuntime.rotateProfileDataEncryptionKey()`:
+- Autentica al administrador y desbloquea las claves de perfil necesarias.
+- Genera una DEK aleatoria nueva solo para el perfil seleccionado.
+- Descifra y vuelve a cifrar sus registros, preferencias, outbox e inbox.
+- Actualiza el descriptor de la DEK del perfil y conserva los estados terminales
+  del inbox, relojes vectoriales y cursores.
+- Usa snapshot/CAS y una única transacción IndexedDB para impedir escrituras
+  parciales. Las filas físicas de otros perfiles no se reescriben.
+- Si la sesión cambia durante la operación, no reinstala una sesión que ya fue
+  bloqueada. Los fallos de autenticación, integridad o snapshot abortan el
+  cambio.
+
+La nueva acción aparece en Administración familiar local y está disponible
+solo desde el perfil principal con Family Vault desbloqueado. No cambia el PIN
+individual, no habilita sincronización y no borra datos. El control es para
+perfiles integrantes; la DEK familiar continúa teniendo su propia acción de
+rotación en Privacidad.
+
+Validación del commit de interfaz `d2a156e`: NIÚMI validation y RANK alias
+privacy tests finalizaron con `success`. La rama permanece en PR #253 como
+borrador, sin merge ni despliegue de producción.
