@@ -917,7 +917,7 @@ const beforeProfileRotation={
   inbox:structuredClone([...db.stores.get("profileVaultInbox").entries()]),
   clocks:structuredClone([...db.stores.get("profileVaultClocks").entries()]),
   cursor:structuredClone(db.stores.get("vaultMeta").get(`familyVaultInboxCursor:${rotatingProfileId}`)),
-  otherRecords:structuredClone([...db.stores.get("profileVaultRecords").values()].filter(row=>row.profileId!=="owner"&&row.profileId!==rotatingProfileId))
+  otherRecords:structuredClone([...db.stores.get("profileVaultRecords").values()].filter(row=>!row.id.startsWith(rotatingProfileId+"::")))
 };
 const beforeProfileState=await runtime.base.getPreference("_familyAccessState");
 const beforeProfileDescriptors=familyProfileDescriptorsFromState(beforeProfileState);
@@ -932,7 +932,7 @@ assert.deepEqual([...db.stores.get("profileVaultClocks").entries()],beforeProfil
   "Profile DEK rotation must not rewrite vector clocks or frontiers.");
 assert.deepEqual(db.stores.get("vaultMeta").get(`familyVaultInboxCursor:${rotatingProfileId}`),
   beforeProfileRotation.cursor,"Profile DEK rotation must preserve the inbox cursor exactly.");
-assert.deepEqual([...db.stores.get("profileVaultRecords").values()].filter(row=>row.profileId!=="owner"&&row.profileId!==rotatingProfileId),
+assert.deepEqual([...db.stores.get("profileVaultRecords").values()].filter(row=>!row.id.startsWith(rotatingProfileId+"::")),
   beforeProfileRotation.otherRecords,"Rows belonging to other profiles must remain byte-for-byte unchanged.");
 const afterProfileState=await runtime.base.getPreference("_familyAccessState");
 const afterProfileDescriptors=familyProfileDescriptorsFromState(afterProfileState);
