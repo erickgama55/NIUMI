@@ -16,6 +16,7 @@ import { reserveFamilyVaultVectorClock, familyVaultClockKey } from "./family-vau
 import { FamilyProfileKeyring, familyProfileDescriptorsFromState, addFamilyProfileWithDataKey } from "./family-profile-keyring.mjs";
 import { authenticateFamilyAdmin, authenticateFamilyProfile, renameFamilyProfile, rotateFamilyMasterPin, removeFamilyProfileFromState } from "./family-profiles.mjs";
 import { rewrapFamilyProfileDataKeyDescriptor } from "./family-profile-crypto.mjs";
+import { createIndexedDbFamilyVaultRestoreRepository } from "./family-vault-restore-persistence.mjs";
 
 const META_CUTOVER = "familyVaultCutover";
 const META_ACTIVE = "familyVaultActive";
@@ -747,9 +748,6 @@ export class FamilyVaultRuntime {
       if(Object.values(stagedCausalCounts).some(count=>!Number.isInteger(count)||count<0)) {
         throw new Error("Los conteos causales del staging son inválidos; restauración bloqueada.");
       }
-      if(Object.values(stagedCausalCounts).some(count=>count!==0)) {
-        throw new Error("La restauración contiene historial causal staged; la promoción atómica aún no está habilitada.");
-      }
       const verifiedCounts={...counts,...stagedCausalCounts};
       if(stable(verifiedCounts)!==stable(staged.counts)||stable(prepared.profileIds)!==stable([...staged.profileIds].sort())) {
         throw new Error("El staging familiar cambió después de su verificación. No se reemplazó la bóveda activa.");
@@ -826,20 +824,91 @@ export class FamilyVaultRuntime {
       }
       await readFinished;
       assertSessionCurrent();
-      const writeTx=this.db.transaction(names,"readwrite"),writeFinished=transactionDone(writeTx);
-      for(const [target,physical] of Object.entries(STORE_MAP)) {
-        const store=writeTx.objectStore(physical); store.clear();
-        for(const row of raw[target] ?? []) store.put(row);
+      const causalRestore=createIndexedDbFamilyVaultRestoreRepository(this.db,familyVaultKey);
+      let causalRows;
+      try {
+        causalRows={
+          inbox:await causalRestore.causalRepository.getAll("inbox"),
+          clocks:await causalRestore.causalRepository.getAll("clocks"),
+          cursors:await causalRestore.causalRepository.getAll("cursors")
+        };
+      } finally { causalRestore.repository.dispose(); }
+      const knownProfiles=new Set(prepared.profileIds);
+      const inboxRows=causalRows.inbox.map(row=>{
+        if(!row||!knownProfiles.has(row.profileId)||typeof row.opId!=="string"||
+           !/^outbox:[a-f0-9]{64}$/.test(row.opId)||row.id!==row.profileId+"::"+row.opId||
+           row.kind!=="family-outbox-v1"||row.familyEncrypted!==true||!row.packet||
+           typeof row.packet!=="object"||Array.isArray(row.packet)||
+           ![undefined,"pending","applied","ignored","conflict"].includes(row.status)) {
+          throw new Error("El inbox causal staged no coincide con su identidad o perfil; restauración cancelada.");
+        }
+        return row;
+      });
+      const clockRows=causalRows.clocks.map(row=>{
+        if(!row||!knownProfiles.has(row.profileId)||typeof row.id!=="string"||
+           !/^clock:[a-f0-9]{64}$/.test(row.id)||row.version!==1) {
+          throw new Error("El reloj causal staged no coincide con su identidad o perfil; restauración cancelada.");
+        }
+        persistedFrontier(row);
+        return row;
+      });
+      const cursorRows=causalRows.cursors.map(row=>{
+        if(!row||!knownProfiles.has(row.profileId)||row.id!=="familyVaultInboxCursor:"+row.profileId||
+           (row.value!==null&&(typeof row.value!=="string"||row.value.length>2048))) {
+          throw new Error("El cursor causal staged no coincide con su identidad o perfil; restauración cancelada.");
+        }
+        return row;
+      });
+      if(inboxRows.length!==stagedCausalCounts.inbox||clockRows.length!==stagedCausalCounts.clocks||
+         cursorRows.length!==stagedCausalCounts.cursors) {
+        throw new Error("Los conteos causales descifrados no coinciden con el manifiesto staged.");
       }
-      const active={version:1,status:"active",namespace:"profileVault",sourceFingerprint:staged.sourceFingerprint,
-        profileIds:staged.profileIds,counts,activatedAt:new Date().toISOString(),restored:true};
-      writeTx.objectStore("vaultMeta").put({id:"familyVaultActive",value:active});
-      writeTx.objectStore("vaultMeta").put({id:"familyVaultCutover",value:{status:"active",version:1,
-        sourceFingerprint:staged.sourceFingerprint,profileIds:staged.profileIds,counts,total:staged.total,
-        activatedAt:active.activatedAt,restored:true}});
-      writeTx.objectStore("vaultMeta").put({id:"familyVaultRestore",value:{...staged,status:"active",
-        activatedAt:active.activatedAt,activeStoresReplaced:true}});
-      await writeFinished;
+      const promotionStores=[...new Set([...names,"profileVaultInbox","profileVaultClocks",
+        ...Object.values(restoreCausalStoreMap)])];
+      const writeTx=this.db.transaction(promotionStores,"readwrite"),writeFinished=transactionDone(writeTx);
+      try {
+        const [liveInbox,liveClocks,liveMeta,stagedInboxNow,stagedClocksNow,stagedCursorsNow]=await Promise.all([
+          requestValue(writeTx.objectStore("profileVaultInbox").getAll()),
+          requestValue(writeTx.objectStore("profileVaultClocks").getAll()),
+          requestValue(writeTx.objectStore("vaultMeta").getAll()),
+          requestValue(writeTx.objectStore(restoreCausalStoreMap.inbox).getAll()),
+          requestValue(writeTx.objectStore(restoreCausalStoreMap.clocks).getAll()),
+          requestValue(writeTx.objectStore(restoreCausalStoreMap.cursors).getAll())
+        ]);
+        const liveCursors=liveMeta.filter(row=>typeof row?.id==="string"&&row.id.startsWith("familyVaultInboxCursor:"));
+        if(liveInbox.length||liveClocks.length||liveCursors.length) {
+          throw new Error("Restauración bloqueada: apareció historial causal local durante la activación.");
+        }
+        if(stable(stagedInboxNow)!==stable(rawCausal.inbox)||
+           stable(stagedClocksNow)!==stable(rawCausal.clocks)||
+           stable(stagedCursorsNow)!==stable(rawCausal.cursors)) {
+          throw new Error("El staging causal cambió durante la promoción; restauración cancelada.");
+        }
+        for(const [target,physical] of Object.entries(STORE_MAP)) {
+          const store=writeTx.objectStore(physical); store.clear();
+          for(const row of raw[target] ?? []) store.put(row);
+        }
+        const activeInbox=writeTx.objectStore("profileVaultInbox"); activeInbox.clear();
+        for(const row of inboxRows) activeInbox.put(row);
+        const activeClocks=writeTx.objectStore("profileVaultClocks"); activeClocks.clear();
+        for(const row of clockRows) activeClocks.put(row);
+        const meta=writeTx.objectStore("vaultMeta");
+        for(const row of cursorRows) meta.put(row);
+        const active={version:1,status:"active",namespace:"profileVault",sourceFingerprint:staged.sourceFingerprint,
+          profileIds:staged.profileIds,counts,causalCounts:stagedCausalCounts,
+          activatedAt:new Date().toISOString(),restored:true};
+        meta.put({id:"familyVaultActive",value:active});
+        meta.put({id:"familyVaultCutover",value:{status:"active",version:1,
+          sourceFingerprint:staged.sourceFingerprint,profileIds:staged.profileIds,counts,causalCounts:stagedCausalCounts,total:staged.total,
+          activatedAt:active.activatedAt,restored:true}});
+        meta.put({id:"familyVaultRestore",value:{...staged,status:"active",
+          activatedAt:active.activatedAt,activeStoresReplaced:true}});
+        await writeFinished;
+      } catch(error) {
+        try{writeTx.abort();}catch{}
+        try{await writeFinished;}catch{}
+        throw error;
+      }
       // The IndexedDB promotion is already atomic. If the user locked while
       // that transaction was committing, leave the runtime locked rather than
       // installing keys into a session that no longer exists.
