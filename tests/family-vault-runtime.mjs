@@ -17,7 +17,7 @@ class FakeRequest {}
 class FakeDB {
   constructor() {
     this.stores=new Map();
-    for(const name of ["profileVaultRecords","profileVaultPreferences","profileVaultOutbox","profileVaultInbox","profileVaultClocks","familyRestoreVaultRecords","familyRestoreVaultPreferences","familyRestoreVaultOutbox","vaultMeta"]) this.stores.set(name,new Map());
+    for(const name of ["profileVaultRecords","profileVaultPreferences","profileVaultOutbox","profileVaultInbox","profileVaultClocks","familyRestoreVaultRecords","familyRestoreVaultPreferences","familyRestoreVaultOutbox","familyRestoreVaultInbox","familyRestoreVaultClocks","familyRestoreVaultCursors","vaultMeta"]) this.stores.set(name,new Map());
     this.objectStoreNames={contains:name=>this.stores.has(name)};
     this.failNextPutStore=null;
   }
@@ -651,7 +651,7 @@ const restorePlan=await prepareFamilyVaultBackupRestore(
 );
 const restoreTarget=createIndexedDbFamilyVaultRestoreRepository(db,family.key);
 const stagedRestore=await persistFamilyVaultRestorePlan({
-  plan:restorePlan,repository:restoreTarget.repository,metaAdapter:restoreTarget.metaAdapter,batchSize:1
+  plan:restorePlan,repository:restoreTarget.repository,causalRepository:restoreTarget.causalRepository,metaAdapter:restoreTarget.metaAdapter,batchSize:1
 });
 assert.equal(stagedRestore.status,"verified-not-activated");
 assert.equal((await metaAdapter.readMeta("familyVaultActive")).status,"active");
