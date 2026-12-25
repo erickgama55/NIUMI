@@ -1469,12 +1469,15 @@ export class FamilyVaultRuntime {
         ownerUid:authenticatedUid,profileIds:Object.freeze(profileIds),
         profiles:Object.freeze(profiles),causal
       });
+      const digest=await globalThis.crypto.subtle.digest("SHA-256",new TextEncoder().encode(stable(snapshot)));
+      const sourceFingerprint=[...new Uint8Array(digest)].map(byte=>byte.toString(16).padStart(2,"0")).join("");
+      assertCurrent();
       if(transformSnapshot!==undefined) {
         if(typeof transformSnapshot!=="function") throw new TypeError("El transformador de migración debe ser una función.");
         const datasets=await transformSnapshot(snapshot,id=>this.keyring.getKey(id));
         assertCurrent();
         return Object.freeze({format:snapshot.format,version:snapshot.version,
-          ownerUid:snapshot.ownerUid,profileIds:snapshot.profileIds,datasets});
+          ownerUid:snapshot.ownerUid,profileIds:snapshot.profileIds,sourceFingerprint,datasets});
       }
       return snapshot;
     } finally {
