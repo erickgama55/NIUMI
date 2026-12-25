@@ -1521,7 +1521,7 @@ export class FamilyVaultRuntime {
         const value=await decryptFamilySharedProfileValue(authenticatedUid,keyProfile,dataset,row.logicalId,row.envelope,key);
         assertCurrent();
         if(dataset==="records"&&value?.id!==row.logicalId) throw new Error("Identidad lógica de registro no coincide.");
-        if(dataset==="preferences"&&value?.key!==row.logicalId) throw new Error("Identidad lógica de preferencia no coincide.");
+        if(dataset==="preferences"&&row.key!==row.logicalId) throw new Error("Identidad lógica de preferencia no coincide.");
         if(dataset==="outbox"&&value?.opId!==row.logicalId) throw new Error("Identidad lógica de outbox no coincide.");
         if(dataset==="inbox"&&value?.opId!==row.logicalId) throw new Error("Identidad lógica de inbox no coincide.");
         if(dataset==="clocks"&&value?.id!==row.logicalId) throw new Error("Identidad lógica de reloj no coincide.");
