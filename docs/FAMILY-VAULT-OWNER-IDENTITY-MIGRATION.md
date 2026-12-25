@@ -1,6 +1,6 @@
 # Family Vault: owner identity and restartable namespace migration
 
-Status: design and acceptance contract for PR #253. This document does not activate owner-scoped routing, change IndexedDB records, enable synchronization, or deploy Firestore rules.
+Status: design and acceptance contract for PR #253. The runtime now checks a supplied live Firebase UID against the encrypted owner binding during namespace activation, owner unlock, and restore; the sync coordinator also requires this check before transport. This document does not activate owner-scoped routing, migrate IndexedDB records, enable synchronization, or deploy Firestore rules.
 
 ## 1. Purpose and non-goals
 
@@ -30,7 +30,8 @@ Requirements:
 - Claim requires the local owner profile to be unlocked and an explicit owner/admin confirmation. The implementation must verify the current session immediately before the durable write and again before installing the binding.
 - If a binding already exists, the same UID is idempotent; a different UID is a hard mismatch. This path must never replace the binding.
 - Offline unlock may read the already-encrypted binding after the vault has been unlocked. Offline mode cannot claim, replace, or infer an owner UID.
-- On every online unlock/reconnect, compare Firebase Auth UID with the decrypted binding before any owner-scoped read, write, grant use, or sync. A mismatch means fail closed and leave all data untouched.
+- On every online unlock/reconnect, compare Firebase Auth UID with the decrypted binding before installing the owner session. The application passes `currentUser.uid` into activation, unlock and restore; the runtime rejects mismatches before profile authentication/session installation or restore promotion. `assertOwnerIdentity(uid)` provides a session-generation-guarded operation gate, and the sync coordinator invokes it before constructing the remote adapter or making transport calls. A mismatch means fail closed and leave all data untouched.
+- This is a runtime/application gate, not independent server attestation. It does not yet make the physical IndexedDB namespace owner-scoped, and it does not replace Firestore security rules.
 - Never persist Firebase ID tokens, refresh tokens, credentials, or private key material in this binding.
 - Any future owner transfer must be a separate, explicit recovery protocol with its own authorization and full namespace migration; it is not an option in this change.
 
