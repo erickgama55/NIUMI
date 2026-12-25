@@ -15,9 +15,13 @@ const snapshot={format:"NIUMI-FAMILY-CAUSAL-SNAPSHOT",version:1,profileIds:["own
     packet:{version:1,ciphertext:"opaque"},status:"pending",createdAt:"2026-12-25T10:00:00.000Z"}],
   clocks:[{id:"clock:"+"b".repeat(64),profileId:profile,version:1,clock:{"device-123":2},
     frontier:[{opId:"mutation:one",entity:"record",action:"upsert",clock:{"device-123":2}}]}],
-  cursors:[{profileId:profile,value:null},{profileId:"owner",value:"cursor-1"}]};
+  cursors:[{profileId:profile,value:null},{profileId:"owner",value:"cursor-1"}],
+  tombstones:[{profileId:"deleted-profile",removedAt:"2026-12-24T10:00:00.000Z"}]};
 const staged=await prepareFamilyOwnerScopedCausalRows({ownerUid:owner,snapshot,profileKeyResolver:id=>id===profile?key:key});
-assert.deepEqual(staged.counts,{inbox:1,clocks:1,cursors:2});
+assert.deepEqual(staged.counts,{inbox:1,clocks:1,cursors:2,tombstones:1});
+assert.equal(staged.tombstones[0].profileId,"owner","Tombstones use the surviving owner key, not the deleted profile key.");
+assert.deepEqual(await decryptFamilySharedProfileValue(owner,"owner","tombstones","familyVaultProfileTombstone:deleted-profile",staged.tombstones[0].envelope,key),
+  {profileId:"deleted-profile",removedAt:"2026-12-24T10:00:00.000Z"});
 assert.equal(staged.inbox[0].id,familySharedProfilePhysicalKey(owner,profile,"inbox",snapshot.inbox[0].opId));
 assert.deepEqual(await decryptFamilySharedProfileValue(owner,profile,"inbox",snapshot.inbox[0].opId,staged.inbox[0].envelope,key),snapshot.inbox[0]);
 assert.deepEqual(await decryptFamilySharedProfileValue(owner,profile,"clocks",snapshot.clocks[0].id,staged.clocks[0].envelope,key),snapshot.clocks[0]);
@@ -26,7 +30,9 @@ assert.deepEqual(await decryptFamilySharedProfileValue(owner,profile,"cursors","
 await assert.rejects(()=>decryptFamilySharedProfileValue("firebase-other",profile,"inbox",snapshot.inbox[0].opId,staged.inbox[0].envelope,key),/no pertenece|autenticar|descifrar|incorrecta/i);
 await assert.rejects(()=>prepareFamilyOwnerScopedCausalRows({ownerUid:owner,snapshot:{...snapshot,inbox:[...snapshot.inbox,...snapshot.inbox]},profileKeyResolver:()=>key}),/duplicados/);
 await assert.rejects(()=>prepareFamilyOwnerScopedCausalRows({ownerUid:owner,snapshot:{...snapshot,clocks:[{...snapshot.clocks[0],profileId:"unknown"}]},profileKeyResolver:()=>key}),/otro perfil/);
-assert.equal(staged.tombstonesIncluded,false);
+assert.equal(staged.tombstonesIncluded,true);
+await assert.rejects(()=>prepareFamilyOwnerScopedCausalRows({ownerUid:owner,snapshot:{...snapshot,tombstones:[...snapshot.tombstones,...snapshot.tombstones]},profileKeyResolver:()=>key}),/duplicados/);
+await assert.rejects(()=>prepareFamilyOwnerScopedCausalRows({ownerUid:owner,snapshot:{...snapshot,tombstones:[{profileId:profile,removedAt:"2026-12-24T10:00:00.000Z"}]},profileKeyResolver:()=>key}),/contradictorio/);
 assert.equal(FAMILY_OWNER_SCOPED_CAUSAL_STAGING.writesIndexedDb,false);
 assert.equal(FAMILY_OWNER_SCOPED_CAUSAL_STAGING.liveRoutingActivated,false);
 console.log("NIÚMI owner-scoped causal staging: PASS");
