@@ -63,12 +63,14 @@ export async function prepareFamilyProfileRotation({profileId,oldKey,newKey,
   for(const row of outbox) {
     if(row?.profileId!==profileId) continue;
     if(row.kind!=="family-outbox-v1"||row.familyEncrypted!==true||
-       typeof row.opId!=="string"||!row.packet||
-       await physicalOutboxId(profileId,(await decryptFamilyProfileValue(profileId,"outbox",row.opId,row.packet,oldKey)).opId)!==row.opId) {
+       typeof row.opId!=="string"||!row.packet) {
       throw new Error("Operación outbox inválida; rotación cancelada.");
     }
     const operation=await decryptFamilyProfileValue(profileId,"outbox",row.opId,row.packet,oldKey);
-    if(operation?.profileId!==profileId) throw new Error("La operación outbox pertenece a otro perfil.");
+    if(operation?.profileId!==profileId||
+       await physicalOutboxId(profileId,operation.opId)!==row.opId) {
+      throw new Error("La operación outbox no coincide con su perfil; rotación cancelada.");
+    }
     const packet=await encryptFamilyProfileValue(profileId,"outbox",row.opId,operation,newKey);
     replacements.outbox.push({...row,packet});
   }
