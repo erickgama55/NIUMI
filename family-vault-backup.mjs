@@ -250,8 +250,11 @@ async function validateCausalState(causalState, profileIds, keyResolver) {
   const tombstoneIds = new Set();
   for (const row of causalState.tombstones || []) {
     if (!row || typeof row.profileId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(row.profileId) ||
-        profileIds.has(row.profileId) || typeof row.removedAt !== "string" ||
-        !Number.isFinite(Date.parse(row.removedAt))) throw new Error("Tombstone inválido o contradictorio con un perfil activo.");
+        profileIds.has(row.profileId) ||
+        (row.kind === "family-encrypted-tombstone-v1" ? !row.packet :
+          (typeof row.removedAt !== "string" || !Number.isFinite(Date.parse(row.removedAt))))) {
+      throw new Error("Tombstone inválido o contradictorio con un perfil activo.");
+    }
     if (tombstoneIds.has(row.profileId)) throw new Error("El respaldo contiene tombstones duplicados.");
     tombstoneIds.add(row.profileId);
   }
