@@ -895,6 +895,72 @@ for(const oldRow of oldRepositoryEnvelopes) {
     "Old family DEK must not decrypt any re-encrypted repository row.");
 }
 
+// A profile-only DEK rotation re-encrypts its records, preferences,
+// outbox and inbox while preserving other profiles and causal metadata.
+const rotatingProfileId=state.profiles[0].id;
+await runtime.unlockProfile({familyVaultKey:rotatedFamily.key,profileId:rotatingProfileId,pin:"246810"});
+await runtime.getStorage().saveRecord({
+  id:"profile-rotation-record",profileId:rotatingProfileId,kind:"measurement",
+  data:{weight:71},createdAt:"2026-12-24T12:00:00.000Z"
+});
+await runtime.getStorage().setPreference(`profile:${rotatingProfileId}:rotationGoal`,{target:65},
+  "2026-12-24T12:00:00.000Z");
+const storedOutbox=(await runtime.base.allOutbox()).find(row=>row.profileId===rotatingProfileId);
+assert.ok(storedOutbox,"The profile fixture must have an encrypted outbox packet.");
+const profileInboxRow={id:`${rotatingProfileId}::${storedOutbox.opId}`,...storedOutbox,status:"applied"};
+db.stores.get("profileVaultInbox").set(profileInboxRow.id,structuredClone(profileInboxRow));
+db.stores.get("vaultMeta").set(`familyVaultInboxCursor:${rotatingProfileId}`,{
+  id:`familyVaultInboxCursor:${rotatingProfileId}`,value:"profile-cursor-preserved"
+});
+await runtime.unlockProfile({familyVaultKey:rotatedFamily.key,profileId:"owner",pin:"135790"});
+const beforeProfileRotation={
+  inbox:structuredClone([...db.stores.get("profileVaultInbox").entries()]),
+  clocks:structuredClone([...db.stores.get("profileVaultClocks").entries()]),
+  cursor:structuredClone(db.stores.get("vaultMeta").get(`familyVaultInboxCursor:${rotatingProfileId}`)),
+  otherRecords:structuredClone([...db.stores.get("profileVaultRecords").values()].filter(row=>row.profileId!=="owner"&&row.profileId!==rotatingProfileId))
+};
+const beforeProfileState=await runtime.base.getPreference("_familyAccessState");
+const beforeProfileDescriptors=familyProfileDescriptorsFromState(beforeProfileState);
+const oldProfileProbeKeyring=new adminKeyring({familyVaultKey:rotatedFamily.key,descriptors:beforeProfileDescriptors});
+const oldRotatingProfileKey=await oldProfileProbeKeyring.unlockProfile(rotatingProfileId);
+const profileRotation=await runtime.rotateProfileDataEncryptionKey({
+  profileId:rotatingProfileId,masterPin:"135790"
+});
+assert.equal(profileRotation.rotated,true);
+assert.equal(profileRotation.profileId,rotatingProfileId);
+assert.deepEqual([...db.stores.get("profileVaultClocks").entries()],beforeProfileRotation.clocks,
+  "Profile DEK rotation must not rewrite vector clocks or frontiers.");
+assert.deepEqual(db.stores.get("vaultMeta").get(`familyVaultInboxCursor:${rotatingProfileId}`),
+  beforeProfileRotation.cursor,"Profile DEK rotation must preserve the inbox cursor exactly.");
+assert.deepEqual([...db.stores.get("profileVaultRecords").values()].filter(row=>row.profileId!=="owner"&&row.profileId!==rotatingProfileId),
+  beforeProfileRotation.otherRecords,"Rows belonging to other profiles must remain byte-for-byte unchanged.");
+const afterProfileState=await runtime.base.getPreference("_familyAccessState");
+const afterProfileDescriptors=familyProfileDescriptorsFromState(afterProfileState);
+const newProfileProbeKeyring=new adminKeyring({familyVaultKey:rotatedFamily.key,descriptors:afterProfileDescriptors});
+const newRotatingProfileKey=await newProfileProbeKeyring.unlockProfile(rotatingProfileId);
+assert.notDeepEqual(afterProfileDescriptors[rotatingProfileId].wrappedKey,
+  beforeProfileDescriptors[rotatingProfileId].wrappedKey,"The selected profile must receive a genuinely new DEK.");
+const rotatedProfileRecord=(await runtime.base.allRecords()).find(row=>row.logicalId==="profile-rotation-record");
+assert.ok(rotatedProfileRecord);
+await assert.rejects(()=>decryptVaultValue(oldRotatingProfileKey,rotatedProfileRecord.data.__niumiFamilyEncryptedV1,
+  "family-profile-data/v1/"+rotatingProfileId+"/records/profile-rotation-record"));
+const {decryptFamilyProfileValue}=await import("../family-profile-crypto.mjs");
+assert.deepEqual(await decryptFamilyProfileValue(rotatingProfileId,"records","profile-rotation-record",
+  rotatedProfileRecord.data.__niumiFamilyEncryptedV1,newRotatingProfileKey),
+  {id:"profile-rotation-record",profileId:rotatingProfileId,kind:"measurement",
+    data:{weight:71},createdAt:"2026-12-24T12:00:00.000Z"});
+const rotatedInboxRow=db.stores.get("profileVaultInbox").get(profileInboxRow.id);
+assert.notDeepEqual(rotatedInboxRow.packet,profileInboxRow.packet,
+  "The terminal inbox packet must be re-encrypted along with profile data.");
+assert.equal(rotatedInboxRow.status,"applied","Inbox terminal status must survive profile rotation.");
+assert.deepEqual(await decryptFamilyProfileValue(rotatingProfileId,"outbox",storedOutbox.opId,
+  rotatedInboxRow.packet,newRotatingProfileKey),
+  await decryptFamilyProfileValue(rotatingProfileId,"outbox",storedOutbox.opId,
+    profileInboxRow.packet,oldRotatingProfileKey));
+oldProfileProbeKeyring.dispose();
+newProfileProbeKeyring.dispose();
+await runtime.unlockProfile({familyVaultKey:rotatedFamily.key,profileId:"owner",pin:"135790"});
+
 // If the atomic DEK replacement finishes after an explicit lock, the new
 // descriptor may be durable but the old runtime session must stay locked.
 const secondRotation=await rotateVaultDataEncryptionKey(rotatedFamily.vault,"family-runtime-test-long-passphrase");
