@@ -845,7 +845,7 @@ assert.deepEqual(db.stores.get("profileVaultClocks").get(restoreClockId),restore
   "A non-empty vector clock and causal frontier must survive restore.");
 assert.deepEqual(db.stores.get("vaultMeta").get("familyVaultInboxCursor:owner"),restoreCursorFixture,
   "A non-empty synchronization cursor must survive restore.");
-assert.deepEqual((await restoreTarget.metaAdapter.readMeta("familyVaultActive")).causalCounts,
+assert.deepEqual((await metaAdapter.readMeta("familyVaultActive")).causalCounts,
   {inbox:1,clocks:1,cursors:1},"The active marker must report the promoted causal counts.");
 // Clear restored causal history only after asserting the positive round-trip;
 // subsequent tests deliberately exercise the local-history refusal path.
