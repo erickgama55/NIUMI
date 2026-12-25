@@ -328,8 +328,10 @@ assert.deepEqual(populatedSnapshot.inbox[0],{
   profileId:"owner",opId:snapshotOpId,kind:"family-outbox-v1",familyEncrypted:true,
   packet:snapshotPacket,status:"conflict",createdAt:"2026-12-24T12:00:00.000Z"
 });
-assert.deepEqual(populatedSnapshot.clocks[0].frontier,snapshotFrontier);
-assert.deepEqual(populatedSnapshot.clocks[0].clock,{"device-owner-0001":2,"device-peer-0001":1});
+const populatedClock=populatedSnapshot.clocks.find(row=>row.id===snapshotClockId);
+assert.ok(populatedClock,"The populated causal snapshot must retain the explicitly seeded clock.");
+assert.deepEqual(populatedClock.frontier,snapshotFrontier);
+assert.deepEqual(populatedClock.clock,{"device-owner-0001":2,"device-peer-0001":1});
 assert.deepEqual(populatedSnapshot.cursors,[{profileId:"owner",value:"owner-cursor"}]);
 assert.deepEqual(db.stores.get("profileVaultInbox").get(snapshotInboxId).packet,snapshotPacket,
   "Snapshot must preserve the opaque encrypted packet unchanged.");
