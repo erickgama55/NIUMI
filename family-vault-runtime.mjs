@@ -708,7 +708,7 @@ export class FamilyVaultRuntime {
    * The caller must pass the UID from its live Firebase Auth session; this
    * method deliberately has no fallback to email, profile ID or local prefs.
    */
-  async claimOwnerIdentity({authenticatedUid,online=false,confirmed=false,masterPin}={}) {
+  async claimOwnerIdentity({authenticatedUid,online=false,confirmed=false,masterPin,assertAuthenticatedContext}={}) {
     if(this.state!=="ready"||this.activeProfileId!=="owner"||!this.base) {
       throw new Error("Desbloquea el perfil principal antes de vincular la identidad del propietario.");
     }
@@ -721,15 +721,19 @@ export class FamilyVaultRuntime {
         throw new Error("La sesión cambió durante el claim de propietario; no se instaló el vínculo.");
       }
     };
+    const assertContext=()=>{assertSession();if(typeof assertAuthenticatedContext==="function")assertAuthenticatedContext();};
+    assertContext();
     const currentState=await this.base.getPreference("_familyAccessState");
-    assertSession();
+    assertContext();
     if(!currentState||!Array.isArray(currentState.profiles)) {
       throw new Error("No se pudo leer el estado cifrado de acceso familiar.");
     }
     const authorization=await authenticateFamilyAdmin(currentState,masterPin);
-    assertSession();
+    assertContext();
     if(!authorization.authenticated) {
+      assertContext();
       await this.base.setPreference("_familyAccessState",authorization.state,new Date().toISOString());
+      assertContext();
       throw new Error(authorization.reason==="locked"
         ?"Administrador bloqueado temporalmente."
         :"PIN maestro incorrecto; el claim fue rechazado.");
@@ -743,15 +747,16 @@ export class FamilyVaultRuntime {
         }
         throw error;
       }
-      assertSession();
+      assertContext();
       await this.base.setPreference("_familyAccessState",authorization.state,new Date().toISOString());
+      assertContext();
       return Object.freeze({status:"already-claimed",binding:existing});
     }
     const binding=createFamilyVaultOwnerBinding(authenticatedUid);
-    assertSession();
+    assertContext();
     const nextState={...authorization.state,ownerIdentity:binding};
     await this.base.setPreference("_familyAccessState",nextState,new Date().toISOString());
-    assertSession();
+    assertContext();
     return Object.freeze({status:"claimed",binding});
   }
 
