@@ -20,7 +20,7 @@ function memoryStaging({failOnce=false}={}) {
   let activeLease=null;
   return {
     calls,datasets,
-    async acquireLease(ownerUid,token){if(activeLease&&activeLease.ownerUid===ownerUid)throw new Error("lease busy");activeLease={ownerUid,token};},
+    async acquireLease(ownerUid,token){if(activeLease&&activeLease.ownerUid===ownerUid&&activeLease.token!==token)throw new Error("lease busy");activeLease={ownerUid,token};},
     async releaseLease(ownerUid,token){if(activeLease?.ownerUid===ownerUid&&activeLease.token===token)activeLease=null;},
     async commitBatchAndManifest(name,rows,{manifest,expectedCursor,leaseToken}){
       if(!activeLease||activeLease.ownerUid!==manifest.ownerUid||activeLease.token!==leaseToken)throw new Error("lease invalid");
