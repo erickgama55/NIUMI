@@ -283,13 +283,15 @@ const causalStoresBeforeSnapshot={
   clocks:[...db.stores.get("profileVaultClocks").entries()],
   meta:[...db.stores.get("vaultMeta").entries()]
 };
-const emptyCausalSnapshot=await runtime.exportCausalStateSnapshot();
-assert.equal(emptyCausalSnapshot.format,"NIUMI-FAMILY-CAUSAL-SNAPSHOT");
-assert.equal(emptyCausalSnapshot.version,1);
-assert.deepEqual(emptyCausalSnapshot.profileIds,["owner",state.profiles[0].id,added.id].sort());
-assert.deepEqual(emptyCausalSnapshot.inbox,[]);
-assert.deepEqual(emptyCausalSnapshot.clocks,[]);
-assert.deepEqual(emptyCausalSnapshot.cursors,[{profileId:"owner",value:"owner-cursor"}]);
+const initialCausalSnapshot=await runtime.exportCausalStateSnapshot();
+assert.equal(initialCausalSnapshot.format,"NIUMI-FAMILY-CAUSAL-SNAPSHOT");
+assert.equal(initialCausalSnapshot.version,1);
+assert.deepEqual(initialCausalSnapshot.profileIds,["owner",state.profiles[0].id,added.id].sort());
+assert.deepEqual(initialCausalSnapshot.inbox,[]);
+assert.ok(initialCausalSnapshot.clocks.length>=2,
+  "The runtime migration-source probe must preserve the record and preference causal clocks.");
+assert.ok(initialCausalSnapshot.clocks.every(row=>row.profileId==="owner"));
+assert.deepEqual(initialCausalSnapshot.cursors,[{profileId:"owner",value:"owner-cursor"}]);
 // The causal snapshot must carry the anti-resurrection ledger without writing it.
 const tombstoneSnapshot=await runtime.exportCausalStateSnapshot();
 assert.deepEqual(tombstoneSnapshot.tombstones,snapshotTombstones.profiles);
