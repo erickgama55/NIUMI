@@ -59,7 +59,9 @@ export function createFamilyVaultOwnerScopedMigrationCoordinator({
         const leaseToken=globalThis.crypto?.randomUUID?.();
         if(typeof leaseToken!=="string"||!leaseToken) throw new Error("No hay generador seguro para el bloqueo de migración.");
         lease={ownerUid:snapshot.ownerUid,token:leaseToken};
-        await staging.acquireLease(snapshot.ownerUid,leaseToken,Date.now(),60000);
+        const leaseTtlMs=300000;
+        await staging.acquireLease(snapshot.ownerUid,leaseToken,Date.now(),leaseTtlMs);
+        const renewLease=()=>staging.acquireLease(snapshot.ownerUid,lease.token,Date.now(),leaseTtlMs);
         const datasets=await transformSnapshot(snapshot);
         assertDatasets(datasets);
         const counts=Object.fromEntries(DATASETS.map(name=>[name,datasets[name].length]));
@@ -83,15 +85,17 @@ export function createFamilyVaultOwnerScopedMigrationCoordinator({
           if(manifest.status==="staging") {
             for(let offset=cursor;offset<rows.length;offset+=batchSize) {
               await assertIdentity(snapshot.ownerUid,snapshot.profileIds);
+              await renewLease();
               const batch=rows.slice(offset,offset+batchSize);
               const next={...manifest,cursors:{...manifest.cursors,[name]:offset+batch.length},updatedAt:now()};
-              await staging.commitBatchAndManifest(name,batch,{manifest:next,expectedCursor:offset,leaseToken:lease.token,nowMs:Date.now(),leaseTtlMs:60000});
+              await staging.commitBatchAndManifest(name,batch,{manifest:next,expectedCursor:offset,leaseToken:lease.token,nowMs:Date.now(),leaseTtlMs});
               manifest=next;
             }
           }
         }
         await assertIdentity(snapshot.ownerUid,snapshot.profileIds);
         for(const name of DATASETS) {
+          await renewLease();
           const readback=await staging.readRows(name,snapshot.ownerUid);
           if(!Array.isArray(readback)||readback.length!==datasets[name].length) throw new Error(`Readback incompleto en ${name}; el namespace legacy sigue siendo autoritativo.`);
           const expected=new Map();
@@ -124,6 +128,7 @@ export function createFamilyVaultOwnerScopedMigrationCoordinator({
         if(finalSnapshot.ownerUid!==snapshot.ownerUid||finalFingerprint!==sourceFingerprint) {
           throw new Error("El origen cambió durante el staging; se requiere un nuevo snapshot antes de verificar.");
         }
+        await renewLease();
         manifest={...manifest,status:"verified",verifiedAt:now(),updatedAt:now(),counts};
         await staging.finalizeVerifiedManifest(manifest,{leaseToken:lease.token,nowMs:Date.now()});
         return manifest;
