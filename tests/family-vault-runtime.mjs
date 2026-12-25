@@ -638,10 +638,27 @@ await runtime.keyring.unlockAllForAdministrator();
 const [backupRecords,backupPreferences,backupOutbox]=await Promise.all([
   runtime.base.allRecords(),runtime.base.allPreferences(),runtime.base.allOutbox()
 ]);
+const restoreMutationId="mutation:abababab-abab-4aba-8aba-abababababab";
+const restoreInboxOpId="outbox:"+Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",
+  new TextEncoder().encode("niumi-profile-outbox/v1/owner/"+restoreMutationId))),
+  value=>value.toString(16).padStart(2,"0")).join("");
+const restoreInboxOperation={opId:restoreMutationId,entity:"record",action:"delete",id:"restore-causal-probe",
+  profileId:"owner",deviceId:"device-owner-0001",clock:{"device-owner-0001":3}};
+const restoreInboxPacket=await encryptFamilyProfileValue("owner","outbox",restoreInboxOpId,restoreInboxOperation,
+  runtime.keyring.getKey("owner"));
+const restoreInboxFixture={profileId:"owner",opId:restoreInboxOpId,kind:"family-outbox-v1",
+  familyEncrypted:true,packet:restoreInboxPacket,status:"conflict",createdAt:"2026-12-24T12:00:00.000Z"};
+const restoreClockId=await familyVaultClockKey("owner","record:restore-causal-probe");
+const restoreClockFixture={id:restoreClockId,profileId:"owner",version:1,
+  clock:{"device-owner-0001":3},frontier:[{opId:restoreMutationId,entity:"record",action:"delete",
+    clock:{"device-owner-0001":3},appliedAt:"2026-12-24T12:00:00.000Z"}]};
+const restoreCursorFixture={id:"familyVaultInboxCursor:owner",profileId:"owner",value:"restore-cursor-3"};
+const restoreCausalState={version:1,inbox:[restoreInboxFixture],clocks:[restoreClockFixture],
+  cursors:[{profileId:"owner",value:"restore-cursor-3"}]};
 const familyEnvelope=await createFamilyVaultBackupEnvelope({
   familyAccessState:backupState,records:backupRecords,
   preferences:backupPreferences.filter(item=>!item.key.startsWith("_")&&item.key!=="pendingDeletes"),
-  outbox:backupOutbox,causalState:{version:1,inbox:[],clocks:[],cursors:[]},familyVaultKey:family.key,keyResolver:id=>runtime.keyring.getKey(id),
+  outbox:backupOutbox,causalState:restoreCausalState,familyVaultKey:family.key,keyResolver:id=>runtime.keyring.getKey(id),
   passphrase:"family-restore-test-passphrase"
 });
 runtime.keyring.lock();
@@ -793,6 +810,20 @@ const restored=await runtime.activateRestore({
 assert.equal(restored.restored,true);
 assert.equal(runtime.listProfiles().length,3);
 assert.equal((await restoreTarget.metaAdapter.readMeta("familyVaultRestore")).status,"active");
+assert.deepEqual(db.stores.get("profileVaultInbox").get("owner::"+restoreInboxOpId),{
+  id:"owner::"+restoreInboxOpId,...restoreInboxFixture
+},"A non-empty encrypted inbox row must be restored byte-for-byte with its terminal state.");
+assert.deepEqual(db.stores.get("profileVaultClocks").get(restoreClockId),restoreClockFixture,
+  "A non-empty vector clock and causal frontier must survive restore.");
+assert.deepEqual(db.stores.get("vaultMeta").get("familyVaultInboxCursor:owner"),restoreCursorFixture,
+  "A non-empty synchronization cursor must survive restore.");
+assert.deepEqual((await restoreTarget.metaAdapter.readMeta("familyVaultActive")).causalCounts,
+  {inbox:1,clocks:1,cursors:1},"The active marker must report the promoted causal counts.");
+// Clear restored causal history only after asserting the positive round-trip;
+// subsequent tests deliberately exercise the local-history refusal path.
+db.stores.get("profileVaultInbox").clear();
+db.stores.get("profileVaultClocks").clear();
+db.stores.get("vaultMeta").delete("familyVaultInboxCursor:owner");
 
 // A real DEK rotation re-encrypts all outer repository envelopes, re-wraps
 // every profile data key, and atomically replaces the descriptor/device unlock.
