@@ -269,9 +269,1300 @@ service cloud.firestore {
       function epochManifestAfter(epoch) {
         let manifestPath = /databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/$(epoch);
         return existsAfter(manifestPath)
+          && getAfter(manifestPath).data.version == 1
           && getAfter(manifestPath).data.epoch == epoch
           && getAfter(manifestPath).data.prevEpoch == epoch - 1
           && getAfter(manifestPath).data.manifestHash is string
+          && getAfter(manifestPath).data.manifestHash.matches('^[0-9a-f]{64}
+          && (epoch == 1
+            ? getAfter(manifestPath).data.prevManifestHash == 'genesis'
+            : getAfter(manifestPath).data.prevManifestHash.matches('^[0-9a-f]{64}
+          && getAfter(manifestPath).data.keyVersion is int
+          && getAfter(manifestPath).data.createdAt is string;
+      }
+
+      // Ancla anti-rollback: cada época debe publicarse atómicamente con su manifiesto.
+      match /epochAnchor/current {
+        allow get: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main');
+        allow list: if false;
+        allow create: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main')
+          && profileId.matches('^[A-Za-z0-9_-]{1,128}$')
+          && request.resource.data.keys().hasOnly([
+              'epoch', 'status', 'manifestHash', 'prevManifestHash', 'updatedAt'
+            ])
+          && request.resource.data.epoch == 1
+          && request.resource.data.status in ['active', 'migrating']
+          && request.resource.data.manifestHash is string
+          && request.resource.data.prevManifestHash == 'genesis'
+          && request.resource.data.updatedAt is string
+          && epochManifestAfter(1)
+          && getAfter(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/1).data.manifestHash == request.resource.data.manifestHash
+          && getAfter(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/1).data.prevManifestHash == 'genesis';
+        allow update: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main')
+          && request.resource.data.keys().hasOnly([
+              'epoch', 'status', 'manifestHash', 'prevManifestHash', 'updatedAt'
+            ])
+          && request.resource.data.epoch is int
+          && request.resource.data.epoch >= resource.data.epoch
+          && (
+            (request.resource.data.epoch == resource.data.epoch
+              && request.resource.data.manifestHash == resource.data.manifestHash
+              && request.resource.data.prevManifestHash == resource.data.prevManifestHash
+              && (request.resource.data.status == resource.data.status
+                || (resource.data.status == 'active' && request.resource.data.status == 'migrating')
+                || (resource.data.status == 'migrating' && request.resource.data.status == 'active')))
+            || (request.resource.data.epoch == resource.data.epoch + 1
+              && request.resource.data.prevManifestHash == resource.data.manifestHash
+              && request.resource.data.status in ['active', 'migrating']
+              && epochManifestAfter(request.resource.data.epoch)
+              && getAfter(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/$(request.resource.data.epoch)).data.manifestHash == request.resource.data.manifestHash
+              && getAfter(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/$(request.resource.data.epoch)).data.prevManifestHash == resource.data.manifestHash)
+          )
+          && request.resource.data.status in ['active', 'migrating']
+          && request.resource.data.updatedAt is string;
+        allow delete: if false;
+      }
+
+      // Manifiestos de época: inmutables una vez publicados.
+      match /epochManifests/{epochId} {
+        allow get, list: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main');
+        allow create: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main')
+          && profileId.matches('^[A-Za-z0-9_-]{1,128}$')
+          && epochId.matches('^[1-9][0-9]*$')
+          && request.resource.data.keys().hasOnly([
+              'version', 'epoch', 'prevEpoch', 'manifestHash', 'prevManifestHash',
+              'keyVersion', 'createdAt'
+            ])
+          && request.resource.data.version == 1
+          && request.resource.data.epoch is int
+          && request.resource.data.epoch == int(epochId)
+          && request.resource.data.prevEpoch == request.resource.data.epoch - 1
+          && request.resource.data.manifestHash is string
+          && request.resource.data.manifestHash.matches('^[0-9a-f]{64}
+          && request.resource.data.keyVersion is int
+          && request.resource.data.createdAt is string;
+        allow update, delete: if false;
+      }
+
+      // Operaciones opacas E2EE ligadas a la época vigente.
+      match /operations/{operationId} {
+        function validOpaqueOperation() {
+          let data = request.resource.data;
+          let anchor = get(vaultAnchorPath());
+          return data.keys().hasOnly([
+              'application', 'schemaVersion', 'profileId', 'operationId',
+              'epoch', 'familyEncrypted', 'packet', 'createdAt'
+            ])
+            && data.application == 'NIUMI-FAMILY-SYNC'
+            && data.schemaVersion == 1
+            && data.profileId == profileId
+            && data.operationId is string
+            && data.operationId.matches('^outbox:[0-9a-f]{64}$')
+            && data.epoch is int
+            && anchor.data.status == 'active'
+            && data.epoch == anchor.data.epoch
+            && data.familyEncrypted == true
+            && data.packet is map
+            && data.packet.application == 'NIUMI-FAMILY-DATA'
+            && data.packet.version == 1
+            && data.packet.profileId == profileId
+            && data.packet.store == 'outbox'
+            && data.packet.recordId == data.operationId
+            && data.packet.envelope is map
+            && data.packet.envelope.application == 'NIUMI-VAULT-DATA'
+            && data.packet.envelope.version == 1
+            && data.packet.envelope.cipher == 'AES-256-GCM'
+            && data.packet.envelope.iv is string
+            && data.packet.envelope.data is string
+            && data.createdAt is string;
+        }
+        allow get, list: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main');
+        allow create: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main')
+          && profileId.matches('^[A-Za-z0-9_-]{1,128}$')
+          && operationId.matches('^op_[0-9a-f]{64}$')
+          && exists(vaultAnchorPath())
+          && validOpaqueOperation();
+        allow update, delete: if false;
+      }
+    }
+
+    // Everything else remains denied unless an explicit rule is added.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
+)
+          && getAfter(manifestPath).data.prevManifestHash is string
+          && getAfter(manifestPath).data.keyVersion is int
+          && getAfter(manifestPath).data.createdAt is string;
+      }
+
+      // Ancla anti-rollback: cada época debe publicarse atómicamente con su manifiesto.
+      match /epochAnchor/current {
+        allow get: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main');
+        allow list: if false;
+        allow create: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main')
+          && profileId.matches('^[A-Za-z0-9_-]{1,128}$')
+          && request.resource.data.keys().hasOnly([
+              'epoch', 'status', 'manifestHash', 'prevManifestHash', 'updatedAt'
+            ])
+          && request.resource.data.epoch == 1
+          && request.resource.data.status in ['active', 'migrating']
+          && request.resource.data.manifestHash is string
+          && request.resource.data.prevManifestHash == 'genesis'
+          && request.resource.data.updatedAt is string
+          && epochManifestAfter(1)
+          && getAfter(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/1).data.manifestHash == request.resource.data.manifestHash
+          && getAfter(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/1).data.prevManifestHash == 'genesis';
+        allow update: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main')
+          && request.resource.data.keys().hasOnly([
+              'epoch', 'status', 'manifestHash', 'prevManifestHash', 'updatedAt'
+            ])
+          && request.resource.data.epoch is int
+          && request.resource.data.epoch >= resource.data.epoch
+          && (
+            (request.resource.data.epoch == resource.data.epoch
+              && request.resource.data.manifestHash == resource.data.manifestHash
+              && request.resource.data.prevManifestHash == resource.data.prevManifestHash
+              && (request.resource.data.status == resource.data.status
+                || (resource.data.status == 'active' && request.resource.data.status == 'migrating')
+                || (resource.data.status == 'migrating' && request.resource.data.status == 'active')))
+            || (request.resource.data.epoch == resource.data.epoch + 1
+              && request.resource.data.prevManifestHash == resource.data.manifestHash
+              && request.resource.data.status in ['active', 'migrating']
+              && epochManifestAfter(request.resource.data.epoch)
+              && getAfter(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/$(request.resource.data.epoch)).data.manifestHash == request.resource.data.manifestHash
+              && getAfter(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/$(request.resource.data.epoch)).data.prevManifestHash == resource.data.manifestHash)
+          )
+          && request.resource.data.status in ['active', 'migrating']
+          && request.resource.data.updatedAt is string;
+        allow delete: if false;
+      }
+
+      // Manifiestos de época: inmutables una vez publicados.
+      match /epochManifests/{epochId} {
+        allow get, list: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main');
+        allow create: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main')
+          && profileId.matches('^[A-Za-z0-9_-]{1,128}$')
+          && epochId.matches('^[1-9][0-9]*$')
+          && request.resource.data.keys().hasOnly([
+              'epoch', 'prevEpoch', 'manifestHash', 'prevManifestHash',
+              'keyVersion', 'createdAt'
+            ])
+          && request.resource.data.epoch is int
+          && request.resource.data.epoch == int(epochId)
+          && request.resource.data.prevEpoch == request.resource.data.epoch - 1
+          && request.resource.data.manifestHash is string
+          && request.resource.data.prevManifestHash is string
+          && request.resource.data.keyVersion is int
+          && request.resource.data.createdAt is string;
+        allow update, delete: if false;
+      }
+
+      // Operaciones opacas E2EE ligadas a la época vigente.
+      match /operations/{operationId} {
+        function validOpaqueOperation() {
+          let data = request.resource.data;
+          let anchor = get(vaultAnchorPath());
+          return data.keys().hasOnly([
+              'application', 'schemaVersion', 'profileId', 'operationId',
+              'epoch', 'familyEncrypted', 'packet', 'createdAt'
+            ])
+            && data.application == 'NIUMI-FAMILY-SYNC'
+            && data.schemaVersion == 1
+            && data.profileId == profileId
+            && data.operationId is string
+            && data.operationId.matches('^outbox:[0-9a-f]{64}$')
+            && data.epoch is int
+            && anchor.data.status == 'active'
+            && data.epoch == anchor.data.epoch
+            && data.familyEncrypted == true
+            && data.packet is map
+            && data.packet.application == 'NIUMI-FAMILY-DATA'
+            && data.packet.version == 1
+            && data.packet.profileId == profileId
+            && data.packet.store == 'outbox'
+            && data.packet.recordId == data.operationId
+            && data.packet.envelope is map
+            && data.packet.envelope.application == 'NIUMI-VAULT-DATA'
+            && data.packet.envelope.version == 1
+            && data.packet.envelope.cipher == 'AES-256-GCM'
+            && data.packet.envelope.iv is string
+            && data.packet.envelope.data is string
+            && data.createdAt is string;
+        }
+        allow get, list: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main');
+        allow create: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main')
+          && profileId.matches('^[A-Za-z0-9_-]{1,128}$')
+          && operationId.matches('^op_[0-9a-f]{64}$')
+          && exists(vaultAnchorPath())
+          && validOpaqueOperation();
+        allow update, delete: if false;
+      }
+    }
+
+    // Everything else remains denied unless an explicit rule is added.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
+))
+          && getAfter(manifestPath).data.keyVersion is int
+          && getAfter(manifestPath).data.createdAt is string;
+      }
+
+      // Ancla anti-rollback: cada época debe publicarse atómicamente con su manifiesto.
+      match /epochAnchor/current {
+        allow get: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main');
+        allow list: if false;
+        allow create: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main')
+          && profileId.matches('^[A-Za-z0-9_-]{1,128}$')
+          && request.resource.data.keys().hasOnly([
+              'epoch', 'status', 'manifestHash', 'prevManifestHash', 'updatedAt'
+            ])
+          && request.resource.data.epoch == 1
+          && request.resource.data.status in ['active', 'migrating']
+          && request.resource.data.manifestHash is string
+          && request.resource.data.prevManifestHash == 'genesis'
+          && request.resource.data.updatedAt is string
+          && epochManifestAfter(1)
+          && getAfter(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/1).data.manifestHash == request.resource.data.manifestHash
+          && getAfter(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/1).data.prevManifestHash == 'genesis';
+        allow update: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main')
+          && request.resource.data.keys().hasOnly([
+              'epoch', 'status', 'manifestHash', 'prevManifestHash', 'updatedAt'
+            ])
+          && request.resource.data.epoch is int
+          && request.resource.data.epoch >= resource.data.epoch
+          && (
+            (request.resource.data.epoch == resource.data.epoch
+              && request.resource.data.manifestHash == resource.data.manifestHash
+              && request.resource.data.prevManifestHash == resource.data.prevManifestHash
+              && (request.resource.data.status == resource.data.status
+                || (resource.data.status == 'active' && request.resource.data.status == 'migrating')
+                || (resource.data.status == 'migrating' && request.resource.data.status == 'active')))
+            || (request.resource.data.epoch == resource.data.epoch + 1
+              && request.resource.data.prevManifestHash == resource.data.manifestHash
+              && request.resource.data.status in ['active', 'migrating']
+              && epochManifestAfter(request.resource.data.epoch)
+              && getAfter(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/$(request.resource.data.epoch)).data.manifestHash == request.resource.data.manifestHash
+              && getAfter(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/$(request.resource.data.epoch)).data.prevManifestHash == resource.data.manifestHash)
+          )
+          && request.resource.data.status in ['active', 'migrating']
+          && request.resource.data.updatedAt is string;
+        allow delete: if false;
+      }
+
+      // Manifiestos de época: inmutables una vez publicados.
+      match /epochManifests/{epochId} {
+        allow get, list: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main');
+        allow create: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main')
+          && profileId.matches('^[A-Za-z0-9_-]{1,128}$')
+          && epochId.matches('^[1-9][0-9]*$')
+          && request.resource.data.keys().hasOnly([
+              'epoch', 'prevEpoch', 'manifestHash', 'prevManifestHash',
+              'keyVersion', 'createdAt'
+            ])
+          && request.resource.data.epoch is int
+          && request.resource.data.epoch == int(epochId)
+          && request.resource.data.prevEpoch == request.resource.data.epoch - 1
+          && request.resource.data.manifestHash is string
+          && request.resource.data.prevManifestHash is string
+          && request.resource.data.keyVersion is int
+          && request.resource.data.createdAt is string;
+        allow update, delete: if false;
+      }
+
+      // Operaciones opacas E2EE ligadas a la época vigente.
+      match /operations/{operationId} {
+        function validOpaqueOperation() {
+          let data = request.resource.data;
+          let anchor = get(vaultAnchorPath());
+          return data.keys().hasOnly([
+              'application', 'schemaVersion', 'profileId', 'operationId',
+              'epoch', 'familyEncrypted', 'packet', 'createdAt'
+            ])
+            && data.application == 'NIUMI-FAMILY-SYNC'
+            && data.schemaVersion == 1
+            && data.profileId == profileId
+            && data.operationId is string
+            && data.operationId.matches('^outbox:[0-9a-f]{64}$')
+            && data.epoch is int
+            && anchor.data.status == 'active'
+            && data.epoch == anchor.data.epoch
+            && data.familyEncrypted == true
+            && data.packet is map
+            && data.packet.application == 'NIUMI-FAMILY-DATA'
+            && data.packet.version == 1
+            && data.packet.profileId == profileId
+            && data.packet.store == 'outbox'
+            && data.packet.recordId == data.operationId
+            && data.packet.envelope is map
+            && data.packet.envelope.application == 'NIUMI-VAULT-DATA'
+            && data.packet.envelope.version == 1
+            && data.packet.envelope.cipher == 'AES-256-GCM'
+            && data.packet.envelope.iv is string
+            && data.packet.envelope.data is string
+            && data.createdAt is string;
+        }
+        allow get, list: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main');
+        allow create: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main')
+          && profileId.matches('^[A-Za-z0-9_-]{1,128}$')
+          && operationId.matches('^op_[0-9a-f]{64}$')
+          && exists(vaultAnchorPath())
+          && validOpaqueOperation();
+        allow update, delete: if false;
+      }
+    }
+
+    // Everything else remains denied unless an explicit rule is added.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
+)
+          && getAfter(manifestPath).data.prevManifestHash is string
+          && getAfter(manifestPath).data.keyVersion is int
+          && getAfter(manifestPath).data.createdAt is string;
+      }
+
+      // Ancla anti-rollback: cada época debe publicarse atómicamente con su manifiesto.
+      match /epochAnchor/current {
+        allow get: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main');
+        allow list: if false;
+        allow create: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main')
+          && profileId.matches('^[A-Za-z0-9_-]{1,128}$')
+          && request.resource.data.keys().hasOnly([
+              'epoch', 'status', 'manifestHash', 'prevManifestHash', 'updatedAt'
+            ])
+          && request.resource.data.epoch == 1
+          && request.resource.data.status in ['active', 'migrating']
+          && request.resource.data.manifestHash is string
+          && request.resource.data.prevManifestHash == 'genesis'
+          && request.resource.data.updatedAt is string
+          && epochManifestAfter(1)
+          && getAfter(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/1).data.manifestHash == request.resource.data.manifestHash
+          && getAfter(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/1).data.prevManifestHash == 'genesis';
+        allow update: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main')
+          && request.resource.data.keys().hasOnly([
+              'epoch', 'status', 'manifestHash', 'prevManifestHash', 'updatedAt'
+            ])
+          && request.resource.data.epoch is int
+          && request.resource.data.epoch >= resource.data.epoch
+          && (
+            (request.resource.data.epoch == resource.data.epoch
+              && request.resource.data.manifestHash == resource.data.manifestHash
+              && request.resource.data.prevManifestHash == resource.data.prevManifestHash
+              && (request.resource.data.status == resource.data.status
+                || (resource.data.status == 'active' && request.resource.data.status == 'migrating')
+                || (resource.data.status == 'migrating' && request.resource.data.status == 'active')))
+            || (request.resource.data.epoch == resource.data.epoch + 1
+              && request.resource.data.prevManifestHash == resource.data.manifestHash
+              && request.resource.data.status in ['active', 'migrating']
+              && epochManifestAfter(request.resource.data.epoch)
+              && getAfter(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/$(request.resource.data.epoch)).data.manifestHash == request.resource.data.manifestHash
+              && getAfter(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/$(request.resource.data.epoch)).data.prevManifestHash == resource.data.manifestHash)
+          )
+          && request.resource.data.status in ['active', 'migrating']
+          && request.resource.data.updatedAt is string;
+        allow delete: if false;
+      }
+
+      // Manifiestos de época: inmutables una vez publicados.
+      match /epochManifests/{epochId} {
+        allow get, list: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main');
+        allow create: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main')
+          && profileId.matches('^[A-Za-z0-9_-]{1,128}$')
+          && epochId.matches('^[1-9][0-9]*$')
+          && request.resource.data.keys().hasOnly([
+              'epoch', 'prevEpoch', 'manifestHash', 'prevManifestHash',
+              'keyVersion', 'createdAt'
+            ])
+          && request.resource.data.epoch is int
+          && request.resource.data.epoch == int(epochId)
+          && request.resource.data.prevEpoch == request.resource.data.epoch - 1
+          && request.resource.data.manifestHash is string
+          && request.resource.data.prevManifestHash is string
+          && request.resource.data.keyVersion is int
+          && request.resource.data.createdAt is string;
+        allow update, delete: if false;
+      }
+
+      // Operaciones opacas E2EE ligadas a la época vigente.
+      match /operations/{operationId} {
+        function validOpaqueOperation() {
+          let data = request.resource.data;
+          let anchor = get(vaultAnchorPath());
+          return data.keys().hasOnly([
+              'application', 'schemaVersion', 'profileId', 'operationId',
+              'epoch', 'familyEncrypted', 'packet', 'createdAt'
+            ])
+            && data.application == 'NIUMI-FAMILY-SYNC'
+            && data.schemaVersion == 1
+            && data.profileId == profileId
+            && data.operationId is string
+            && data.operationId.matches('^outbox:[0-9a-f]{64}$')
+            && data.epoch is int
+            && anchor.data.status == 'active'
+            && data.epoch == anchor.data.epoch
+            && data.familyEncrypted == true
+            && data.packet is map
+            && data.packet.application == 'NIUMI-FAMILY-DATA'
+            && data.packet.version == 1
+            && data.packet.profileId == profileId
+            && data.packet.store == 'outbox'
+            && data.packet.recordId == data.operationId
+            && data.packet.envelope is map
+            && data.packet.envelope.application == 'NIUMI-VAULT-DATA'
+            && data.packet.envelope.version == 1
+            && data.packet.envelope.cipher == 'AES-256-GCM'
+            && data.packet.envelope.iv is string
+            && data.packet.envelope.data is string
+            && data.createdAt is string;
+        }
+        allow get, list: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main');
+        allow create: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main')
+          && profileId.matches('^[A-Za-z0-9_-]{1,128}$')
+          && operationId.matches('^op_[0-9a-f]{64}$')
+          && exists(vaultAnchorPath())
+          && validOpaqueOperation();
+        allow update, delete: if false;
+      }
+    }
+
+    // Everything else remains denied unless an explicit rule is added.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
+)
+          && (request.resource.data.epoch == 1
+            ? request.resource.data.prevManifestHash == 'genesis'
+            : request.resource.data.prevManifestHash.matches('^[0-9a-f]{64}
+          && request.resource.data.keyVersion is int
+          && request.resource.data.createdAt is string;
+        allow update, delete: if false;
+      }
+
+      // Operaciones opacas E2EE ligadas a la época vigente.
+      match /operations/{operationId} {
+        function validOpaqueOperation() {
+          let data = request.resource.data;
+          let anchor = get(vaultAnchorPath());
+          return data.keys().hasOnly([
+              'application', 'schemaVersion', 'profileId', 'operationId',
+              'epoch', 'familyEncrypted', 'packet', 'createdAt'
+            ])
+            && data.application == 'NIUMI-FAMILY-SYNC'
+            && data.schemaVersion == 1
+            && data.profileId == profileId
+            && data.operationId is string
+            && data.operationId.matches('^outbox:[0-9a-f]{64}$')
+            && data.epoch is int
+            && anchor.data.status == 'active'
+            && data.epoch == anchor.data.epoch
+            && data.familyEncrypted == true
+            && data.packet is map
+            && data.packet.application == 'NIUMI-FAMILY-DATA'
+            && data.packet.version == 1
+            && data.packet.profileId == profileId
+            && data.packet.store == 'outbox'
+            && data.packet.recordId == data.operationId
+            && data.packet.envelope is map
+            && data.packet.envelope.application == 'NIUMI-VAULT-DATA'
+            && data.packet.envelope.version == 1
+            && data.packet.envelope.cipher == 'AES-256-GCM'
+            && data.packet.envelope.iv is string
+            && data.packet.envelope.data is string
+            && data.createdAt is string;
+        }
+        allow get, list: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main');
+        allow create: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main')
+          && profileId.matches('^[A-Za-z0-9_-]{1,128}$')
+          && operationId.matches('^op_[0-9a-f]{64}$')
+          && exists(vaultAnchorPath())
+          && validOpaqueOperation();
+        allow update, delete: if false;
+      }
+    }
+
+    // Everything else remains denied unless an explicit rule is added.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
+)
+          && getAfter(manifestPath).data.prevManifestHash is string
+          && getAfter(manifestPath).data.keyVersion is int
+          && getAfter(manifestPath).data.createdAt is string;
+      }
+
+      // Ancla anti-rollback: cada época debe publicarse atómicamente con su manifiesto.
+      match /epochAnchor/current {
+        allow get: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main');
+        allow list: if false;
+        allow create: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main')
+          && profileId.matches('^[A-Za-z0-9_-]{1,128}$')
+          && request.resource.data.keys().hasOnly([
+              'epoch', 'status', 'manifestHash', 'prevManifestHash', 'updatedAt'
+            ])
+          && request.resource.data.epoch == 1
+          && request.resource.data.status in ['active', 'migrating']
+          && request.resource.data.manifestHash is string
+          && request.resource.data.prevManifestHash == 'genesis'
+          && request.resource.data.updatedAt is string
+          && epochManifestAfter(1)
+          && getAfter(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/1).data.manifestHash == request.resource.data.manifestHash
+          && getAfter(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/1).data.prevManifestHash == 'genesis';
+        allow update: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main')
+          && request.resource.data.keys().hasOnly([
+              'epoch', 'status', 'manifestHash', 'prevManifestHash', 'updatedAt'
+            ])
+          && request.resource.data.epoch is int
+          && request.resource.data.epoch >= resource.data.epoch
+          && (
+            (request.resource.data.epoch == resource.data.epoch
+              && request.resource.data.manifestHash == resource.data.manifestHash
+              && request.resource.data.prevManifestHash == resource.data.prevManifestHash
+              && (request.resource.data.status == resource.data.status
+                || (resource.data.status == 'active' && request.resource.data.status == 'migrating')
+                || (resource.data.status == 'migrating' && request.resource.data.status == 'active')))
+            || (request.resource.data.epoch == resource.data.epoch + 1
+              && request.resource.data.prevManifestHash == resource.data.manifestHash
+              && request.resource.data.status in ['active', 'migrating']
+              && epochManifestAfter(request.resource.data.epoch)
+              && getAfter(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/$(request.resource.data.epoch)).data.manifestHash == request.resource.data.manifestHash
+              && getAfter(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/$(request.resource.data.epoch)).data.prevManifestHash == resource.data.manifestHash)
+          )
+          && request.resource.data.status in ['active', 'migrating']
+          && request.resource.data.updatedAt is string;
+        allow delete: if false;
+      }
+
+      // Manifiestos de época: inmutables una vez publicados.
+      match /epochManifests/{epochId} {
+        allow get, list: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main');
+        allow create: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main')
+          && profileId.matches('^[A-Za-z0-9_-]{1,128}$')
+          && epochId.matches('^[1-9][0-9]*$')
+          && request.resource.data.keys().hasOnly([
+              'epoch', 'prevEpoch', 'manifestHash', 'prevManifestHash',
+              'keyVersion', 'createdAt'
+            ])
+          && request.resource.data.epoch is int
+          && request.resource.data.epoch == int(epochId)
+          && request.resource.data.prevEpoch == request.resource.data.epoch - 1
+          && request.resource.data.manifestHash is string
+          && request.resource.data.prevManifestHash is string
+          && request.resource.data.keyVersion is int
+          && request.resource.data.createdAt is string;
+        allow update, delete: if false;
+      }
+
+      // Operaciones opacas E2EE ligadas a la época vigente.
+      match /operations/{operationId} {
+        function validOpaqueOperation() {
+          let data = request.resource.data;
+          let anchor = get(vaultAnchorPath());
+          return data.keys().hasOnly([
+              'application', 'schemaVersion', 'profileId', 'operationId',
+              'epoch', 'familyEncrypted', 'packet', 'createdAt'
+            ])
+            && data.application == 'NIUMI-FAMILY-SYNC'
+            && data.schemaVersion == 1
+            && data.profileId == profileId
+            && data.operationId is string
+            && data.operationId.matches('^outbox:[0-9a-f]{64}$')
+            && data.epoch is int
+            && anchor.data.status == 'active'
+            && data.epoch == anchor.data.epoch
+            && data.familyEncrypted == true
+            && data.packet is map
+            && data.packet.application == 'NIUMI-FAMILY-DATA'
+            && data.packet.version == 1
+            && data.packet.profileId == profileId
+            && data.packet.store == 'outbox'
+            && data.packet.recordId == data.operationId
+            && data.packet.envelope is map
+            && data.packet.envelope.application == 'NIUMI-VAULT-DATA'
+            && data.packet.envelope.version == 1
+            && data.packet.envelope.cipher == 'AES-256-GCM'
+            && data.packet.envelope.iv is string
+            && data.packet.envelope.data is string
+            && data.createdAt is string;
+        }
+        allow get, list: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main');
+        allow create: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main')
+          && profileId.matches('^[A-Za-z0-9_-]{1,128}$')
+          && operationId.matches('^op_[0-9a-f]{64}$')
+          && exists(vaultAnchorPath())
+          && validOpaqueOperation();
+        allow update, delete: if false;
+      }
+    }
+
+    // Everything else remains denied unless an explicit rule is added.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
+))
+          && getAfter(manifestPath).data.keyVersion is int
+          && getAfter(manifestPath).data.createdAt is string;
+      }
+
+      // Ancla anti-rollback: cada época debe publicarse atómicamente con su manifiesto.
+      match /epochAnchor/current {
+        allow get: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main');
+        allow list: if false;
+        allow create: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main')
+          && profileId.matches('^[A-Za-z0-9_-]{1,128}$')
+          && request.resource.data.keys().hasOnly([
+              'epoch', 'status', 'manifestHash', 'prevManifestHash', 'updatedAt'
+            ])
+          && request.resource.data.epoch == 1
+          && request.resource.data.status in ['active', 'migrating']
+          && request.resource.data.manifestHash is string
+          && request.resource.data.prevManifestHash == 'genesis'
+          && request.resource.data.updatedAt is string
+          && epochManifestAfter(1)
+          && getAfter(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/1).data.manifestHash == request.resource.data.manifestHash
+          && getAfter(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/1).data.prevManifestHash == 'genesis';
+        allow update: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main')
+          && request.resource.data.keys().hasOnly([
+              'epoch', 'status', 'manifestHash', 'prevManifestHash', 'updatedAt'
+            ])
+          && request.resource.data.epoch is int
+          && request.resource.data.epoch >= resource.data.epoch
+          && (
+            (request.resource.data.epoch == resource.data.epoch
+              && request.resource.data.manifestHash == resource.data.manifestHash
+              && request.resource.data.prevManifestHash == resource.data.prevManifestHash
+              && (request.resource.data.status == resource.data.status
+                || (resource.data.status == 'active' && request.resource.data.status == 'migrating')
+                || (resource.data.status == 'migrating' && request.resource.data.status == 'active')))
+            || (request.resource.data.epoch == resource.data.epoch + 1
+              && request.resource.data.prevManifestHash == resource.data.manifestHash
+              && request.resource.data.status in ['active', 'migrating']
+              && epochManifestAfter(request.resource.data.epoch)
+              && getAfter(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/$(request.resource.data.epoch)).data.manifestHash == request.resource.data.manifestHash
+              && getAfter(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/$(request.resource.data.epoch)).data.prevManifestHash == resource.data.manifestHash)
+          )
+          && request.resource.data.status in ['active', 'migrating']
+          && request.resource.data.updatedAt is string;
+        allow delete: if false;
+      }
+
+      // Manifiestos de época: inmutables una vez publicados.
+      match /epochManifests/{epochId} {
+        allow get, list: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main');
+        allow create: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main')
+          && profileId.matches('^[A-Za-z0-9_-]{1,128}$')
+          && epochId.matches('^[1-9][0-9]*$')
+          && request.resource.data.keys().hasOnly([
+              'epoch', 'prevEpoch', 'manifestHash', 'prevManifestHash',
+              'keyVersion', 'createdAt'
+            ])
+          && request.resource.data.epoch is int
+          && request.resource.data.epoch == int(epochId)
+          && request.resource.data.prevEpoch == request.resource.data.epoch - 1
+          && request.resource.data.manifestHash is string
+          && request.resource.data.prevManifestHash is string
+          && request.resource.data.keyVersion is int
+          && request.resource.data.createdAt is string;
+        allow update, delete: if false;
+      }
+
+      // Operaciones opacas E2EE ligadas a la época vigente.
+      match /operations/{operationId} {
+        function validOpaqueOperation() {
+          let data = request.resource.data;
+          let anchor = get(vaultAnchorPath());
+          return data.keys().hasOnly([
+              'application', 'schemaVersion', 'profileId', 'operationId',
+              'epoch', 'familyEncrypted', 'packet', 'createdAt'
+            ])
+            && data.application == 'NIUMI-FAMILY-SYNC'
+            && data.schemaVersion == 1
+            && data.profileId == profileId
+            && data.operationId is string
+            && data.operationId.matches('^outbox:[0-9a-f]{64}$')
+            && data.epoch is int
+            && anchor.data.status == 'active'
+            && data.epoch == anchor.data.epoch
+            && data.familyEncrypted == true
+            && data.packet is map
+            && data.packet.application == 'NIUMI-FAMILY-DATA'
+            && data.packet.version == 1
+            && data.packet.profileId == profileId
+            && data.packet.store == 'outbox'
+            && data.packet.recordId == data.operationId
+            && data.packet.envelope is map
+            && data.packet.envelope.application == 'NIUMI-VAULT-DATA'
+            && data.packet.envelope.version == 1
+            && data.packet.envelope.cipher == 'AES-256-GCM'
+            && data.packet.envelope.iv is string
+            && data.packet.envelope.data is string
+            && data.createdAt is string;
+        }
+        allow get, list: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main');
+        allow create: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main')
+          && profileId.matches('^[A-Za-z0-9_-]{1,128}$')
+          && operationId.matches('^op_[0-9a-f]{64}$')
+          && exists(vaultAnchorPath())
+          && validOpaqueOperation();
+        allow update, delete: if false;
+      }
+    }
+
+    // Everything else remains denied unless an explicit rule is added.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
+)
+          && getAfter(manifestPath).data.prevManifestHash is string
+          && getAfter(manifestPath).data.keyVersion is int
+          && getAfter(manifestPath).data.createdAt is string;
+      }
+
+      // Ancla anti-rollback: cada época debe publicarse atómicamente con su manifiesto.
+      match /epochAnchor/current {
+        allow get: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main');
+        allow list: if false;
+        allow create: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main')
+          && profileId.matches('^[A-Za-z0-9_-]{1,128}$')
+          && request.resource.data.keys().hasOnly([
+              'epoch', 'status', 'manifestHash', 'prevManifestHash', 'updatedAt'
+            ])
+          && request.resource.data.epoch == 1
+          && request.resource.data.status in ['active', 'migrating']
+          && request.resource.data.manifestHash is string
+          && request.resource.data.prevManifestHash == 'genesis'
+          && request.resource.data.updatedAt is string
+          && epochManifestAfter(1)
+          && getAfter(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/1).data.manifestHash == request.resource.data.manifestHash
+          && getAfter(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/1).data.prevManifestHash == 'genesis';
+        allow update: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main')
+          && request.resource.data.keys().hasOnly([
+              'epoch', 'status', 'manifestHash', 'prevManifestHash', 'updatedAt'
+            ])
+          && request.resource.data.epoch is int
+          && request.resource.data.epoch >= resource.data.epoch
+          && (
+            (request.resource.data.epoch == resource.data.epoch
+              && request.resource.data.manifestHash == resource.data.manifestHash
+              && request.resource.data.prevManifestHash == resource.data.prevManifestHash
+              && (request.resource.data.status == resource.data.status
+                || (resource.data.status == 'active' && request.resource.data.status == 'migrating')
+                || (resource.data.status == 'migrating' && request.resource.data.status == 'active')))
+            || (request.resource.data.epoch == resource.data.epoch + 1
+              && request.resource.data.prevManifestHash == resource.data.manifestHash
+              && request.resource.data.status in ['active', 'migrating']
+              && epochManifestAfter(request.resource.data.epoch)
+              && getAfter(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/$(request.resource.data.epoch)).data.manifestHash == request.resource.data.manifestHash
+              && getAfter(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/$(request.resource.data.epoch)).data.prevManifestHash == resource.data.manifestHash)
+          )
+          && request.resource.data.status in ['active', 'migrating']
+          && request.resource.data.updatedAt is string;
+        allow delete: if false;
+      }
+
+      // Manifiestos de época: inmutables una vez publicados.
+      match /epochManifests/{epochId} {
+        allow get, list: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main');
+        allow create: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main')
+          && profileId.matches('^[A-Za-z0-9_-]{1,128}$')
+          && epochId.matches('^[1-9][0-9]*$')
+          && request.resource.data.keys().hasOnly([
+              'epoch', 'prevEpoch', 'manifestHash', 'prevManifestHash',
+              'keyVersion', 'createdAt'
+            ])
+          && request.resource.data.epoch is int
+          && request.resource.data.epoch == int(epochId)
+          && request.resource.data.prevEpoch == request.resource.data.epoch - 1
+          && request.resource.data.manifestHash is string
+          && request.resource.data.prevManifestHash is string
+          && request.resource.data.keyVersion is int
+          && request.resource.data.createdAt is string;
+        allow update, delete: if false;
+      }
+
+      // Operaciones opacas E2EE ligadas a la época vigente.
+      match /operations/{operationId} {
+        function validOpaqueOperation() {
+          let data = request.resource.data;
+          let anchor = get(vaultAnchorPath());
+          return data.keys().hasOnly([
+              'application', 'schemaVersion', 'profileId', 'operationId',
+              'epoch', 'familyEncrypted', 'packet', 'createdAt'
+            ])
+            && data.application == 'NIUMI-FAMILY-SYNC'
+            && data.schemaVersion == 1
+            && data.profileId == profileId
+            && data.operationId is string
+            && data.operationId.matches('^outbox:[0-9a-f]{64}$')
+            && data.epoch is int
+            && anchor.data.status == 'active'
+            && data.epoch == anchor.data.epoch
+            && data.familyEncrypted == true
+            && data.packet is map
+            && data.packet.application == 'NIUMI-FAMILY-DATA'
+            && data.packet.version == 1
+            && data.packet.profileId == profileId
+            && data.packet.store == 'outbox'
+            && data.packet.recordId == data.operationId
+            && data.packet.envelope is map
+            && data.packet.envelope.application == 'NIUMI-VAULT-DATA'
+            && data.packet.envelope.version == 1
+            && data.packet.envelope.cipher == 'AES-256-GCM'
+            && data.packet.envelope.iv is string
+            && data.packet.envelope.data is string
+            && data.createdAt is string;
+        }
+        allow get, list: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main');
+        allow create: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main')
+          && profileId.matches('^[A-Za-z0-9_-]{1,128}$')
+          && operationId.matches('^op_[0-9a-f]{64}$')
+          && exists(vaultAnchorPath())
+          && validOpaqueOperation();
+        allow update, delete: if false;
+      }
+    }
+
+    // Everything else remains denied unless an explicit rule is added.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
+))
+          && request.resource.data.keyVersion is int
+          && request.resource.data.createdAt is string;
+        allow update, delete: if false;
+      }
+
+      // Operaciones opacas E2EE ligadas a la época vigente.
+      match /operations/{operationId} {
+        function validOpaqueOperation() {
+          let data = request.resource.data;
+          let anchor = get(vaultAnchorPath());
+          return data.keys().hasOnly([
+              'application', 'schemaVersion', 'profileId', 'operationId',
+              'epoch', 'familyEncrypted', 'packet', 'createdAt'
+            ])
+            && data.application == 'NIUMI-FAMILY-SYNC'
+            && data.schemaVersion == 1
+            && data.profileId == profileId
+            && data.operationId is string
+            && data.operationId.matches('^outbox:[0-9a-f]{64}$')
+            && data.epoch is int
+            && anchor.data.status == 'active'
+            && data.epoch == anchor.data.epoch
+            && data.familyEncrypted == true
+            && data.packet is map
+            && data.packet.application == 'NIUMI-FAMILY-DATA'
+            && data.packet.version == 1
+            && data.packet.profileId == profileId
+            && data.packet.store == 'outbox'
+            && data.packet.recordId == data.operationId
+            && data.packet.envelope is map
+            && data.packet.envelope.application == 'NIUMI-VAULT-DATA'
+            && data.packet.envelope.version == 1
+            && data.packet.envelope.cipher == 'AES-256-GCM'
+            && data.packet.envelope.iv is string
+            && data.packet.envelope.data is string
+            && data.createdAt is string;
+        }
+        allow get, list: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main');
+        allow create: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main')
+          && profileId.matches('^[A-Za-z0-9_-]{1,128}$')
+          && operationId.matches('^op_[0-9a-f]{64}$')
+          && exists(vaultAnchorPath())
+          && validOpaqueOperation();
+        allow update, delete: if false;
+      }
+    }
+
+    // Everything else remains denied unless an explicit rule is added.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
+)
+          && getAfter(manifestPath).data.prevManifestHash is string
+          && getAfter(manifestPath).data.keyVersion is int
+          && getAfter(manifestPath).data.createdAt is string;
+      }
+
+      // Ancla anti-rollback: cada época debe publicarse atómicamente con su manifiesto.
+      match /epochAnchor/current {
+        allow get: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main');
+        allow list: if false;
+        allow create: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main')
+          && profileId.matches('^[A-Za-z0-9_-]{1,128}$')
+          && request.resource.data.keys().hasOnly([
+              'epoch', 'status', 'manifestHash', 'prevManifestHash', 'updatedAt'
+            ])
+          && request.resource.data.epoch == 1
+          && request.resource.data.status in ['active', 'migrating']
+          && request.resource.data.manifestHash is string
+          && request.resource.data.prevManifestHash == 'genesis'
+          && request.resource.data.updatedAt is string
+          && epochManifestAfter(1)
+          && getAfter(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/1).data.manifestHash == request.resource.data.manifestHash
+          && getAfter(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/1).data.prevManifestHash == 'genesis';
+        allow update: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main')
+          && request.resource.data.keys().hasOnly([
+              'epoch', 'status', 'manifestHash', 'prevManifestHash', 'updatedAt'
+            ])
+          && request.resource.data.epoch is int
+          && request.resource.data.epoch >= resource.data.epoch
+          && (
+            (request.resource.data.epoch == resource.data.epoch
+              && request.resource.data.manifestHash == resource.data.manifestHash
+              && request.resource.data.prevManifestHash == resource.data.prevManifestHash
+              && (request.resource.data.status == resource.data.status
+                || (resource.data.status == 'active' && request.resource.data.status == 'migrating')
+                || (resource.data.status == 'migrating' && request.resource.data.status == 'active')))
+            || (request.resource.data.epoch == resource.data.epoch + 1
+              && request.resource.data.prevManifestHash == resource.data.manifestHash
+              && request.resource.data.status in ['active', 'migrating']
+              && epochManifestAfter(request.resource.data.epoch)
+              && getAfter(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/$(request.resource.data.epoch)).data.manifestHash == request.resource.data.manifestHash
+              && getAfter(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/$(request.resource.data.epoch)).data.prevManifestHash == resource.data.manifestHash)
+          )
+          && request.resource.data.status in ['active', 'migrating']
+          && request.resource.data.updatedAt is string;
+        allow delete: if false;
+      }
+
+      // Manifiestos de época: inmutables una vez publicados.
+      match /epochManifests/{epochId} {
+        allow get, list: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main');
+        allow create: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main')
+          && profileId.matches('^[A-Za-z0-9_-]{1,128}$')
+          && epochId.matches('^[1-9][0-9]*$')
+          && request.resource.data.keys().hasOnly([
+              'epoch', 'prevEpoch', 'manifestHash', 'prevManifestHash',
+              'keyVersion', 'createdAt'
+            ])
+          && request.resource.data.epoch is int
+          && request.resource.data.epoch == int(epochId)
+          && request.resource.data.prevEpoch == request.resource.data.epoch - 1
+          && request.resource.data.manifestHash is string
+          && request.resource.data.prevManifestHash is string
+          && request.resource.data.keyVersion is int
+          && request.resource.data.createdAt is string;
+        allow update, delete: if false;
+      }
+
+      // Operaciones opacas E2EE ligadas a la época vigente.
+      match /operations/{operationId} {
+        function validOpaqueOperation() {
+          let data = request.resource.data;
+          let anchor = get(vaultAnchorPath());
+          return data.keys().hasOnly([
+              'application', 'schemaVersion', 'profileId', 'operationId',
+              'epoch', 'familyEncrypted', 'packet', 'createdAt'
+            ])
+            && data.application == 'NIUMI-FAMILY-SYNC'
+            && data.schemaVersion == 1
+            && data.profileId == profileId
+            && data.operationId is string
+            && data.operationId.matches('^outbox:[0-9a-f]{64}$')
+            && data.epoch is int
+            && anchor.data.status == 'active'
+            && data.epoch == anchor.data.epoch
+            && data.familyEncrypted == true
+            && data.packet is map
+            && data.packet.application == 'NIUMI-FAMILY-DATA'
+            && data.packet.version == 1
+            && data.packet.profileId == profileId
+            && data.packet.store == 'outbox'
+            && data.packet.recordId == data.operationId
+            && data.packet.envelope is map
+            && data.packet.envelope.application == 'NIUMI-VAULT-DATA'
+            && data.packet.envelope.version == 1
+            && data.packet.envelope.cipher == 'AES-256-GCM'
+            && data.packet.envelope.iv is string
+            && data.packet.envelope.data is string
+            && data.createdAt is string;
+        }
+        allow get, list: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main');
+        allow create: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main')
+          && profileId.matches('^[A-Za-z0-9_-]{1,128}$')
+          && operationId.matches('^op_[0-9a-f]{64}$')
+          && exists(vaultAnchorPath())
+          && validOpaqueOperation();
+        allow update, delete: if false;
+      }
+    }
+
+    // Everything else remains denied unless an explicit rule is added.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
+))
+          && getAfter(manifestPath).data.keyVersion is int
+          && getAfter(manifestPath).data.createdAt is string;
+      }
+
+      // Ancla anti-rollback: cada época debe publicarse atómicamente con su manifiesto.
+      match /epochAnchor/current {
+        allow get: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main');
+        allow list: if false;
+        allow create: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main')
+          && profileId.matches('^[A-Za-z0-9_-]{1,128}$')
+          && request.resource.data.keys().hasOnly([
+              'epoch', 'status', 'manifestHash', 'prevManifestHash', 'updatedAt'
+            ])
+          && request.resource.data.epoch == 1
+          && request.resource.data.status in ['active', 'migrating']
+          && request.resource.data.manifestHash is string
+          && request.resource.data.prevManifestHash == 'genesis'
+          && request.resource.data.updatedAt is string
+          && epochManifestAfter(1)
+          && getAfter(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/1).data.manifestHash == request.resource.data.manifestHash
+          && getAfter(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/1).data.prevManifestHash == 'genesis';
+        allow update: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main')
+          && request.resource.data.keys().hasOnly([
+              'epoch', 'status', 'manifestHash', 'prevManifestHash', 'updatedAt'
+            ])
+          && request.resource.data.epoch is int
+          && request.resource.data.epoch >= resource.data.epoch
+          && (
+            (request.resource.data.epoch == resource.data.epoch
+              && request.resource.data.manifestHash == resource.data.manifestHash
+              && request.resource.data.prevManifestHash == resource.data.prevManifestHash
+              && (request.resource.data.status == resource.data.status
+                || (resource.data.status == 'active' && request.resource.data.status == 'migrating')
+                || (resource.data.status == 'migrating' && request.resource.data.status == 'active')))
+            || (request.resource.data.epoch == resource.data.epoch + 1
+              && request.resource.data.prevManifestHash == resource.data.manifestHash
+              && request.resource.data.status in ['active', 'migrating']
+              && epochManifestAfter(request.resource.data.epoch)
+              && getAfter(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/$(request.resource.data.epoch)).data.manifestHash == request.resource.data.manifestHash
+              && getAfter(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/$(request.resource.data.epoch)).data.prevManifestHash == resource.data.manifestHash)
+          )
+          && request.resource.data.status in ['active', 'migrating']
+          && request.resource.data.updatedAt is string;
+        allow delete: if false;
+      }
+
+      // Manifiestos de época: inmutables una vez publicados.
+      match /epochManifests/{epochId} {
+        allow get, list: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main');
+        allow create: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main')
+          && profileId.matches('^[A-Za-z0-9_-]{1,128}$')
+          && epochId.matches('^[1-9][0-9]*$')
+          && request.resource.data.keys().hasOnly([
+              'epoch', 'prevEpoch', 'manifestHash', 'prevManifestHash',
+              'keyVersion', 'createdAt'
+            ])
+          && request.resource.data.epoch is int
+          && request.resource.data.epoch == int(epochId)
+          && request.resource.data.prevEpoch == request.resource.data.epoch - 1
+          && request.resource.data.manifestHash is string
+          && request.resource.data.prevManifestHash is string
+          && request.resource.data.keyVersion is int
+          && request.resource.data.createdAt is string;
+        allow update, delete: if false;
+      }
+
+      // Operaciones opacas E2EE ligadas a la época vigente.
+      match /operations/{operationId} {
+        function validOpaqueOperation() {
+          let data = request.resource.data;
+          let anchor = get(vaultAnchorPath());
+          return data.keys().hasOnly([
+              'application', 'schemaVersion', 'profileId', 'operationId',
+              'epoch', 'familyEncrypted', 'packet', 'createdAt'
+            ])
+            && data.application == 'NIUMI-FAMILY-SYNC'
+            && data.schemaVersion == 1
+            && data.profileId == profileId
+            && data.operationId is string
+            && data.operationId.matches('^outbox:[0-9a-f]{64}$')
+            && data.epoch is int
+            && anchor.data.status == 'active'
+            && data.epoch == anchor.data.epoch
+            && data.familyEncrypted == true
+            && data.packet is map
+            && data.packet.application == 'NIUMI-FAMILY-DATA'
+            && data.packet.version == 1
+            && data.packet.profileId == profileId
+            && data.packet.store == 'outbox'
+            && data.packet.recordId == data.operationId
+            && data.packet.envelope is map
+            && data.packet.envelope.application == 'NIUMI-VAULT-DATA'
+            && data.packet.envelope.version == 1
+            && data.packet.envelope.cipher == 'AES-256-GCM'
+            && data.packet.envelope.iv is string
+            && data.packet.envelope.data is string
+            && data.createdAt is string;
+        }
+        allow get, list: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main');
+        allow create: if signedIn()
+          && request.auth.uid == uid
+          && activeMember('niumioax-main')
+          && profileId.matches('^[A-Za-z0-9_-]{1,128}$')
+          && operationId.matches('^op_[0-9a-f]{64}$')
+          && exists(vaultAnchorPath())
+          && validOpaqueOperation();
+        allow update, delete: if false;
+      }
+    }
+
+    // Everything else remains denied unless an explicit rule is added.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
+)
           && getAfter(manifestPath).data.prevManifestHash is string
           && getAfter(manifestPath).data.keyVersion is int
           && getAfter(manifestPath).data.createdAt is string;
