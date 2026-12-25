@@ -689,10 +689,19 @@ export class FamilyVaultRuntime {
    */
   async activateRestore({familyVaultKey,authorizationPin,masterPin,profileId="owner",pin}) {
     if(this.state!=="ready"||this.activeProfileId!=="owner") throw new Error("La restauración requiere la bóveda activa y autorización del perfil principal.");
+    const sessionGeneration=this.sessionGeneration;
+    const assertSessionCurrent=()=>{
+      if(this.state!=="ready"||this.activeProfileId!=="owner"||this.sessionGeneration!==sessionGeneration) {
+        throw new Error("La sesión cambió durante la restauración; la bóveda no se reactivó.");
+      }
+    };
     const currentState=await this.base.getPreference("_familyAccessState");
+    assertSessionCurrent();
     const authorization=await authenticateFamilyAdmin(currentState,authorizationPin);
+    assertSessionCurrent();
     if(!authorization.authenticated) {
       await this.base.setPreference("_familyAccessState",authorization.state);
+      assertSessionCurrent();
       throw new Error(authorization.reason==="locked"?"Administrador bloqueado temporalmente.":"El PIN maestro de la bóveda actual es incorrecto.");
     }
     const txRead=this.db.transaction("vaultMeta","readonly");
@@ -701,6 +710,7 @@ export class FamilyVaultRuntime {
     const tombstoneRequest=txRead.objectStore("vaultMeta").get("familyVaultProfileTombstones");
     const [restoreMeta,tombstoneMeta]=await Promise.all([requestValue(restoreRequest),requestValue(tombstoneRequest)]);
     await readDone;
+    assertSessionCurrent();
     const staged=restoreMeta?.value;
     const tombstones=tombstoneMeta?.value;
     if(tombstones!==undefined&&tombstones!==null&&(tombstones.version!==1||!Array.isArray(tombstones.profiles)||
@@ -715,12 +725,15 @@ export class FamilyVaultRuntime {
     }
     const prepared=await this.#prepare(familyVaultKey,RESTORE_STORE_MAP);
     try {
+      assertSessionCurrent();
       const counts={records:prepared.records.length,preferences:prepared.preferences.length,outbox:prepared.outbox.length};
       if(stable(counts)!==stable(staged.counts)||stable(prepared.profileIds)!==stable([...staged.profileIds].sort())) {
         throw new Error("El staging familiar cambió después de su verificación. No se reemplazó la bóveda activa.");
       }
       const admin=await authenticateFamilyAdmin(prepared.familyAccessState,masterPin);
+      assertSessionCurrent();
       await prepared.base.setPreference("_familyAccessState",admin.state);
+      assertSessionCurrent();
       if(!admin.authenticated) throw new Error(admin.reason==="locked"?"Administrador bloqueado temporalmente.":"PIN maestro incorrecto; restauración rechazada.");
       prepared.familyAccessState=admin.state;
       await prepared.keyring.unlockAllForAdministrator();
@@ -729,6 +742,7 @@ export class FamilyVaultRuntime {
           keyResolver:key=>prepared.keyring.getKey(key),canReadInternalPreference:()=>id==="owner",deviceId:this.deviceId,
           clockResolver:async()=>{throw new Error("La fachada de validación no admite mutaciones.");}});
         await facade.allRecords(); await facade.allPreferences(); await facade.allOutbox();
+        assertSessionCurrent();
       }
       if(!prepared.profileIds.includes(profileId)) {
         throw new Error("El perfil de destino no existe en el respaldo; restauración cancelada.");
@@ -739,10 +753,13 @@ export class FamilyVaultRuntime {
       const access=profileId==="owner"
         ? await authenticateFamilyAdmin(prepared.familyAccessState,pin)
         : await authenticateFamilyProfile(prepared.familyAccessState,profileId,pin);
+      assertSessionCurrent();
       await prepared.base.setPreference("_familyAccessState",access.state);
+      assertSessionCurrent();
       if(!access.authenticated) throw new Error(access.reason==="locked"?"Acceso temporalmente bloqueado.":"PIN del perfil restaurado incorrecto; no se reemplazó la bóveda activa.");
       prepared.familyAccessState=access.state;
       await prepared.keyring.unlockProfile(profileId);
+      assertSessionCurrent();
       // Portable backups do not carry the local inbox/frontier history. Replacing
       // domain rows while retaining that history (or clearing it) can make later
       // remote replays stale, resurrect deletes, or reuse causal history. Until
@@ -754,6 +771,7 @@ export class FamilyVaultRuntime {
         requestValue(causalTx.objectStore("profileVaultClocks").getAll())
       ]);
       await causalDone;
+      assertSessionCurrent();
       if(causalInbox.length||causalClocks.length) {
         throw new Error("Restauración bloqueada: existe historial causal local. Se requiere un protocolo de época causal antes de reemplazar la bóveda.");
       }
@@ -766,6 +784,7 @@ export class FamilyVaultRuntime {
         if(raw[logical].some(row=>row?.encrypted!==true||!row.envelope)) throw new Error("El staging contiene filas no cifradas; restauración cancelada.");
       }
       await readFinished;
+      assertSessionCurrent();
       const writeTx=this.db.transaction(names,"readwrite"),writeFinished=transactionDone(writeTx);
       for(const [target,physical] of Object.entries(STORE_MAP)) {
         const store=writeTx.objectStore(physical); store.clear();
@@ -780,6 +799,10 @@ export class FamilyVaultRuntime {
       writeTx.objectStore("vaultMeta").put({id:"familyVaultRestore",value:{...staged,status:"active",
         activatedAt:active.activatedAt,activeStoresReplaced:true}});
       await writeFinished;
+      // The IndexedDB promotion is already atomic. If the user locked while
+      // that transaction was committing, leave the runtime locked rather than
+      // installing keys into a session that no longer exists.
+      assertSessionCurrent();
       // The verified staging repository is read-only input for promotion. Once
       // active stores have been replaced, discard that staging-bound runtime
       // and reopen the newly promoted profileVault namespace before installing.
@@ -787,7 +810,9 @@ export class FamilyVaultRuntime {
       prepared.repository.dispose();
       const activePrepared=await this.#prepare(familyVaultKey,STORE_MAP);
       try {
+        assertSessionCurrent();
         await activePrepared.keyring.unlockProfile(profileId);
+        assertSessionCurrent();
         this.lock();
         this.#install(activePrepared,profileId);
       } catch(error) {
