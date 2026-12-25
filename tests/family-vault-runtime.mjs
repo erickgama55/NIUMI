@@ -729,6 +729,31 @@ for(const oldRow of oldRepositoryEnvelopes) {
     /No se pudo autenticar|autenticar o descifrar/,
     "Old family DEK must not decrypt any re-encrypted repository row.");
 }
+
+// If the atomic DEK replacement finishes after an explicit lock, the new
+// descriptor may be durable but the old runtime session must stay locked.
+const secondRotation=await rotateVaultDataEncryptionKey(rotatedFamily.vault,"family-runtime-test-long-passphrase");
+const rotateAll=runtime.repository.rotateAll.bind(runtime.repository);
+let rotationCommittedResolve,releaseRotationResolve;
+const rotationCommitted=new Promise(resolve=>{rotationCommittedResolve=resolve;});
+const releaseRotation=new Promise(resolve=>{releaseRotationResolve=resolve;});
+runtime.repository.rotateAll=async args=>{
+  const result=await rotateAll(args);
+  rotationCommittedResolve();
+  await releaseRotation;
+  return result;
+};
+const pendingRotation=runtime.rotateDataEncryptionKey({
+  newFamilyVaultKey:secondRotation.key,newVaultDescriptor:secondRotation.vault
+});
+await rotationCommitted;
+runtime.lock();
+releaseRotationResolve();
+await assert.rejects(()=>pendingRotation,/La sesión cambió durante la rotación/);
+assert.equal(runtime.state,"locked","A DEK rotation finishing after lock must not revive the runtime.");
+assert.equal(runtime.keyring,null,"A DEK rotation finishing after lock must not reinstall profile keys.");
+await runtime.unlockProfile({familyVaultKey:secondRotation.key,profileId:"owner",pin:"135790"});
+assert.equal(runtime.state,"ready","The committed replacement descriptor must remain unlockable after a fresh session.");
 await runtime.lock();
 await assert.rejects(()=>runtime.unlockProfile({
   familyVaultKey:family.key,profileId:"owner",pin:"135790"
