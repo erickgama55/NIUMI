@@ -32,20 +32,26 @@ try{
     };
     const db=await new Promise((resolve,reject)=>{open.onsuccess=()=>resolve(open.result);open.onerror=()=>reject(open.error);});
     const adapter=createIndexedDbFamilyVaultOwnerMigrationStagingAdapter(db);
+    const manifest={version:1,id:"family-owner-migration:v1:owner-uid",ownerUid:"owner-uid",
+      profileIds:["owner"],sourceFingerprint:"f".repeat(64),status:"staging",
+      counts:{records:1,preferences:0,outbox:0,inbox:0,clocks:0,cursors:0,tombstones:0},
+      cursors:{records:0,preferences:0,outbox:0,inbox:0,clocks:0,cursors:0,tombstones:0}};
+    await adapter.writeManifest(manifest);
     const row={id:"owner-uid::owner::record::abc",ownerUid:"owner-uid",profileId:"owner",
       encrypted:true,familyEncrypted:true,envelope:{version:1,ciphertext:"opaque"}};
     await adapter.putBatch("records",[row]);
     await adapter.putBatch("records",[row]);
-    const rows=await adapter.readRows("records");
+    const rows=await adapter.readRows("records","owner-uid");
     if(rows.length!==1||rows[0].id!==row.id)throw new Error("Idempotent batch/readback failed.");
     let collision=false;
     try{await adapter.putBatch("records",[{...row,envelope:{version:1,ciphertext:"different"}}]);}catch{collision=true;}
     if(!collision)throw new Error("Conflicting physical key was accepted.");
-    const manifest={version:1,id:"family-owner-migration:v1:owner-uid",ownerUid:"owner-uid",
-      profileIds:["owner"],sourceFingerprint:"f".repeat(64),status:"staging",
-      counts:{records:1,preferences:0,outbox:0,inbox:0,clocks:0,cursors:0,tombstones:0},
-      cursors:{records:1,preferences:0,outbox:0,inbox:0,clocks:0,cursors:0,tombstones:0}};
-    await adapter.writeManifest(manifest);
+    let foreign=false;
+    try{await adapter.putBatch("records",[{...row,id:"other::owner::record::abc",ownerUid:"other",profileId:"owner"}]);}catch{foreign=true;}
+    if(!foreign)throw new Error("Unmanifested owner batch was accepted.");
+    let foreignRead=false;
+    try{await adapter.readRows("records");}catch{foreignRead=true;}
+    if(!foreignRead)throw new Error("Unscoped readback was accepted.");
     const restored=await adapter.readManifest(manifest.id);
     if(restored.sourceFingerprint!==manifest.sourceFingerprint)throw new Error("Durable manifest readback failed.");
     const tx=db.transaction("records","readwrite"),legacy=tx.objectStore("records");
