@@ -20,7 +20,7 @@ async function fingerprint(value) {
 }
 function assertAdapter(source,staging) {
   if(typeof source?.readSnapshot!=="function") throw new TypeError("Falta el lector autenticado del snapshot de origen.");
-  for(const method of ["readManifest","writeManifest","readRows","putBatch"]) {
+  for(const method of ["readManifest","writeManifest","readRows","putBatch","acquireLease","releaseLease","commitBatchAndManifest"]) {
     if(typeof staging?.[method]!=="function") throw new TypeError(`Falta staging.${method}().`);
   }
 }
@@ -48,16 +48,21 @@ export function createFamilyVaultOwnerScopedMigrationCoordinator({
     async stageAndVerify() {
       if(running) throw new Error("Ya existe una migración en curso.");
       running=true;
+      let lease=null;
       try {
         const snapshot=await source.readSnapshot();
         assertSnapshot(snapshot);
         await assertIdentity(snapshot.ownerUid,snapshot.profileIds);
         const sourceFingerprint=typeof snapshot.sourceFingerprint==="string"&&/^[a-f0-9]{64}$/.test(snapshot.sourceFingerprint)
           ?snapshot.sourceFingerprint:await fingerprint(snapshot);
+        const manifestId=`family-owner-migration:v1:${snapshot.ownerUid}`;
+        const leaseToken=globalThis.crypto?.randomUUID?.();
+        if(typeof leaseToken!=="string"||!leaseToken) throw new Error("No hay generador seguro para el bloqueo de migración.");
+        lease={ownerUid:snapshot.ownerUid,token:leaseToken};
+        await staging.acquireLease(snapshot.ownerUid,leaseToken,Date.now(),60000);
         const datasets=await transformSnapshot(snapshot);
         assertDatasets(datasets);
         const counts=Object.fromEntries(DATASETS.map(name=>[name,datasets[name].length]));
-        const manifestId=`family-owner-migration:v1:${snapshot.ownerUid}`;
         let manifest=await staging.readManifest(manifestId);
         if(manifest&&(!same(manifest.ownerUid,snapshot.ownerUid)||manifest.sourceFingerprint!==sourceFingerprint||
            !same(manifest.profileIds,snapshot.profileIds))) {
@@ -79,9 +84,8 @@ export function createFamilyVaultOwnerScopedMigrationCoordinator({
             for(let offset=cursor;offset<rows.length;offset+=batchSize) {
               await assertIdentity(snapshot.ownerUid,snapshot.profileIds);
               const batch=rows.slice(offset,offset+batchSize);
-              await staging.putBatch(name,batch);
               const next={...manifest,cursors:{...manifest.cursors,[name]:offset+batch.length},updatedAt:now()};
-              await staging.writeManifest(next);
+              await staging.commitBatchAndManifest(name,batch,{manifest:next,expectedCursor:offset,leaseToken:lease.token,nowMs:Date.now(),leaseTtlMs:60000});
               manifest=next;
             }
           }
@@ -123,7 +127,10 @@ export function createFamilyVaultOwnerScopedMigrationCoordinator({
         manifest={...manifest,status:"verified",verifiedAt:now(),updatedAt:now(),counts};
         await staging.writeManifest(manifest);
         return manifest;
-      } finally { running=false; }
+      } finally {
+        if(lease) await staging.releaseLease(lease.ownerUid,lease.token).catch(()=>{});
+        running=false;
+      }
     }
   });
 }
