@@ -546,12 +546,14 @@ incluidos en el precache del service worker.
 
 Esta integración es solo una preparación controlada: no habilita sync real,
 no despliega reglas Firestore, no fusiona el PR ni toca producción. La
-validación de dos dispositivos contra el emulador, el onboarding de segundo
-dispositivo, el protocolo de rotación individual de DEK y la revisión final de
-reglas siguen siendo requisitos abiertos. La primera ejecución de CI tras el
-cableado detectó que el precache omitía `family-vault-inbox-apply.mjs` y
-dependencias transitivas; se corrigió el precache para incluir el grafo de
-módulos requerido. La corrección debe superar nuevamente CI antes de avanzar.
+rotación individual de DEK ya está implementada, conectada a la interfaz y
+cubierta por pruebas de rotación, aislamiento y concurrencia. Siguen abiertos
+la validación integral de dos dispositivos contra el emulador, el onboarding
+del segundo dispositivo y la revisión final de reglas antes de cualquier
+activación de transporte. El precache incluye el grafo de módulos de la ruta
+Family Vault. La validación general y las pruebas de privacidad RANK del head
+actual del PR finalizaron correctamente en CI; esto no sustituye la prueba
+integral de dos dispositivos ni autoriza activar sincronización.
 
 ## 15. Protocolo pendiente de transferencia causal para respaldos
 
