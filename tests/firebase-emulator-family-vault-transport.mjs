@@ -108,7 +108,7 @@ try {
   const recipientKeyId = "recipient-device-0001";
   await assertSucceeds(setDoc(doc(stranger, "users/" + strangerUid + "/familyVaultRecipientKeys/" + recipientKeyId), {
     recipientUid: strangerUid, keyId: recipientKeyId, algorithm: "ECDH-P256", version: 1,
-    publicKey: { kty: "EC", crv: "P-256", x: "recipient-public-x", y: "recipient-public-y", ext: true, key_ops: [] },
+    publicKey: { kty: "EC", crv: "P-256", x: "A".repeat(43), y: "B".repeat(43), ext: true, key_ops: [] },
     status: "active", createdAt: new Date("2026-12-24T12:00:00.000Z")
   }));
   const grantRef = doc(owner, profilePath + "/recipientGrants/" + strangerUid);
@@ -120,10 +120,10 @@ try {
       application: "NIUMI-FAMILY-PROFILE-KEY", version: 1,
       algorithm: "ECDH-P256/HKDF-SHA256/AES-256-GCM",
       context: { version: 1, ownerUid, recipientUid: strangerUid, profileId, epoch: 2, keyVersion: 2 },
-      ephemeralPublicKey: { kty: "EC", crv: "P-256", x: "ephemeral-x", y: "ephemeral-y" },
-      salt: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
-      iv: "AAAAAAAAAAAAAAAA",
-      ciphertext: "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+      ephemeralPublicKey: { kty: "EC", crv: "P-256", x: "C".repeat(43), y: "D".repeat(43) },
+      salt: "A".repeat(43) + "=",
+      iv: "A".repeat(16),
+      ciphertext: "A".repeat(64)
     },
     createdAt: new Date("2026-12-24T12:00:00.000Z")
   };
