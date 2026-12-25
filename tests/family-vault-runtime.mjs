@@ -244,6 +244,14 @@ const migrationSource=createFamilyVaultRuntimeOwnerScopedMigrationSource({
 const migrationSnapshot=await migrationSource.readSnapshot();
 assert.equal(migrationSnapshot.format,"NIUMI-FAMILY-OWNER-MIGRATION-SNAPSHOT");
 assert.equal(migrationSnapshot.ownerUid,"firebase-owner-uid-001");
+assert.match(migrationSnapshot.sourceFingerprint,/^[a-f0-9]{64}$/,
+  "The runtime must fingerprint authenticated plaintext before randomized target encryption.");
+const repeatedMigrationSnapshot=await migrationSource.readSnapshot();
+assert.equal(repeatedMigrationSnapshot.sourceFingerprint,migrationSnapshot.sourceFingerprint,
+  "Repeated reads of an unchanged source must have a stable fingerprint despite fresh AES-GCM nonces.");
+assert.notDeepEqual(repeatedMigrationSnapshot.datasets.records[0]?.envelope,
+  migrationSnapshot.datasets.records[0]?.envelope,
+  "Fresh staging ciphertext may differ without changing the stable source fingerprint.");
 assert.deepEqual(migrationSnapshot.profileIds,["owner",state.profiles[0].id,added.id].sort());
 for(const dataset of ["records","preferences","outbox","inbox","clocks","cursors","tombstones"]) {
   assert.ok(Array.isArray(migrationSnapshot.datasets[dataset]),
