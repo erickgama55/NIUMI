@@ -107,7 +107,7 @@ assert.ok(app.includes('if(vaultDescriptor)return fitoLocalReply(message);'), 'F
 assert.match(app,/async function fitoReply\(message\)[\s\S]*?if\(!syncAllowed\)return fitoLocalReply\(message\)/, "Remote Fito must use the local engine whenever cloud synchronization is not confirmed, avoiding stale or incomplete remote context.");
 assert.match(app,/async function fitoReply\(message\)[\s\S]*?getAllOutbox\(\)[\s\S]*?isCurrentProfileOutbox\(op,activeProfileId,legacyProfilesArchive\.length>0\)[\s\S]*?if\(pendingFitoSync\.length\)return fitoLocalReply\(message\)/, "Remote Fito must use the local engine while any current-profile changes remain in the Outbox, so it never analyzes stale Firestore records.");
 assert.ok(app.includes('data-switch-family-profile'), 'The family UI must expose PIN-gated profile switching after vault activation.');
-assert.ok(app.includes('vaultRuntime.unlockProfile({familyVaultKey:vaultSessionKey,profileId,pin})'), 'Profile switching must authenticate the selected profile through the family runtime.');
+assert.ok(app.includes('vaultRuntime.unlockProfile({familyVaultKey:vaultSessionKey,profileId,pin,authenticatedUid:currentUser?.uid})'), 'Profile switching must authenticate the selected profile through the family runtime.');
 assert.ok(app.includes('activeProfileId=profileId;'), 'The app must update its active profile only after successful authentication.');
 assert.ok(app.includes('if(activeProfileId!=="owner"){'), 'Family administration metadata must remain hidden outside the owner profile.');
 
