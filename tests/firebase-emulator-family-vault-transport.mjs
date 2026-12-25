@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { initializeTestEnvironment, assertSucceeds, assertFails } from "@firebase/rules-unit-testing";
-import { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, writeBatch } from "firebase/firestore";
+import { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, writeBatch, runTransaction, query, where, orderBy, startAfter, limit, documentId } from "firebase/firestore";
+import { createFirestoreFamilyVaultRemoteAdapter } from "../firestore-family-vault-remote-adapter.mjs";
+import { createFamilyVaultEpochManifest } from "../family-vault-epoch-manifest.mjs";
 
 const projectId = "demo-niumi-family-vault";
 const rules = await readFile(new URL("../firebase/firestore.rules", import.meta.url), "utf8");
@@ -82,6 +84,56 @@ try {
   await assertFails(deleteDoc(ownerRef));
   await assertFails(setDoc(doc(owner, "users/" + ownerUid + "/familyVaultProfiles/" + profileId + "/operations/op_" + "c".repeat(64)),
     { ...operation, plaintext: "must be rejected" }));
+
+  // Exercise the actual Firestore adapter through two independent authenticated
+  // clients representing two devices owned by the same verified Firebase UID.
+  const deviceProfileId = "device-pair";
+  const deviceProfilePath = "users/" + ownerUid + "/familyVaultProfiles/" + deviceProfileId;
+  const emulatorManifest = await createFamilyVaultEpochManifest({
+    epoch: 1, prevEpoch: 0, prevManifestHash: "genesis", keyVersion: 1,
+    createdAt: "2026-12-24T12:00:00.000Z"
+  });
+  await env.withSecurityRulesDisabled(async context => {
+    const db = context.firestore();
+    await setDoc(doc(db, deviceProfilePath + "/epochManifests/1"), emulatorManifest);
+    await setDoc(doc(db, deviceProfilePath + "/epochAnchor/current"), {
+      epoch: 1, status: "active", manifestHash: emulatorManifest.manifestHash,
+      prevManifestHash: "genesis", updatedAt: "2026-12-24T12:00:00.000Z"
+    });
+  });
+  const sdk = { collection, doc, getDoc, getDocs, runTransaction, query, where,
+    orderBy, startAfter, limit, documentId };
+  const deviceA = createFirestoreFamilyVaultRemoteAdapter({ db: owner, uid: ownerUid, sdk });
+  const deviceB = createFirestoreFamilyVaultRemoteAdapter({ db: env.authenticatedContext(ownerUid,
+    { email: "owner@example.test", email_verified: true }).firestore(), uid: ownerUid, sdk });
+  assert.deepEqual(await deviceA.readEpochAnchor(deviceProfileId), {
+    epoch: 1, status: "active", manifestHash: emulatorManifest.manifestHash,
+    prevManifestHash: "genesis"
+  });
+  const deviceAOperationId = "outbox:" + "1".repeat(64);
+  const deviceADocumentId = "op_" + "1".repeat(64);
+  const deviceAOperation = { ...operation, profileId: deviceProfileId,
+    operationId: deviceAOperationId, epoch: 1,
+    packet: { ...operation.packet, profileId: deviceProfileId,
+      recordId: deviceAOperationId },
+    createdAt: "2026-12-24T12:01:00.000Z" };
+  const created = await deviceA.createIfAbsent(deviceProfileId, deviceADocumentId, deviceAOperation);
+  assert.deepEqual(created, deviceAOperation);
+  assert.deepEqual(await deviceB.createIfAbsent(deviceProfileId, deviceADocumentId, deviceAOperation),
+    deviceAOperation, "A retry from device B must return the immutable operation created by device A.");
+  const received = await deviceB.listPage(deviceProfileId, null, 10, 1);
+  assert.equal(received.documents.length, 1);
+  assert.equal(received.documents[0].documentId, deviceADocumentId);
+  assert.deepEqual(received.documents[0].data, deviceAOperation);
+  assert.equal(typeof received.nextCursor, "string");
+  const exhausted = await deviceA.listPage(deviceProfileId, received.nextCursor, 10, 1);
+  assert.equal(exhausted.documents.length, 0);
+  await assert.rejects(() => deviceB.createIfAbsent(deviceProfileId, deviceADocumentId,
+    { ...deviceAOperation, packet: { ...deviceAOperation.packet,
+      envelope: { ...deviceAOperation.packet.envelope, data: "different-ciphertext" } } }),
+    /no coincide|no coincide|protocolo E2EE/i,
+    "An immutable remote operation must reject a conflicting retry.");
+
   console.log("NIÚMI Family Vault Firestore ownership, opaque payload and immutability rules: PASS");
 } finally {
   await env.cleanup();
