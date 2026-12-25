@@ -16,6 +16,7 @@ assert.equal(assertFamilyVaultOwnerBinding(binding,"firebase-owner-uid-001"),bin
 assert.throws(()=>assertFamilyVaultOwnerBinding(binding,"firebase-other-uid"),/no coincide/);
 assert.throws(()=>createFamilyVaultOwnerBinding(""),/UID autenticado/);
 assert.throws(()=>createFamilyVaultOwnerBinding("firebase-owner-uid-001","not-a-date"),/Fecha de claim/);
+assert.throws(()=>createFamilyVaultOwnerBinding("firebase-owner-uid-001","2026-02-30T12:00:00.000Z"),/Fecha de claim/);
 assert.throws(()=>assertFamilyVaultOwnerBinding({...binding,version:2},"firebase-owner-uid-001"),/dañado/);
 assert.throws(()=>assertFamilyVaultOwnerBinding({...binding,method:"local-profile"},"firebase-owner-uid-001"),/dañado/);
 assert.throws(()=>assertFamilyVaultOwnerBinding({...binding,claimedAt:"2026-99-99T99:99:99.000Z"},"firebase-owner-uid-001"),/dañado/);
