@@ -69,6 +69,10 @@ export function createFamilyVaultSyncCoordinator({
           !runtime.base || !runtime.db) {
         throw new Error("La bóveda familiar debe estar desbloqueada para sincronizar.");
       }
+      if(typeof runtime.assertOwnerIdentity!=="function") {
+        throw new Error("La sincronización requiere la verificación canónica de identidad del propietario.");
+      }
+      await runtime.assertOwnerIdentity(uid);
       const profileId = runtime.activeProfileId;
       const sessionGeneration = runtime.sessionGeneration;
       const assertSession = () => {
