@@ -704,6 +704,8 @@ await assert.rejects(
 assert.deepEqual([...db.stores.get("profileVaultRecords").entries()],activeRowsBeforeCausalStageTamper,
   "Causal staging changed after verification must never replace active records.");
 await restoreTarget.causalRepository.clear("clocks");
+// Restore the original verified clock fixture after removing the injected tamper row.
+await restoreTarget.causalRepository.put("clocks",restoreClockFixture);
 for(const [id,row] of savedLocalInbox) db.stores.get("profileVaultInbox").set(id,row);
 for(const [id,row] of savedLocalClocks) db.stores.get("profileVaultClocks").set(id,row);
 for(const [id,row] of savedLocalCursors) metaStore.set(id,row);
@@ -803,6 +805,24 @@ assert.equal(runtime.state,"ready","A cursor-only causal-history restore refusal
 assert.equal(db.stores.get("profileVaultRecords").size,4,
   "A cursor-only restore refusal must not replace active records.");
 db.stores.get("vaultMeta").delete("familyVaultInboxCursor:owner");
+
+// Inject a write failure inside the final multi-store promotion transaction.
+// Every active store and its activation metadata must remain byte-for-byte intact.
+const promotionStoreNames=["profileVaultRecords","profileVaultPreferences","profileVaultOutbox",
+  "profileVaultInbox","profileVaultClocks","vaultMeta"];
+const promotionSnapshot=new Map(promotionStoreNames.map(name=>
+  [name,structuredClone([...db.stores.get(name).entries()])]));
+db.failNextPutStore="profileVaultClocks";
+await assert.rejects(
+  ()=>runtime.activateRestore({familyVaultKey:family.key,authorizationPin:"135790",masterPin:"135790",
+    profileId:"owner",pin:"135790"}),
+  /Injected IndexedDB write failure|Transaction aborted/
+);
+for(const name of promotionStoreNames) {
+  assert.deepEqual([...db.stores.get(name).entries()],promotionSnapshot.get(name),
+    `A failed promotion must leave ${name} unchanged.`);
+}
+assert.equal(runtime.state,"ready","A rolled-back promotion must preserve the currently active vault.");
 
 const restored=await runtime.activateRestore({
   familyVaultKey:family.key,authorizationPin:"135790",masterPin:"135790",profileId:"owner",pin:"135790"
