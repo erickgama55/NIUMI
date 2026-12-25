@@ -211,15 +211,7 @@ try {
     packet: { ...operation.packet, profileId: deviceProfileId,
       recordId: deviceAOperationId },
     createdAt: "2026-12-24T12:01:00.000Z" };
-  // Isolate Firestore rule authorization from the adapter transaction path.
-  const directProbeId = "op_" + "2".repeat(64);
-  const directProbeOperationId = "outbox:" + "2".repeat(64);
-  const directProbe = { ...deviceAOperation, operationId: directProbeOperationId,
-    packet: { ...deviceAOperation.packet, recordId: directProbeOperationId } };
-  await assertSucceeds(setDoc(doc(owner, deviceProfilePath + "/operations/" + directProbeId), directProbe));
-  console.log("FAMILY_VAULT_DIAGNOSTIC direct create passed");
   const created = await deviceA.createIfAbsent(deviceProfileId, deviceADocumentId, deviceAOperation);
-  console.log("FAMILY_VAULT_DIAGNOSTIC adapter transaction create passed");
   assert.deepEqual(created, deviceAOperation);
   assert.deepEqual(await deviceB.createIfAbsent(deviceProfileId, deviceADocumentId, deviceAOperation),
     deviceAOperation, "A retry from device B must return the immutable operation created by device A.");
