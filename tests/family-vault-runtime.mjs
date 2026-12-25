@@ -942,9 +942,10 @@ assert.notDeepEqual(afterProfileDescriptors[rotatingProfileId].wrappedKey,
   beforeProfileDescriptors[rotatingProfileId].wrappedKey,"The selected profile must receive a genuinely new DEK.");
 const rotatedProfileRecord=(await runtime.base.allRecords()).find(row=>row.logicalId==="profile-rotation-record");
 assert.ok(rotatedProfileRecord);
-await assert.rejects(()=>decryptVaultValue(oldRotatingProfileKey,rotatedProfileRecord.data.__niumiFamilyEncryptedV1,
-  "family-profile-data/v1/"+rotatingProfileId+"/records/profile-rotation-record"));
 const {decryptFamilyProfileValue}=await import("../family-profile-crypto.mjs");
+await assert.rejects(()=>decryptFamilyProfileValue(rotatingProfileId,"records","profile-rotation-record",
+  rotatedProfileRecord.data.__niumiFamilyEncryptedV1,oldRotatingProfileKey),
+  /No se pudo autenticar|autenticar o descifrar/,"The previous profile DEK must not decrypt rotated profile records.");
 assert.deepEqual(await decryptFamilyProfileValue(rotatingProfileId,"records","profile-rotation-record",
   rotatedProfileRecord.data.__niumiFamilyEncryptedV1,newRotatingProfileKey),
   {id:"profile-rotation-record",profileId:rotatingProfileId,kind:"measurement",
