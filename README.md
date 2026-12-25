@@ -29,7 +29,7 @@ NIÚMI incorpora un botón flotante «Registrar» disponible desde todos los mó
 3. Completa los campos y guarda.
 4. Para repetir una captura, selecciona uno de tus últimos registros y ajusta lo que cambió.
 
-# NIÚMI 3.2.3 — Registro rápido universal
+## Registro rápido universal (introducido en 3.2.3)
 
 Aplicación web progresiva de bienestar personal con almacenamiento local, bóveda cifrada opcional, sincronización Firebase protegida y Fito individual. Sin bóveda, los datos locales permanecen en IndexedDB y dependen de la seguridad del dispositivo; si compartes el dispositivo, activa la bóveda local.
 
