@@ -161,6 +161,9 @@ service cloud.firestore {
 
     // Explicit private collections used by the current app and Fito Worker.
     // Avoid a recursive wildcard here: it would overlap the stricter consent rule above.
+    match /users/{uid}/records/{recordId} {
+      allow read, write: if signedIn() && request.auth.uid == uid && activeMember('niumioax-main');
+    }
     // Recipient public keys: self-registration only; private keys never leave IndexedDB.
     match /users/{uid}/familyVaultRecipientKeys/{keyId} {
       allow get: if signedIn()
@@ -170,8 +173,24 @@ service cloud.firestore {
       allow create: if signedIn()
         && request.auth.uid == uid
         && activeMember('niumioax-main')
-        && keyId.matches('^[A-Za-z0-9_-]{8,128}
-      allow read, write: if signedIn() && request.auth.uid == uid && activeMember('niumioax-main');
+        && keyId.matches('^[A-Za-z0-9_-]+')
+        && keyId.size() >= 8 && keyId.size() <= 128
+        && request.resource.data.keys().hasOnly(['recipientUid', 'keyId', 'algorithm', 'version', 'publicKey', 'status', 'createdAt'])
+        && request.resource.data.recipientUid == uid
+        && request.resource.data.keyId == keyId
+        && request.resource.data.algorithm == 'ECDH-P256'
+        && request.resource.data.version == 1
+        && request.resource.data.status == 'active'
+        && request.resource.data.publicKey is map
+        && request.resource.data.publicKey.keys().hasOnly(['kty', 'crv', 'x', 'y', 'ext', 'key_ops'])
+        && request.resource.data.publicKey.kty == 'EC'
+        && request.resource.data.publicKey.crv == 'P-256'
+        && request.resource.data.publicKey.x is string && request.resource.data.publicKey.x.size() == 43
+        && request.resource.data.publicKey.y is string && request.resource.data.publicKey.y.size() == 43
+        && request.resource.data.publicKey.ext == true
+        && request.resource.data.publicKey.key_ops is list
+        && request.resource.data.createdAt is timestamp;
+      allow update, delete: if false;
     }
     match /users/{uid}/preferences/{preferenceId} {
       allow read, write: if signedIn() && request.auth.uid == uid && activeMember('niumioax-main');
@@ -417,7 +436,16 @@ service cloud.firestore {
             && request.resource.data.envelope.ephemeralPublicKey.keys().hasOnly(['kty', 'crv', 'x', 'y'])
             && request.resource.data.envelope.ephemeralPublicKey.kty == 'EC'
             && request.resource.data.envelope.ephemeralPublicKey.crv == 'P-256'
-            && request.resource.data.envelope.ephemeralPublicKey.x.matches('^[A-Za-z0-9_-]{43}
+            && request.resource.data.envelope.ephemeralPublicKey.x is string
+            && request.resource.data.envelope.ephemeralPublicKey.x.size() == 43
+            && request.resource.data.envelope.ephemeralPublicKey.y is string
+            && request.resource.data.envelope.ephemeralPublicKey.y.size() == 43
+            && request.resource.data.envelope.salt is string
+            && request.resource.data.envelope.salt.size() == 44
+            && request.resource.data.envelope.iv is string
+            && request.resource.data.envelope.iv.size() == 16
+            && request.resource.data.envelope.ciphertext is string
+            && request.resource.data.envelope.ciphertext.size() == 64
             && request.resource.data.createdAt is timestamp;
         }
         allow get: if signedIn()
