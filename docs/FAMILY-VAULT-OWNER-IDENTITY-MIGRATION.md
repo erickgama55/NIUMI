@@ -138,6 +138,8 @@ Until then:
 - Added `family-vault-owner-scoped-causal-staging.mjs` as a pure transformer for the runtime's read-only causal snapshot.
 - It owner-binds and encrypts inbox packets, vector-clock/frontier rows, and inbox cursors per owner/profile/store/logical identity. Null cursors are preserved exactly; inbox terminal status and opaque packet bytes are retained.
 - Duplicate identities, unknown profiles, malformed operation IDs, invalid vector clocks/frontiers, and invalid cursors fail closed.
-- The physical-key and crypto-context allowlists now include `inbox`, `clocks`, and `cursors`.
-- This is still staging only: no IndexedDB writes, no live routing/cutover, and no tombstone migration. Profile tombstones remain a separate required dataset before coordinated migration can be complete.
-- Acceptance tests cover owner-scoped round trips, null cursor preservation, duplicate rejection, and cross-owner decryption rejection.
+- The physical-key and crypto-context allowlists now include `inbox`, `clocks`, `cursors`, and `tombstones`.
+- The runtime snapshot includes validated profile tombstones from `vaultMeta/familyVaultProfileTombstones`. Tombstones are encrypted under the surviving owner profile key (not the deleted profile key), retaining the deleted profile ID and removal timestamp as authenticated payload; this avoids requiring a key that profile removal may already have discarded.
+- Tombstones have a distinct owner-scoped physical-key namespace and contribute to staging counts. Duplicate tombstones and contradictions with active profiles are rejected.
+- This remains pure staging: no IndexedDB writes, no live routing/cutover, and no production synchronization. The owner-scoped migration coordinator, durable batches, complete-dataset fingerprint/readback and atomic cutover remain required.
+- Acceptance tests cover owner-scoped round trips, null cursor preservation, tombstone preservation, duplicate rejection, active/tombstone contradiction rejection, and cross-owner decryption rejection.
