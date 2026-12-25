@@ -88,6 +88,10 @@ try {
   await assertSucceeds(getDocs(collection(owner, "users/" + ownerUid + "/familyVaultProfiles/" + profileId + "/operations")));
   await assertFails(getDoc(doc(stranger, path)));
   await assertFails(getDocs(collection(stranger, "users/" + ownerUid + "/familyVaultProfiles/" + profileId + "/operations")));
+  // A different, active group member is not a device grant. Membership in the
+  // family group alone must not expose another UID's epoch anchor or manifests.
+  await assertFails(getDoc(doc(stranger, "users/" + ownerUid + "/familyVaultProfiles/" + profileId + "/epochAnchor/current")));
+  await assertFails(getDoc(doc(stranger, "users/" + ownerUid + "/familyVaultProfiles/" + profileId + "/epochManifests/1")));
   await assertFails(setDoc(doc(stranger, "users/" + ownerUid + "/familyVaultProfiles/" + profileId + "/operations/op_" + "d".repeat(64)), { ...operation, operationId: "outbox:" + "e".repeat(64), packet: { ...operation.packet, recordId: "outbox:" + "e".repeat(64) } }));
   await assertFails(getDoc(doc(anonymous, path)));
   await assertFails(updateDoc(ownerRef, { "packet.envelope.data": "plaintext" }));
