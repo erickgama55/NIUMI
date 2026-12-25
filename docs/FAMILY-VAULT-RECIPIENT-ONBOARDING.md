@@ -108,3 +108,8 @@ Until these gates pass, the current profile-only storage facade and legacy physi
 - `tests/family-vault-shared-profile-namespace.mjs` verifies round-trip decryption for two owners, rejects cross-owner substitution, and rejects store/record identity substitution.
 - The test is included in the existing `tests/*.mjs` CI sweep. The complete NIÚMI validation workflow, including the full automated test suite and Firestore Emulator rules, passed for commit `a5ee20bcd9808faf88b3c49e740aecc531ef195f` (run #1797).
 - This is a cryptographic building block only. Existing `ProfileEncryptedStorage`, IndexedDB physical keys, preferences, outbox, backup/restore, Fito records and active runtime still require a coordinated owner-aware migration and routing. Do not claim application-level shared namespace activation yet.
+
+
+### Owner identity migration contract
+
+The detailed canonical-owner claim, migration state machine, complete dataset inventory, restartable staging/cutover protocol, rollback rules and acceptance matrix are maintained in [FAMILY-VAULT-OWNER-IDENTITY-MIGRATION.md](./FAMILY-VAULT-OWNER-IDENTITY-MIGRATION.md). This is a design gate only; it does not authorize or activate live routing.
