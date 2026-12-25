@@ -75,3 +75,15 @@ const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 }
 
 console.log("family-vault-owner-scoped-migration-coordinator: OK");
+
+{
+  const snapshot=makeSnapshot(),staging=memoryStaging();
+  const coordinator=createFamilyVaultOwnerScopedMigrationCoordinator({
+    source:{readSnapshot:async()=>structuredClone(snapshot)},staging,transformSnapshot,verifyRow,batchSize:2
+  });
+  const first=await coordinator.stageAndVerify();
+  assert.equal(first.status,"verified");
+  staging.datasets.set("records",[]);
+  await assert.rejects(()=>coordinator.stageAndVerify(),/Readback incompleto en records/,
+    "A previously verified manifest must not bypass durable staging readback on restart.");
+}
