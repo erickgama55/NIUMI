@@ -918,6 +918,14 @@ await runtime.keyring.unlockProfile("owner");
 const restorePlan=await prepareFamilyVaultBackupRestore(
   familyEnvelope,"family-restore-test-passphrase",family.key
 );
+// Rotate the live destination owner's data key after the backup was created.
+// This makes source and destination keys genuinely different and ensures the
+// restore bridge cannot pass by verifying ciphertext with the backup keyring.
+const destinationKeyRotation=await runtime.rotateProfileDataEncryptionKey({
+  profileId:"owner",masterPin:"135790"
+});
+assert.equal(destinationKeyRotation.rotated,true);
+assert.equal(destinationKeyRotation.profileId,"owner");
 // The portable family plan must be decrypted with its imported profile keys,
  // then re-encrypted and durably staged under the authenticated owner namespace.
 for(const name of ["familyOwnerRestoreRecords","familyOwnerRestorePreferences","familyOwnerRestoreOutbox",
