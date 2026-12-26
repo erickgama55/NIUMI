@@ -1739,7 +1739,10 @@ export class FamilyVaultRuntime {
     if(typeof assertAuthenticatedContext==="function")assertAuthenticatedContext();
     await this.assertOwnerIdentity(authenticatedUid);
     if(this.state!=="ready"||this.activeProfileId!=="owner"||this.sessionGeneration!==generation)throw new Error("La sesión cambió antes del rollback owner-scoped.");
-    const result=await rollbackFamilyOwnerScopedCutover({db:this.db,ownerUid:authenticatedUid,expectedFingerprint,assertCurrent:()=>{\n      if(this.state!=="ready"||this.activeProfileId!=="owner"||this.sessionGeneration!==generation)throw new Error("La sesión cambió durante el rollback owner-scoped.");\n      if(typeof assertAuthenticatedContext==="function")assertAuthenticatedContext();\n    }});
+    const result=await rollbackFamilyOwnerScopedCutover({db:this.db,ownerUid:authenticatedUid,expectedFingerprint,assertCurrent:()=>{
+      if(this.state!=="ready"||this.activeProfileId!=="owner"||this.sessionGeneration!==generation)throw new Error("La sesión cambió durante el rollback owner-scoped.");
+      if(typeof assertAuthenticatedContext==="function")assertAuthenticatedContext();
+    }});
     if(this.state!=="ready"||this.activeProfileId!=="owner"||this.sessionGeneration!==generation)throw new Error("La sesión cambió durante el rollback owner-scoped.");
     if(typeof assertAuthenticatedContext==="function")assertAuthenticatedContext();
     return result;
