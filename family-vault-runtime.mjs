@@ -24,6 +24,7 @@ import { createFamilyVaultOwnerBinding, assertFamilyVaultOwnerBinding } from "./
 import { decryptFamilySharedProfileValue } from "./family-vault-shared-profile-namespace.mjs";
 import { createIndexedDbFamilyOwnerVaultRepository } from "./indexeddb-family-owner-vault-repository.mjs";
 import { createFamilyOwnerScopedEncryptedAdapter } from "./family-vault-owner-scoped-encrypted-adapter.mjs";
+import { createOwnerScopedProfileStorageBase } from "./family-vault-owner-profile-storage-base.mjs";
 
 const META_CUTOVER = "familyVaultCutover";
 const META_ACTIVE = "familyVaultActive";
@@ -1712,6 +1713,37 @@ export class FamilyVaultRuntime {
     });
     assertCurrent();
     return adapter;
+  }
+  /**
+   * Builds the complete ProfileEncryptedStorage facade over the owner-scoped
+   * namespace. This remains opt-in: callers must explicitly request it after
+   * the owner namespace has been activated and verified.
+   */
+  async createOwnerScopedEncryptedStorage({authenticatedUid,assertAuthenticatedContext}={}) {
+    const generation=this.sessionGeneration,profileId=this.activeProfileId;
+    const adapter=await this.createOwnerScopedEncryptedAdapter({authenticatedUid,assertAuthenticatedContext});
+    const assertCurrent=()=>{
+      if(this.state!=="ready"||this.sessionGeneration!==generation||this.activeProfileId!==profileId) {
+        throw new Error("La sesión cambió al construir el almacenamiento owner-scoped.");
+      }
+      if(typeof assertAuthenticatedContext==="function") assertAuthenticatedContext();
+    };
+    assertCurrent();
+    const base=createOwnerScopedProfileStorageBase(adapter,{activeProfileId:()=>this.activeProfileId});
+    const storage=new ProfileEncryptedStorage({
+      base,activeProfileId:()=>this.activeProfileId,
+      keyResolver:id=>this.keyring.getKey(id),
+      canReadInternalPreference:()=>this.activeProfileId==="owner",
+      deviceId:this.deviceId,
+      clockResolver:async(_requestedProfileId,entityId,deviceId,observedClock)=>{
+        assertCurrent();
+        const clock=await adapter.reserveMutationClock(entityId,deviceId,observedClock);
+        assertCurrent();
+        return clock;
+      }
+    });
+    assertCurrent();
+    return storage;
   }
   /**
    * Authenticates opaque inbox rows with the active profile's independent key.
