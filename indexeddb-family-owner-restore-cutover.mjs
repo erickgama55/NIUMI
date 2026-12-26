@@ -17,6 +17,7 @@ export async function activateFamilyOwnerRestore({db,ownerUid,expectedFingerprin
  try{
   assertCurrent();const manifest=(await req(meta.get(manifestKey)))?.value;if(!manifest||manifest.version!==1||manifest.ownerUid!==ownerUid||manifest.id!=="family-owner-restore:v1:"+ownerUid||manifest.status!=="verified-not-activated"||manifest.sourceFingerprint!==expectedFingerprint||!Array.isArray(manifest.profileIds)||!manifest.profileIds.includes("owner"))throw new Error("Verified restore manifest mismatch.");
   const previous=(await req(meta.get(markerKey)))?.value,backupMeta=(await req(meta.get(rollbackKey)))?.value;
+  if(previous&&previous.ownerUid!==ownerUid)throw new Error("Existing active marker belongs to another owner.");
   if(previous?.status==="active"&&previous.ownerUid===ownerUid&&previous.sourceFingerprint===expectedFingerprint){await finished;return Object.freeze(previous);}
   if(backupMeta?.status==="rollback-available")throw new Error("A previous restore rollback is still pending; rollback or explicitly retire it first.");
   const counts={};
