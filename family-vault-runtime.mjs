@@ -1762,7 +1762,13 @@ export class FamilyVaultRuntime {
       if(typeof assertAuthenticatedContext==="function") assertAuthenticatedContext();
     };
     assertCurrent();
-    await this.assertOwnerIdentity(authenticatedUid);
+    // Owner binding is family-global. Validate it without requiring the owner
+    // profile to be the currently selected profile; child sessions must be
+    // able to use their own owner-scoped rows without switching profiles.
+    const ownerState=await this.base.getPreference("_familyAccessState");
+    assertCurrent();
+    if(!ownerState?.ownerIdentity)throw new Error("La bóveda aún no tiene una identidad propietaria vinculada.");
+    assertFamilyVaultOwnerBinding(ownerState.ownerIdentity,authenticatedUid);
     assertCurrent();
     const repository=createIndexedDbFamilyOwnerVaultRepository(this.db,{ownerUid:authenticatedUid});
     const adapter=createFamilyOwnerScopedEncryptedAdapter({
