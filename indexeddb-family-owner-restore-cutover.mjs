@@ -18,7 +18,7 @@ export async function activateFamilyOwnerRestore({db,ownerUid,expectedFingerprin
   assertCurrent();const manifest=(await req(meta.get(manifestKey)))?.value;if(!manifest||manifest.version!==1||manifest.ownerUid!==ownerUid||manifest.id!=="family-owner-restore:v1:"+ownerUid||manifest.status!=="verified-not-activated"||manifest.sourceFingerprint!==expectedFingerprint||!Array.isArray(manifest.profileIds)||!manifest.profileIds.includes("owner"))throw new Error("Verified restore manifest mismatch.");
   const previous=(await req(meta.get(markerKey)))?.value,backupMeta=(await req(meta.get(rollbackKey)))?.value;
   if(previous&&previous.ownerUid!==ownerUid)throw new Error("Existing active marker belongs to another owner.");
-  if(previous?.status==="active"&&previous.ownerUid===ownerUid&&previous.sourceFingerprint===expectedFingerprint){await finished;return Object.freeze(previous);}
+  if(previous?.status==="active"&&previous.ownerUid===ownerUid&&previous.sourceFingerprint===expectedFingerprint&&previous.restoreCutover===true){await finished;return Object.freeze(previous);}
   if(backupMeta?.status==="rollback-available")throw new Error("A previous restore rollback is still pending; rollback or explicitly retire it first.");
   const counts={};
   for(const name of DATASETS){
@@ -27,6 +27,7 @@ export async function activateFamilyOwnerRestore({db,ownerUid,expectedFingerprin
    assertCurrent();const staged=sourceRows.filter(r=>r?.ownerUid===ownerUid),existing=targetRows.filter(r=>r?.ownerUid===ownerUid);
    assertRows(staged,ownerUid,manifest.profileIds,name);
    if(staged.length!==manifest.counts?.[name])throw new Error("Staged count mismatch in "+name);
+   if(previous?.status==="active") {if(previous.namespace!=="familyOwnerVault"||!Array.isArray(previous.profileIds)||!previous.profileIds.includes("owner")||!Number.isSafeInteger(previous.counts?.[name])||previous.counts[name]!==existing.length)throw new Error("Existing active namespace marker/count mismatch in "+name);assertRows(existing,ownerUid,previous.profileIds,name);} else if(existing.length) throw new Error("Owner rows exist without an active marker in "+name+"; refusing destructive promotion.");
    if(backupRows.some(r=>r?.ownerUid===ownerUid))throw new Error("Stale rollback rows exist in "+name);
    for(const row of targetRows)if(row?.ownerUid!==ownerUid&&staged.some(next=>next.id===row?.id))throw new Error("Physical ID collision with another owner in "+name);
    for(const row of existing)backup.add({...structuredClone(row),id:ownerUid+"::"+row.id,restoreOriginalId:row.id});
