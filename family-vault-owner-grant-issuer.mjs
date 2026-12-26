@@ -17,8 +17,9 @@ function assertKeyId(value) {
   if(typeof value!=="string"||!/^[A-Za-z0-9_-]{8,128}$/.test(value)) throw new Error("Identificador de dispositivo inválido.");
 }
 function assertAdapter(adapter) {
-  if(!adapter||typeof adapter.getCurrentEpoch!=="function"||
-     typeof adapter.getPublicKey!=="function"||typeof adapter.createGrant!=="function") {
+  if(!adapter||typeof adapter.getActiveRecipientMembership!=="function"||
+     typeof adapter.getCurrentEpoch!=="function"||typeof adapter.getPublicKey!=="function"||
+     typeof adapter.createGrant!=="function") {
     throw new TypeError("Se requiere el adaptador autenticado de concesiones del propietario.");
   }
 }
@@ -45,6 +46,10 @@ export function createFamilyVaultOwnerGrantIssuer({runtime,ownerAdapter,ownerUid
       await assertOwnerIdentity(ownerUid);
       if(runtime.state!=="ready"||runtime.activeProfileId!==profileId||runtime.sessionGeneration!==generation) {
         throw new Error("La sesión cambió durante la validación de identidad propietaria.");
+      }
+      await ownerAdapter.getActiveRecipientMembership({ownerUid,recipientUid,inviteId});
+      if(runtime.state!=="ready"||runtime.activeProfileId!==profileId||runtime.sessionGeneration!==generation) {
+        throw new Error("La sesión cambió al validar la membresía destinataria.");
       }
       const current=await ownerAdapter.getCurrentEpoch({ownerUid,profileId});
       if(runtime.state!=="ready"||runtime.activeProfileId!==profileId||runtime.sessionGeneration!==generation) {
