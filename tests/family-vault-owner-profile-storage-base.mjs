@@ -17,6 +17,7 @@ const adapter={
     for(const e of puts) rows.set(e.dataset+"::"+e.logicalId,structuredClone(e.value));
     calls.push({puts:puts.length,deletes:deletes.length,expects:expects.length});
   },
+  async applyAuthenticatedInboxOperation(args){calls.push({inbox:args});return {status:"applied",atomic:true};},
   async reserveMutationClock(entityId,deviceId,observedClock=null){
     const id="vector:"+entityId,current=rows.get("clocks::"+id);
     const clock={...(current?.clock||{}),...(observedClock||{})};
@@ -48,5 +49,17 @@ assert.equal(await storage.getRecord("r-1"),undefined);
 assert.equal((await storage.allOutbox()).length,3);
 await storage.removeOutbox((await storage.allOutbox())[0].opId);
 assert.equal((await storage.allOutbox()).length,2);
+const incoming={opId:"mutation:12345678-1234-4234-8234-123456789abc",entity:"record",action:"upsert",id:"remote-1",profileId,clock:{device_owner_0001:1},payload:{id:profileId+"::remote-1",logicalId:"remote-1",profileId,familyEncrypted:true}};
+const inboxResult=await base.applyProfileMutationWithInbox({
+  puts:[{kind:"records",item:incoming.payload}],deletes:[],
+  inboxUpdate:{expectedOpId:incoming.opId,expectedProfileId:profileId,expectedPacketFingerprint:"fingerprint"},
+  causalStateUpdate:{id:"record:remote-1",profileId,operation:incoming}
+});
+assert.equal(inboxResult.status,"applied");
+const inboxCall=calls.find(x=>x.inbox)?.inbox;
+assert.equal(inboxCall.opId,incoming.opId);
+assert.equal(inboxCall.puts[0].dataset,"records");
+assert.equal(inboxCall.puts[0].logicalId,"remote-1");
+assert.equal(inboxCall.causalId,"record:remote-1");
 await assert.rejects(()=>base.clearLocalData(),/autorización explícita/);
 console.log("family-vault-owner-profile-storage-base: ok");
