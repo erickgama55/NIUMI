@@ -49,12 +49,18 @@ export const FAMILY_OWNER_RESTORE_STORES=STORES;
 export async function stageFamilyOwnerScopedRestore({adapter,plan,batchSize=100,verifyRows}={}){
  if(!adapter||typeof adapter.begin!=="function"||typeof adapter.readManifest!=="function"||typeof adapter.commitBatch!=="function"||typeof adapter.finalize!=="function")throw new TypeError("Durable owner restore adapter is required.");
  if(!plan||plan.version!==1||plan.status!=="verified-not-activated"||plan.writesNothing!==true||plan.activatesNothing!==true||!Array.isArray(plan.profileIds)||!plan.datasets||!plan.counts||typeof plan.sourceFingerprint!=="string")throw new Error("Encrypted owner restore plan is invalid.");
+ if(typeof adapter.ownerUid!=="string"||!adapter.ownerUid||plan.ownerUid!==adapter.ownerUid)throw new Error("Restore plan owner does not match the destination owner.");
  if(!Number.isInteger(batchSize)||batchSize<1||batchSize>500)throw new RangeError("Restore batch size is invalid.");
  if(typeof verifyRows!=="function")throw new TypeError("Authenticated destination-key verification is required.");
  const names=DATASETS;
  for(const name of names)if(!Array.isArray(plan.datasets[name])||plan.datasets[name].length!==plan.counts[name])throw new Error("Restore plan dataset/count mismatch: "+name);
  await adapter.begin({profileIds:plan.profileIds,sourceFingerprint:plan.sourceFingerprint,counts:plan.counts});
  let manifest=await adapter.readManifest();
+ if(manifest?.status==="verified-not-activated"){
+  if(names.some(name=>manifest.cursors?.[name]!==manifest.counts?.[name]))throw new Error("Verified restore manifest has incomplete cursors.");
+  return manifest;
+ }
+ if(manifest?.status!=="staging")throw new Error("Restore manifest is not in a resumable staging state.");
  for(const name of names){
   const rows=plan.datasets[name];
   if(manifest.cursors[name]>rows.length)throw new Error("Restore cursor exceeds source dataset.");
