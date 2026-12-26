@@ -75,7 +75,7 @@ import { authenticateFamilyAdmin, resetFamilyProfilePin } from "./family-profile
 import { FamilyProfileKeyring, createFamilyAccessWithOwner, addFamilyProfileWithDataKey, ensureFamilyProfileDataKeys, familyProfileDescriptorsFromState } from "./family-profile-keyring.mjs";
 import { createFamilyVaultOwnerGrantIssuer } from "./family-vault-owner-grant-issuer.mjs";
 import { createFamilyVaultRecipientDeviceOnboarding } from "./family-vault-recipient-device-onboarding.mjs";
-import { createFamilyVaultActiveStorageContext, clearFamilyVaultRecipientContextOnAccountChange } from "./family-vault-active-storage-context.mjs";
+import { createFamilyVaultActiveStorageContext, clearFamilyVaultRecipientContextAndRestoreLocalProfile } from "./family-vault-active-storage-context.mjs";
 import { createFirestoreFamilyVaultRecipientAdapter } from "./firestore-family-vault-recipient-adapter.mjs";
 
 // Firebase se carga de forma diferida: si el CDN falla o el dispositivo está
@@ -225,7 +225,7 @@ async function signOutClean(){
   toast("Sesión cerrada. La bóveda permanece cifrada y bloqueada.");
 }
 function purgeTransientProfileState(){
-  clearFamilyVaultRecipientContextOnAccountChange({context:activeRecipientStorageContext,setActiveProfileId:profileId=>{activeProfileId=profileId;},setCloseButtonDisabled:disabled=>{const button=$("#familyRecipientCloseProfile");if(button)button.disabled=disabled;}});
+  clearFamilyVaultRecipientContextAndRestoreLocalProfile({context:activeRecipientStorageContext,setActiveProfileId:profileId=>{activeProfileId=profileId;},setCloseButtonDisabled:disabled=>{const button=$("#familyRecipientCloseProfile");if(button)button.disabled=disabled;}});
   editingId=null;
   if(typeof pendingAppleHealthRecords!=="undefined")pendingAppleHealthRecords=[];
   if(typeof pendingFoodCsvRows!=="undefined")pendingFoodCsvRows=[];
@@ -698,8 +698,8 @@ async function bindFamilyVaultDeviceSharing(){
     finally{button.disabled=false;}
   });
   $("#familyRecipientCloseProfile")?.addEventListener("click",async()=>{
-    const previous=activeRecipientStorageContext.clear();
-    if(previous){activeProfileId=previous.previousProfileId||"owner";status("familyRecipientActiveStatus","Perfil compartido cerrado. El almacenamiento propietario vuelve a estar activo.");$("#familyRecipientCloseProfile").disabled=true;await refreshDashboard();refreshCurrentPage();}
+    const closed=clearFamilyVaultRecipientContextAndRestoreLocalProfile({context:activeRecipientStorageContext,setActiveProfileId:profileId=>{activeProfileId=profileId;},setCloseButtonDisabled:disabled=>{$("#familyRecipientCloseProfile").disabled=disabled;}});
+    if(closed){status("familyRecipientActiveStatus","Perfil compartido cerrado. El almacenamiento propietario vuelve a estar activo.");await refreshDashboard();refreshCurrentPage();}
   });
   $("#familyOwnerIssueGrant")?.addEventListener("click",async()=>{
     const button=$("#familyOwnerIssueGrant");button.disabled=true;
@@ -3643,7 +3643,7 @@ function bindAuth(onInitialReady){
   $("#logoutBtn").onclick=()=>signOutClean().catch(e=>toast("No se pudo cerrar sesión: "+e.message));
   onAuthStateChanged(auth,async user=>{
     try{
-      if(currentUser?.uid!==user?.uid){clearFamilyVaultRecipientContextOnAccountChange({context:activeRecipientStorageContext,setActiveProfileId:profileId=>{activeProfileId=profileId;},setCloseButtonDisabled:disabled=>{const button=$("#familyRecipientCloseProfile");if(button)button.disabled=disabled;}});vaultLifecycle?.accountChanged(currentUser?.uid||null,user?.uid||null);syncAllowed=false;currentMembership=null;if(user){localDataBlocked=true;localDataUnclaimed=false;await refreshDashboard();refreshCurrentPage()}else if(!localDataForeign){localDataBlocked=false;localDataUnclaimed=false}if(cloudUnsub)cloudUnsub();if(prefsUnsub)prefsUnsub();if(membershipUnsub)membershipUnsub();cloudUnsub=null;prefsUnsub=null;membershipUnsub=null;}
+      if(currentUser?.uid!==user?.uid){clearFamilyVaultRecipientContextAndRestoreLocalProfile({context:activeRecipientStorageContext,setActiveProfileId:profileId=>{activeProfileId=profileId;},setCloseButtonDisabled:disabled=>{const button=$("#familyRecipientCloseProfile");if(button)button.disabled=disabled;}});vaultLifecycle?.accountChanged(currentUser?.uid||null,user?.uid||null);syncAllowed=false;currentMembership=null;if(user){localDataBlocked=true;localDataUnclaimed=false;await refreshDashboard();refreshCurrentPage()}else if(!localDataForeign){localDataBlocked=false;localDataUnclaimed=false}if(cloudUnsub)cloudUnsub();if(prefsUnsub)prefsUnsub();if(membershipUnsub)membershipUnsub();cloudUnsub=null;prefsUnsub=null;membershipUnsub=null;}
       currentUser=user;bindConnectivity();
       $("#logoutBtn").classList.toggle("hidden",!user);$("#refreshEmailVerification")?.classList.toggle("hidden",!user||user.emailVerified);$("#signupBtn").classList.toggle("hidden",!!user||!(/^[a-f0-9]{64}$/i.test($("#inviteToken")?.value.trim()||new URL(location.href).searchParams.get("invite")||"")));$("#acceptInviteBtn").disabled=!(/^[a-f0-9]{64}$/i.test($("#inviteToken")?.value.trim()||new URL(location.href).searchParams.get("invite")||""));$("#authSubmit").classList.toggle("hidden",!!user);$("#authPassword").classList.toggle("hidden",!!user);$("#accountTitle").textContent=user?"Cuenta conectada":"Acceso por invitación";
       if(user){$("#accountStatus").textContent=`Sesión iniciada: ${user.email}${user.emailVerified?" · correo verificado":" · correo pendiente de verificación"}`;$("#authEmail").value=user.email||"";$("#authEmail").disabled=true;$("#authPassword").disabled=true;await refreshMembershipAndSync();const token=new URL(location.href).searchParams.get("invite");if(token&&user.emailVerified){$("#inviteToken").value=token;updateInviteControls();$("#accountOverlay").classList.remove("hidden")}}
