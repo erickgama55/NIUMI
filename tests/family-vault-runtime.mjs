@@ -248,6 +248,44 @@ assert.equal((await ownerScopedStorage.allRecords()).length,1);
 assert.equal((await ownerScopedStorage.allOutbox()).length,2,
   "owner-scoped facade must expose its encrypted record and preference outbox entries");
 
+// Owner-scoped restore runtime: inject a failure after the records dataset has
+// committed, then recreate the encrypted plan and resume from durable cursors.
+const ownerRestoreProfileIds=runtime.listProfiles().map(profile=>profile.id).sort();
+const ownerRestoreDatasets={
+  records:[{profileId:"owner",id:"owner-restore-resume-probe",value:{id:"owner-restore-resume-probe",kind:"test",data:{persisted:true}}}],
+  preferences:[{profileId:"owner",id:"profile:owner:owner-restore-resume-probe",value:"dark"}],
+  outbox:[],inbox:[],clocks:[],cursors:[],tombstones:[]
+};
+db.failNextPutStore="familyOwnerRestorePreferences";
+await assert.rejects(()=>runtime.prepareOwnerScopedRestore({
+  authenticatedUid:"firebase-owner-uid-001",masterPin:"135790",
+  profileIds:ownerRestoreProfileIds,datasets:ownerRestoreDatasets,batchSize:1
+}),/Transaction aborted|Injected IndexedDB write failure/,
+  "restore interruption must leave earlier committed datasets resumable");
+const restoreManifestId="familyVaultOwnerRestore:family-owner-restore:v1:firebase-owner-uid-001";
+const interruptedOwnerRestore=(await new Promise((resolve,reject)=>{
+  const tx=db.transaction("vaultMeta","readonly"),request=tx.objectStore("vaultMeta").get(restoreManifestId);
+  request.onsuccess=()=>resolve(request.result?.value);request.onerror=()=>reject(request.error);
+}));
+assert.equal(interruptedOwnerRestore.status,"staging");
+assert.equal(interruptedOwnerRestore.cursors.records,1,
+  "record dataset should be durably committed before the injected preference failure");
+assert.equal(interruptedOwnerRestore.cursors.preferences,0);
+const resumedOwnerRestore=await runtime.resumeOwnerScopedRestore({
+  authenticatedUid:"firebase-owner-uid-001",masterPin:"135790",
+  profileIds:ownerRestoreProfileIds,datasets:structuredClone(ownerRestoreDatasets),batchSize:1
+});
+assert.equal(resumedOwnerRestore.status,"verified-not-activated");
+assert.equal(resumedOwnerRestore.resumed,true,
+  "runtime must report a durable resume after rebuilding randomized ciphertext");
+assert.equal(resumedOwnerRestore.activatesNothing,true);
+assert.equal(resumedOwnerRestore.cursors.records,1);
+assert.equal(resumedOwnerRestore.cursors.preferences,1);
+assert.equal((await runtime.createOwnerScopedEncryptedAdapter({
+  authenticatedUid:"firebase-owner-uid-001"
+})).ownerUid,"firebase-owner-uid-001");
+assert.equal((await runtime.base.getPreference("profile:owner:owner-restore-resume-probe")),undefined,
+  "restore staging must not write plaintext into the active profile namespace");
 // Recipient key lifecycle is exposed by the runtime but remains local-only:
 // no Firebase publication or profile grant is created by these methods.
 const recipientIdentity=await runtime.createRecipientKeyIdentity({
