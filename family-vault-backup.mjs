@@ -390,3 +390,56 @@ export async function prepareFamilyVaultBackupRestore(envelope, passphrase, dest
     mode: "preflight-only"
   });
 }
+
+
+/**
+ * Convert a fully authenticated portable family restore plan into the
+ * seven logical datasets consumed by the owner-scoped re-encryption bridge.
+ * Plaintext exists only in the returned in-memory object; callers must pass
+ * it directly to prepareFamilyOwnerScopedRestore and never persist it.
+ */
+export async function familyVaultRestorePlanToOwnerScopedDatasets(plan,{resolveProfileKey}={}) {
+  if(!plan||plan.format!=="NIUMI-FAMILY-RESTORE-PLAN-V2"||plan.writesNothing!==true||
+     plan.activatesNothing!==true||!Array.isArray(plan.profileIds)||typeof resolveProfileKey!=="function") {
+    throw new TypeError("Se requiere un plan familiar autenticado y un resolvedor de claves.");
+  }
+  const profileIds=new Set(plan.profileIds);
+  const datasets={records:[],preferences:[],outbox:[],inbox:[],clocks:[],cursors:[],tombstones:[]};
+  const keyFor=id=>{if(!profileIds.has(id))throw new Error("El dataset contiene un perfil desconocido.");const key=resolveProfileKey(id);if(!key)throw new Error("La clave del perfil no está desbloqueada.");return key;};
+  for(const row of plan.records){
+    if(!profileIds.has(row?.profileId)||typeof row.logicalId!=="string"||!row.data?.[MARKER])throw new Error("Registro familiar inválido durante la conversión owner-scoped.");
+    const value=await decryptFamilyProfileValue(row.profileId,"records",row.logicalId,row.data[MARKER],keyFor(row.profileId));
+    if(!value||value.id!==row.logicalId||value.profileId!==row.profileId)throw new Error("Identidad de registro inconsistente durante la conversión owner-scoped.");
+    datasets.records.push({profileId:row.profileId,id:row.logicalId,value});
+  }
+  for(const row of plan.preferences){
+    const match=typeof row?.key==="string"&&row.key.match(/^profile:([A-Za-z0-9_-]{1,128}):(.+)$/);
+    if(!match||!profileIds.has(match[1])||!row.value?.packet)throw new Error("Preferencia familiar inválida durante la conversión owner-scoped.");
+    const value=await decryptFamilyProfileValue(match[1],"preferences",row.key,row.value.packet,keyFor(match[1]));
+    datasets.preferences.push({profileId:match[1],id:row.key,value});
+  }
+  for(const row of plan.outbox){
+    if(!profileIds.has(row?.profileId)||typeof row.opId!=="string"||!row.packet)throw new Error("Outbox familiar inválido durante la conversión owner-scoped.");
+    const value=await decryptFamilyProfileValue(row.profileId,"outbox",row.opId,row.packet,keyFor(row.profileId));
+    datasets.outbox.push({profileId:row.profileId,id:row.opId,value});
+  }
+  for(const row of plan.causalState.inbox){
+    if(!profileIds.has(row?.profileId)||typeof row.opId!=="string"||!row.packet)throw new Error("Inbox familiar inválido durante la conversión owner-scoped.");
+    const value=await decryptFamilyProfileValue(row.profileId,"outbox",row.opId,row.packet,keyFor(row.profileId));
+    datasets.inbox.push({profileId:row.profileId,id:row.opId,value:{...row,operation:value}});
+  }
+  for(const row of plan.causalState.clocks){
+    if(!profileIds.has(row?.profileId)||typeof row.id!=="string")throw new Error("Reloj familiar inválido durante la conversión owner-scoped.");
+    const {profileId,...value}=row;
+    datasets.clocks.push({profileId,id:row.id,value});
+  }
+  for(const row of plan.causalState.cursors){
+    if(!profileIds.has(row?.profileId))throw new Error("Cursor familiar inválido durante la conversión owner-scoped.");
+    datasets.cursors.push({profileId:row.profileId,id:"familyVaultInboxCursor:"+row.profileId,value:{profileId:row.profileId,value:row.value??null}});
+  }
+  for(const row of plan.causalState.tombstones){
+    if(!row||typeof row.profileId!=="string"||profileIds.has(row.profileId))throw new Error("Tombstone familiar inválido durante la conversión owner-scoped.");
+    datasets.tombstones.push({profileId:"owner",id:"familyVaultProfileTombstone:"+row.profileId,value:{profileId:row.profileId,removedAt:row.removedAt}});
+  }
+  return Object.freeze(Object.fromEntries(Object.entries(datasets).map(([name,rows])=>[name,Object.freeze(rows)])));
+}
