@@ -168,6 +168,33 @@ export function createFamilyOwnerScopedEncryptedAdapter({ repository, ownerUid, 
     return true;
   }
   /**
+   * Bounded read/merge/CAS loop for causal metadata. The mutator must be
+   * synchronous and side-effect-free; conflicts trigger a fresh authenticated
+   * read so a concurrent frontier is never silently discarded.
+   */
+  async function updateCausalState(dataset, logicalId, mutate, maxAttempts = 8) {
+    if (!["clocks", "cursors", "tombstones"].includes(dataset) || typeof mutate !== "function" ||
+        !Number.isInteger(maxAttempts) || maxAttempts < 1 || maxAttempts > 16) {
+      throw new Error("Actualización causal owner-scoped inválida.");
+    }
+    const profileId = currentProfile();
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      assertSession(profileId);
+      const current = await get(dataset, logicalId);
+      const next = mutate(current === undefined ? undefined : structuredClone(current));
+      if (next === undefined) throw new Error("La actualización causal no puede producir undefined.");
+      try {
+        if (await compareAndSwap(dataset, logicalId, current, next)) {
+          assertSession(profileId);
+          return Object.freeze({value:next,attempts:attempt,updated:true});
+        }
+      } catch (error) {
+        if (!/Conflicto owner-scoped/.test(String(error?.message || error))) throw error;
+      }
+    }
+    throw new Error("Conflicto causal persistente: se agotaron los reintentos compare-and-swap.");
+  }
+  /**
    * Accepts an inbox page and advances its encrypted cursor in one owner-store
    * transaction. Existing terminal rows are retained on redelivery; stale
    * cursors and concurrent page writers fail closed through repository CAS.
@@ -224,7 +251,7 @@ export function createFamilyOwnerScopedEncryptedAdapter({ repository, ownerUid, 
     }
     return Object.freeze({ownerUid,profileIds:raw.profileIds,counts:raw.counts,datasets:Object.freeze(datasets)});
   }
-  return Object.freeze({ownerUid,get,list,put,remove,applyAtomic,compareAndSwap,acceptInboxPage,snapshot});
+  return Object.freeze({ownerUid,get,list,put,remove,applyAtomic,compareAndSwap,updateCausalState,acceptInboxPage,snapshot});
 }
 
 /**
