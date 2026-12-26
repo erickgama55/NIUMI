@@ -649,7 +649,7 @@ async function bindFamilyVaultDeviceSharing(){
     const button=$("#familyRecipientOpenProfile");button.disabled=true;
     try{
       if(!currentUser||!vaultSessionKey)throw new Error("Desbloquea la bóveda local destinataria e inicia sesión.");
-      const onboarding=recipientOnboarding||await readyContext();recipientOnboarding=onboarding;
+      const onboarding=await readyContext();recipientOnboarding=onboarding;
       const ownerUid=$("#familyGrantOwnerUid").value.trim(),profileId=$("#familyGrantProfileId").value.trim();
       if(!acceptedRecipientGrant||acceptedRecipientGrant.ownerUid!==ownerUid||acceptedRecipientGrant.profileId!==profileId)throw new Error("Acepta primero la concesión exacta que deseas abrir.");
       const opened=await onboarding.openSharedProfileStorage({ownerUid,profileId});
