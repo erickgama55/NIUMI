@@ -1753,7 +1753,6 @@ export class FamilyVaultRuntime {
    */
   async getOwnerScopedInboxAdapter({authenticatedUid,assertAuthenticatedContext}={}) {
     const generation=this.sessionGeneration,profileId=this.activeProfileId;
-    const storage=await this.createOwnerScopedEncryptedStorage({authenticatedUid,assertAuthenticatedContext});
     const adapter=await this.createOwnerScopedEncryptedAdapter({authenticatedUid,assertAuthenticatedContext});
     const assertActive=()=>{
       if(this.state!=="ready"||this.sessionGeneration!==generation||this.activeProfileId!==profileId) {
