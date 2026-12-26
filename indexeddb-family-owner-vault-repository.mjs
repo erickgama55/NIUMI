@@ -67,9 +67,11 @@ export function createIndexedDbFamilyOwnerVaultRepository(db,{ownerUid}={}){
     return marker;
   }
   async function getAll(name){
-    const store=storeFor(name),marker=await assertActive();
-    const tx=db.transaction(store,"readonly"),done=transactionDone(tx);
-    const rows=await requestResult(tx.objectStore(store).getAll());await done;
+    const store=storeFor(name),tx=db.transaction(["vaultMeta",store],"readonly"),done=transactionDone(tx);
+    const [markerRow,rows]=await Promise.all([requestResult(tx.objectStore("vaultMeta").get(ownerMetaId)),requestResult(tx.objectStore(store).getAll())]);
+    await done;
+    const marker=markerRow?.value;
+    if(marker?.status!=="active"||marker.ownerUid!==ownerUid||marker.namespace!=="familyOwnerVault"||!Array.isArray(marker.profileIds)||!marker.profileIds.includes("owner")||!marker.counts||DATASETS.some(dataset=>!Number.isSafeInteger(marker.counts[dataset])||marker.counts[dataset]<0))throw new Error("El namespace owner-scoped no está activado y verificado.");
     const owned=(rows||[]).filter(row=>row?.ownerUid===ownerUid);
     if(owned.some(row=>!marker.profileIds.includes(row.profileId)))throw new Error("El namespace contiene una fila de perfil ajeno al manifiesto.");
     if(owned.some(row=>{try{assertRow(row,ownerUid);return false;}catch{return true;}}))throw new Error("El namespace contiene una fila dañada o no cifrada.");
@@ -78,9 +80,11 @@ export function createIndexedDbFamilyOwnerVaultRepository(db,{ownerUid}={}){
   }
   async function get(name,id){
     if(typeof id!=="string"||!id)throw new TypeError("ID físico inválido.");
-    const store=storeFor(name),marker=await assertActive();
-    const tx=db.transaction(store,"readonly"),done=transactionDone(tx);
-    const row=await requestResult(tx.objectStore(store).get(id));await done;
+    const store=storeFor(name),tx=db.transaction(["vaultMeta",store],"readonly"),done=transactionDone(tx);
+    const [markerRow,row]=await Promise.all([requestResult(tx.objectStore("vaultMeta").get(ownerMetaId)),requestResult(tx.objectStore(store).get(id))]);
+    await done;
+    const marker=markerRow?.value;
+    if(marker?.status!=="active"||marker.ownerUid!==ownerUid||marker.namespace!=="familyOwnerVault"||!Array.isArray(marker.profileIds)||!marker.profileIds.includes("owner")||!marker.counts||DATASETS.some(dataset=>!Number.isSafeInteger(marker.counts[dataset])||marker.counts[dataset]<0))throw new Error("El namespace owner-scoped no está activado y verificado.");
     if(!row||row.ownerUid!==ownerUid)return undefined;
     assertRow(row,ownerUid);
     if(!marker.profileIds.includes(row.profileId))throw new Error("La fila pertenece a un perfil fuera del manifiesto activo.");
