@@ -921,6 +921,7 @@ const restorePlan=await prepareFamilyVaultBackupRestore(
 // Rotate the live destination owner's data key after the backup was created.
 // This makes source and destination keys genuinely different and ensures the
 // restore bridge cannot pass by verifying ciphertext with the backup keyring.
+db.stores.get("vaultMeta").set("descriptor",{id:"descriptor",value:family.vault});
 const destinationKeyRotation=await runtime.rotateProfileDataEncryptionKey({
   profileId:"owner",masterPin:"135790"
 });
