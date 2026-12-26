@@ -92,6 +92,8 @@ export function createIndexedDbFamilyOwnerVaultRepository(db,{ownerUid}={}){
       if(typeof entry.id!=="string"||!entry.id)throw new Error("ID de eliminación inválido.");
       return {store,id:entry.id};
     });
+    const putKeys=normalizedPuts.map(({store,row})=>`${store}\u0000${row.id}`);
+    if(new Set(putKeys).size!==putKeys.length)throw new Error("El lote contiene IDs físicos duplicados.");
     const names=[...new Set([...normalizedPuts.map(x=>x.store),...normalizedDeletes.map(x=>x.store),"vaultMeta"])];
     if(!names.length)return;
     const tx=db.transaction(names,"readwrite"),done=transactionDone(tx),meta=tx.objectStore("vaultMeta");
@@ -101,7 +103,9 @@ export function createIndexedDbFamilyOwnerVaultRepository(db,{ownerUid}={}){
          !Array.isArray(marker.profileIds)||!marker.profileIds.includes("owner"))throw new Error("Escritura rechazada: namespace owner-scoped no activo.");
       for(const {store,row} of normalizedPuts){
         if(!marker.profileIds.includes(row.profileId))throw new Error("La fila pertenece a un perfil fuera del manifiesto activo.");
-        tx.objectStore(store).put(structuredClone(row));
+        const target=tx.objectStore(store),existing=await requestResult(target.get(row.id));
+        if(existing&&existing.ownerUid!==ownerUid)throw new Error("Se rechazó sobrescribir una fila física de otro propietario.");
+        target.put(structuredClone(row));
       }
       for(const {store,id} of normalizedDeletes){
         const target=tx.objectStore(store),existing=await requestResult(target.get(id));
