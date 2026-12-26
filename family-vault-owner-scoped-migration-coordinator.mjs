@@ -70,6 +70,9 @@ export function createFamilyVaultOwnerScopedMigrationCoordinator({
            !same(manifest.profileIds,snapshot.profileIds))) {
           throw new Error("El origen cambió o la identidad no coincide; se conserva el staging anterior y no se reanuda.");
         }
+        if(manifest&&!same(manifest.counts,counts)) {
+          throw new Error("Los conteos durables no coinciden con el snapshot transformado; se bloquea la reanudación.");
+        }
         if(!manifest) {
           manifest={version:1,id:manifestId,ownerUid:snapshot.ownerUid,profileIds:[...snapshot.profileIds],
             sourceFingerprint,status:"staging",counts,cursors:Object.fromEntries(DATASETS.map(name=>[name,0])),updatedAt:now()};
