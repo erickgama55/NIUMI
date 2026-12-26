@@ -53,15 +53,17 @@ try{
   for(const n of names)if((await read(target[n])).length!==0)throw new Error("Drift failure partially wrote destination "+n);
   const cleanTx=db.transaction(source.records,"readwrite");cleanTx.objectStore(source.records).delete("late-row");
   await new Promise((resolve,reject)=>{cleanTx.oncomplete=resolve;cleanTx.onerror=()=>reject(cleanTx.error);cleanTx.onabort=()=>reject(cleanTx.error);});
+  // A plan invalidated by drift is never reused, even if the staged rows are restored.
+  const cleanPlan=await prepareFamilyOwnerScopedCutover({db,ownerUid,verifyRows});
   let incompleteRejected=false;
   try{await prepareFamilyOwnerScopedCutover({db,ownerUid,verifyRows:async(_name,rows)=>rows.length===1?0:rows.length});}catch{incompleteRejected=true;}
   if(!incompleteRejected)throw new Error("Incomplete cryptographic dataset was accepted.");
-  const marker=await activateFamilyOwnerScopedCutover({db,plan});
+  const marker=await activateFamilyOwnerScopedCutover({db,plan:cleanPlan});
   if(marker.status!=="active")throw new Error("Activation marker missing.");
   for(const n of names){const rows=await read(target[n]);if(rows.filter(r=>r.ownerUid===ownerUid).length!==1)throw new Error("Dataset was not atomically copied: "+n);}
   if((await read(source.records)).length!==2)throw new Error("Foreign staging row was lost.");
   // Replaying the same prepared plan must be idempotent and preserve row counts.
-  const retried=await activateFamilyOwnerScopedCutover({db,plan});
+  const retried=await activateFamilyOwnerScopedCutover({db,plan:cleanPlan});
   if(retried.status!=="active")throw new Error("Identical cutover retry was not idempotent.");
   for(const n of names){const rows=await read(target[n]);if(rows.filter(r=>r.ownerUid===ownerUid).length!==1)throw new Error("Retry duplicated dataset "+n);}
   const rolled=await rollbackFamilyOwnerScopedCutover({db,ownerUid,expectedFingerprint:fingerprint});
