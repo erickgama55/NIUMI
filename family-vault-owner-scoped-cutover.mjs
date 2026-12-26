@@ -20,6 +20,7 @@ const TARGET=Object.freeze({
   tombstones:"familyOwnerVaultTombstones"
 });
 const PREFIX="familyVaultOwnerMigration:";
+const AUTHENTICATED_PLANS=new WeakSet();
 const stable=value=>{
   if(value===null||typeof value!=="object")return JSON.stringify(value);
   if(Array.isArray(value))return `[${value.map(stable).join(",")}]`;
@@ -105,11 +106,13 @@ export async function prepareFamilyOwnerScopedCutover({db,ownerUid,verifyRows}={
   }
   const current=await readManifest(db,ownerUid);
   if(stable(current)!==stable(manifest))throw new Error("El manifiesto cambió durante la preparación del cutover.");
-  return Object.freeze({
+  const plan=Object.freeze({
     ownerUid,manifest:Object.freeze(structuredClone(manifest)),
     datasets:Object.freeze(Object.fromEntries(DATASETS.map(name=>[name,Object.freeze(datasets[name].map(row=>Object.freeze(structuredClone(row))))]))),
     counts:Object.freeze({...manifest.counts}),prepared:true
   });
+  AUTHENTICATED_PLANS.add(plan);
+  return plan;
 }
 
 /**
@@ -119,7 +122,8 @@ export async function prepareFamilyOwnerScopedCutover({db,ownerUid,verifyRows}={
  */
 export async function activateFamilyOwnerScopedCutover({db,plan}={}){
   assertDb(db);
-  if(!plan?.prepared||typeof plan.ownerUid!=="string"||!plan.manifest)throw new TypeError("Plan de cutover preparado requerido.");
+  if(!plan||!AUTHENTICATED_PLANS.has(plan)||plan.prepared!==true||typeof plan.ownerUid!=="string"||!plan.manifest)
+    throw new TypeError("Se requiere el plan autenticado producido por prepareFamilyOwnerScopedCutover en esta sesión.");
   const {ownerUid,manifest}=plan;
   assertOwner(ownerUid);assertManifest(manifest,ownerUid);
   for(const name of DATASETS){
