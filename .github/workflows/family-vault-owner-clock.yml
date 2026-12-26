@@ -16,6 +16,7 @@ on:
       - "family-vault-owner-scoped-encrypted-adapter.mjs"
       - "indexeddb-family-owner-vault-repository.mjs"
       - "tests/family-vault-runtime.mjs"
+      - "tests/family-vault-backup.mjs"
       - "family-vault-recipient-onboarding.mjs"
       - "family-vault-owner-grant-issuer.mjs"
       - "tests/family-vault-owner-grant-issuer.mjs"
