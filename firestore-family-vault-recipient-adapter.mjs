@@ -85,6 +85,21 @@ export function createFirestoreFamilyVaultRecipientAdapter({ db, authenticatedUi
       return Object.freeze({ recipientUid, keyId, publicKey: data.publicKey, algorithm: data.algorithm, version: 1 });
     },
 
+    async getActiveRecipientMembership({ ownerUid, recipientUid, inviteId } = {}) {
+      assertUid(ownerUid, "UID propietario"); assertUid(recipientUid, "UID destinatario");
+      if (authenticatedUid !== ownerUid) throw new Error("Solo el propietario puede validar la membresía del destinatario.");
+      if (ownerUid === recipientUid || typeof inviteId !== "string" || !inviteId.trim() || inviteId.length > 256) {
+        throw new Error("La invitación o el destinatario no son válidos.");
+      }
+      const memberRef = sdk.doc(db, "groups", "niumioax-main", "members", recipientUid);
+      const member = snapshotData(await sdk.getDoc(memberRef));
+      if (!member || member.uid !== recipientUid || member.status !== "active" ||
+          member.role !== "member" || member.inviteId !== inviteId) {
+        throw new Error("El destinatario no tiene una membresía activa asociada a esa invitación exacta.");
+      }
+      return Object.freeze({ ownerUid, recipientUid, inviteId, status: "active", role: "member" });
+    },
+
     async getCurrentEpoch({ ownerUid, profileId } = {}) {
       assertUid(ownerUid, "UID propietario"); assertProfileId(profileId);
       if (authenticatedUid !== ownerUid) throw new Error("Solo el propietario puede consultar el ancla de época para conceder acceso.");
