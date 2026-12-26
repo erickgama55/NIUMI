@@ -24,6 +24,8 @@ import { createFamilyVaultOwnerBinding, assertFamilyVaultOwnerBinding } from "./
 import { decryptFamilySharedProfileValue } from "./family-vault-shared-profile-namespace.mjs";
 import { createIndexedDbFamilyOwnerVaultRepository } from "./indexeddb-family-owner-vault-repository.mjs";
 import { createFamilyOwnerScopedEncryptedAdapter } from "./family-vault-owner-scoped-encrypted-adapter.mjs";
+import { prepareFamilyOwnerScopedRestore } from "./family-vault-owner-scoped-encrypted-adapter.mjs";
+import { createIndexedDbFamilyOwnerRestoreStagingAdapter, stageFamilyOwnerScopedRestore } from "./indexeddb-family-owner-restore-staging.mjs";
 import { createOwnerScopedProfileStorageBase } from "./family-vault-owner-profile-storage-base.mjs";
 import { createFamilyVaultOwnerScopedMigration } from "./family-vault-owner-scoped-migration.mjs";
 import { prepareFamilyOwnerScopedCutover, activateFamilyOwnerScopedCutover, rollbackFamilyOwnerScopedCutover } from "./family-vault-owner-scoped-cutover.mjs";
@@ -1720,6 +1722,60 @@ export class FamilyVaultRuntime {
       })});
     assertCurrent();return plan;
   }
+  /**
+   * Re-encrypts a portable seven-dataset owner snapshot with destination profile
+   * keys and durably stages it. The source fingerprint is computed before
+   * randomized encryption, so a fresh process can regenerate the plan and
+   * resume from IndexedDB cursors without rewriting committed prefixes.
+   * This method never activates or changes routing.
+   */
+  async prepareOwnerScopedRestore({authenticatedUid,masterPin,assertAuthenticatedContext,
+    profileIds,datasets,batchSize=100,sourceFingerprint}={}) {
+    if(this.state!=="ready"||this.activeProfileId!=="owner"||!this.keyring||!this.base) {
+      throw new Error("La restauración owner-scoped requiere el perfil propietario desbloqueado.");
+    }
+    const generation=this.sessionGeneration;
+    const assertCurrent=()=>{
+      if(this.state!=="ready"||this.activeProfileId!=="owner"||this.sessionGeneration!==generation) {
+        throw new Error("La sesión cambió durante la restauración owner-scoped.");
+      }
+      if(typeof assertAuthenticatedContext==="function")assertAuthenticatedContext();
+    };
+    assertCurrent();await this.assertOwnerIdentity(authenticatedUid);assertCurrent();
+    const state=await this.base.getPreference("_familyAccessState");assertCurrent();
+    const authorization=await authenticateFamilyAdmin(state,masterPin);assertCurrent();
+    await this.base.setPreference("_familyAccessState",authorization.state);assertCurrent();
+    if(!authorization.authenticated)throw new Error("PIN maestro incorrecto; restauración rechazada.");
+    await this.keyring.unlockAllForAdministrator();assertCurrent();
+    try {
+      const plan=await prepareFamilyOwnerScopedRestore({
+        ownerUid:authenticatedUid,profileIds,datasets,sourceFingerprint,
+        resolveProfileKey:id=>this.keyring.getKey(id)
+      });
+      assertCurrent();
+      const adapter=createIndexedDbFamilyOwnerRestoreStagingAdapter(this.db,{ownerUid:authenticatedUid});
+      const result=await stageFamilyOwnerScopedRestore({
+        adapter,plan,batchSize,
+        verifyRows:(dataset,rows,ownerUid)=>this.verifyOwnerScopedMigrationRows({
+          authenticatedUid:ownerUid,masterPin,assertAuthenticatedContext,dataset,rows
+        })
+      });
+      assertCurrent();
+      return Object.freeze({status:result.status,sourceFingerprint:result.sourceFingerprint,
+        profileIds:result.profileIds,counts:result.counts,cursors:result.cursors,
+        resumed:result.createdAt!==result.updatedAt||Object.values(result.cursors).some(value=>value>0),
+        activatesNothing:true});
+    } finally {
+      if(this.state==="ready"&&this.activeProfileId==="owner"&&this.sessionGeneration===generation) {
+        await this.keyring.unlockProfile("owner");
+      }
+    }
+  }
+  /** Rebuilds the randomized encrypted plan and resumes the durable staging cursor. */
+  async resumeOwnerScopedRestore(options={}) {
+    return this.prepareOwnerScopedRestore(options);
+  }
+
   /** Explicit owner-scoped activation; never called by startup or normal routing. */
   async activateOwnerScopedCutover({authenticatedUid,masterPin,assertAuthenticatedContext}={}) {
     if(this.state!=="ready"||this.activeProfileId!=="owner")throw new Error("La activación requiere el perfil propietario desbloqueado.");
