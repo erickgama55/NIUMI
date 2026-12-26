@@ -166,7 +166,12 @@ export async function activateFamilyOwnerScopedCutover({db,plan}={}){
     meta.put({id:key,value:{...current,cutoverStatus:"active",activatedAt}});
     await done;
     return Object.freeze(marker);
-  }catch(error){try{tx.abort();}catch{}await done.catch(()=>{});throw error;}
+  }catch(error){
+    AUTHENTICATED_PLANS.delete(plan);
+    try{tx.abort();}catch{}
+    await done.catch(()=>{});
+    throw error;
+  }
 }
 
 /** Rollback is a marker-only atomic switch; data and legacy stores are retained. */
