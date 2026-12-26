@@ -70,6 +70,16 @@ const same=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 
 {
   const snapshot=makeSnapshot(),staging=memoryStaging();
+  const coordinator=createFamilyVaultOwnerScopedMigrationCoordinator({
+    source:{readSnapshot:async()=>structuredClone(snapshot)},staging,transformSnapshot,verifyRow,batchSize:2
+  });
+  const verified=await coordinator.stageAndVerify();
+  await staging.writeManifest({...verified,status:"staging",counts:{...verified.counts,records:verified.counts.records+1}});
+  await assert.rejects(()=>coordinator.stageAndVerify(),/conteos durables no coinciden/,
+    "A durable manifest with count drift must not resume or finalize against a different transformed snapshot.");
+}
+{
+  const snapshot=makeSnapshot(),staging=memoryStaging();
   let reads=0;
   const coordinator=createFamilyVaultOwnerScopedMigrationCoordinator({
     source:{readSnapshot:async()=>{reads++;const value=structuredClone(snapshot);if(reads===2)value.source.records[0].payloadChanged=true;return value;}},
