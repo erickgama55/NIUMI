@@ -76,6 +76,7 @@ class FakeDB {
         get:key=>request(()=>map.get(key)),
         getAll:()=>request(()=>[...map.values()]),
         put:value=>write(()=>map.set(value.id??value.key,value)),
+        add:value=>write(()=>{const key=value.id??value.key;if(map.has(key))throw new Error("ConstraintError: duplicate object store key");map.set(key,value);}),
         delete:key=>write(()=>map.delete(key)),
         clear:()=>write(()=>map.clear())
       };
