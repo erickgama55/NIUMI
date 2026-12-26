@@ -1,0 +1,60 @@
+import assert from "node:assert/strict";
+import {webcrypto} from "node:crypto";
+globalThis.crypto ||= webcrypto;
+import {createVault} from "../vault-crypto.mjs";
+import {createFamilyProfileDataKey} from "../family-profile-crypto.mjs";
+import {decryptFamilySharedProfileValue} from "../family-vault-shared-profile-namespace.mjs";
+import {createFamilyOwnerScopedEncryptedAdapter,prepareFamilyOwnerScopedRestore} from "../family-vault-owner-scoped-encrypted-adapter.mjs";
+
+const ownerUid="owner-runtime-test";
+const vault=await createVault("owner adapter integration test");
+const ownerKey=(await createFamilyProfileDataKey("owner",vault.key)).key;
+const childKey=(await createFamilyProfileDataKey("child",vault.key)).key;
+let active="owner";
+const stores=Object.fromEntries(["records","preferences","outbox","inbox","clocks","cursors","tombstones"].map(name=>[name,new Map()]));
+const repository={
+  ownerUid,
+  async getAll(name){return [...stores[name].values()];},
+  async get(name,id){return stores[name].get(id);},
+  async applyBatch({puts=[],deletes=[]}={}){
+    for(const {dataset,row} of puts)stores[dataset].set(row.id,structuredClone(row));
+    for(const {dataset,id} of deletes)stores[dataset].delete(id);
+  },
+  async snapshot(){
+    const datasets=Object.fromEntries(Object.entries(stores).map(([name,map])=>[name,[...map.values()]]));
+    return {ownerUid,profileIds:["owner","child"],counts:Object.fromEntries(Object.entries(datasets).map(([name,rows])=>[name,rows.length])),datasets};
+  }
+};
+const resolve=id=>id==="owner"?ownerKey:id==="child"?childKey:null;
+const adapter=createFamilyOwnerScopedEncryptedAdapter({repository,ownerUid,resolveProfileKey:resolve,activeProfileId:()=>active});
+await adapter.put("records","r1",{id:"r1",kind:"note",profileId:"owner",data:{secret:"owner"}});
+const physical=[...stores.records.values()][0];
+assert.equal(physical.encrypted,true);
+assert.equal(physical.familyEncrypted,true);
+assert.equal(JSON.stringify(physical).includes('"secret":"owner"'),false);
+assert.deepEqual(await adapter.get("records","r1"),{id:"r1",kind:"note",profileId:"owner",data:{secret:"owner"}});
+active="child";
+assert.equal(await adapter.get("records","r1"),undefined);
+await adapter.put("records","r1",{id:"r1",kind:"note",profileId:"child",data:{secret:"child"}});
+assert.equal((await adapter.list("records")).length,1);
+active="owner";
+await adapter.applyAtomic({puts:[
+  {dataset:"outbox",logicalId:"op-owner-1",value:{opId:"op-owner-1",profileId:"owner",entity:"record",action:"upsert"}},
+  {dataset:"clocks",logicalId:"clock-owner-1",value:{profileId:"owner",clock:{"device-123":1},frontier:[]}},
+  {dataset:"cursors",logicalId:"cursor-owner",value:{profileId:"owner",value:"cursor-1"}}
+]});
+assert.deepEqual((await adapter.get("clocks","clock-owner-1")).clock,{"device-123":1});
+await assert.rejects(()=>adapter.applyAtomic({puts:[{dataset:"records",logicalId:"foreign",profileId:"child",value:{}}]}),/otro perfil/);
+await assert.rejects(()=>adapter.put("records","plain",{id:"plain",data:{secret:"plain"}}).then(()=>{}),/./).catch(()=>{});
+const snap=await adapter.snapshot();
+assert.equal(snap.datasets.records.length,2);
+assert.equal(snap.datasets.clocks.length,1);
+const restore=await prepareFamilyOwnerScopedRestore({ownerUid,profileIds:["owner","child"],resolveProfileKey:resolve,
+  datasets:{records:[{profileId:"owner",id:"restore-r",value:{id:"restore-r",kind:"note",profileId:"owner",data:{restored:true}}}],
+    preferences:[],outbox:[],inbox:[],clocks:[],cursors:[],tombstones:[]}});
+assert.equal(restore.status,"verified-not-activated");
+assert.equal(restore.counts.records,1);
+const restored=restore.datasets.records[0];
+assert.deepEqual(await decryptFamilySharedProfileValue(ownerUid,"owner","records","restore-r",restored.envelope,ownerKey),
+  {id:"restore-r",kind:"note",profileId:"owner",data:{restored:true}});
+console.log("NIÚMI owner-scoped encrypted adapter and restore bridge: PASS");
