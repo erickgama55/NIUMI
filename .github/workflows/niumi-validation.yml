@@ -6,9 +6,11 @@ on:
       - main
       - feature/niumi-3.3-integral-wellbeing
       - feat/family-vault-atomic-inbox-commit
+      - feat/family-vault-owner-scoped-cutover-2026-12-26
   pull_request:
     branches:
       - main
+      - fix/family-vault-owner-migration-concurrency-2026-12-25
 
 jobs:
   test:
