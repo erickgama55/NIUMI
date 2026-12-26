@@ -42,18 +42,19 @@ const pageRow={opId:"outbox:"+ "a".repeat(64),profileId:"owner",kind:"family-out
 assert.deepEqual(await adapter.acceptInboxPage([pageRow],"page-1",null),{accepted:1,retained:0,cursor:"page-1",atomic:true});
 assert.deepEqual(await adapter.acceptInboxPage([pageRow],"page-2","page-1"),{accepted:0,retained:1,cursor:"page-2",atomic:true});
 await assert.rejects(()=>adapter.acceptInboxPage([],"page-3","page-1"),/Cursor de inbox obsoleto/);
+const authenticatedOperation={opId:pageRow.opId,id:"inbox-applied",entity:"record",action:"upsert",clock:{"device-123":1}};
+const inboxPuts=[{dataset:"records",logicalId:"inbox-applied",value:{id:"inbox-applied",profileId:"owner",data:{fromInbox:true}}}];
 const inboxDecision=await adapter.applyAuthenticatedInboxOperation({
-  opId:pageRow.opId,packetFingerprint:JSON.stringify(pageRow.packet),status:"applied",
-  puts:[{dataset:"records",logicalId:"inbox-applied",value:{id:"inbox-applied",profileId:"owner",data:{fromInbox:true}}}],
-  causalId:"inbox-clock",expectedCausal:undefined,
-  nextCausal:{profileId:"owner",clock:{"device-123":1},frontier:[{opId:pageRow.opId}]}
+  opId:pageRow.opId,packetFingerprint:JSON.stringify(pageRow.packet),operation:authenticatedOperation,
+  puts:inboxPuts,causalId:"record:inbox-applied"
 });
+assert.equal(inboxDecision.status,"applied");
 assert.equal(inboxDecision.atomic,true);
 assert.deepEqual(await adapter.get("records","inbox-applied"),{id:"inbox-applied",profileId:"owner",data:{fromInbox:true}});
 assert.equal((await adapter.get("inbox",pageRow.opId)).status,"applied");
 assert.deepEqual(await adapter.applyAuthenticatedInboxOperation({
-  opId:pageRow.opId,packetFingerprint:JSON.stringify(pageRow.packet),status:"ignored",
-  causalId:"inbox-clock",expectedCausal:undefined,nextCausal:{profileId:"owner",clock:{"device-123":2}}
+  opId:pageRow.opId,packetFingerprint:JSON.stringify(pageRow.packet),operation:authenticatedOperation,
+  puts:inboxPuts,causalId:"record:inbox-applied"
 }),{status:"applied",idempotent:true});
 
 const causalUpdate=await adapter.updateCausalState("clocks","clock-cas",value=>({...value,clock:{"device-123":value.clock["device-123"]+1}}));
