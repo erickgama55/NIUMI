@@ -66,6 +66,11 @@ export function createFamilyOwnerScopedEncryptedAdapter({ repository, ownerUid, 
   const currentProfile = () => {
     const profileId = activeProfileId(); assertProfile(profileId); return profileId;
   };
+  // A profile switch while WebCrypto is awaiting must never redirect a
+  // prepared write into the newly active profile's session.
+  const assertSession = profileId => {
+    if (currentProfile() !== profileId) throw new Error("La sesión cambió durante la operación owner-scoped; no se escribió nada.");
+  };
   async function list(dataset) {
     assertDataset(dataset);
     const profileId = currentProfile();
@@ -89,7 +94,9 @@ export function createFamilyOwnerScopedEncryptedAdapter({ repository, ownerUid, 
       throw new Error("El contenido pertenece a otro perfil; escritura rechazada.");
     }
     const row = await encodeRow(ownerUid,profileId,dataset,logicalId,value,key);
+    assertSession(profileId);
     await repository.applyBatch({puts:[{dataset,row}]});
+    assertSession(profileId);
     return logicalId;
   }
   async function remove(dataset, logicalId) {
@@ -98,7 +105,9 @@ export function createFamilyOwnerScopedEncryptedAdapter({ repository, ownerUid, 
     const existing = await repository.get(dataset,id);
     if (!existing) return false;
     if (existing.ownerUid !== ownerUid || existing.profileId !== profileId) throw new Error("Eliminación fuera del perfil activo rechazada.");
+    assertSession(profileId);
     await repository.applyBatch({deletes:[{dataset,id}]});
+    assertSession(profileId);
     return true;
   }
   /**
@@ -127,7 +136,9 @@ export function createFamilyOwnerScopedEncryptedAdapter({ repository, ownerUid, 
       seen.add(entry.dataset + "\\0" + id);
       removed.push({dataset:entry.dataset,id});
     }
+    assertSession(profileId);
     await repository.applyBatch({puts:normalized,deletes:removed});
+    assertSession(profileId);
     return Object.freeze({profileId,puts:normalized.length,deletes:removed.length,atomic:true});
   }
   async function snapshot() {
