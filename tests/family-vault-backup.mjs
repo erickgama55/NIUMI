@@ -149,6 +149,8 @@ assert.deepEqual(Object.fromEntries(Object.entries(ownerScopedDatasets).map(([na
 assert.equal(ownerScopedDatasets.records.find(row=>row.profileId==="owner").value.data.food,"private-owner-secret");
 assert.equal(ownerScopedDatasets.records.find(row=>row.profileId===patyId).value.data.food,"private-paty-secret");
 assert.equal(ownerScopedDatasets.inbox[0].value.operation.id,"r3");
+assert.equal(ownerScopedDatasets.outbox[0].id,ownerScopedDatasets.outbox[0].value.opId,
+  "owner-scoped outbox identity must use the decrypted logical operation ID, not the legacy physical hash");
 assert.equal(ownerScopedDatasets.clocks[0].value.clock["device-peer-0001"],2);
 assert.equal(ownerScopedDatasets.cursors[0].value.profileId,"owner");
 assert.equal(ownerScopedDatasets.tombstones[0].profileId,"owner");
