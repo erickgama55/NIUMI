@@ -8,6 +8,9 @@ on:
       - ".github/workflows/family-vault-owner-clock.yml"
       - "family-vault-runtime.mjs"
       - "app.js"
+      - "firebase-runtime-config.mjs"
+      - "tests/firebase-runtime-config.mjs"
+      - "sw.js"
       - "indexeddb-family-owner-restore-staging.mjs"
       - "indexeddb-family-owner-restore-cutover.mjs"
       - "tests/indexeddb-family-owner-restore-cutover.mjs"
@@ -48,6 +51,9 @@ on:
     paths:
       - ".github/workflows/family-vault-owner-clock.yml"
       - "app.js"
+      - "firebase-runtime-config.mjs"
+      - "tests/firebase-runtime-config.mjs"
+      - "sw.js"
       - "family-vault-owner-scoped-encrypted-adapter.mjs"
       - "family-vault-owner-scoped-causal-staging.mjs"
       - "family-vault-owner-scoped-runtime-source.mjs"
@@ -118,6 +124,8 @@ jobs:
           node --check indexeddb-family-owner-vault-repository.mjs
           node --check family-vault-runtime.mjs
           node --check app.js
+          node --check firebase-runtime-config.mjs
+          node --check tests/firebase-runtime-config.mjs
           node --check indexeddb-family-owner-restore-staging.mjs
           node --check indexeddb-family-owner-restore-cutover.mjs
           node --check tests/indexeddb-family-owner-restore-cutover.mjs
@@ -138,6 +146,7 @@ jobs:
           node --check tests/family-vault-active-storage-context.mjs
           node --check app.js
           node --check tests/family-vault-recipient-shared-profile-storage.mjs
+          node tests/firebase-runtime-config.mjs
       - name: Install browser test dependency
         run: |
           npm install --no-save --package-lock=false playwright@^1.58.0 firebase@^12 @firebase/rules-unit-testing@^5 firebase-tools@^14 ip-address@10.7.6 fake-indexeddb@^6
