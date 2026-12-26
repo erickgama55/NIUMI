@@ -570,6 +570,7 @@ export class FamilyVaultRuntime {
     this.base=null;
     this.keyring=null;
     this.storage=null;
+    this.ownerScopedStorage=null;
     this.activeProfileId=null;
     this.familyVaultKey=null;
     this.state="locked";
@@ -712,6 +713,7 @@ export class FamilyVaultRuntime {
     this.repository=prepared.repository; this.base=prepared.base; this.keyring=prepared.keyring;
     this.familyVaultKey=prepared.keyring.familyVaultKey; this.activeProfileId=profileId;
     this.profiles=[{id:"owner",name:"Perfil principal"},...prepared.familyAccessState.profiles.map(profile=>({id:profile.id,name:profile.name}))];
+    this.ownerScopedStorage=null;
     this.storage=new ProfileEncryptedStorage({base:this.base,activeProfileId:()=>this.activeProfileId,
       keyResolver:id=>this.keyring.getKey(id),canReadInternalPreference:()=>this.activeProfileId==="owner",
       deviceId:this.deviceId,clockResolver:(profileId,entityId,deviceId,observedClock)=>this.reserveMutationClock(profileId,entityId,deviceId,observedClock)});
@@ -1327,7 +1329,7 @@ export class FamilyVaultRuntime {
     // lock is reserved for in-flight PIN-authenticated transitions.
     this.keyring?.dispose(); this.repository?.dispose();
     this.authenticatedInboxOps.clear();
-    this.repository=null; this.base=null; this.keyring=null; this.storage=null;
+    this.repository=null; this.base=null; this.keyring=null; this.storage=null; this.ownerScopedStorage=null;
     this.familyVaultKey=null; this.activeProfileId=null; this.profiles=[]; this.state="locked";
   }
   listProfiles() {
@@ -1882,6 +1884,32 @@ export class FamilyVaultRuntime {
     });
   }
   /**
+   * Explicitly opts the current unlocked profile into the verified owner
+   * namespace. Startup and ordinary unlock never call this automatically.
+   */
+  async enableOwnerScopedRouting({authenticatedUid,assertAuthenticatedContext}={}) {
+    if(this.state!=="ready"||!this.activeProfileId)throw new Error("Desbloquea primero Family Vault.");
+    const generation=this.sessionGeneration,profileId=this.activeProfileId;
+    const storage=await this.createOwnerScopedEncryptedStorage({authenticatedUid,assertAuthenticatedContext});
+    if(this.state!=="ready"||this.sessionGeneration!==generation||this.activeProfileId!==profileId) {
+      throw new Error("La sesión cambió antes de activar el enrutamiento owner-scoped.");
+    }
+    // Read all three domain datasets to force marker/count validation and
+    // authenticated profile-envelope verification before routing any writes.
+    await storage.allRecords();await storage.allPreferences();await storage.allOutbox();
+    if(this.state!=="ready"||this.sessionGeneration!==generation||this.activeProfileId!==profileId) {
+      throw new Error("La sesión cambió durante la validación del enrutamiento owner-scoped.");
+    }
+    if(typeof assertAuthenticatedContext==="function")assertAuthenticatedContext();
+    this.ownerScopedStorage=storage;
+    return Object.freeze({enabled:true,profileId,namespace:"familyOwnerVault"});
+  }
+  disableOwnerScopedRouting() {
+    this.ownerScopedStorage=null;
+    return Object.freeze({enabled:false,profileId:this.activeProfileId});
+  }
+
+  /**
    * Authenticates opaque inbox rows with the active profile's independent key.
    * Returns plaintext only in memory; it does not apply or acknowledge rows.
    */
@@ -1902,6 +1930,6 @@ export class FamilyVaultRuntime {
   }
   getStorage() {
     if(this.state!=="ready"||!this.storage) throw new Error("La bóveda familiar está bloqueada.");
-    return this.storage;
+    return this.ownerScopedStorage||this.storage;
   }
 }
