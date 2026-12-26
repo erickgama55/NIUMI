@@ -35,6 +35,8 @@ on:
       - "tests/family-vault-recipient-device-context.mjs"
       - "family-vault-shared-profile-grant-store.mjs"
       - "tests/family-vault-shared-profile-grant-store.mjs"
+      - "family-vault-recipient-shared-profile-storage.mjs"
+      - "tests/family-vault-recipient-shared-profile-storage.mjs"
   pull_request:
     branches:
       - feat/family-vault-owner-runtime-restore-2026-12-26
@@ -120,6 +122,8 @@ jobs:
           node --check tests/family-vault-recipient-device-context.mjs
           node --check family-vault-shared-profile-grant-store.mjs
           node --check tests/family-vault-shared-profile-grant-store.mjs
+          node --check family-vault-recipient-shared-profile-storage.mjs
+          node --check tests/family-vault-recipient-shared-profile-storage.mjs
       - name: Install browser test dependency
         run: |
           npm install --no-save --package-lock=false playwright@^1.58.0 firebase@^12 @firebase/rules-unit-testing@^5 firebase-tools@^14 ip-address@10.7.6 fake-indexeddb@^6
@@ -142,5 +146,6 @@ jobs:
           node tests/family-vault-owner-grant-issuer.mjs
           node tests/family-vault-recipient-device-onboarding.mjs
           node tests/family-vault-shared-profile-grant-store.mjs
+          node tests/family-vault-recipient-shared-profile-storage.mjs
           node tests/firestore-family-vault-recipient-adapter.mjs
           npx firebase emulators:exec --only firestore --project demo-niumi-family-vault "node tests/firebase-emulator-family-vault-transport.mjs && node tests/family-vault-two-device-firestore-emulator.mjs"

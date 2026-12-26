@@ -2,8 +2,9 @@
  * Recipient-side onboarding facade for a fresh NIÚMI device.
  *
  * Composes local non-exportable ECDH identity, authenticated public-key
- * registration, exact invitation grant acceptance, and durable local wrapped
- * descriptor storage. It does not activate shared-data routing or sync.
+ * registration, exact invitation grant acceptance, durable local wrapped
+ * descriptor storage, and recipient-local encrypted shared-profile access.
+ * It does not activate synchronization.
  */
 import { FamilyVaultRecipientDeviceContext } from "./family-vault-recipient-device-context.mjs";
 import {
@@ -11,6 +12,7 @@ import {
   acceptFamilyVaultRecipientGrant
 } from "./family-vault-recipient-onboarding.mjs";
 import { createIndexedDbFamilySharedProfileGrantStore } from "./family-vault-shared-profile-grant-store.mjs";
+import { createFamilyVaultRecipientSharedProfileStorage } from "./family-vault-recipient-shared-profile-storage.mjs";
 
 function assertAdapter(adapter) {
   if (!adapter || typeof adapter.registerPublicKey !== "function" ||
@@ -50,16 +52,28 @@ export function createFamilyVaultRecipientDeviceOnboarding({
       if (context.state !== "ready") throw new Error("Desbloquea la bóveda local destinataria.");
       return grantStore.unlock({ ownerUid, profileId });
     },
+    async openSharedProfileStorage({ ownerUid, profileId } = {}) {
+      if (context.state !== "ready") throw new Error("Desbloquea la bóveda local destinataria.");
+      const unlocked = await grantStore.unlock({ ownerUid, profileId });
+      if (context.state !== "ready") throw new Error("La sesión destinataria se bloqueó durante la apertura del perfil.");
+      const generation = context.sessionGeneration;
+      const storage = createFamilyVaultRecipientSharedProfileStorage({
+        db, recipientUid, ownerUid, profileId, profileKey: unlocked.key,
+        isSessionReady: () => context.state === "ready" && context.sessionGeneration === generation
+      });
+      return Object.freeze({ ownerUid, recipientUid, profileId, epoch: unlocked.epoch,
+        keyVersion: unlocked.keyVersion, storage });
+    },
     lock() { context.lock(); }
   });
 }
 
 export const FAMILY_VAULT_RECIPIENT_DEVICE_ONBOARDING = Object.freeze({
-  version: 1,
+  version: 2,
   composesLocalDeviceIdentity: true,
   bindsExactInviteAndRecipient: true,
   persistsWrappedDescriptorOnly: true,
-  sharedDataRoutingEnabled: false,
+  recipientSharedProfileStorageAvailable: true,
   automaticSyncEnabled: false,
   productionSyncEnabled: false
 });
