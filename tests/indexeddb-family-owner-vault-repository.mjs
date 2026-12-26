@@ -52,6 +52,19 @@ try{
     let plaintextRejected=false;
     try{await repo.put("records",{id:"plain",ownerUid,profileId:"owner",encrypted:false,familyEncrypted:false});}catch{plaintextRejected=true;}
     if(!plaintextRejected)throw new Error("Plaintext row was accepted.");
+    const collisionTx=db.transaction(stores.records,"readwrite");
+    collisionTx.objectStore(stores.records).put({id:"shared-physical-id",ownerUid:"other-owner",profileId:"owner",encrypted:true,familyEncrypted:true,envelope:{version:1,ciphertext:"foreign"}});
+    await new Promise((resolve,reject)=>{collisionTx.oncomplete=resolve;collisionTx.onerror=()=>reject(collisionTx.error);collisionTx.onabort=()=>reject(collisionTx.error);});
+    let collisionRejected=false;
+    try{await repo.put("records",row("records","shared-physical-id"));}catch{collisionRejected=true;}
+    if(!collisionRejected)throw new Error("Cross-owner physical id collision was overwritten.");
+    const checkTx=db.transaction(stores.records,"readonly");
+    const preserved=await new Promise((resolve,reject)=>{const request=checkTx.objectStore(stores.records).get("shared-physical-id");request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});
+    await new Promise((resolve,reject)=>{checkTx.oncomplete=resolve;checkTx.onerror=()=>reject(checkTx.error);});
+    if(preserved?.ownerUid!=="other-owner"||preserved?.envelope?.ciphertext!=="foreign")throw new Error("Foreign row changed after collision rejection.");
+    let duplicateRejected=false;
+    try{await repo.applyBatch({puts:[{dataset:"records",row:row("records","duplicate")},{dataset:"records",row:row("records","duplicate")}]});}catch{duplicateRejected=true;}
+    if(!duplicateRejected)throw new Error("Duplicate physical IDs in a batch were accepted.");
     await repo.delete("records","r1");
     if((await repo.snapshot()).counts.records!==0)throw new Error("Atomic delete count did not update.");
     const other=createIndexedDbFamilyOwnerVaultRepository(db,{ownerUid:"other-owner"});
