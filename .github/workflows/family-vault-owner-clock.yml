@@ -61,6 +61,10 @@ jobs:
           node --check family-vault-owner-scoped-cutover.mjs
           node --check indexeddb-family-owner-vault-repository.mjs
           node --check family-vault-runtime.mjs
+      - name: Install browser test dependency
+        run: |
+          npm install --no-save --package-lock=false playwright@^1.58.0
+          npx playwright install --with-deps chromium
       - name: Run owner-scoped adapter and migration regressions
         run: |
           node tests/family-vault-owner-scoped-encrypted-adapter.mjs
