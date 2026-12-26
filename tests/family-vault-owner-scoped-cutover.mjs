@@ -40,6 +40,7 @@ try{
   let cryptoMismatchRejected=false;
   try{await prepareFamilyOwnerScopedCutover({db,ownerUid,verifyRows:async()=>0});}catch{cryptoMismatchRejected=true;}
   if(!cryptoMismatchRejected)throw new Error("Cryptographic readback mismatch was accepted.");
+  const read=async(store)=>{const t=db.transaction(store,"readonly");const rows=await new Promise((resolve,reject)=>{const q=t.objectStore(store).getAll();q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);});await new Promise((resolve,reject)=>{t.oncomplete=resolve;t.onerror=()=>reject(t.error);});return rows;};
   const plan=await prepareFamilyOwnerScopedCutover({db,ownerUid,verifyRows});
   // A staged mutation after preparation must abort activation without partial destination writes.
   const driftTx=db.transaction(source.records,"readwrite");driftTx.objectStore(source.records).put({id:"late-row",ownerUid,profileId:"owner",logicalId:"late",encrypted:true,familyEncrypted:true,envelope:{version:1,ciphertext:"late"}});
@@ -54,7 +55,6 @@ try{
   if(!incompleteRejected)throw new Error("Incomplete cryptographic dataset was accepted.");
   const marker=await activateFamilyOwnerScopedCutover({db,plan});
   if(marker.status!=="active")throw new Error("Activation marker missing.");
-  const read=async(store)=>{const t=db.transaction(store,"readonly");const rows=await new Promise((resolve,reject)=>{const q=t.objectStore(store).getAll();q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);});await new Promise((resolve,reject)=>{t.oncomplete=resolve;t.onerror=()=>reject(t.error);});return rows;};
   for(const n of names){const rows=await read(target[n]);if(rows.filter(r=>r.ownerUid===ownerUid).length!==1)throw new Error("Dataset was not atomically copied: "+n);}
   if((await read(source.records)).length!==2)throw new Error("Foreign staging row was lost.");
   // Replaying the same prepared plan must be idempotent and preserve row counts.
