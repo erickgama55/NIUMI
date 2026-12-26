@@ -1,6 +1,15 @@
 name: Family Vault owner-scoped clock validation
 
 on:
+  push:
+    branches:
+      - fix/family-vault-owner-clock-reservation-2026-12-26
+    paths:
+      - ".github/workflows/family-vault-owner-clock.yml"
+      - "family-vault-runtime.mjs"
+      - "family-vault-owner-scoped-encrypted-adapter.mjs"
+      - "indexeddb-family-owner-vault-repository.mjs"
+      - "tests/family-vault-runtime.mjs"
   pull_request:
     branches:
       - feat/family-vault-owner-runtime-restore-2026-12-26
