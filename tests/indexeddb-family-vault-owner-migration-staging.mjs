@@ -40,11 +40,19 @@ try{
     let prematureVerified=false;
     try{await adapter.writeManifest({...manifest,status:"verified"});}catch{prematureVerified=true;}
     if(!prematureVerified)throw new Error("Incomplete manifest was marked verified.");
+    let bypassedAtomicCommit=false;
+    try{await adapter.writeManifest({...manifest,cursors:{...manifest.cursors,records:1}});}catch{bypassedAtomicCommit=true;}
+    if(!bypassedAtomicCommit)throw new Error("Manifest write advanced a cursor without atomically committing its rows.");
     let invalidCursor=false;
     try{await adapter.writeManifest({...manifest,cursors:{...manifest.cursors,records:2}});}catch{invalidCursor=true;}
     if(!invalidCursor)throw new Error("Out-of-range durable cursor was accepted.");
     const row={id:"owner-uid::owner::record::abc",ownerUid:"owner-uid",profileId:"owner",
       encrypted:true,familyEncrypted:true,envelope:{version:1,ciphertext:"opaque"}};
+    let writeWithoutLeaseRejected=false;
+    try{await adapter.putBatch("records",[row]);}catch{writeWithoutLeaseRejected=true;}
+    if(!writeWithoutLeaseRejected)throw new Error("Legacy staging writer accepted a batch without an owner lease.");
+    const legacyLeaseToken="legacy-test-owner-lease";
+    await adapter.acquireLease("owner-uid",legacyLeaseToken,Date.now(),60000);
     await adapter.putBatch("records",[row]);
     await adapter.putBatch("records",[row]);
     const rows=await adapter.readRows("records","owner-uid");
@@ -82,6 +90,40 @@ try{
         throw new Error("Coordinator durable readback mismatch: "+name);
       }
     }
+    await adapter.releaseLease("owner-uid",legacyLeaseToken);
+    const leaseNow=Date.now(),leaseToken="lease-owner-1";
+    await adapter.acquireLease("owner-uid",leaseToken,leaseNow,60000);
+    await adapter.acquireLease("owner-uid",leaseToken,leaseNow+30000,60000);
+    let competingLeaseRejected=false;
+    try{await adapter.acquireLease("owner-uid","lease-owner-2",leaseNow+60001,60000);}catch{competingLeaseRejected=true;}
+    if(!competingLeaseRejected)throw new Error("A second active owner lease was accepted.");
+    const staleManifest={...manifest,cursors:{...manifest.cursors,records:1}};
+    let staleCursorRejected=false;
+    try{await adapter.commitBatchAndManifest("records",[],{manifest:staleManifest,expectedCursor:1,leaseToken,nowMs:leaseNow+2,leaseTtlMs:60000});}catch{staleCursorRejected=true;}
+    if(!staleCursorRejected)throw new Error("A stale cursor commit was accepted.");
+    const crossDatasetManifest={...manifest,cursors:{...manifest.cursors,preferences:1}};
+    let crossDatasetAdvanceRejected=false;
+    try{await adapter.commitBatchAndManifest("records",[],{manifest:crossDatasetManifest,expectedCursor:0,leaseToken,nowMs:leaseNow+2,leaseTtlMs:60000});}catch{crossDatasetAdvanceRejected=true;}
+    if(!crossDatasetAdvanceRejected)throw new Error("A batch advanced a different dataset cursor.");
+    const unchanged=await adapter.readManifest(manifest.id);
+    if(unchanged.cursors.records!==0)throw new Error("Rejected stale cursor advanced durable manifest.");
+    await adapter.releaseLease("owner-uid",leaseToken);
+    let staleLeaseRejected=false;
+    try{await adapter.finalizeVerifiedManifest({...manifest,status:"verified"},{leaseToken,nowMs:leaseNow+3});}catch{staleLeaseRejected=true;}
+    if(!staleLeaseRejected)throw new Error("Finalization without a live lease was accepted.");
+    const leaseTestManifest={version:1,id:"family-owner-migration:v1:lease-test-owner",ownerUid:"lease-test-owner",
+      profileIds:["owner"],sourceFingerprint:"b".repeat(64),status:"staging",
+      counts:{records:0,preferences:0,outbox:0,inbox:0,clocks:0,cursors:0,tombstones:0},
+      cursors:{records:0,preferences:0,outbox:0,inbox:0,clocks:0,cursors:0,tombstones:0}};
+    await adapter.writeManifest(leaseTestManifest);
+    await adapter.acquireLease("lease-test-owner","lease-test-token",200000,60000);
+    await adapter.releaseLease("lease-test-owner","lease-test-token");
+    let releasedLeaseFinalizeRejected=false;
+    try{await adapter.finalizeVerifiedManifest({...leaseTestManifest,status:"verified"},{leaseToken:"lease-test-token",nowMs:200001});}catch{releasedLeaseFinalizeRejected=true;}
+    if(!releasedLeaseFinalizeRejected)throw new Error("A released lease finalized a verified manifest.");
+    await adapter.acquireLease("lease-test-owner","lease-expired-token",300000,1000);
+    await adapter.acquireLease("lease-test-owner","lease-replacement-token",301001,60000);
+    await adapter.releaseLease("lease-test-owner","lease-replacement-token");
     const restored=await adapter.readManifest(manifest.id);
     if(restored.sourceFingerprint!==manifest.sourceFingerprint)throw new Error("Durable manifest readback failed.");
     const secondManifest={...manifest,id:"family-owner-migration:v1:other-uid",ownerUid:"other-uid",
@@ -89,7 +131,11 @@ try{
     await adapter.writeManifest(secondManifest);
     const secondRow={id:"other-uid::owner::record::abc",ownerUid:"other-uid",profileId:"owner",
       encrypted:true,familyEncrypted:true,envelope:{version:1,ciphertext:"other-owner-opaque"}};
+    const secondOwnerLease="legacy-test-other-owner-lease";
+    await adapter.acquireLease("other-uid",secondOwnerLease,Date.now(),60000);
     await adapter.putBatch("records",[secondRow]);
+    await adapter.releaseLease("other-uid",secondOwnerLease);
+    await adapter.releaseLease("owner-uid",legacyLeaseToken);
     const firstOwnerRows=await adapter.readRows("records","owner-uid");
     const secondOwnerRows=await adapter.readRows("records","other-uid");
     if(firstOwnerRows.length!==1||firstOwnerRows[0].ownerUid!=="owner-uid"||

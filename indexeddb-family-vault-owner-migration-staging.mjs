@@ -98,15 +98,14 @@ export function createIndexedDbFamilyVaultOwnerMigrationStagingAdapter(db){
             tx.abort();
             throw new Error("El manifiesto no puede cambiar de propietario, origen, perfiles o conteos.");
           }
-          if(previous.status==="verified"&&manifest.status!=="verified") {
+          if(previous.status!=="staging"||manifest.status!=="staging") {
             tx.abort();
-            throw new Error("El manifiesto verificado no puede retroceder a staging.");
+            throw new Error("writeManifest solo puede conservar el manifiesto inicial en estado staging; la verificación requiere finalizeVerifiedManifest.");
           }
-          for(const name of Object.keys(manifest.cursors)) {
-            if(!Number.isSafeInteger(manifest.cursors[name])||
-               manifest.cursors[name]<(previous.cursors?.[name]??0)) {
+          for(const name of DATASETS) {
+            if(manifest.cursors[name]!==previous.cursors?.[name]) {
               tx.abort();
-              throw new Error("El cursor durable no puede retroceder ni ser inválido.");
+              throw new Error("writeManifest no puede avanzar cursores; los lotes deben confirmarse atómicamente con commitBatchAndManifest.");
             }
           }
         }
@@ -117,6 +116,52 @@ export function createIndexedDbFamilyVaultOwnerMigrationStagingAdapter(db){
         await done.catch(()=>{});
         throw error;
       }
+    },
+    async acquireLease(ownerUid,token,nowMs,ttlMs){
+      if(typeof ownerUid!=="string"||!ownerUid||typeof token!=="string"||!token||!Number.isSafeInteger(nowMs)||!Number.isSafeInteger(ttlMs)||ttlMs<1000||ttlMs>300000)throw new Error("Solicitud de lease de migración inválida.");
+      const id=META_PREFIX+"lease:"+ownerUid,tx=db.transaction("vaultMeta","readwrite"),done=transactionDone(tx),store=tx.objectStore("vaultMeta");
+      try{const current=await requestResult(store.get(id)),lease=current?.value;if(lease&&lease.expiresAt>nowMs&&lease.token!==token)throw new Error("Ya existe otro coordinador activo para este propietario.");store.put({id,value:{ownerUid,token,expiresAt:nowMs+ttlMs}});await done;}
+      catch(error){try{tx.abort();}catch{}await done.catch(()=>{});throw error;}
+    },
+    async releaseLease(ownerUid,token){
+      const id=META_PREFIX+"lease:"+ownerUid,tx=db.transaction("vaultMeta","readwrite"),done=transactionDone(tx),store=tx.objectStore("vaultMeta");
+      try{const current=await requestResult(store.get(id));if(current?.value?.ownerUid===ownerUid&&current.value.token===token)store.delete(id);await done;}
+      catch(error){try{tx.abort();}catch{}await done.catch(()=>{});throw error;}
+    },
+    async commitBatchAndManifest(name,rows,options){
+      const {manifest,expectedCursor,leaseToken,nowMs,leaseTtlMs}=options||{};
+      if(!Array.isArray(rows)||rows.length>500||!Number.isSafeInteger(expectedCursor)||expectedCursor<0||typeof leaseToken!=="string"||!Number.isSafeInteger(nowMs)||!Number.isSafeInteger(leaseTtlMs)||leaseTtlMs<1000||leaseTtlMs>300000)throw new Error("Commit atómico de migración inválido.");
+      const physical=assertStore(name,db),ownerUid=manifest?.ownerUid;if(typeof ownerUid!=="string"||!ownerUid)throw new Error("Falta propietario del commit.");
+      const seen=new Set();for(const row of rows){assertOpaqueOwnerRow(row);if(row.ownerUid!==ownerUid||seen.has(row.id))throw new Error("Lote inválido o mezclado.");seen.add(row.id);}
+      const leaseId=META_PREFIX+"lease:"+ownerUid,key=manifestKey(manifest.id),tx=db.transaction(["vaultMeta",physical],"readwrite"),done=transactionDone(tx),meta=tx.objectStore("vaultMeta"),store=tx.objectStore(physical);
+      try{const leaseRow=await requestResult(meta.get(leaseId));const manifestRow=await requestResult(meta.get(key));const lease=leaseRow?.value,current=manifestRow?.value;
+        if(!lease||lease.ownerUid!==ownerUid||lease.token!==leaseToken||lease.expiresAt<=nowMs)throw new Error("Lease ausente, vencido o ajeno; commit rechazado.");
+        if(!current||current.status!=="staging"||current.ownerUid!==ownerUid||current.sourceFingerprint!==manifest.sourceFingerprint||stable(current.profileIds)!==stable(manifest.profileIds)||stable(current.counts)!==stable(manifest.counts)||current.cursors?.[name]!==expectedCursor||manifest.cursors?.[name]!==expectedCursor+rows.length)throw new Error("Cursor/manifiesto obsoleto; lote no aplicado.");
+        if(DATASETS.some(dataset=>{
+          const next=manifest.cursors?.[dataset],previous=current.cursors?.[dataset],count=current.counts?.[dataset];
+          return !Number.isSafeInteger(next)||next<0||next>count||
+            (dataset===name?next!==expectedCursor+rows.length:next!==previous);
+        })||Object.keys(manifest.cursors||{}).some(dataset=>!DATASETS.includes(dataset))) {
+          throw new Error("El commit solo puede avanzar el cursor del conjunto de datos activo.");
+        }
+        if(rows.some(row=>!current.profileIds.includes(row.profileId)))throw new Error("Perfil ajeno al manifiesto.");
+        const existingRows=await requestResult(store.getAll()),byId=new Map(existingRows.map(row=>[row.id,row]));
+        for(const row of rows){const previous=byId.get(row.id);if(previous!==undefined&&stable(previous)!==stable(row))throw new Error("Colisión de clave física.");}
+        for(const row of rows)if(!byId.has(row.id))store.add(structuredClone(row));
+        meta.put({id:key,value:structuredClone(manifest)});meta.put({id:leaseId,value:{...lease,expiresAt:nowMs+leaseTtlMs}});await done;
+      }catch(error){try{tx.abort();}catch{}await done.catch(()=>{});throw error;}
+    },
+    async finalizeVerifiedManifest(manifest,{leaseToken,nowMs}){
+      if(!manifest||manifest.status!=="verified"||typeof leaseToken!=="string"||!Number.isSafeInteger(nowMs))throw new Error("Finalización verificada inválida.");
+      const ownerUid=manifest.ownerUid,key=manifestKey(manifest.id),leaseId=META_PREFIX+"lease:"+ownerUid;
+      if(manifest.id!=="family-owner-migration:v1:"+ownerUid||DATASETS.some(name=>manifest.cursors?.[name]!==manifest.counts?.[name]))throw new Error("No se puede finalizar un manifiesto incompleto.");
+      const tx=db.transaction("vaultMeta","readwrite"),done=transactionDone(tx),meta=tx.objectStore("vaultMeta");
+      try{
+        const lease=(await requestResult(meta.get(leaseId)))?.value,current=(await requestResult(meta.get(key)))?.value;
+        if(!lease||lease.ownerUid!==ownerUid||lease.token!==leaseToken||lease.expiresAt<=nowMs)throw new Error("Lease vencido o ajeno; finalización rechazada.");
+        if(!current||current.status!=="staging"||current.ownerUid!==ownerUid||current.sourceFingerprint!==manifest.sourceFingerprint||stable(current.profileIds)!==stable(manifest.profileIds)||stable(current.counts)!==stable(manifest.counts)||DATASETS.some(name=>current.cursors?.[name]!==manifest.cursors?.[name]))throw new Error("Manifiesto obsoleto; finalización rechazada.");
+        meta.put({id:key,value:structuredClone(manifest)});await done;
+      }catch(error){try{tx.abort();}catch{}await done.catch(()=>{});throw error;}
     },
     async readRows(name,ownerUid){
       if(typeof ownerUid!=="string"||!ownerUid)throw new Error("La lectura de staging requiere UID propietario explícito.");
@@ -142,6 +187,11 @@ export function createIndexedDbFamilyVaultOwnerMigrationStagingAdapter(db){
         const manifestId="family-owner-migration:v1:"+ownerUid;
         const manifestRow=await requestResult(meta.get(manifestKey(manifestId)));
         const manifest=manifestRow?.value;
+        const leaseRow=await requestResult(meta.get(META_PREFIX+"lease:"+ownerUid));
+        const lease=leaseRow?.value;
+        if(!lease||lease.ownerUid!==ownerUid||lease.expiresAt<=Date.now()) {
+          throw new Error("putBatch requiere un lease vigente del propietario.");
+        }
         if(!manifest||manifest.status!=="staging"||manifest.ownerUid!==ownerUid||
            !Array.isArray(manifest.profileIds)) {
           throw new Error("No existe manifiesto staging autorizado para el propietario.");
