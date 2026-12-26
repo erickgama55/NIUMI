@@ -44,8 +44,9 @@ function rowId(ownerUid, profileId, dataset, logicalId) {
 async function encodeRow(ownerUid, profileId, dataset, logicalId, value, key) {
   const id = await rowId(ownerUid, profileId, dataset, logicalId);
   const envelope = await encryptFamilySharedProfileValue(ownerUid, profileId, dataset, logicalId, value, key);
-  return { id, ownerUid, profileId, logicalId, dataset, kind: `family-owner-${dataset}-v1`,
-    encrypted: true, familyEncrypted: true, envelope };
+  return { id, ownerUid, profileId, logicalId, dataset,
+    ...(dataset === "preferences" ? { key: logicalId } : {}),
+    kind: `family-owner-${dataset}-v1`, encrypted: true, familyEncrypted: true, envelope };
 }
 async function decodeRow(ownerUid, row, resolveProfileKey) {
   if (!row || row.ownerUid !== ownerUid || !PROFILE.test(row.profileId) ||
