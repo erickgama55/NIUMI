@@ -1507,7 +1507,7 @@ export class FamilyVaultRuntime {
    * Authenticates a complete staged dataset while profile keys are temporarily
    * unlocked. Plaintext never leaves this method; callers receive only a count.
    */
-  async verifyOwnerScopedMigrationRows({authenticatedUid,masterPin,assertAuthenticatedContext,dataset,rows}={}) {
+  async verifyOwnerScopedMigrationRows({authenticatedUid,masterPin,assertAuthenticatedContext,dataset,rows,resolveProfileKey}={}) {
     const allowed=new Set(["records","preferences","outbox","inbox","clocks","cursors","tombstones"]);
     if(!allowed.has(dataset)||!Array.isArray(rows)) throw new Error("Conjunto de readback owner-scoped inválido.");
     if(this.state!=="ready"||this.activeProfileId!=="owner"||!this.keyring) throw new Error("La verificación requiere la sesión propietaria desbloqueada.");
@@ -1536,7 +1536,7 @@ export class FamilyVaultRuntime {
            row.encrypted!==true||row.familyEncrypted!==true||!row.envelope) throw new Error("Fila staging inválida o de otro propietario.");
         seen.add(row.id);
         const keyProfile=dataset==="tombstones"?"owner":row.profileId;
-        const key=this.keyring.getKey(keyProfile);
+        const key=resolveProfileKey?resolveProfileKey(keyProfile):this.keyring.getKey(keyProfile);
         if(!key) throw new Error("No se pudo desbloquear la clave del perfil para verificar staging.");
         const value=await decryptFamilySharedProfileValue(authenticatedUid,keyProfile,dataset,logicalId,row.envelope,key);
         assertCurrent();
@@ -1759,7 +1759,7 @@ export class FamilyVaultRuntime {
       const result=await stageFamilyOwnerScopedRestore({
         adapter,plan,batchSize,
         verifyRows:(dataset,rows,ownerUid)=>this.verifyOwnerScopedMigrationRows({
-          authenticatedUid:ownerUid,masterPin,assertAuthenticatedContext,dataset,rows
+          authenticatedUid:ownerUid,masterPin,assertAuthenticatedContext,dataset,rows,resolveProfileKey
         })
       });
       assertCurrent();
