@@ -141,14 +141,28 @@ export function createIndexedDbFamilyOwnerVaultRepository(db,{ownerUid}={}){
     async delete(name,id){return applyBatch({deletes:[{dataset:name,id}]});},
     async applyBatch(batch){return applyBatch(batch);},
     async snapshot(){
-      const marker=await assertActive();
-      const names=DATASETS.map(name=>STORES[name]);
+      // Read the activation marker and all seven datasets in one readonly
+      // transaction. A marker read in a prior transaction could otherwise be
+      // paired with rows from a later activation or mutation.
+      const names=["vaultMeta",...DATASETS.map(name=>STORES[name])];
       const tx=db.transaction(names,"readonly"),done=transactionDone(tx);
-      const values=await Promise.all(names.map(name=>requestResult(tx.objectStore(name).getAll())));
+      const [markerRow,...values]=await Promise.all([
+        requestResult(tx.objectStore("vaultMeta").get(ownerMetaId)),
+        ...DATASETS.map(name=>requestResult(tx.objectStore(STORES[name]).getAll()))
+      ]);
       await done;
+      const marker=markerRow?.value;
+      if(marker?.status!=="active"||marker.ownerUid!==ownerUid||marker.namespace!=="familyOwnerVault"||
+         !Array.isArray(marker.profileIds)||!marker.profileIds.includes("owner")||!marker.counts||
+         DATASETS.some(name=>!Number.isSafeInteger(marker.counts[name])||marker.counts[name]<0)){
+        throw new Error("El namespace owner-scoped no está activado y verificado.");
+      }
       const datasets=Object.fromEntries(DATASETS.map((name,index)=>{
         const rows=values[index].filter(row=>row?.ownerUid===ownerUid);
         if(rows.some(row=>!marker.profileIds.includes(row.profileId)))throw new Error("Fila de perfil desconocido en snapshot owner-scoped.");
+        if(rows.some(row=>{try{assertRow(row,ownerUid);return false;}catch{return true;}})){
+          throw new Error("El snapshot contiene una fila dañada o no cifrada.");
+        }
         return [name,rows];
       }));
       const counts=Object.fromEntries(DATASETS.map(name=>[name,datasets[name].length]));
