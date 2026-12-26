@@ -1813,7 +1813,7 @@ export class FamilyVaultRuntime {
    * Converts an already authenticated portable family backup into owner-scoped
    * encrypted staging. No active namespace or routing is changed here.
    */
-  async prepareOwnerScopedRestoreFromBackupPlan({authenticatedUid,masterPin,assertAuthenticatedContext,
+  async prepareOwnerScopedRestoreFromBackupPlan({authenticatedUid,masterPin,backupMasterPin=masterPin,assertAuthenticatedContext,
     familyPlan,batchSize=100}={}) {
     if(!familyPlan||familyPlan.format!=="NIUMI-FAMILY-RESTORE-PLAN-V2"||
        familyPlan.writesNothing!==true||familyPlan.activatesNothing!==true) {
@@ -1842,7 +1842,7 @@ export class FamilyVaultRuntime {
       descriptors:familyProfileDescriptorsFromState(familyPlan.familyAccessState)
     });
     try {
-      const restoreAdmin=await authenticateFamilyAdmin(familyPlan.familyAccessState,masterPin);
+      const restoreAdmin=await authenticateFamilyAdmin(familyPlan.familyAccessState,backupMasterPin);
       assertCurrent();
       if(!restoreAdmin.authenticated)throw new Error("PIN maestro del respaldo incorrecto; restauración owner-scoped rechazada.");
       await restoreKeyring.unlockAllForAdministrator();assertCurrent();
