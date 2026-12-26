@@ -3021,21 +3021,38 @@ async function applyEncryptedVaultRestore(){
   if(status)status.textContent=familyRestore?"Guardando restauración familiar en staging cifrado…":"Restaurando en almacenes temporales y verificando…";
   try{
     if(familyRestore){
-      const {repository,causalRepository,metaAdapter}=createIndexedDbFamilyVaultRestoreRepository(db,vaultSessionKey);
-      const staged=await persistFamilyVaultRestorePlan({
-        plan:familyPlan,repository,causalRepository,metaAdapter,
-        onProgress:({completed,total,store})=>{if(status)status.textContent=`Preparando ${store}: ${completed} de ${total} elementos…`;}
-      });
-      if(staged.status!=="verified-not-activated")throw new Error("La restauración no alcanzó el estado verificado.");
+      activeRecipientStorageContext.assertOwner("restaurar la bóveda familiar");
+      const runtime=vaultRuntime,user=currentUser,uid=user?.uid,generation=runtime.sessionGeneration;
+      const assertContext=()=>{
+        if(!user||currentUser!==user||auth?.currentUser?.uid!==uid||vaultRuntime!==runtime||
+           runtime.state!=="ready"||runtime.activeProfileId!=="owner"||runtime.sessionGeneration!==generation||
+           activeProfileId!=="owner")throw new Error("La sesión, el propietario o el perfil cambiaron durante la restauración.");
+      };
+      if(!uid)throw new Error("La restauración owner-scoped requiere una cuenta propietaria autenticada.");
       const authorizationPin=await askSecret("Confirma el PIN maestro de la bóveda actual para autorizar el reemplazo.",{numeric:true});
-      if(authorizationPin===null){if(status)status.textContent="Staging verificado y conservado; activación pendiente.";return;}
+      if(authorizationPin===null){if(status)status.textContent="Restauración cancelada; no se modificó el namespace activo.";return;}
       const masterPin=await askSecret("Introduce el PIN maestro guardado dentro del respaldo familiar que vas a restaurar.",{numeric:true});
-      if(masterPin===null){if(status)status.textContent="Staging verificado y conservado; activación pendiente.";return;}
-      const activated=await vaultRuntime.activateRestore({familyVaultKey:vaultSessionKey,authorizationPin,masterPin,profileId:"owner",pin:masterPin,authenticatedUid:currentUser?.uid});
-      activeProfileId=activated.profileId;
-      familyProfiles=vaultRuntime.listProfiles().map(profile=>({id:profile.id,name:profile.name}));
-      if(status)status.textContent=`Restauración familiar activa: ${activated.counts.records} registros, ${activated.counts.preferences} preferencias, ${familyProfiles.length} perfiles. El staging se conservó.`;
-      toast("Respaldo familiar restaurado y verificado. Todos los perfiles conservan su cifrado independiente.");
+      if(masterPin===null){if(status)status.textContent="Restauración cancelada; no se modificó el namespace activo.";return;}
+      assertContext();
+      if(status)status.textContent="Re-cifrando y verificando los siete conjuntos owner-scoped...";
+      const staged=await runtime.prepareOwnerScopedRestoreFromBackupPlan({
+        authenticatedUid:uid,masterPin:authorizationPin,backupMasterPin:masterPin,
+        assertAuthenticatedContext:assertContext,familyPlan,batchSize:40
+      });
+      assertContext();
+      if(staged.status!=="verified-not-activated")throw new Error("El staging owner-scoped no alcanzó verificación criptográfica completa.");
+      if(status)status.textContent="Staging owner-scoped verificado. Releyendo criptográficamente antes de la promoción atómica...";
+      const activated=await runtime.activateOwnerScopedRestore({
+        authenticatedUid:uid,masterPin:authorizationPin,assertAuthenticatedContext:assertContext
+      });
+      assertContext();
+      const routed=await runtime.enableOwnerScopedRouting({authenticatedUid:uid,assertAuthenticatedContext:assertContext});
+      assertContext();
+      if(!routed.enabled)throw new Error("La restauración se promovió, pero el enrutamiento owner-scoped no quedó habilitado.");
+      activeProfileId=runtime.activeProfileId;
+      familyProfiles=runtime.listProfiles().map(profile=>({id:profile.id,name:profile.name}));
+      if(status)status.textContent=`Restauración owner-scoped activa: ${activated.counts.records} registros, ${activated.counts.preferences} preferencias y ${familyProfiles.length} perfiles. Rollback durable conservado.`;
+      toast("Respaldo familiar restaurado en el namespace owner-scoped. El almacenamiento anterior queda preservado para rollback.");
     }else{
       const result=await restoreVaultFromPlan({plan,key:vaultSessionKey,adapter:createIndexedDbVaultRestoreAdapter(db)});
       if(status)status.textContent=`Restauración completada: ${result.counts.records} registros y ${result.counts.preferences} preferencias. La cola de sincronización quedó vacía.`;
