@@ -30,6 +30,7 @@ on:
       - feat/family-vault-owner-runtime-restore-2026-12-26
     paths:
       - ".github/workflows/family-vault-owner-clock.yml"
+      - "app.js"
       - "family-vault-owner-scoped-encrypted-adapter.mjs"
       - "family-vault-owner-scoped-causal-staging.mjs"
       - "family-vault-owner-scoped-runtime-source.mjs"
