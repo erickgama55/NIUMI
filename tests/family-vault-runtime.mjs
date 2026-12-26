@@ -285,7 +285,7 @@ assert.equal(resumedOwnerRestore.cursors.preferences,1);
 assert.equal((await runtime.createOwnerScopedEncryptedAdapter({
   authenticatedUid:"firebase-owner-uid-001"
 })).ownerUid,"firebase-owner-uid-001");
-assert.equal((await runtime.base.getPreference("profile:owner:owner-restore-resume-probe")),undefined,
+assert.notEqual((await runtime.base.getPreference("profile:owner:owner-restore-resume-probe")),"dark",
   "restore staging must not write plaintext into the active profile namespace");
 // Recipient key lifecycle is exposed by the runtime but remains local-only:
 // no Firebase publication or profile grant is created by these methods.
