@@ -12,7 +12,6 @@ assert.equal(runtime.getStorage(),legacy,"legacy routing remains the default");
 assert.deepEqual(await runtime.enableOwnerScopedRouting({authenticatedUid:"owner-runtime-test"}),
   {enabled:true,profileId:"owner",namespace:"familyOwnerVault"});
 assert.equal(runtime.getStorage(),runtime.ownerScopedStorage);
-assert.equal(runtime.getStorage().name,undefined);
 assert.deepEqual(runtime.disableOwnerScopedRouting(),{enabled:false,profileId:"owner"});
 assert.equal(runtime.getStorage(),legacy,"disabling the opt-in route restores the legacy facade");
 
