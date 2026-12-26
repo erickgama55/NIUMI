@@ -25,6 +25,8 @@ import { decryptFamilySharedProfileValue } from "./family-vault-shared-profile-n
 import { createIndexedDbFamilyOwnerVaultRepository } from "./indexeddb-family-owner-vault-repository.mjs";
 import { createFamilyOwnerScopedEncryptedAdapter } from "./family-vault-owner-scoped-encrypted-adapter.mjs";
 import { createOwnerScopedProfileStorageBase } from "./family-vault-owner-profile-storage-base.mjs";
+import { createFamilyVaultOwnerScopedMigration } from "./family-vault-owner-scoped-migration.mjs";
+import { prepareFamilyOwnerScopedCutover, activateFamilyOwnerScopedCutover, rollbackFamilyOwnerScopedCutover } from "./family-vault-owner-scoped-cutover.mjs";
 
 const META_CUTOVER = "familyVaultCutover";
 const META_ACTIVE = "familyVaultActive";
@@ -1684,6 +1686,63 @@ export class FamilyVaultRuntime {
     const clock=await reserveFamilyVaultVectorClock(this.db,{profileId,entityId,deviceId,observedClock});
     if(this.state!=="ready"||this.activeProfileId!==profileId) throw new Error("El perfil activo cambió durante la reserva del reloj.");
     return clock;
+  }
+
+  /**
+   * Creates the restartable seven-dataset migration coordinator. Running the
+   * returned coordinator stages and cryptographically verifies data only;
+   * it does not activate the owner namespace or change app routing.
+   */
+  async createOwnerScopedMigrationCoordinator({authenticatedUid,masterPin,assertAuthenticatedContext,batchSize=50}={}) {
+    if(this.state!=="ready"||this.activeProfileId!=="owner")throw new Error("La migración requiere el perfil propietario desbloqueado.");
+    const generation=this.sessionGeneration;
+    const assertCurrent=()=>{
+      if(this.state!=="ready"||this.activeProfileId!=="owner"||this.sessionGeneration!==generation)throw new Error("La sesión cambió durante la preparación de migración.");
+      if(typeof assertAuthenticatedContext==="function")assertAuthenticatedContext();
+    };
+    assertCurrent();await this.assertOwnerIdentity(authenticatedUid);assertCurrent();
+    return createFamilyVaultOwnerScopedMigration({db:this.db,runtime:this,authenticatedUid,masterPin,assertAuthenticatedContext,batchSize});
+  }
+  /** Builds an in-memory authenticated cutover plan without writing destination stores. */
+  async prepareOwnerScopedCutover({authenticatedUid,masterPin,assertAuthenticatedContext}={}) {
+    if(this.state!=="ready"||this.activeProfileId!=="owner")throw new Error("La preparación del cutover requiere el perfil propietario desbloqueado.");
+    const generation=this.sessionGeneration;
+    const assertCurrent=()=>{
+      if(this.state!=="ready"||this.activeProfileId!=="owner"||this.sessionGeneration!==generation)throw new Error("La sesión cambió durante la preparación del cutover.");
+      if(typeof assertAuthenticatedContext==="function")assertAuthenticatedContext();
+    };
+    assertCurrent();await this.assertOwnerIdentity(authenticatedUid);assertCurrent();
+    const plan=await prepareFamilyOwnerScopedCutover({db:this.db,ownerUid:authenticatedUid,
+      verifyRows:(dataset,rows,ownerUid)=>this.verifyOwnerScopedMigrationRows({
+        authenticatedUid:ownerUid,masterPin,assertAuthenticatedContext,dataset,rows
+      })});
+    assertCurrent();return plan;
+  }
+  /** Explicit owner-scoped activation; never called by startup or normal routing. */
+  async activateOwnerScopedCutover({authenticatedUid,masterPin,assertAuthenticatedContext}={}) {
+    if(this.state!=="ready"||this.activeProfileId!=="owner")throw new Error("La activación requiere el perfil propietario desbloqueado.");
+    const generation=this.sessionGeneration;
+    const assertCurrent=()=>{
+      if(this.state!=="ready"||this.activeProfileId!=="owner"||this.sessionGeneration!==generation)throw new Error("La sesión cambió durante la activación owner-scoped.");
+      if(typeof assertAuthenticatedContext==="function")assertAuthenticatedContext();
+    };
+    assertCurrent();await this.assertOwnerIdentity(authenticatedUid);assertCurrent();
+    const plan=await this.prepareOwnerScopedCutover({authenticatedUid,masterPin,assertAuthenticatedContext});
+    assertCurrent();
+    const marker=await activateFamilyOwnerScopedCutover({db:this.db,plan});
+    assertCurrent();return marker;
+  }
+  /** Marker-only rollback; encrypted owner-scoped rows are retained. */
+  async rollbackOwnerScopedCutover({authenticatedUid,expectedFingerprint,assertAuthenticatedContext}={}) {
+    if(this.state!=="ready"||this.activeProfileId!=="owner")throw new Error("El rollback requiere el perfil propietario desbloqueado.");
+    const generation=this.sessionGeneration;
+    if(typeof assertAuthenticatedContext==="function")assertAuthenticatedContext();
+    await this.assertOwnerIdentity(authenticatedUid);
+    if(this.state!=="ready"||this.activeProfileId!=="owner"||this.sessionGeneration!==generation)throw new Error("La sesión cambió antes del rollback owner-scoped.");
+    const result=await rollbackFamilyOwnerScopedCutover({db:this.db,ownerUid:authenticatedUid,expectedFingerprint});
+    if(this.state!=="ready"||this.activeProfileId!=="owner"||this.sessionGeneration!==generation)throw new Error("La sesión cambió durante el rollback owner-scoped.");
+    if(typeof assertAuthenticatedContext==="function")assertAuthenticatedContext();
+    return result;
   }
 
   /**
