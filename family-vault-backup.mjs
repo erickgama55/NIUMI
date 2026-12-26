@@ -421,7 +421,8 @@ export async function familyVaultRestorePlanToOwnerScopedDatasets(plan,{resolveP
   for(const row of plan.outbox){
     if(!profileIds.has(row?.profileId)||typeof row.opId!=="string"||!row.packet)throw new Error("Outbox familiar inválido durante la conversión owner-scoped.");
     const value=await decryptFamilyProfileValue(row.profileId,"outbox",row.opId,row.packet,keyFor(row.profileId));
-    datasets.outbox.push({profileId:row.profileId,id:row.opId,value});
+    if(typeof value?.opId!=="string"||!value.opId.trim())throw new Error("Identidad lógica de outbox inválida durante la conversión owner-scoped.");
+    datasets.outbox.push({profileId:row.profileId,id:value.opId,value});
   }
   for(const row of plan.causalState.inbox){
     if(!profileIds.has(row?.profileId)||typeof row.opId!=="string"||!row.packet)throw new Error("Inbox familiar inválido durante la conversión owner-scoped.");
