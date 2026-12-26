@@ -145,6 +145,28 @@ export function createFamilyOwnerScopedEncryptedAdapter({ repository, ownerUid, 
     assertSession(profileId);
     return Object.freeze({profileId,puts:normalized.length,deletes:removed.length,atomic:true});
   }
+  /**
+   * Authenticated compare-and-swap for causal rows. The expected encrypted
+   * physical row is checked inside the same IndexedDB transaction as the
+   * replacement, preventing a read/merge/write race from losing a concurrent
+   * clock frontier or inbox transition.
+   */
+  async function compareAndSwap(dataset, logicalId, expectedValue, nextValue) {
+    assertDataset(dataset); assertLogicalId(logicalId);
+    const profileId = currentProfile(), key = await resolveProfileKey(profileId);
+    if (!key) throw new Error("El perfil debe estar desbloqueado para modificar estado causal.");
+    const id = await rowId(ownerUid,profileId,dataset,logicalId);
+    const current = await repository.get(dataset,id);
+    const actual = current ? await decodeRow(ownerUid,current,resolveProfileKey) : undefined;
+    assertSession(profileId);
+    if (stable(actual) !== stable(expectedValue)) return false;
+    const replacement = await encodeRow(ownerUid,profileId,dataset,logicalId,nextValue,key);
+    assertSession(profileId);
+    await repository.applyBatch({expects:[{dataset,id,expected:current ?? null}],
+      puts:[{dataset,row:replacement}]});
+    assertSession(profileId);
+    return true;
+  }
   async function snapshot() {
     const raw = await repository.snapshot(), datasets = {};
     for (const name of DATASETS) {
@@ -156,7 +178,7 @@ export function createFamilyOwnerScopedEncryptedAdapter({ repository, ownerUid, 
     }
     return Object.freeze({ownerUid,profileIds:raw.profileIds,counts:raw.counts,datasets:Object.freeze(datasets)});
   }
-  return Object.freeze({ownerUid,get,list,put,remove,applyAtomic,snapshot});
+  return Object.freeze({ownerUid,get,list,put,remove,applyAtomic,compareAndSwap,snapshot});
 }
 
 /**
