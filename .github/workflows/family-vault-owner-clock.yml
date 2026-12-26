@@ -83,6 +83,8 @@ on:
       - "tests/family-vault-two-device-firestore-emulator.mjs"
       - "family-vault-recipient-device-context.mjs"
       - "tests/family-vault-recipient-device-context.mjs"
+      - "family-vault-active-storage-context.mjs"
+      - "tests/family-vault-active-storage-context.mjs"
       - "family-vault-shared-profile-grant-store.mjs"
       - "tests/family-vault-shared-profile-grant-store.mjs"
 
@@ -91,6 +93,22 @@ permissions:
 
 jobs:
   owner-scoped-clock:
+  recipient-storage-context:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate recipient routing without external dependencies
+        run: |
+          node --check app.js
+          node --check family-vault-active-storage-context.mjs
+          node --check tests/family-vault-active-storage-context.mjs
+          node tests/family-vault-active-storage-context.mjs
+
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
