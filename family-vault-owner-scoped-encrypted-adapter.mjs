@@ -77,13 +77,16 @@ export function createFamilyOwnerScopedEncryptedAdapter({ repository, ownerUid, 
     const rows = await repository.getAll(dataset);
     const result = [];
     for (const row of rows) if (row.profileId === profileId) result.push(await decodeRow(ownerUid,row,resolveProfileKey));
+    assertSession(profileId);
     return result;
   }
   async function get(dataset, logicalId) {
     assertDataset(dataset); assertLogicalId(logicalId);
     const profileId = currentProfile(), id = await rowId(ownerUid,profileId,dataset,logicalId);
     const row = await repository.get(dataset,id);
-    return row ? decodeRow(ownerUid,row,resolveProfileKey) : undefined;
+    const value = row ? await decodeRow(ownerUid,row,resolveProfileKey) : undefined;
+    assertSession(profileId);
+    return value;
   }
   async function put(dataset, logicalId, value) {
     assertDataset(dataset); assertLogicalId(logicalId);
@@ -103,6 +106,7 @@ export function createFamilyOwnerScopedEncryptedAdapter({ repository, ownerUid, 
     assertDataset(dataset); assertLogicalId(logicalId);
     const profileId = currentProfile(), id = await rowId(ownerUid,profileId,dataset,logicalId);
     const existing = await repository.get(dataset,id);
+    assertSession(profileId);
     if (!existing) return false;
     if (existing.ownerUid !== ownerUid || existing.profileId !== profileId) throw new Error("Eliminación fuera del perfil activo rechazada.");
     assertSession(profileId);
