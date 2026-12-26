@@ -114,7 +114,7 @@ export function createIndexedDbFamilyOwnerVaultRepository(db,{ownerUid}={}){
     if(new Set(putKeys).size!==putKeys.length)throw new Error("El lote contiene IDs físicos duplicados.");
     const deleteKeys=normalizedDeletes.map(({store,id})=>`${store}\u0000${id}`);
     if(new Set(deleteKeys).size!==deleteKeys.length||deleteKeys.some(key=>putKeys.includes(key)))throw new Error("El lote contiene operaciones contradictorias sobre una misma fila.");
-    const expectationKeys=normalizedExpects.map(({store,id})=>`${store}\\u0000${id}`);
+    const expectationKeys=normalizedExpects.map(({store,id})=>JSON.stringify([store,id]));
     if(new Set(expectationKeys).size!==expectationKeys.length)throw new Error("Precondiciones duplicadas en lote owner-scoped.");
     const names=[...new Set([...normalizedPuts.map(x=>x.store),...normalizedDeletes.map(x=>x.store),
       ...normalizedExpects.map(x=>x.store),"vaultMeta"])];
