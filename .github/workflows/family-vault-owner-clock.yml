@@ -136,6 +136,7 @@ jobs:
           node --check family-vault-recipient-shared-profile-storage.mjs
           node --check family-vault-active-storage-context.mjs
           node --check tests/family-vault-active-storage-context.mjs
+          node --check app.js
           node --check tests/family-vault-recipient-shared-profile-storage.mjs
       - name: Install browser test dependency
         run: |
