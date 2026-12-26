@@ -1803,10 +1803,17 @@ export class FamilyVaultRuntime {
     const authorization=await authenticateFamilyAdmin(state,masterPin);assertCurrent();
     if(!authorization.authenticated)throw new Error("PIN maestro incorrecto; restauración owner-scoped rechazada.");
     await this.base.setPreference("_familyAccessState",authorization.state);assertCurrent();
-    await this.keyring.unlockAllForAdministrator();assertCurrent();
+    const restoreKeyring=new FamilyProfileKeyring({
+      familyVaultKey:this.familyVaultKey,
+      descriptors:familyProfileDescriptorsFromState(familyPlan.familyAccessState)
+    });
     try {
+      const restoreAdmin=await authenticateFamilyAdmin(familyPlan.familyAccessState,masterPin);
+      assertCurrent();
+      if(!restoreAdmin.authenticated)throw new Error("PIN maestro del respaldo incorrecto; restauración owner-scoped rechazada.");
+      await restoreKeyring.unlockAllForAdministrator();assertCurrent();
       const datasets=await familyVaultRestorePlanToOwnerScopedDatasets(familyPlan,{
-        resolveProfileKey:id=>this.keyring.getKey(id)
+        resolveProfileKey:id=>restoreKeyring.getKey(id)
       });
       assertCurrent();
       const result=await this.prepareOwnerScopedRestore({
@@ -1817,9 +1824,7 @@ export class FamilyVaultRuntime {
       return Object.freeze({...result,sourceFormat:familyPlan.format,
         sourceCounts:familyPlan.counts,ownerScopedRestore:true});
     } finally {
-      if(this.state==="ready"&&this.activeProfileId==="owner"&&this.sessionGeneration===generation) {
-        await this.keyring.unlockProfile("owner");
-      }
+      restoreKeyring.dispose();
     }
   }
 
