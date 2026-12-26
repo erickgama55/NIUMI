@@ -19,7 +19,7 @@ const repository={
   async applyBatch({puts=[],deletes=[],expects=[]}={}){
     for(const {dataset,id,expected} of expects){
       const current=stores[dataset].get(id)??null;
-      assert.deepEqual(current,expected,"CAS expected row must match inside the repository transaction");
+      try { assert.deepEqual(current,expected,"CAS expected row must match inside the repository transaction"); } catch { throw new Error("Conflicto owner-scoped: la fila cambió dentro de la transacción."); }
     }
     for(const {dataset,row} of puts)stores[dataset].set(row.id,structuredClone(row));
     for(const {dataset,id} of deletes)stores[dataset].delete(id);
