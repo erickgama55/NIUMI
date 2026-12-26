@@ -38,6 +38,10 @@ assert.equal(await adapter.compareAndSwap("clocks","clock-cas",firstClock,
   {profileId:"owner",clock:{"device-123":2}}),true);
 assert.equal(await adapter.compareAndSwap("clocks","clock-cas",firstClock,
   {profileId:"owner",clock:{"device-123":3}}),false,"stale causal state must not overwrite a newer frontier");
+const pageRow={opId:"outbox:"+ "a".repeat(64),profileId:"owner",kind:"family-outbox-v1",familyEncrypted:true,packet:{marker:true,packet:{ciphertext:"opaque"}},createdAt:"2026-12-26T00:00:00.000Z"};
+assert.deepEqual(await adapter.acceptInboxPage([pageRow],"page-1",null),{accepted:1,retained:0,cursor:"page-1",atomic:true});
+assert.deepEqual(await adapter.acceptInboxPage([pageRow],"page-2","page-1"),{accepted:0,retained:1,cursor:"page-2",atomic:true});
+await assert.rejects(()=>adapter.acceptInboxPage([],"page-3","page-1"),/Cursor de inbox obsoleto/);
 await adapter.put("records","r1",{id:"r1",kind:"note",profileId:"owner",data:{secret:"owner"}});
 const physical=[...stores.records.values()][0];
 assert.equal(physical.encrypted,true);
