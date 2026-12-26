@@ -17,7 +17,7 @@ export function createFamilyVaultActiveStorageContext() {
   });
 }
 
-export function clearFamilyVaultRecipientContextOnAccountChange({context,setActiveProfileId,setCloseButtonDisabled}={}) {
+export function clearFamilyVaultRecipientContextAndRestoreLocalProfile({context,setActiveProfileId,setCloseButtonDisabled}={}) {
   if(!context||typeof context.isActive!=="boolean"||typeof context.clear!=="function") {
     throw new TypeError("Se requiere el contexto activo de almacenamiento destinatario.");
   }
