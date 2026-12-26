@@ -918,6 +918,26 @@ await runtime.keyring.unlockProfile("owner");
 const restorePlan=await prepareFamilyVaultBackupRestore(
   familyEnvelope,"family-restore-test-passphrase",family.key
 );
+// The portable family plan must be decrypted with its imported profile keys,
+ // then re-encrypted and durably staged under the authenticated owner namespace.
+for(const name of ["familyOwnerRestoreRecords","familyOwnerRestorePreferences","familyOwnerRestoreOutbox",
+  "familyOwnerRestoreInbox","familyOwnerRestoreClocks","familyOwnerRestoreCursors","familyOwnerRestoreTombstones"]) {
+  db.stores.get(name).clear();
+}
+db.stores.get("vaultMeta").delete("familyVaultOwnerRestore:family-owner-restore:v1:firebase-owner-uid-001");
+const ownerScopedRestoreStage=await runtime.prepareOwnerScopedRestoreFromBackupPlan({
+  authenticatedUid:"firebase-owner-uid-001",masterPin:"135790",familyPlan:restorePlan,batchSize:1
+});
+assert.equal(ownerScopedRestoreStage.status,"verified-not-activated");
+assert.equal(ownerScopedRestoreStage.ownerScopedRestore,true);
+assert.equal(ownerScopedRestoreStage.activatesNothing,true);
+assert.deepEqual(ownerScopedRestoreStage.counts,{
+  records:2,preferences:1,outbox:1,inbox:1,clocks:1,cursors:1,tombstones:1
+});
+assert.equal((await runtime.createOwnerScopedEncryptedAdapter({
+  authenticatedUid:"firebase-owner-uid-001"
+})).ownerUid,"firebase-owner-uid-001",
+  "restore staging must not activate or replace the current owner namespace");
 const restoreTarget=createIndexedDbFamilyVaultRestoreRepository(db,family.key);
 const causalStageFixture={id:"clock:owner:restore-stage",profileId:"owner",version:1,clock:{"device-owner-0001":1},frontier:[]};
 await restoreTarget.causalRepository.put("clocks",causalStageFixture);
