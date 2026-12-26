@@ -92,6 +92,12 @@ await assert.rejects(()=>adapter.applyAuthenticatedInboxOperation({opId:invalidR
 const causalUpdate=await adapter.updateCausalState("clocks","clock-cas",value=>({...value,clock:{"device-123":value.clock["device-123"]+1}}));
 assert.equal(causalUpdate.attempts,1);
 assert.deepEqual((await adapter.get("clocks","clock-cas")).clock,{"device-123":3});
+const reservedClock1 = await adapter.reserveMutationClock("record:clock-reserve", "device-123");
+assert.deepEqual(reservedClock1, {"device-123":1});
+const reservedClock2 = await adapter.reserveMutationClock("record:clock-reserve", "device-123", {"device-456":3});
+assert.deepEqual(reservedClock2, {"device-123":2,"device-456":3},
+  "owner-scoped reservations must merge observed history and increment atomically");
+await assert.rejects(()=>adapter.reserveMutationClock("record:clock-reserve","bad",null),/dispositivo causal inválido/);
 await adapter.put("records","r1",{id:"r1",kind:"note",profileId:"owner",data:{secret:"owner"}});
 const physical=[...stores.records.values()][0];
 assert.equal(physical.encrypted,true);
