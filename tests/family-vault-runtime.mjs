@@ -234,6 +234,20 @@ assert.ok(ownerScopedPhysicalClock.envelope,
   "owner-scoped clock payload must be stored in its authenticated encrypted envelope");
 assert.equal(Object.hasOwn(ownerScopedPhysicalClock,"clock"),false,
   "causal counters must not be stored as plaintext physical-row fields");
+const ownerScopedStorage=await runtime.createOwnerScopedEncryptedStorage({
+  authenticatedUid:"firebase-owner-uid-001"
+});
+await ownerScopedStorage.saveRecord({
+  id:"owner-runtime-profile-record",kind:"nutrition",profileId:"owner",
+  data:{calories:365}
+});
+assert.deepEqual((await ownerScopedStorage.getRecord("owner-runtime-profile-record")).data,{calories:365});
+await ownerScopedStorage.setPreference("profile:owner:owner-runtime-theme","dark");
+assert.equal(await ownerScopedStorage.getPreference("profile:owner:owner-runtime-theme"),"dark");
+assert.equal((await ownerScopedStorage.allRecords()).length,1);
+assert.equal((await ownerScopedStorage.allOutbox()).length,2,
+  "owner-scoped facade must expose its encrypted record and preference outbox entries");
+
 // Recipient key lifecycle is exposed by the runtime but remains local-only:
 // no Firebase publication or profile grant is created by these methods.
 const recipientIdentity=await runtime.createRecipientKeyIdentity({
