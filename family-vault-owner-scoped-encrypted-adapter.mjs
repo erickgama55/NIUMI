@@ -332,8 +332,14 @@ export function createFamilyOwnerScopedEncryptedAdapter({ repository, ownerUid, 
  * destination owner's profile keys. The returned rows are suitable for a
  * dedicated restore staging namespace; this function never writes or activates.
  */
-export async function prepareFamilyOwnerScopedRestore({ ownerUid, profileIds, datasets, resolveProfileKey } = {}) {
+export async function prepareFamilyOwnerScopedRestore({ ownerUid, profileIds, datasets, resolveProfileKey, sourceFingerprint } = {}) {
   assertOwner(ownerUid); assertKeyResolver(resolveProfileKey);
+  if (sourceFingerprint !== undefined &&
+      (typeof sourceFingerprint !== "string" || !/^[a-f0-9]{64}$/.test(sourceFingerprint))) {
+    throw new Error("Huella de origen de restauración inválida.");
+  }
+  // Fingerprint the portable plaintext snapshot before randomized encryption.
+  // This remains stable when a process restarts and re-encrypts the same source.
   if (!Array.isArray(profileIds) || !profileIds.includes("owner") ||
       profileIds.some(id => typeof id !== "string" || !PROFILE.test(id)) ||
       new Set(profileIds).size !== profileIds.length || !datasets || typeof datasets !== "object" ||
@@ -356,11 +362,14 @@ export async function prepareFamilyOwnerScopedRestore({ ownerUid, profileIds, da
     }
   }
   const counts = Object.fromEntries(DATASETS.map(name => [name,output[name].length]));
-  const bytes = new TextEncoder().encode(stable({ownerUid,profileIds,datasets:output}));
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256",bytes));
-  const sourceFingerprint = Array.from(digest,x=>x.toString(16).padStart(2,"0")).join("");
+  let fingerprint = sourceFingerprint;
+  if (fingerprint === undefined) {
+    const bytes = new TextEncoder().encode(stable({ownerUid,profileIds,datasets}));
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256",bytes));
+    fingerprint = Array.from(digest,x=>x.toString(16).padStart(2,"0")).join("");
+  }
   return Object.freeze({version:1,ownerUid,profileIds:Object.freeze([...profileIds]),datasets:Object.freeze(output),
-    counts:Object.freeze(counts),sourceFingerprint,status:"verified-not-activated",writesNothing:true,activatesNothing:true});
+    counts:Object.freeze(counts),sourceFingerprint:fingerprint,status:"verified-not-activated",writesNothing:true,activatesNothing:true});
 }
 
 export const FAMILY_OWNER_SCOPED_ENCRYPTED_ADAPTER = Object.freeze({
