@@ -67,6 +67,19 @@ try{
     if(!duplicateRejected)throw new Error("Duplicate physical IDs in a batch were accepted.");
     await repo.delete("records","r1");
     if((await repo.snapshot()).counts.records!==0)throw new Error("Atomic delete count did not update.");
+    let contradictoryBatchRejected=false;
+    try{await repo.applyBatch({puts:[{dataset:"records",row:row("records","same-id")}],deletes:[{dataset:"records",id:"same-id"}]});}catch{contradictoryBatchRejected=true;}
+    if(!contradictoryBatchRejected)throw new Error("Contradictory put/delete batch was accepted.");
+    const tamperTx=db.transaction("vaultMeta","readwrite");
+    const markerRow=await new Promise((resolve,reject)=>{const request=tamperTx.objectStore("vaultMeta").get(metaId);request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});
+    tamperTx.objectStore("vaultMeta").put({...markerRow,value:{...markerRow.value,counts:{...markerRow.value.counts,records:9}}});
+    await new Promise((resolve,reject)=>{tamperTx.oncomplete=resolve;tamperTx.onerror=()=>reject(tamperTx.error);tamperTx.onabort=()=>reject(tamperTx.error);});
+    let countMismatchRejected=false;
+    try{await repo.getAll("records");}catch{countMismatchRejected=true;}
+    if(!countMismatchRejected)throw new Error("Owner-scoped read ignored a marker count mismatch.");
+    const restoreMarkerTx=db.transaction("vaultMeta","readwrite");
+    restoreMarkerTx.objectStore("vaultMeta").put({...markerRow,value:{...markerRow.value,counts:{...markerRow.value.counts,records:0}}});
+    await new Promise((resolve,reject)=>{restoreMarkerTx.oncomplete=resolve;restoreMarkerTx.onerror=()=>reject(restoreMarkerTx.error);restoreMarkerTx.onabort=()=>reject(restoreMarkerTx.error);});
     const other=createIndexedDbFamilyOwnerVaultRepository(db,{ownerUid:"other-owner"});
     let inactiveRejected=false;
     try{await other.getAll("records");}catch{inactiveRejected=true;}
