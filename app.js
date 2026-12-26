@@ -406,6 +406,7 @@ async function bindLocalFamilyAccess(){
           purgeTransientProfileState();
           activeProfileId=profileId;
           await restoreOwnerScopedRoutingIfActive(vaultRuntime);
+          await refreshOwnerScopedRestoreRollbackControl();
           familyProfiles=safeProfiles.map(profile=>({id:profile.id,name:profile.name}));
           pendingProfileId=null;switchPin.value="";switchDialog.close();
           updateVaultUI();
@@ -2977,14 +2978,16 @@ async function stageLocalVaultMigration(){
 async function refreshOwnerScopedRestoreRollbackControl(){
   const button=$("#vaultRestoreRollback");if(!button)return;
   button.disabled=true;
-  if(!(vaultRuntime instanceof FamilyVaultRuntime)||vaultRuntime.state!=="ready"||activeProfileId!=="owner"||!currentUser?.uid)return;
-  const uid=currentUser.uid;
+  const runtime=vaultRuntime,user=currentUser,uid=user?.uid,generation=runtime?.sessionGeneration,profileId=activeProfileId;
+  if(!(runtime instanceof FamilyVaultRuntime)||runtime.state!=="ready"||profileId!=="owner"||runtime.activeProfileId!=="owner"||!uid)return;
   const value=await new Promise((resolve,reject)=>{
     const tx=db.transaction(VAULT,"readonly"),request=tx.objectStore(VAULT).get("familyVaultOwnerRestoreRollback:"+uid);
     request.onsuccess=()=>resolve(request.result?.value||null);
     request.onerror=()=>reject(request.error||new Error("No se pudo leer el estado de rollback."));
   });
-  button.disabled=value?.status!=="rollback-available"||value.ownerUid!==uid;
+  const stillCurrent=vaultRuntime===runtime&&currentUser===user&&auth?.currentUser?.uid===uid&&
+    runtime.state==="ready"&&runtime.sessionGeneration===generation&&runtime.activeProfileId==="owner"&&activeProfileId===profileId;
+  button.disabled=!stillCurrent||value?.status!=="rollback-available"||value.ownerUid!==uid;
 }
 async function previewEncryptedVaultRestore(){
   if(!vaultSessionKey||!vaultRuntime)throw new Error("Desbloquea y activa primero la bóveda.");
