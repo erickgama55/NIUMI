@@ -7,6 +7,7 @@ on:
     paths:
       - ".github/workflows/family-vault-owner-clock.yml"
       - "family-vault-runtime.mjs"
+      - "app.js"
       - "indexeddb-family-owner-restore-staging.mjs"
       - "family-vault-owner-profile-storage-base.mjs"
       - "tests/family-vault-owner-profile-storage-base.mjs"
@@ -88,6 +89,7 @@ jobs:
           node --check family-vault-owner-scoped-cutover.mjs
           node --check indexeddb-family-owner-vault-repository.mjs
           node --check family-vault-runtime.mjs
+          node --check app.js
           node --check indexeddb-family-owner-restore-staging.mjs
           node --check family-vault-owner-profile-storage-base.mjs
           node --check tests/family-vault-owner-profile-storage-base.mjs
