@@ -1850,6 +1850,10 @@ export class FamilyVaultRuntime {
         return (await adapter.list("inbox")).filter(row=>!row.status||row.status==="pending")
           .sort((a,b)=>a.opId.localeCompare(b.opId)).slice(0,limit);
       },
+      authenticateInboxRows:async(requestedProfileId,rows)=>{
+        assertActive();if(requestedProfileId!==profileId)throw new Error("Acceso al inbox de otro perfil bloqueado.");
+        const result=await this.authenticateInboxRows(rows);assertActive();return result;
+      },
       commitInboxMutation:async(requestedProfileId,{puts=[],deletes=[],opId,status}={})=>{
         assertActive();if(requestedProfileId!==profileId)throw new Error("Acceso al inbox de otro perfil bloqueado.");
         const capability=this.authenticatedInboxOps.get(profileId+"::"+opId);
