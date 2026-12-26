@@ -1,4 +1,5 @@
 import { summarizeHydrationRecords } from "./hydration-summary.mjs";
+import { resolveFirebaseRuntimeConfig } from "./firebase-runtime-config.mjs";
 import { scientificWhyMarkup, curatedLibraryMarkup } from "./scientific-ui.mjs";
 import { trainingTodayMarkup, bindTrainingToday } from "./training-ui.mjs";
 import { primaryRuleForSurface } from "./scientific-library.mjs";
@@ -100,7 +101,7 @@ async function loadFirebaseSDK(){
   return true;
 }
 (()=>{"use strict";
-const firebaseConfig={apiKey:"AIzaSyCyhdz3UvD5nB3L0pYiVuBQW65Vyhw3G_w",authDomain:"niumioax.firebaseapp.com",projectId:"niumioax",storageBucket:"niumioax.firebasestorage.app",messagingSenderId:"1003692894925",appId:"1:1003692894925:web:076d341a28df6e3e359784"};
+const firebaseConfig=resolveFirebaseRuntimeConfig(location.hostname);
 let firebaseApp=null,auth=null,cloud=null,currentUser=null,currentMembership=null,localDataBlocked=false,localDataForeign=false,localDataUnclaimed=false,authBooting=true,signedOutByUser=false,cloudUnsub=null,prefsUnsub=null,membershipUnsub=null,syncBusy=false,syncRequested=false,syncAllowed=false,onlineHandler=null,visibilityHandler=null;
 const NIUMI_GROUP_ID="niumioax-main";
 // Staged integration only. Keep false until rules and two-device rollout are explicitly approved.
