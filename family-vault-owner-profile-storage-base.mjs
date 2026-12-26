@@ -106,6 +106,14 @@ export function createOwnerScopedProfileStorageBase(adapter,{activeProfileId}={}
     return adapter.applyAtomic({puts:normalizedPuts,deletes:normalizedDeletes,expects});
   }
   return Object.freeze({
+    async saveRecord() { throw new Error("Usa ProfileEncryptedStorage para guardar registros owner-scoped."); },
+    async deleteRecord() { throw new Error("Usa ProfileEncryptedStorage para eliminar registros owner-scoped."); },
+    async setPreference(key,value,updatedAt=new Date().toISOString()) {
+      if (typeof key!=="string" || !key.trim()) throw new Error("Clave de preferencia inválida.");
+      const row={key,value,updatedAt};
+      await adapter.put("preferences",key,row);
+      return row;
+    },
     async getRecord(id) { return adapter.get("records",id); },
     async allRecords() { return adapter.list("records"); },
     async getPreference(key) { const row=await adapter.get("preferences",key); return row?.value ?? ""; },
