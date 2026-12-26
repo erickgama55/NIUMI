@@ -40,6 +40,9 @@ try{
   let cryptoMismatchRejected=false;
   try{await prepareFamilyOwnerScopedCutover({db,ownerUid,verifyRows:async()=>0});}catch{cryptoMismatchRejected=true;}
   if(!cryptoMismatchRejected)throw new Error("Cryptographic readback mismatch was accepted.");
+  let forgedPlanRejected=false;
+  try{await activateFamilyOwnerScopedCutover({db,plan:{prepared:true,ownerUid,manifest,datasets:Object.fromEntries(names.map(n=>[n,[]]))}});}catch{forgedPlanRejected=true;}
+  if(!forgedPlanRejected)throw new Error("A forged cutover plan bypassed authenticated preparation.");
   const read=async(store)=>{const t=db.transaction(store,"readonly");const rows=await new Promise((resolve,reject)=>{const q=t.objectStore(store).getAll();q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);});await new Promise((resolve,reject)=>{t.oncomplete=resolve;t.onerror=()=>reject(t.error);});return rows;};
   const plan=await prepareFamilyOwnerScopedCutover({db,ownerUid,verifyRows});
   // A staged mutation after preparation must abort activation without partial destination writes.
