@@ -272,12 +272,43 @@ function bindLegacyMigration(){
 }
 function familyOwnerMigrationPanel(){
   if(!currentUser||currentMembership?.role!=="admin")return "";
-  return `<article class="module-card"><h3>Migración familiar owner-scoped</h3><p class="module-desc">Prepara y verifica, sin cambiar el almacenamiento activo, los siete conjuntos cifrados de todos los perfiles. Esta operación no activa sincronización ni elimina el origen.</p><button class="btn btn-outline" id="stageFamilyOwnerMigration" type="button" ${vaultRuntime instanceof FamilyVaultRuntime&&vaultRuntime.state==="ready"&&vaultRuntime.activeProfileId==="owner"?"":"disabled"}>Preparar y verificar migración</button><p id="familyOwnerMigrationStatus" class="field-hint">Requiere el perfil principal desbloqueado, identidad propietaria vinculada, sesión Firebase verificada y PIN maestro.</p></article>`;
+  return `<article class="module-card"><h3>Migración familiar owner-scoped</h3><p class="module-desc">Prepara y verifica los siete conjuntos cifrados sin alterar el almacenamiento activo. La activación cambia el enrutamiento local; no activa sincronización ni despliega reglas.</p><div class="privacy-actions"><button class="btn btn-outline" id="stageFamilyOwnerMigration" type="button" ${vaultRuntime instanceof FamilyVaultRuntime&&vaultRuntime.state==="ready"&&vaultRuntime.activeProfileId==="owner"?"":"disabled"}>Preparar y verificar migración</button><button class="btn btn-gold" id="activateFamilyOwnerMigration" type="button" disabled>Activar namespace owner-scoped</button></div><p id="familyOwnerMigrationStatus" class="field-hint">Requiere perfil principal, identidad propietaria vinculada, sesión Firebase verificada y PIN maestro. Los originales se conservan.</p></article>`;
 }
 async function bindFamilyOwnerMigration(){
-  const button=$("#stageFamilyOwnerMigration"),status=$("#familyOwnerMigrationStatus");
+  const button=$("#stageFamilyOwnerMigration"),activate=$("#activateFamilyOwnerMigration"),status=$("#familyOwnerMigrationStatus");
   if(!button||button.dataset.bound==="1")return;
   button.dataset.bound="1";
+  if(activate&&activate.dataset.bound!=="1"){
+    activate.dataset.bound="1";
+    activate.onclick=async()=>{
+      if(activate.disabled)return;
+      const runtime=vaultRuntime,user=currentUser,uid=user?.uid,generation=runtime?.sessionGeneration;
+      const assertContext=()=>{
+        if(!user||currentUser!==user||auth?.currentUser?.uid!==uid||!user.emailVerified||
+           currentMembership?.status!=="active"||currentMembership?.role!=="admin"||
+           vaultRuntime!==runtime||runtime?.state!=="ready"||runtime.activeProfileId!=="owner"||
+           runtime.sessionGeneration!==generation)throw new Error("La sesión, el propietario o la autorización cambiaron durante el cutover.");
+      };
+      try{
+        if(!(runtime instanceof FamilyVaultRuntime)||!uid)throw new Error("Desbloquea el perfil principal e inicia sesión con la cuenta propietaria.");
+        assertContext();await initializeFirebase();await reload(user);assertContext();await user.getIdToken(true);assertContext();
+        const membership=await getDoc(doc(cloud,"groups",NIUMI_GROUP_ID,"members",uid));assertContext();
+        if(!membership.exists()||membership.data()?.status!=="active"||membership.data()?.role!=="admin")throw new Error("Firebase no confirmó la membresía administrativa activa.");
+        const masterPin=await askSecret("Confirma el PIN maestro para activar el namespace owner-scoped.");
+        if(masterPin===null)return;
+        activate.disabled=true;if(status)status.textContent="Verificando el staging y activando el namespace en una transacción...";
+        const marker=await runtime.activateOwnerScopedCutover({authenticatedUid:uid,masterPin,assertAuthenticatedContext:assertContext});
+        assertContext();
+        const routed=await runtime.enableOwnerScopedRouting({authenticatedUid:uid,assertAuthenticatedContext:assertContext});
+        assertContext();
+        if(!routed.enabled||marker.status!=="active")throw new Error("El namespace se activó, pero el enrutamiento no pudo confirmarse.");
+        if(status)status.textContent="Namespace owner-scoped activo y enrutamiento local verificado. Los datos originales permanecen conservados; sincronización en nube desactivada.";
+        toast("Family Vault ahora usa el namespace owner-scoped en este dispositivo.");
+        await refreshDashboard();refreshCurrentPage();
+      }catch(error){if(status)status.textContent="Activación no confirmada: "+error.message;toast(error.message||"No se pudo activar el namespace.");}
+      finally{activate.disabled=false;}
+    };
+  }
   button.onclick=async()=>{
     if(button.disabled)return;
     const runtime=vaultRuntime,user=currentUser,uid=user?.uid;
@@ -316,8 +347,9 @@ async function bindFamilyOwnerMigration(){
       const result=await migration.stageAndVerify();
       assertContext();
       if(result.status!=="verified")throw new Error("El staging no alcanzó el estado verificado.");
-      if(status)status.textContent="Staging verificado. No se cambió el namespace activo ni se activó sincronización. "+JSON.stringify(result.counts);
-      toast("Migración owner-scoped preparada y verificada; el almacenamiento activo no cambió.");
+      if(status)status.textContent="Staging verificado. El namespace aún no está activo. "+JSON.stringify(result.counts);
+      if(activate)activate.disabled=false;
+      toast("Migración owner-scoped preparada y verificada. La activación queda como paso explícito.");
     }catch(error){
       if(status)status.textContent=error.message||"No se pudo verificar la migración.";
       toast(error.message||"No se pudo verificar la migración.");
