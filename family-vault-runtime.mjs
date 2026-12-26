@@ -1746,6 +1746,71 @@ export class FamilyVaultRuntime {
     return storage;
   }
   /**
+   * Opt-in inbox adapter backed entirely by the authenticated owner namespace.
+   * It mirrors the legacy inbox contract while keeping page acceptance,
+   * cursor advancement, domain mutation and terminal acknowledgement in the
+   * owner-scoped encrypted repository.
+   */
+  async getOwnerScopedInboxAdapter({authenticatedUid,assertAuthenticatedContext}={}) {
+    const generation=this.sessionGeneration,profileId=this.activeProfileId;
+    const storage=await this.createOwnerScopedEncryptedStorage({authenticatedUid,assertAuthenticatedContext});
+    const adapter=await this.createOwnerScopedEncryptedAdapter({authenticatedUid,assertAuthenticatedContext});
+    const assertActive=()=>{
+      if(this.state!=="ready"||this.sessionGeneration!==generation||this.activeProfileId!==profileId) {
+        throw new Error("La sesión cambió; vuelve a obtener el inbox owner-scoped.");
+      }
+      if(typeof assertAuthenticatedContext==="function")assertAuthenticatedContext();
+    };
+    const cursorKey="familyVaultInboxCursor:"+profileId;
+    const readCursor=async()=>{assertActive();const value=await adapter.get("cursors",cursorKey);assertActive();return value?.value??null;};
+    return Object.freeze({
+      getInboxCursor:async requestedProfileId=>{
+        assertActive();if(requestedProfileId!==profileId)throw new Error("Acceso al inbox de otro perfil bloqueado.");
+        return readCursor();
+      },
+      acceptInboxAndCursor:async(requestedProfileId,rows,cursor,expectedCursor)=>{
+        assertActive();if(requestedProfileId!==profileId)throw new Error("Acceso al inbox de otro perfil bloqueado.");
+        const result=await adapter.acceptInboxPage(rows,cursor,expectedCursor);assertActive();return result;
+      },
+      listInbox:async(requestedProfileId,limit=50)=>{
+        assertActive();if(requestedProfileId!==profileId)throw new Error("Acceso al inbox de otro perfil bloqueado.");
+        if(!Number.isInteger(limit)||limit<1||limit>100)throw new RangeError("El límite del inbox debe estar entre 1 y 100.");
+        return (await adapter.list("inbox")).sort((a,b)=>a.opId.localeCompare(b.opId)).slice(0,limit);
+      },
+      listPendingInbox:async(requestedProfileId,limit=50)=>{
+        assertActive();if(requestedProfileId!==profileId)throw new Error("Acceso al inbox de otro perfil bloqueado.");
+        if(!Number.isInteger(limit)||limit<1||limit>100)throw new RangeError("El límite del inbox debe estar entre 1 y 100.");
+        return (await adapter.list("inbox")).filter(row=>!row.status||row.status==="pending")
+          .sort((a,b)=>a.opId.localeCompare(b.opId)).slice(0,limit);
+      },
+      commitInboxMutation:async(requestedProfileId,{puts=[],deletes=[],opId,status}={})=>{
+        assertActive();if(requestedProfileId!==profileId)throw new Error("Acceso al inbox de otro perfil bloqueado.");
+        const capability=this.authenticatedInboxOps.get(profileId+"::"+opId);
+        if(typeof opId!=="string"||!["applied","ignored","conflict"].includes(status)||
+           !capability||capability.sessionGeneration!==generation)throw new Error("La operación no fue autenticada por esta sesión de perfil.");
+        if(!Array.isArray(puts)||!Array.isArray(deletes))throw new TypeError("Mutación de inbox inválida.");
+        const operation=capability.operation,expectedKind=operation.entity==="record"?"records":"preferences";
+        const expectedId=operation.entity==="record"?profileId+"::"+encodeURIComponent(operation.id):operation.id;
+        if(status!=="applied"&&(puts.length||deletes.length))throw new Error("Una operación ignorada o en conflicto no puede modificar datos de perfil.");
+        if(status==="applied"){
+          if(operation.action==="upsert"){
+            if(puts.length!==1||deletes.length||puts[0]?.kind!==expectedKind||stable(puts[0]?.item)!==stable(operation.payload))throw new Error("La escritura no coincide exactamente con la operación autenticada.");
+            if(operation.entity==="record"&&operation.payload.id!==expectedId)throw new Error("El registro autenticado tiene un ID físico inválido.");
+          }else if(puts.length||deletes.length!==1||deletes[0]?.kind!==expectedKind||deletes[0]?.id!==expectedId){
+            throw new Error("La eliminación no coincide exactamente con la operación autenticada.");
+          }
+        }
+        const normalizedPuts=puts.map(entry=>({dataset:expectedKind,logicalId:operation.id,value:entry.item,profileId}));
+        const normalizedDeletes=deletes.map(()=>({dataset:expectedKind,logicalId:operation.id}));
+        const result=await adapter.applyAuthenticatedInboxOperation({
+          opId,packetFingerprint:capability.fingerprint,operation,
+          puts:normalizedPuts,deletes:normalizedDeletes,causalId:operation.entity+":"+operation.id
+        });
+        assertActive();return result;
+      }
+    });
+  }
+  /**
    * Authenticates opaque inbox rows with the active profile's independent key.
    * Returns plaintext only in memory; it does not apply or acknowledge rows.
    */
