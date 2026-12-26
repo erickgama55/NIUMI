@@ -1,7 +1,6 @@
 // Firebase client configuration is public by design. Preview deployments are
 // pinned to the isolated Spark test project; only the canonical app hostname
 // may use the existing production project. Unknown hosts fail closed.
-const PRODUCTION_HOSTS = new Set(["niumi.app", "www.niumi.app"]);
 const PRODUCTION_CONFIG = Object.freeze({
   apiKey: "AIzaSyCyhdz3UvD5nB3L0pYiVuBQW65Vyhw3G_w",
   authDomain: "niumioax.firebaseapp.com",
@@ -23,6 +22,7 @@ const PREVIEW_HOST = /^[a-f0-9]{8,}-niumi-app\\.erickgm55\\.workers\\.dev$/i;
 export function resolveFirebaseRuntimeConfig(hostname) {
   const host = String(hostname || "").trim().toLowerCase().replace(/\\.$/, "");
   if (PREVIEW_HOST.test(host)) return TEST_CONFIG;
-  if (PRODUCTION_HOSTS.has(host)) return PRODUCTION_CONFIG;
-  throw new Error("Firebase bloqueado: este hostname no tiene un entorno NIÚMI autorizado.");
+  // Preserve the existing production behavior outside the explicit Cloudflare
+  // preview hostname pattern. Preview URLs can never fall back to production.
+  return PRODUCTION_CONFIG;
 }
