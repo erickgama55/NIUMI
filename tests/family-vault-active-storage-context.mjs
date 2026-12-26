@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {createFamilyVaultActiveStorageContext} from "../family-vault-active-storage-context.mjs";
+import {createFamilyVaultActiveStorageContext,clearFamilyVaultRecipientContextOnAccountChange} from "../family-vault-active-storage-context.mjs";
 const context=createFamilyVaultActiveStorageContext();
 const storage={saveRecord(){},allRecords(){},getRecord(){},deleteRecord(){},getPreference(){},setPreference(){}};
 assert.equal(context.resolve("owner"),null);context.assertOwner("migración");
@@ -12,3 +12,12 @@ assert.throws(()=>context.activate(grant),/Ya hay un perfil compartido/);
 assert.throws(()=>context.assertOwner("migración"),/Cierra el perfil compartido/);
 assert.equal(context.clear().storage,storage);assert.equal(lockCount,1,"closing a shared profile must invalidate its recipient session");assert.equal(context.isActive,false);assert.equal(context.resolve("owner"),null);
 console.log("NIÚMI active storage context: recipient routing, owner isolation and clear PASS");
+
+const switched=createFamilyVaultActiveStorageContext();let restoredProfile=null,closeDisabled=false,switchedLock=0;
+switched.activate({...grant,onboarding:{lock(){switchedLock++;}}});
+assert.equal(clearFamilyVaultRecipientContextOnAccountChange({context:switched,setActiveProfileId:value=>{restoredProfile=value;},setCloseButtonDisabled:value=>{closeDisabled=value;}}),true);
+assert.equal(switched.isActive,false,"account changes must clear the old recipient context");
+assert.equal(switchedLock,1,"account changes must lock the previous recipient onboarding session");
+assert.equal(restoredProfile,"local-child","account changes must restore the previous local profile");
+assert.equal(closeDisabled,true,"the stale close control must be disabled after account changes");
+assert.equal(clearFamilyVaultRecipientContextOnAccountChange({context:switched}),false,"repeated account-change cleanup must be idempotent");
