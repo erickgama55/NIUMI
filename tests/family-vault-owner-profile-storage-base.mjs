@@ -53,7 +53,7 @@ const incoming={opId:"mutation:12345678-1234-4234-8234-123456789abc",entity:"rec
 const inboxResult=await base.applyProfileMutationWithInbox({
   puts:[{kind:"records",item:incoming.payload}],deletes:[],
   inboxUpdate:{expectedOpId:incoming.opId,expectedProfileId:profileId,expectedPacketFingerprint:"fingerprint"},
-  causalStateUpdate:{id:"record:remote-1",profileId,operation:incoming}
+  causalStateUpdate:{id:"owner::legacy-clock-key",profileId,operation:incoming}
 });
 assert.equal(inboxResult.status,"applied");
 const inboxCall=calls.find(x=>x.inbox)?.inbox;
