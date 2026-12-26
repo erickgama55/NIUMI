@@ -243,4 +243,32 @@ assert.deepEqual(concurrentReservations.map(clock=>clock["device-123"]).sort((a,
 assert.deepEqual((await reservationAdapter.get("clocks","vector:record:clock-reserve-concurrent")).clock,{"device-123":3},
   "CAS retry must persist both concurrent reservations without losing an increment");
 
+// A fresh process re-encrypts with randomized nonces, but the restore identity
+// must remain bound to the stable portable source snapshot rather than ciphertext.
+const portableRestore={
+  records:[{profileId:"owner",id:"restore-record",value:{id:"restore-record",name:"Persisted source"}}],
+  preferences:[],outbox:[],inbox:[],clocks:[],cursors:[],tombstones:[]
+};
+const restorePlanA=await prepareFamilyOwnerScopedRestore({
+  ownerUid,profileIds:["owner"],datasets:portableRestore,resolveProfileKey:resolve
+});
+const restorePlanB=await prepareFamilyOwnerScopedRestore({
+  ownerUid,profileIds:["owner"],datasets:structuredClone(portableRestore),resolveProfileKey:resolve
+});
+assert.equal(restorePlanA.sourceFingerprint,restorePlanB.sourceFingerprint,
+  "restore source fingerprint must survive process restart and randomized re-encryption");
+assert.notDeepEqual(restorePlanA.datasets.records[0].envelope,restorePlanB.datasets.records[0].envelope,
+  "fresh restore plans should be independently encrypted");
+const explicitFingerprint="d".repeat(64);
+const explicitPlan=await prepareFamilyOwnerScopedRestore({
+  ownerUid,profileIds:["owner"],datasets:portableRestore,resolveProfileKey:resolve,
+  sourceFingerprint:explicitFingerprint
+});
+assert.equal(explicitPlan.sourceFingerprint,explicitFingerprint,
+  "validated portable source fingerprint must be preserved");
+await assert.rejects(()=>prepareFamilyOwnerScopedRestore({
+  ownerUid,profileIds:["owner"],datasets:portableRestore,resolveProfileKey:resolve,
+  sourceFingerprint:"not-a-fingerprint"
+}),/huella/i);
+
 console.log("NIÚMI owner-scoped encrypted adapter and restore bridge: PASS");
