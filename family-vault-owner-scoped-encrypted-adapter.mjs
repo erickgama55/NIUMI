@@ -84,6 +84,10 @@ export function createFamilyOwnerScopedEncryptedAdapter({ repository, ownerUid, 
     assertDataset(dataset); assertLogicalId(logicalId);
     const profileId = currentProfile(), key = await resolveProfileKey(profileId);
     if (!key) throw new Error("El perfil debe estar desbloqueado para escribir.");
+    if (value && typeof value === "object" && !Array.isArray(value) &&
+        value.profileId !== undefined && value.profileId !== profileId) {
+      throw new Error("El contenido pertenece a otro perfil; escritura rechazada.");
+    }
     const row = await encodeRow(ownerUid,profileId,dataset,logicalId,value,key);
     await repository.applyBatch({puts:[{dataset,row}]});
     return logicalId;
@@ -148,7 +152,9 @@ export function createFamilyOwnerScopedEncryptedAdapter({ repository, ownerUid, 
 export async function prepareFamilyOwnerScopedRestore({ ownerUid, profileIds, datasets, resolveProfileKey } = {}) {
   assertOwner(ownerUid); assertKeyResolver(resolveProfileKey);
   if (!Array.isArray(profileIds) || !profileIds.includes("owner") ||
-      new Set(profileIds).size !== profileIds.length || !datasets || typeof datasets !== "object") {
+      profileIds.some(id => typeof id !== "string" || !PROFILE.test(id)) ||
+      new Set(profileIds).size !== profileIds.length || !datasets || typeof datasets !== "object" ||
+      DATASETS.some(name => !Object.hasOwn(datasets,name))) {
     throw new Error("Manifiesto de restauración owner-scoped inválido.");
   }
   const allowed = new Set(profileIds), output = {};
