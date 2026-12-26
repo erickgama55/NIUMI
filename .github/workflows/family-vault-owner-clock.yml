@@ -143,6 +143,7 @@ jobs:
           node tests/family-vault-owner-scoped-cutover.mjs
           node tests/indexeddb-family-owner-vault-repository.mjs
           node tests/family-vault-runtime.mjs
+          node tests/family-vault-backup.mjs
           node tests/family-vault-owner-profile-storage-base.mjs
           node tests/family-vault-owner-inbox-runtime.mjs
           node tests/family-vault-owner-routing.mjs
