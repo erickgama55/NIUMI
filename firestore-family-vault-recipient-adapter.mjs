@@ -85,6 +85,22 @@ export function createFirestoreFamilyVaultRecipientAdapter({ db, authenticatedUi
       return Object.freeze({ recipientUid, keyId, publicKey: data.publicKey, algorithm: data.algorithm, version: 1 });
     },
 
+    async getCurrentEpoch({ ownerUid, profileId } = {}) {
+      assertUid(ownerUid, "UID propietario"); assertProfileId(profileId);
+      if (authenticatedUid !== ownerUid) throw new Error("Solo el propietario puede consultar el ancla de época para conceder acceso.");
+      const anchorRef = sdk.doc(db, "users", ownerUid, "familyVaultProfiles", profileId, "epochAnchor", "current");
+      const anchor = snapshotData(await sdk.getDoc(anchorRef));
+      if (!anchor || anchor.status !== "active" || !Number.isSafeInteger(anchor.epoch) || anchor.epoch < 1) {
+        throw new Error("El ancla de época del perfil no está activa o no es válida.");
+      }
+      const manifestRef = sdk.doc(db, "users", ownerUid, "familyVaultProfiles", profileId, "epochManifests", String(anchor.epoch));
+      const manifest = snapshotData(await sdk.getDoc(manifestRef));
+      if (!manifest || manifest.epoch !== anchor.epoch || !Number.isSafeInteger(manifest.keyVersion) || manifest.keyVersion < 1) {
+        throw new Error("El manifiesto de época vigente no coincide con el ancla.");
+      }
+      return Object.freeze({ ownerUid, profileId, epoch: anchor.epoch, keyVersion: manifest.keyVersion });
+    },
+
     async createGrant({ ownerUid, profileId, recipientUid, inviteId, keyId, epoch, keyVersion, envelope } = {}) {
       assertUid(ownerUid, "UID propietario"); assertUid(recipientUid, "UID destinatario");
       assertProfileId(profileId); assertKeyId(keyId);
@@ -131,5 +147,6 @@ export const FIRESTORE_FAMILY_VAULT_RECIPIENT_ADAPTER = Object.freeze({
   grantPath: "users/{ownerUid}/familyVaultProfiles/{profileId}/recipientGrants/{recipientUid}",
   privateKeyUploaded: false,
   rawProfileKeyUploaded: false,
-  listGrants: false
+  listGrants: false,
+  readsCurrentEpochBeforeGrant: true
 });
