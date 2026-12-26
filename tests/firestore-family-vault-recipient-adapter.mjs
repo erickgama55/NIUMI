@@ -34,6 +34,18 @@ const envelope = {
 const recipient = createFirestoreFamilyVaultRecipientAdapter({ db, authenticatedUid: recipientUid, sdk });
 const owner = createFirestoreFamilyVaultRecipientAdapter({ db, authenticatedUid: ownerUid, sdk });
 
+store.set("groups/niumioax-main/members/" + recipientUid, {
+  uid: recipientUid, role: "member", status: "active", inviteId: "accepted-invite"
+});
+assert.deepEqual(await owner.getActiveRecipientMembership({
+  ownerUid, recipientUid, inviteId: "accepted-invite"
+}), { ownerUid, recipientUid, inviteId: "accepted-invite", status: "active", role: "member" });
+await assert.rejects(() => owner.getActiveRecipientMembership({
+  ownerUid, recipientUid, inviteId: "different-invite"
+}), /invitación exacta/);
+await assert.rejects(() => recipient.getActiveRecipientMembership({
+  ownerUid, recipientUid, inviteId: "accepted-invite"
+}), /Solo el propietario/);
 store.set("users/" + ownerUid + "/familyVaultProfiles/" + profileId + "/epochAnchor/current", {
   status: "active", epoch: 4
 });
