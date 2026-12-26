@@ -9,6 +9,8 @@ on:
       - "family-vault-runtime.mjs"
       - "app.js"
       - "indexeddb-family-owner-restore-staging.mjs"
+      - "indexeddb-family-owner-restore-cutover.mjs"
+      - "tests/indexeddb-family-owner-restore-cutover.mjs"
       - "family-vault-owner-profile-storage-base.mjs"
       - "tests/family-vault-owner-profile-storage-base.mjs"
       - "tests/family-vault-owner-inbox-runtime.mjs"
@@ -115,6 +117,8 @@ jobs:
           node --check family-vault-runtime.mjs
           node --check app.js
           node --check indexeddb-family-owner-restore-staging.mjs
+          node --check indexeddb-family-owner-restore-cutover.mjs
+          node --check tests/indexeddb-family-owner-restore-cutover.mjs
           node --check family-vault-owner-profile-storage-base.mjs
           node --check tests/family-vault-owner-profile-storage-base.mjs
           node --check tests/family-vault-owner-inbox-runtime.mjs
@@ -149,6 +153,7 @@ jobs:
           node tests/family-vault-owner-inbox-runtime.mjs
           node tests/family-vault-owner-routing.mjs
           node tests/indexeddb-family-owner-restore-staging.mjs
+          node tests/indexeddb-family-owner-restore-cutover.mjs
           node tests/family-vault-recipient-onboarding.mjs
           node tests/family-vault-recipient-device-context.mjs
           node tests/family-vault-owner-grant-issuer.mjs
