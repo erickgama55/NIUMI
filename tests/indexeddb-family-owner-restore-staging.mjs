@@ -8,7 +8,7 @@ const server=createServer(async(req,res)=>{try{const path=decodeURIComponent(new
 await new Promise(resolveListen=>server.listen(0,"127.0.0.1",resolveListen));let browser;
 try{browser=await chromium.launch({headless:true});const page=await browser.newPage();await page.goto(`http://127.0.0.1:${server.address().port}`);
 const result=await page.evaluate(async()=>{
- const {createIndexedDbFamilyOwnerRestoreStagingAdapter,FAMILY_OWNER_RESTORE_DATASETS}=await import("/indexeddb-family-owner-restore-staging.mjs");
+ const {createIndexedDbFamilyOwnerRestoreStagingAdapter,stageFamilyOwnerScopedRestore,FAMILY_OWNER_RESTORE_DATASETS}=await import("/indexeddb-family-owner-restore-staging.mjs");
  const dbName="niumi-owner-restore-"+crypto.randomUUID(),open=indexedDB.open(dbName,1);
  open.onupgradeneeded=()=>{const db=open.result;db.createObjectStore("vaultMeta",{keyPath:"id"});for(const name of ["records","preferences","outbox","inbox","clocks","cursors","tombstones"])db.createObjectStore("familyOwnerRestore"+name[0].toUpperCase()+name.slice(1),{keyPath:"id"});};
  const db=await new Promise((resolve,reject)=>{open.onsuccess=()=>resolve(open.result);open.onerror=()=>reject(open.error);});
