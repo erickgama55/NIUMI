@@ -119,8 +119,8 @@ export function createFamilyOwnerScopedEncryptedAdapter({ repository, ownerUid, 
    * as one batch. All rows are encrypted before opening the IndexedDB write
    * transaction; no plaintext enters the repository.
    */
-  async function applyAtomic({ puts = [], deletes = [] } = {}) {
-    if (!Array.isArray(puts) || !Array.isArray(deletes)) throw new TypeError("Mutación causal inválida.");
+  async function applyAtomic({ puts = [], deletes = [], expects = [] } = {}) {
+    if (!Array.isArray(puts) || !Array.isArray(deletes) || !Array.isArray(expects)) throw new TypeError("Mutación causal inválida.");
     const profileId = currentProfile(), key = await resolveProfileKey(profileId);
     if (!key) throw new Error("El perfil debe estar desbloqueado para aplicar mutaciones.");
     const normalized = [], seen = new Set();
@@ -140,10 +140,24 @@ export function createFamilyOwnerScopedEncryptedAdapter({ repository, ownerUid, 
       seen.add(entry.dataset + "\\0" + id);
       removed.push({dataset:entry.dataset,id});
     }
+    const normalizedExpects = [];
+    const expectedKeys = new Set();
+    for (const entry of expects) {
+      assertDataset(entry?.dataset); assertLogicalId(entry?.logicalId);
+      if (entry.profileId !== undefined && entry.profileId !== profileId) throw new Error("Precondición de otro perfil rechazada.");
+      const id = await rowId(ownerUid,profileId,entry.dataset,entry.logicalId);
+      const keyId = entry.dataset + "\\0" + id;
+      if (expectedKeys.has(keyId) || seen.has(keyId)) throw new Error("Precondición duplicada o contradictoria.");
+      expectedKeys.add(keyId);
+      const current = await repository.get(entry.dataset,id);
+      const actual = current ? await decodeRow(ownerUid,current,resolveProfileKey) : undefined;
+      if (stable(actual) !== stable(entry.expectedValue)) throw new Error("Conflicto owner-scoped: el valor lógico cambió antes de confirmar la mutación.");
+      normalizedExpects.push({dataset:entry.dataset,id,expected:current ?? null});
+    }
     assertSession(profileId);
-    await repository.applyBatch({puts:normalized,deletes:removed});
+    await repository.applyBatch({puts:normalized,deletes:removed,expects:normalizedExpects});
     assertSession(profileId);
-    return Object.freeze({profileId,puts:normalized.length,deletes:removed.length,atomic:true});
+    return Object.freeze({profileId,puts:normalized.length,deletes:removed.length,expects:normalizedExpects.length,atomic:true});
   }
   /**
    * Authenticated compare-and-swap for causal rows. The expected encrypted
