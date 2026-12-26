@@ -93,7 +93,6 @@ permissions:
 
 jobs:
   owner-scoped-clock:
-  recipient-storage-context:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -172,3 +171,5 @@ jobs:
           node tests/family-vault-active-storage-context.mjs
           node tests/firestore-family-vault-recipient-adapter.mjs
           npx firebase emulators:exec --only firestore --project demo-niumi-family-vault "node tests/firebase-emulator-family-vault-transport.mjs && node tests/family-vault-two-device-firestore-emulator.mjs"
+
+  recipient-storage-context:
