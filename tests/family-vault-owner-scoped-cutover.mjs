@@ -54,6 +54,8 @@ try{
   const cleanTx=db.transaction(source.records,"readwrite");cleanTx.objectStore(source.records).delete("late-row");
   await new Promise((resolve,reject)=>{cleanTx.oncomplete=resolve;cleanTx.onerror=()=>reject(cleanTx.error);cleanTx.onabort=()=>reject(cleanTx.error);});
   // A plan invalidated by drift is never reused, even if the staged rows are restored.
+  let stalePlanRejected=false;try{await activateFamilyOwnerScopedCutover({db,plan});}catch{stalePlanRejected=true;}
+  if(!stalePlanRejected)throw new Error("A plan rejected for staging drift was reusable after restoration.");
   const cleanPlan=await prepareFamilyOwnerScopedCutover({db,ownerUid,verifyRows});
   let incompleteRejected=false;
   try{await prepareFamilyOwnerScopedCutover({db,ownerUid,verifyRows:async(_name,rows)=>rows.length===1?0:rows.length});}catch{incompleteRejected=true;}
