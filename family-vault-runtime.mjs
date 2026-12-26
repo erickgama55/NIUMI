@@ -22,6 +22,8 @@ import { createFamilyRecipientKeyPair } from "./family-profile-key-envelope.mjs"
 import { createIndexedDbFamilyRecipientKeyStore } from "./family-recipient-key-store.mjs";
 import { createFamilyVaultOwnerBinding, assertFamilyVaultOwnerBinding } from "./family-vault-owner-identity.mjs";
 import { decryptFamilySharedProfileValue } from "./family-vault-shared-profile-namespace.mjs";
+import { createIndexedDbFamilyOwnerVaultRepository } from "./indexeddb-family-owner-vault-repository.mjs";
+import { createFamilyOwnerScopedEncryptedAdapter } from "./family-vault-owner-scoped-encrypted-adapter.mjs";
 
 const META_CUTOVER = "familyVaultCutover";
 const META_ACTIVE = "familyVaultActive";
@@ -1681,6 +1683,35 @@ export class FamilyVaultRuntime {
     const clock=await reserveFamilyVaultVectorClock(this.db,{profileId,entityId,deviceId,observedClock});
     if(this.state!=="ready"||this.activeProfileId!==profileId) throw new Error("El perfil activo cambió durante la reserva del reloj.");
     return clock;
+  }
+
+  /**
+   * Creates the owner-scoped encrypted adapter only after the authenticated
+   * owner binding and active namespace marker have both been verified.
+   * This is an explicit integration seam; it does not switch live app routing.
+   */
+  async createOwnerScopedEncryptedAdapter({authenticatedUid,assertAuthenticatedContext}={}) {
+    if(this.state!=="ready"||!this.activeProfileId||!this.keyring) {
+      throw new Error("Desbloquea primero Family Vault.");
+    }
+    const generation=this.sessionGeneration,profileId=this.activeProfileId;
+    const assertCurrent=()=>{
+      if(this.state!=="ready"||this.sessionGeneration!==generation||this.activeProfileId!==profileId) {
+        throw new Error("La sesión cambió al preparar el adaptador owner-scoped.");
+      }
+      if(typeof assertAuthenticatedContext==="function") assertAuthenticatedContext();
+    };
+    assertCurrent();
+    await this.assertOwnerIdentity(authenticatedUid);
+    assertCurrent();
+    const repository=createIndexedDbFamilyOwnerVaultRepository(this.db,{ownerUid:authenticatedUid});
+    const adapter=createFamilyOwnerScopedEncryptedAdapter({
+      repository,ownerUid:authenticatedUid,
+      resolveProfileKey:id=>this.keyring.getKey(id),
+      activeProfileId:()=>this.activeProfileId
+    });
+    assertCurrent();
+    return adapter;
   }
   /**
    * Authenticates opaque inbox rows with the active profile's independent key.
