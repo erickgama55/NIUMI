@@ -3,8 +3,9 @@ import {createFamilyVaultActiveStorageContext} from "../family-vault-active-stor
 const context=createFamilyVaultActiveStorageContext();
 const storage={saveRecord(){},allRecords(){},getRecord(){},deleteRecord(){},getPreference(){},setPreference(){}};
 assert.equal(context.resolve("owner"),null);context.assertOwner("migración");
-let lockCount=0;const grant={ownerUid:"owner-uid",recipientUid:"recipient-uid",profileId:"profile-7",storage,onboarding:{lock(){lockCount++;}}};
+let lockCount=0;const grant={ownerUid:"owner-uid",recipientUid:"recipient-uid",profileId:"profile-7",storage,onboarding:{lock(){lockCount++;}},previousProfileId:"local-child"};
 assert.deepEqual(context.activate(grant),{ownerUid:"owner-uid",recipientUid:"recipient-uid",profileId:"profile-7"});
+assert.equal(context.current.previousProfileId,"local-child","closing must restore the previous local profile");
 assert.equal(context.resolve("profile-7"),storage);
 assert.throws(()=>context.resolve("owner"),/no coincide/);
 assert.throws(()=>context.activate(grant),/Ya hay un perfil compartido/);
