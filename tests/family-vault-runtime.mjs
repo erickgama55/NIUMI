@@ -941,6 +941,15 @@ assert.equal((await runtime.createOwnerScopedEncryptedAdapter({
   authenticatedUid:"firebase-owner-uid-001"
 })).ownerUid,"firebase-owner-uid-001",
   "restore staging must not activate or replace the current owner namespace");
+const mismatchedOwnerRestorePlan={
+  ...restorePlan,
+  profileIds:[...restorePlan.profileIds,"backup-only-profile"]
+};
+await assert.rejects(()=>runtime.prepareOwnerScopedRestoreFromBackupPlan({
+  authenticatedUid:"firebase-owner-uid-001",masterPin:"135790",
+  familyPlan:mismatchedOwnerRestorePlan,batchSize:1
+}),/Los perfiles del respaldo no coinciden con los perfiles actuales/,
+  "owner-scoped restore must reject an unreconciled backup profile manifest before staging");
 const restoreTarget=createIndexedDbFamilyVaultRestoreRepository(db,family.key);
 const causalStageFixture={id:"clock:owner:restore-stage",profileId:"owner",version:1,clock:{"device-owner-0001":1},frontier:[]};
 await restoreTarget.causalRepository.put("clocks",causalStageFixture);
