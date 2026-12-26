@@ -7,6 +7,7 @@ on:
     paths:
       - ".github/workflows/family-vault-owner-clock.yml"
       - "family-vault-runtime.mjs"
+      - "indexeddb-family-owner-restore-staging.mjs"
       - "family-vault-owner-profile-storage-base.mjs"
       - "tests/family-vault-owner-profile-storage-base.mjs"
       - "tests/family-vault-owner-inbox-runtime.mjs"
@@ -29,6 +30,7 @@ on:
       - "indexeddb-family-owner-vault-repository.mjs"
       - "indexeddb-family-owner-migration-staging.mjs"
       - "family-vault-runtime.mjs"
+      - "indexeddb-family-owner-restore-staging.mjs"
       - "family-vault-owner-profile-storage-base.mjs"
       - "tests/family-vault-owner-profile-storage-base.mjs"
       - "tests/family-vault-owner-inbox-runtime.mjs"
@@ -68,6 +70,7 @@ jobs:
           node --check family-vault-owner-scoped-cutover.mjs
           node --check indexeddb-family-owner-vault-repository.mjs
           node --check family-vault-runtime.mjs
+          node --check indexeddb-family-owner-restore-staging.mjs
           node --check family-vault-owner-profile-storage-base.mjs
           node --check tests/family-vault-owner-profile-storage-base.mjs
           node --check tests/family-vault-owner-inbox-runtime.mjs
@@ -88,3 +91,4 @@ jobs:
           node tests/family-vault-owner-profile-storage-base.mjs
           node tests/family-vault-owner-inbox-runtime.mjs
           node tests/family-vault-owner-routing.mjs
+          node tests/indexeddb-family-owner-restore-staging.mjs
