@@ -12,7 +12,7 @@ export function createFamilyVaultActiveStorageContext() {
     },
     resolve(profileId){if(!active)return null;if(profileId!==active.profileId)throw new Error("El perfil solicitado no coincide con la concesión compartida abierta.");return active.storage;},
     get current(){return active;},get isActive(){return !!active;},
-    clear(){const previous=active;active=null;return previous;},
+    clear(){const previous=active;active=null;try{previous?.onboarding?.lock?.();}catch{}return previous;},
     assertOwner(operation="esta operación"){if(active)throw new Error("Cierra el perfil compartido antes de ejecutar "+operation+" en la bóveda propietaria.");}
   });
 }
