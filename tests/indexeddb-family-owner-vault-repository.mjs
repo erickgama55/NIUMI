@@ -77,6 +77,9 @@ try{
     let countMismatchRejected=false;
     try{await repo.getAll("records");}catch{countMismatchRejected=true;}
     if(!countMismatchRejected)throw new Error("Owner-scoped read ignored a marker count mismatch.");
+    let pointReadCountMismatchRejected=false;
+    try{await repo.get("records","r1");}catch{pointReadCountMismatchRejected=true;}
+    if(!pointReadCountMismatchRejected)throw new Error("Owner-scoped point read ignored a marker count mismatch.");
     const restoreMarkerTx=db.transaction("vaultMeta","readwrite");
     restoreMarkerTx.objectStore("vaultMeta").put({...markerRow,value:{...markerRow.value,counts:{...markerRow.value.counts,records:0}}});
     await new Promise((resolve,reject)=>{restoreMarkerTx.oncomplete=resolve;restoreMarkerTx.onerror=()=>reject(restoreMarkerTx.error);restoreMarkerTx.onabort=()=>reject(restoreMarkerTx.error);});
