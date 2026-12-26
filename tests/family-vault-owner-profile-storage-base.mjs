@@ -42,7 +42,7 @@ await storage.setPreference("profile:owner:theme","dark","2026-12-26T10:00:00.00
 assert.equal(await storage.getPreference("profile:owner:theme"),"dark");
 assert.equal((await storage.allPreferences()).find(x=>x.key==="profile:owner:theme").value,"dark");
 assert.equal((await storage.allOutbox()).length,2);
-assert.ok(calls.some(x=>x.puts===2&&x.expects===1),"record, outbox and causal frontier must commit together");
+assert.ok(calls.some(x=>x.puts===3&&x.expects===1),"record, outbox and causal frontier must commit together");
 await storage.deleteRecord("r-1");
 assert.equal(await storage.getRecord("r-1"),undefined);
 assert.equal((await storage.allOutbox()).length,3);
