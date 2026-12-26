@@ -123,8 +123,43 @@ export function createOwnerScopedProfileStorageBase(adapter,{activeProfileId}={}
     async removeOutbox(opId) { return adapter.remove("outbox",opId); },
     async putOutbox(operation) { return adapter.put("outbox",operation.opId,operation); },
     async applyProfileMutation(batch) { return applyProfileMutation(batch); },
-    async applyProfileMutationWithInbox() {
-      throw new Error("La aplicación owner-scoped del inbox requiere el puente causal autenticado; no se usará la ruta heredada.");
+    async applyProfileMutationWithInbox({puts=[],deletes=[],inboxUpdate,causalStateUpdate}={}) {
+      if (!inboxUpdate || !causalStateUpdate?.operation) {
+        throw new Error("Confirmación owner-scoped de inbox incompleta.");
+      }
+      const operation=causalStateUpdate.operation;
+      if (causalStateUpdate.profileId!==currentProfile() ||
+          causalStateUpdate.id!==operation.entity+":"+operation.id ||
+          inboxUpdate.expectedProfileId!==currentProfile()) {
+        throw new Error("La confirmación de inbox no pertenece al perfil activo.");
+      }
+      const datasetFor=kind=>DATASET_BY_KIND[kind];
+      const normalizedPuts=puts.map(entry=>{
+        const dataset=datasetFor(entry?.kind);
+        if (!dataset) throw new Error("Dataset de inbox no permitido.");
+        const logicalId=dataset==="records"?operation.id:entry.item?.key;
+        if (dataset==="records" && entry.item?.logicalId!==operation.id) {
+          throw new Error("El registro de inbox no coincide con la operación autenticada.");
+        }
+        if (dataset==="preferences" && entry.item?.key!==operation.id) {
+          throw new Error("La preferencia de inbox no coincide con la operación autenticada.");
+        }
+        return {dataset,logicalId,value:entry.item,profileId:currentProfile()};
+      });
+      const normalizedDeletes=deletes.map(entry=>{
+        const dataset=datasetFor(entry?.kind);
+        if (!dataset) throw new Error("Dataset de eliminación de inbox no permitido.");
+        const logicalId=dataset==="records"?operation.id:operation.id;
+        return {dataset,logicalId};
+      });
+      return adapter.applyAuthenticatedInboxOperation({
+        opId:inboxUpdate.expectedOpId,
+        packetFingerprint:inboxUpdate.expectedPacketFingerprint,
+        operation,
+        puts:normalizedPuts,
+        deletes:normalizedDeletes,
+        causalId:operation.entity+":"+operation.id
+      });
     },
     async clearLocalData() {
       throw new Error("El borrado total owner-scoped requiere una autorización explícita y un plan de purga verificado.");
