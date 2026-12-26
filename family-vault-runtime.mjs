@@ -25,6 +25,7 @@ import { decryptFamilySharedProfileValue } from "./family-vault-shared-profile-n
 import { createIndexedDbFamilyOwnerVaultRepository } from "./indexeddb-family-owner-vault-repository.mjs";
 import { createFamilyOwnerScopedEncryptedAdapter } from "./family-vault-owner-scoped-encrypted-adapter.mjs";
 import { prepareFamilyOwnerScopedRestore } from "./family-vault-owner-scoped-encrypted-adapter.mjs";
+import { familyVaultRestorePlanToOwnerScopedDatasets } from "./family-vault-backup.mjs";
 import { createIndexedDbFamilyOwnerRestoreStagingAdapter, stageFamilyOwnerScopedRestore } from "./indexeddb-family-owner-restore-staging.mjs";
 import { createOwnerScopedProfileStorageBase } from "./family-vault-owner-profile-storage-base.mjs";
 import { createFamilyVaultOwnerScopedMigration } from "./family-vault-owner-scoped-migration.mjs";
@@ -1775,6 +1776,51 @@ export class FamilyVaultRuntime {
   /** Rebuilds the randomized encrypted plan and resumes the durable staging cursor. */
   async resumeOwnerScopedRestore(options={}) {
     return this.prepareOwnerScopedRestore(options);
+  }
+
+  /**
+   * Converts an already authenticated portable family backup into owner-scoped
+   * encrypted staging. No active namespace or routing is changed here.
+   */
+  async prepareOwnerScopedRestoreFromBackupPlan({authenticatedUid,masterPin,assertAuthenticatedContext,
+    familyPlan,batchSize=100}={}) {
+    if(!familyPlan||familyPlan.format!=="NIUMI-FAMILY-RESTORE-PLAN-V2"||
+       familyPlan.writesNothing!==true||familyPlan.activatesNothing!==true) {
+      throw new Error("Primero valida un respaldo familiar compatible.");
+    }
+    if(this.state!=="ready"||this.activeProfileId!=="owner"||!this.keyring) {
+      throw new Error("La restauración owner-scoped requiere el perfil propietario desbloqueado.");
+    }
+    const generation=this.sessionGeneration;
+    const assertCurrent=()=>{
+      if(this.state!=="ready"||this.activeProfileId!=="owner"||this.sessionGeneration!==generation) {
+        throw new Error("La sesión cambió durante la conversión del respaldo owner-scoped.");
+      }
+      if(typeof assertAuthenticatedContext==="function")assertAuthenticatedContext();
+    };
+    assertCurrent();await this.assertOwnerIdentity(authenticatedUid);assertCurrent();
+    const state=await this.base.getPreference("_familyAccessState");assertCurrent();
+    const authorization=await authenticateFamilyAdmin(state,masterPin);assertCurrent();
+    if(!authorization.authenticated)throw new Error("PIN maestro incorrecto; restauración owner-scoped rechazada.");
+    await this.base.setPreference("_familyAccessState",authorization.state);assertCurrent();
+    await this.keyring.unlockAllForAdministrator();assertCurrent();
+    try {
+      const datasets=await familyVaultRestorePlanToOwnerScopedDatasets(familyPlan,{
+        resolveProfileKey:id=>this.keyring.getKey(id)
+      });
+      assertCurrent();
+      const result=await this.prepareOwnerScopedRestore({
+        authenticatedUid,masterPin,assertAuthenticatedContext,
+        profileIds:familyPlan.profileIds,datasets,batchSize
+      });
+      assertCurrent();
+      return Object.freeze({...result,sourceFormat:familyPlan.format,
+        sourceCounts:familyPlan.counts,ownerScopedRestore:true});
+    } finally {
+      if(this.state==="ready"&&this.activeProfileId==="owner"&&this.sessionGeneration===generation) {
+        await this.keyring.unlockProfile("owner");
+      }
+    }
   }
 
   /** Explicit owner-scoped activation; never called by startup or normal routing. */
