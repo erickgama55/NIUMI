@@ -14,6 +14,7 @@ const result=await page.evaluate(async()=>{
  const db=await new Promise((resolve,reject)=>{open.onsuccess=()=>resolve(open.result);open.onerror=()=>reject(open.error);});
  const ownerUid="restore-owner",profiles=["owner","paty"],counts=Object.fromEntries(FAMILY_OWNER_RESTORE_DATASETS.map(n=>[n,2])),fingerprint="c".repeat(64);
  const adapter=createIndexedDbFamilyOwnerRestoreStagingAdapter(db,{ownerUid});
+ let foreignPlanRejected=false;try{await stageFamilyOwnerScopedRestore({adapter,plan:{version:1,ownerUid:"foreign-owner",status:"verified-not-activated",writesNothing:true,activatesNothing:true,profileIds:profiles,datasets:{},counts:{},sourceFingerprint:fingerprint},verifyRows:async()=>0});}catch{foreignPlanRejected=true;}if(!foreignPlanRejected)throw new Error("Restore plan from another owner was accepted.");
  const first=await adapter.begin({profileIds:profiles,sourceFingerprint:fingerprint,counts});
  if(first.status!=="staging")throw new Error("Restore did not begin in staging.");
  for(const dataset of FAMILY_OWNER_RESTORE_DATASETS){const rows=[0,1].map(i=>({id:dataset+"-"+i,ownerUid,profileId:i?"paty":"owner",encrypted:true,familyEncrypted:true,envelope:{version:1,ciphertext:"opaque-"+dataset+"-"+i}}));await adapter.commitBatch(dataset,rows.slice(0,1),{expectedCursor:0});}
