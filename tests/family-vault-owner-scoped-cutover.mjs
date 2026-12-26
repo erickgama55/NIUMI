@@ -36,12 +36,22 @@ try{
   tx.objectStore(source.records).put({id:"foreign-1",ownerUid:"other-owner",profileId:"owner",encrypted:true,familyEncrypted:true,envelope:{version:1,ciphertext:"foreign"}});
   await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});
   const verifyRows=async(_name,rows,uid)=>rows.every(r=>r.ownerUid===uid&&r.envelope.ciphertext.startsWith("cipher-"))?rows.length:0;
+  let cryptoMismatchRejected=false;
+  try{await prepareFamilyOwnerScopedCutover({db,ownerUid,verifyRows:async()=>0});}catch{cryptoMismatchRejected=true;}
+  if(!cryptoMismatchRejected)throw new Error("Cryptographic readback mismatch was accepted.");
   const plan=await prepareFamilyOwnerScopedCutover({db,ownerUid,verifyRows});
+  let incompleteRejected=false;
+  try{await prepareFamilyOwnerScopedCutover({db,ownerUid,verifyRows:async(_name,rows)=>rows.length===1?0:rows.length});}catch{incompleteRejected=true;}
+  if(!incompleteRejected)throw new Error("Incomplete cryptographic dataset was accepted.");
   const marker=await activateFamilyOwnerScopedCutover({db,plan});
   if(marker.status!=="active")throw new Error("Activation marker missing.");
   const read=async(store)=>{const t=db.transaction(store,"readonly");const rows=await new Promise((resolve,reject)=>{const q=t.objectStore(store).getAll();q.onsuccess=()=>resolve(q.result);q.onerror=()=>reject(q.error);});await new Promise((resolve,reject)=>{t.oncomplete=resolve;t.onerror=()=>reject(t.error);});return rows;};
   for(const n of names){const rows=await read(target[n]);if(rows.filter(r=>r.ownerUid===ownerUid).length!==1)throw new Error("Dataset was not atomically copied: "+n);}
   if((await read(source.records)).length!==2)throw new Error("Foreign staging row was lost.");
+  // Replaying the same prepared plan must be idempotent and preserve row counts.
+  const retried=await activateFamilyOwnerScopedCutover({db,plan});
+  if(retried.status!=="active")throw new Error("Identical cutover retry was not idempotent.");
+  for(const n of names){const rows=await read(target[n]);if(rows.filter(r=>r.ownerUid===ownerUid).length!==1)throw new Error("Retry duplicated dataset "+n);}
   const rolled=await rollbackFamilyOwnerScopedCutover({db,ownerUid,expectedFingerprint:fingerprint});
   if(rolled.status!=="rolled-back")throw new Error("Rollback failed.");
   const metaTx=db.transaction("vaultMeta","readonly");
