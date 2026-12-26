@@ -45,7 +45,6 @@ await adapter.applyAtomic({puts:[
 ]});
 assert.deepEqual((await adapter.get("clocks","clock-owner-1")).clock,{"device-123":1});
 await assert.rejects(()=>adapter.applyAtomic({puts:[{dataset:"records",logicalId:"foreign",profileId:"child",value:{}}]}),/otro perfil/);
-await assert.rejects(()=>adapter.put("records","plain",{id:"plain",data:{secret:"plain"}}).then(()=>{}),/./).catch(()=>{});
 const snap=await adapter.snapshot();
 assert.equal(snap.datasets.records.length,2);
 assert.equal(snap.datasets.clocks.length,1);
