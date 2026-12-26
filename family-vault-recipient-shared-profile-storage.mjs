@@ -48,10 +48,11 @@ export function createIndexedDbFamilyRecipientSharedRepository(db,{recipientUid,
   const assertRow = (dataset,row) => {
     if (!row || row.ownerUid !== ownerUid || row.profileId !== profileId ||
         row.dataset !== dataset || row.encrypted !== true || row.familyEncrypted !== true ||
-        typeof row.id !== "string" || !row.envelope) {
+        typeof row.id !== "string" || !row.id || typeof row.logicalId !== "string" || !row.envelope) {
       throw new Error("Fila compartida ajena o no cifrada rechazada.");
     }
-    return keyFor(dataset,row.logicalId);
+    // Preserve the encrypted adapter's authenticated physical row id.
+    return keyFor(dataset,row.id);
   };
   async function getAll(dataset) {
     if (!DATASETS.has(dataset)) throw new Error("Dataset compartido no permitido.");
@@ -61,7 +62,7 @@ export function createIndexedDbFamilyRecipientSharedRepository(db,{recipientUid,
     return (rows || []).filter(row => row?.kind === "family-recipient-shared-row-v1" &&
       row.recipientUid === recipientUid && row.ownerUid === ownerUid &&
       row.profileId === profileId && row.dataset === dataset).map(row => {
-        if (row.id !== keyFor(dataset,row.value?.logicalId)) throw new Error("Clave física compartida inconsistente.");
+        if (row.id !== keyFor(dataset,row.value?.id)) throw new Error("Clave física compartida inconsistente.");
         assertRow(dataset,row.value);
         return structuredClone(row.value);
       });
@@ -74,7 +75,7 @@ export function createIndexedDbFamilyRecipientSharedRepository(db,{recipientUid,
     if (!row) return undefined;
     if (row.kind !== "family-recipient-shared-row-v1" || row.recipientUid !== recipientUid ||
         row.ownerUid !== ownerUid || row.profileId !== profileId || row.dataset !== dataset ||
-        row.id !== physical) throw new Error("La fila compartida no pertenece a este destinatario.");
+        row.id !== physical || row.value?.id !== id) throw new Error("La fila compartida no pertenece a este destinatario.");
     assertRow(dataset,row.value);
     return structuredClone(row.value);
   }
