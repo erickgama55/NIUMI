@@ -18,7 +18,7 @@ class FakeRequest {}
 class FakeDB {
   constructor() {
     this.stores=new Map();
-    for(const name of ["profileVaultRecords","profileVaultPreferences","profileVaultOutbox","profileVaultInbox","profileVaultClocks","familyRestoreVaultRecords","familyRestoreVaultPreferences","familyRestoreVaultOutbox","familyRestoreVaultInbox","familyRestoreVaultClocks","familyRestoreVaultCursors","familyRestoreVaultTombstones","familyOwnerVaultRecords","familyOwnerVaultPreferences","familyOwnerVaultOutbox","familyOwnerVaultInbox","familyOwnerVaultClocks","familyOwnerVaultCursors","familyOwnerVaultTombstones","vaultMeta"]) this.stores.set(name,new Map());
+    for(const name of ["profileVaultRecords","profileVaultPreferences","profileVaultOutbox","profileVaultInbox","profileVaultClocks","familyRestoreVaultRecords","familyRestoreVaultPreferences","familyRestoreVaultOutbox","familyRestoreVaultInbox","familyRestoreVaultClocks","familyRestoreVaultCursors","familyRestoreVaultTombstones","familyOwnerVaultRecords","familyOwnerVaultPreferences","familyOwnerVaultOutbox","familyOwnerVaultInbox","familyOwnerVaultClocks","familyOwnerVaultCursors","familyOwnerVaultTombstones","familyOwnerRestoreRecords","familyOwnerRestorePreferences","familyOwnerRestoreOutbox","familyOwnerRestoreInbox","familyOwnerRestoreClocks","familyOwnerRestoreCursors","familyOwnerRestoreTombstones","vaultMeta"]) this.stores.set(name,new Map());
     this.objectStoreNames={contains:name=>this.stores.has(name)};
     this.failNextPutStore=null;
     this.failNextTransactionStores=null;
