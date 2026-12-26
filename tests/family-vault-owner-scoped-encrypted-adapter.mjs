@@ -215,4 +215,32 @@ assert.ok(concurrentResults.every(result=>result.updated));
 assert.deepEqual((await adapter.get("clocks","clock-cas")).clock,{"device-123":concurrentStart.clock["device-123"]+2},
   "concurrent causal updates must retry CAS and preserve both increments");
 
+// Concurrent mutation-clock reservations must retry CAS without losing increments.
+const reservationAdapter=createFamilyOwnerScopedEncryptedAdapter({repository,ownerUid,resolveProfileKey:resolve,activeProfileId:()=>active});
+await reservationAdapter.reserveMutationClock("record:clock-reserve-concurrent","device-123");
+const concurrentReservationRow=[...stores.clocks.values()].find(row=>row.logicalId==="vector:record:clock-reserve-concurrent"&&row.profileId==="owner");
+assert.ok(concurrentReservationRow,"initial reservation must persist an owner-scoped vector row");
+let releaseReservationReads;
+let reservationReadCount=0;
+let pauseReservationReads=true;
+const bothReservationReads=new Promise(resolve=>{releaseReservationReads=resolve;});
+repository.get=async(dataset,id)=>{
+  const value=await originalGet(dataset,id);
+  if(pauseReservationReads&&dataset==="clocks"&&id===concurrentReservationRow.id){
+    reservationReadCount++;
+    if(reservationReadCount===2){pauseReservationReads=false;releaseReservationReads();}
+    await bothReservationReads;
+  }
+  return value;
+};
+const concurrentReservations=await Promise.all([
+  reservationAdapter.reserveMutationClock("record:clock-reserve-concurrent","device-123"),
+  reservationAdapter.reserveMutationClock("record:clock-reserve-concurrent","device-123")
+]);
+repository.get=originalGet;
+assert.deepEqual(concurrentReservations.map(clock=>clock["device-123"]).sort((a,b)=>a-b),[2,3],
+  "concurrent reservations must return distinct monotonic counters");
+assert.deepEqual((await reservationAdapter.get("clocks","vector:record:clock-reserve-concurrent")).clock,{"device-123":3},
+  "CAS retry must persist both concurrent reservations without losing an increment");
+
 console.log("NIÚMI owner-scoped encrypted adapter and restore bridge: PASS");
