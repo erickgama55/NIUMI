@@ -16,3 +16,14 @@ export function createFamilyVaultActiveStorageContext() {
     assertOwner(operation="esta operación"){if(active)throw new Error("Cierra el perfil compartido antes de ejecutar "+operation+" en la bóveda propietaria.");}
   });
 }
+
+export function clearFamilyVaultRecipientContextOnAccountChange({context,setActiveProfileId,setCloseButtonDisabled}={}) {
+  if(!context||typeof context.isActive!=="boolean"||typeof context.clear!=="function") {
+    throw new TypeError("Se requiere el contexto activo de almacenamiento destinatario.");
+  }
+  if(!context.isActive)return false;
+  const previous=context.clear();
+  if(typeof setActiveProfileId==="function")setActiveProfileId(previous?.previousProfileId||"owner");
+  if(typeof setCloseButtonDisabled==="function")setCloseButtonDisabled(true);
+  return true;
+}
