@@ -101,21 +101,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Validate recipient routing without external dependencies
-        run: |
-          node --check app.js
-          node --check family-vault-active-storage-context.mjs
-          node --check tests/family-vault-active-storage-context.mjs
-          node tests/family-vault-active-storage-context.mjs
-
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
       - name: Check owner-scoped adapter and regression syntax
         run: |
           node --check family-vault-owner-scoped-encrypted-adapter.mjs
@@ -173,3 +158,17 @@ jobs:
           npx firebase emulators:exec --only firestore --project demo-niumi-family-vault "node tests/firebase-emulator-family-vault-transport.mjs && node tests/family-vault-two-device-firestore-emulator.mjs"
 
   recipient-storage-context:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate recipient routing without external dependencies
+        run: |
+          node --check app.js
+          node --check family-vault-active-storage-context.mjs
+          node --check tests/family-vault-active-storage-context.mjs
+          node tests/family-vault-active-storage-context.mjs
