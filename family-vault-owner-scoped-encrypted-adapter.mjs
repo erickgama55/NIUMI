@@ -308,7 +308,23 @@ export function createFamilyOwnerScopedEncryptedAdapter({ repository, ownerUid, 
     }
     return Object.freeze({ownerUid,profileIds:raw.profileIds,counts:raw.counts,datasets:Object.freeze(datasets)});
   }
-  return Object.freeze({ownerUid,get,list,put,remove,applyAtomic,compareAndSwap,updateCausalState,acceptInboxPage,applyAuthenticatedInboxOperation,snapshot});
+  async function reserveMutationClock(entityId, deviceId, observedClock = null) {
+    assertLogicalId(entityId);
+    if (!CAUSAL_DEVICE_ID.test(deviceId || "")) throw new Error("Identificador de dispositivo causal inválido.");
+    if (observedClock !== null) assertCausalClock(observedClock);
+    const profileId = currentProfile();
+    const logicalId = "vector:" + entityId;
+    const result = await updateCausalState("clocks", logicalId, current => {
+      const merged = mergeCausalClocks(current?.clock, observedClock);
+      const next = {...merged};
+      next[deviceId] = (next[deviceId] || 0) + 1;
+      assertCausalClock(next);
+      return {profileId, clock:next, ...(current?.frontier ? {frontier:current.frontier} : {})};
+    });
+    assertSession(profileId);
+    return result.value.clock;
+  }
+  return Object.freeze({ownerUid,get,list,put,remove,applyAtomic,compareAndSwap,updateCausalState,reserveMutationClock,acceptInboxPage,applyAuthenticatedInboxOperation,snapshot});
 }
 
 /**
