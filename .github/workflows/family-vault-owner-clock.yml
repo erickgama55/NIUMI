@@ -7,6 +7,8 @@ on:
     paths:
       - ".github/workflows/family-vault-owner-clock.yml"
       - "family-vault-runtime.mjs"
+      - "family-vault-owner-profile-storage-base.mjs"
+      - "tests/family-vault-owner-profile-storage-base.mjs"
       - "family-vault-owner-scoped-encrypted-adapter.mjs"
       - "indexeddb-family-owner-vault-repository.mjs"
       - "tests/family-vault-runtime.mjs"
@@ -25,6 +27,8 @@ on:
       - "indexeddb-family-owner-vault-repository.mjs"
       - "indexeddb-family-owner-migration-staging.mjs"
       - "family-vault-runtime.mjs"
+      - "family-vault-owner-profile-storage-base.mjs"
+      - "tests/family-vault-owner-profile-storage-base.mjs"
       - "family-vault-shared-profile-namespace.mjs"
       - "family-vault-shared-profile-physical-keys.mjs"
       - "vault-crypto.mjs"
@@ -61,6 +65,8 @@ jobs:
           node --check family-vault-owner-scoped-cutover.mjs
           node --check indexeddb-family-owner-vault-repository.mjs
           node --check family-vault-runtime.mjs
+          node --check family-vault-owner-profile-storage-base.mjs
+          node --check tests/family-vault-owner-profile-storage-base.mjs
       - name: Install browser test dependency
         run: |
           npm install --no-save --package-lock=false playwright@^1.58.0
@@ -74,3 +80,4 @@ jobs:
           node tests/family-vault-owner-scoped-cutover.mjs
           node tests/indexeddb-family-owner-vault-repository.mjs
           node tests/family-vault-runtime.mjs
+          node tests/family-vault-owner-profile-storage-base.mjs
