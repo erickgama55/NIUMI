@@ -47,7 +47,9 @@ function assertManifest(manifest,ownerUid){
   if(!manifest||manifest.version!==1||manifest.id!==`family-owner-migration:v1:${ownerUid}`||
      manifest.ownerUid!==ownerUid||manifest.status!=="verified"||
      !Array.isArray(manifest.profileIds)||!manifest.profileIds.includes("owner")||
+     manifest.profileIds.some(id=>typeof id!=="string"||!id.trim()||id.length>128)||
      new Set(manifest.profileIds).size!==manifest.profileIds.length||
+     typeof manifest.sourceFingerprint!=="string"||!/^[a-f0-9]{64}$/.test(manifest.sourceFingerprint)||
      !manifest.counts||!manifest.cursors||
      DATASETS.some(name=>!Number.isSafeInteger(manifest.counts[name])||manifest.counts[name]<0||
        manifest.cursors[name]!==manifest.counts[name])) {
