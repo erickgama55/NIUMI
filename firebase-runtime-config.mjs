@@ -1,6 +1,6 @@
 // Firebase client configuration is public by design. Preview deployments are
-// pinned to the isolated Spark test project; only the canonical app hostname
-// may use the existing production project. Unknown hosts fail closed.
+// pinned to the isolated Spark test project; the existing production route
+// remains unchanged for every non-preview hostname.
 const PRODUCTION_CONFIG = Object.freeze({
   apiKey: "AIzaSyCyhdz3UvD5nB3L0pYiVuBQW65Vyhw3G_w",
   authDomain: "niumioax.firebaseapp.com",
