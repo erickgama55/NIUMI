@@ -225,7 +225,7 @@ async function signOutClean(){
   toast("Sesión cerrada. La bóveda permanece cifrada y bloqueada.");
 }
 function purgeTransientProfileState(){
-  if(activeRecipientStorageContext.isActive)activeRecipientStorageContext.clear();
+  clearFamilyVaultRecipientContextOnAccountChange({context:activeRecipientStorageContext,setActiveProfileId:profileId=>{activeProfileId=profileId;},setCloseButtonDisabled:disabled=>{const button=$("#familyRecipientCloseProfile");if(button)button.disabled=disabled;}});
   editingId=null;
   if(typeof pendingAppleHealthRecords!=="undefined")pendingAppleHealthRecords=[];
   if(typeof pendingFoodCsvRows!=="undefined")pendingFoodCsvRows=[];
