@@ -51,6 +51,14 @@ assert.equal(physical.encrypted,true);
 assert.equal(physical.familyEncrypted,true);
 assert.equal(JSON.stringify(physical).includes('"secret":"owner"'),false);
 assert.deepEqual(await adapter.get("records","r1"),{id:"r1",kind:"note",profileId:"owner",data:{secret:"owner"}});
+const beforeAtomic=await adapter.get("records","r1");
+await adapter.applyAtomic({expects:[{dataset:"records",logicalId:"r1",expectedValue:beforeAtomic}],puts:[
+  {dataset:"records",logicalId:"r1",value:{...beforeAtomic,data:{secret:"atomic-update"}}}
+]});
+assert.equal((await adapter.get("records","r1")).data.secret,"atomic-update","logical precondition and write must commit atomically");
+await assert.rejects(()=>adapter.applyAtomic({expects:[{dataset:"records",logicalId:"r1",expectedValue:beforeAtomic}],puts:[
+  {dataset:"records",logicalId:"r1",value:{...beforeAtomic,data:{secret:"stale-write"}}}
+]}),/Conflicto owner-scoped/,"stale logical preconditions must reject the whole batch");
 active="child";
 assert.equal(await adapter.get("records","r1"),undefined);
 await adapter.put("records","r1",{id:"r1",kind:"note",profileId:"child",data:{secret:"child"}});
