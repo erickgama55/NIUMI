@@ -932,8 +932,11 @@ assert.equal(ownerScopedRestoreStage.status,"verified-not-activated");
 assert.equal(ownerScopedRestoreStage.ownerScopedRestore,true);
 assert.equal(ownerScopedRestoreStage.activatesNothing,true);
 assert.deepEqual(ownerScopedRestoreStage.counts,{
-  records:2,preferences:1,outbox:1,inbox:1,clocks:1,cursors:1,tombstones:1
-});
+  records:backupRecords.length,
+  preferences:backupPreferences.filter(item=>!item.key.startsWith("_")&&item.key!=="pendingDeletes").length,
+  outbox:backupOutbox.length,
+  inbox:1,clocks:1,cursors:1,tombstones:1
+},"owner-scoped restore counts must cover the complete exported family, not only the synthetic fixture rows");
 assert.equal((await runtime.createOwnerScopedEncryptedAdapter({
   authenticatedUid:"firebase-owner-uid-001"
 })).ownerUid,"firebase-owner-uid-001",
