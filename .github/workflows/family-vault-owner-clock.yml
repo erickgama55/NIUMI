@@ -59,6 +59,8 @@ on:
       - "indexeddb-family-owner-migration-staging.mjs"
       - "family-vault-runtime.mjs"
       - "indexeddb-family-owner-restore-staging.mjs"
+      - "indexeddb-family-owner-restore-cutover.mjs"
+      - "tests/indexeddb-family-owner-restore-cutover.mjs"
       - "family-vault-owner-profile-storage-base.mjs"
       - "tests/family-vault-owner-profile-storage-base.mjs"
       - "tests/family-vault-owner-inbox-runtime.mjs"
