@@ -24,6 +24,7 @@ const recipientPair=await crypto.subtle.generateKey({name:"ECDH",namedCurve:"P-2
 const recipientPublicKey=await crypto.subtle.exportKey("jwk",recipientPair.publicKey);
 const calls=[];
 const adapter={
+  async getActiveRecipientMembership(input){calls.push(["membership",input]);return {ownerUid,recipientUid,inviteId,status:"active",role:"member"};},
   async getCurrentEpoch(input){calls.push(["epoch",input]);return {ownerUid,profileId,epoch:9,keyVersion:3};},
   async getPublicKey(input){calls.push(["public",input]);return {recipientUid,keyId,algorithm:"ECDH-P256",version:1,publicKey:recipientPublicKey};},
   async createGrant(input){calls.push(["grant",input]);return {ownerUid,recipientUid,profileId,epoch:input.epoch,keyVersion:input.keyVersion,status:"active"};}
@@ -38,11 +39,12 @@ assert.equal(result.status,"active");
 assert.equal(result.epoch,9);
 assert.equal(result.keyVersion,3);
 assert.equal(identityChecks,1);
-assert.deepEqual(calls[0],["epoch",{ownerUid,profileId}]);
-assert.equal(calls[2][1].epoch,9);
-assert.equal(calls[2][1].keyVersion,3);
-assert.equal(calls[2][1].inviteId,inviteId);
-assert.equal(calls[2][1].keyId,keyId);
+assert.deepEqual(calls[0],["membership",{ownerUid,recipientUid,inviteId}]);
+assert.deepEqual(calls[1],["epoch",{ownerUid,profileId}]);
+assert.equal(calls[3][1].epoch,9);
+assert.equal(calls[3][1].keyVersion,3);
+assert.equal(calls[3][1].inviteId,inviteId);
+assert.equal(calls[3][1].keyId,keyId);
 
 const noIdentity=createFamilyVaultOwnerGrantIssuer({
   runtime,ownerAdapter:adapter,ownerUid,
