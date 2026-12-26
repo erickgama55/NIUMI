@@ -90,7 +90,8 @@ try{
         throw new Error("Coordinator durable readback mismatch: "+name);
       }
     }
-    const leaseNow=100000,leaseToken="lease-owner-1";
+    await adapter.releaseLease("owner-uid",legacyLeaseToken);
+    const leaseNow=Date.now(),leaseToken="lease-owner-1";
     await adapter.acquireLease("owner-uid",leaseToken,leaseNow,60000);
     await adapter.acquireLease("owner-uid",leaseToken,leaseNow+30000,60000);
     let competingLeaseRejected=false;
