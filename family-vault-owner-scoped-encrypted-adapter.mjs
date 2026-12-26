@@ -167,6 +167,52 @@ export function createFamilyOwnerScopedEncryptedAdapter({ repository, ownerUid, 
     assertSession(profileId);
     return true;
   }
+  /**
+   * Accepts an inbox page and advances its encrypted cursor in one owner-store
+   * transaction. Existing terminal rows are retained on redelivery; stale
+   * cursors and concurrent page writers fail closed through repository CAS.
+   */
+  async function acceptInboxPage(rows, cursor, expectedCursor) {
+    if (!Array.isArray(rows) || rows.length > 100 ||
+        !(cursor === null || cursor === undefined || (typeof cursor === "string" && cursor.length <= 2048)) ||
+        !(expectedCursor === null || expectedCursor === undefined || (typeof expectedCursor === "string" && expectedCursor.length <= 2048))) {
+      throw new Error("Página owner-scoped de inbox inválida.");
+    }
+    const profileId = currentProfile(), key = await resolveProfileKey(profileId);
+    if (!key) throw new Error("El perfil debe estar desbloqueado para aceptar inbox.");
+    const cursorId = "familyVaultInboxCursor:" + profileId;
+    const cursorRowId = await rowId(ownerUid, profileId, "cursors", cursorId);
+    const currentCursorRow = await repository.get("cursors", cursorRowId);
+    const currentCursor = currentCursorRow ? await decodeRow(ownerUid, currentCursorRow, resolveProfileKey) : undefined;
+    if ((currentCursor?.value ?? null) !== (expectedCursor ?? null)) throw new Error("Cursor de inbox obsoleto; se rechazó la página.");
+    const puts = [], expects = [{dataset:"cursors",id:cursorRowId,expected:currentCursorRow ?? null}], seen = new Set();
+    for (const remote of rows) {
+      if (!remote || remote.profileId !== profileId || remote.kind !== "family-outbox-v1" ||
+          remote.familyEncrypted !== true || !remote.packet || typeof remote.packet !== "object" || Array.isArray(remote.packet) ||
+          typeof remote.opId !== "string" || !/^outbox:[a-f0-9]{64}$/.test(remote.opId)) {
+        throw new Error("El inbox solo admite sobres cifrados del perfil activo.");
+      }
+      if (seen.has(remote.opId)) throw new Error("Página inbox con operación duplicada.");
+      seen.add(remote.opId);
+      const existingId = await rowId(ownerUid, profileId, "inbox", remote.opId);
+      const existing = await repository.get("inbox", existingId);
+      if (existing) {
+        const value = await decodeRow(ownerUid, existing, resolveProfileKey);
+        const identity = row => ({opId:row?.opId,profileId:row?.profileId,kind:row?.kind,familyEncrypted:row?.familyEncrypted,packet:row?.packet,createdAt:row?.createdAt});
+        if (stable(identity(value)) !== stable(identity(remote))) throw new Error("Colisión de identidad de operación en el inbox.");
+        // Redelivery must never reset applied/ignored/conflict to pending.
+        expects.push({dataset:"inbox",id:existingId,expected:existing});
+        continue;
+      }
+      expects.push({dataset:"inbox",id:existingId,expected:null});
+      puts.push({dataset:"inbox",row:await encodeRow(ownerUid,profileId,"inbox",remote.opId,remote,key)});
+    }
+    puts.push({dataset:"cursors",row:await encodeRow(ownerUid,profileId,"cursors",cursorId,{profileId,value:cursor ?? null},key)});
+    assertSession(profileId);
+    await repository.applyBatch({puts,expects});
+    assertSession(profileId);
+    return Object.freeze({accepted:puts.length-1,retained:rows.length-(puts.length-1),cursor:cursor ?? null,atomic:true});
+  }
   async function snapshot() {
     const raw = await repository.snapshot(), datasets = {};
     for (const name of DATASETS) {
@@ -178,7 +224,7 @@ export function createFamilyOwnerScopedEncryptedAdapter({ repository, ownerUid, 
     }
     return Object.freeze({ownerUid,profileIds:raw.profileIds,counts:raw.counts,datasets:Object.freeze(datasets)});
   }
-  return Object.freeze({ownerUid,get,list,put,remove,applyAtomic,compareAndSwap,snapshot});
+  return Object.freeze({ownerUid,get,list,put,remove,applyAtomic,compareAndSwap,acceptInboxPage,snapshot});
 }
 
 /**
