@@ -126,4 +126,32 @@ releaseReadKey(ownerKey);
 await assert.rejects(racingRead,/La sesión cambió/);
 active="owner";
 
+// Two concurrent read/merge/CAS updates must preserve both causal increments.
+const concurrentStart=await adapter.get("clocks","clock-cas");
+let releaseConcurrentRead;
+let concurrentReads=0;
+const bothRead=new Promise(resolve=>{releaseConcurrentRead=resolve;});
+const concurrentAdapter=createFamilyOwnerScopedEncryptedAdapter({repository,ownerUid,resolveProfileKey:resolve,activeProfileId:()=>active});
+const originalGet=repository.get.bind(repository);
+let pauseNextTwoReads=true;
+repository.get=async(dataset,id)=>{
+  const value=await originalGet(dataset,id);
+  if(pauseNextTwoReads&&dataset==="clocks"&&id===await (async()=>{
+    // Resolve the physical key through the adapter's deterministic read path.
+    const row=[...stores.clocks.values()].find(item=>item.logicalId==="clock-cas"&&item.profileId==="owner");
+    return row?.id;
+  })()){
+    concurrentReads++;
+    if(concurrentReads===2){pauseNextTwoReads=false;releaseConcurrentRead();}
+    await bothRead;
+  }
+  return value;
+};
+const increment=()=>concurrentAdapter.updateCausalState("clocks","clock-cas",value=>({...value,clock:{"device-123":value.clock["device-123"]+1}}));
+const concurrentResults=await Promise.all([increment(),increment()]);
+repository.get=originalGet;
+assert.ok(concurrentResults.every(result=>result.updated));
+assert.deepEqual((await adapter.get("clocks","clock-cas")).clock,{"device-123":concurrentStart.clock["device-123"]+2},
+  "concurrent causal updates must retry CAS and preserve both increments");
+
 console.log("NIÚMI owner-scoped encrypted adapter and restore bridge: PASS");
