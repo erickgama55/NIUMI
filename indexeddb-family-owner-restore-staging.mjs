@@ -17,6 +17,7 @@ export function createIndexedDbFamilyOwnerRestoreStagingAdapter(db,{ownerUid}={}
  const key=`${PREFIX}family-owner-restore:v1:${ownerUid}`;
  async function readManifest(){const tx=db.transaction("vaultMeta","readonly"),done=transactionDone(tx);const row=await requestResult(tx.objectStore("vaultMeta").get(key));await done;return row?.value||null;}
  return Object.freeze({
+  ownerUid,
   async readManifest(){return readManifest();},
   async begin({profileIds,sourceFingerprint,counts}={}){
    const manifest={version:1,id:`family-owner-restore:v1:${ownerUid}`,ownerUid,status:"staging",profileIds:[...profileIds],sourceFingerprint,counts:{...counts},cursors:Object.fromEntries(DATASETS.map(n=>[n,0])),createdAt:new Date().toISOString(),updatedAt:new Date().toISOString()};
