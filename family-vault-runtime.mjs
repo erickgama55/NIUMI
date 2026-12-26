@@ -1799,6 +1799,9 @@ export class FamilyVaultRuntime {
       if(typeof assertAuthenticatedContext==="function")assertAuthenticatedContext();
     };
     assertCurrent();await this.assertOwnerIdentity(authenticatedUid);assertCurrent();
+    if(!familyPlan.familyAccessState?.ownerIdentity)throw new Error("El respaldo no contiene una identidad propietaria verificable; restauración owner-scoped rechazada.");
+    assertFamilyVaultOwnerBinding(familyPlan.familyAccessState.ownerIdentity,authenticatedUid);
+    assertCurrent();
     const state=await this.base.getPreference("_familyAccessState");assertCurrent();
     const authorization=await authenticateFamilyAdmin(state,masterPin);assertCurrent();
     if(!authorization.authenticated)throw new Error("PIN maestro incorrecto; restauración owner-scoped rechazada.");
