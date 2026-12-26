@@ -180,7 +180,7 @@ async function familyInit(){
     console.warn("NIÚMI: perfiles locales heredados detectados. La sincronización seguirá bloqueada hasta migrarlos individualmente.");
   }
 }
-function saveRecord(record,profileId=activeProfileId){if(localDataBlocked)return Promise.reject(new Error("Los datos locales pertenecen a otra cuenta. Inicia sesión con la cuenta propietaria antes de modificarlos."));try{if(activeRecipientStorageContext.isActive){const grant=activeRecipientStorageContext.current;if(profileId!==activeProfileId&&profileId!==grant.profileId)throw new Error("El registro no pertenece al perfil compartido abierto.");assertCurrentProfileRecord(record,grant.profileId);return activeRecipientStorageContext.resolve(grant.profileId).saveRecord({...record,profileId:grant.profileId}).then(()=>{refreshSyncIndicator();return undefined});}assertCurrentProfileRecord(record,profileId)}catch(error){return Promise.reject(error)}if(vaultDescriptor)return encryptedStorage().saveRecord({...record,profileId:record.profileId||profileId}).then(()=>{refreshSyncIndicator();return undefined});return new Promise((res,rej)=>{const saved={...record,profileId:record.profileId||profileId,updatedAt:record.updatedAt||new Date().toISOString(),source:record.source||"local"};const op={opId:`record:${saved.id}`,entity:"record",action:"upsert",id:saved.id,payload:saved,updatedAt:saved.updatedAt,createdAt:new Date().toISOString()};let t=db.transaction(familyProfiles.some(p=>p.id!=="owner")?[STORE]:[STORE,OUTBOX],"readwrite");t.objectStore(STORE).put(saved);if(!familyProfiles.some(p=>p.id!=="owner"))t.objectStore(OUTBOX).put(op);t.oncomplete=()=>{res();refreshSyncIndicator();if(currentUser)flushOutbox().catch(e=>{console.warn("NIÚMI outbox:",e);setCloudStatus("Guardado local · cambios pendientes")})};t.onerror=()=>rej(t.error)})}
+function saveRecord(record,profileId=activeProfileId){if(localDataBlocked)return Promise.reject(new Error("Los datos locales pertenecen a otra cuenta. Inicia sesión con la cuenta propietaria antes de modificarlos."));try{if(activeRecipientStorageContext.isActive){const grant=activeRecipientStorageContext.current;if(profileId!==activeProfileId&&profileId!==grant.profileId)throw new Error("El registro no pertenece al perfil compartido abierto.");if(record?.profileId&&record.profileId!==grant.profileId&&record.profileId!==activeProfileId)throw new Error("El registro pertenece a otro perfil.");return activeRecipientStorageContext.resolve(grant.profileId).saveRecord({...record,profileId:grant.profileId}).then(()=>{refreshSyncIndicator();return undefined});}assertCurrentProfileRecord(record,profileId)}catch(error){return Promise.reject(error)}if(vaultDescriptor)return encryptedStorage().saveRecord({...record,profileId:record.profileId||profileId}).then(()=>{refreshSyncIndicator();return undefined});return new Promise((res,rej)=>{const saved={...record,profileId:record.profileId||profileId,updatedAt:record.updatedAt||new Date().toISOString(),source:record.source||"local"};const op={opId:`record:${saved.id}`,entity:"record",action:"upsert",id:saved.id,payload:saved,updatedAt:saved.updatedAt,createdAt:new Date().toISOString()};let t=db.transaction(familyProfiles.some(p=>p.id!=="owner")?[STORE]:[STORE,OUTBOX],"readwrite");t.objectStore(STORE).put(saved);if(!familyProfiles.some(p=>p.id!=="owner"))t.objectStore(OUTBOX).put(op);t.oncomplete=()=>{res();refreshSyncIndicator();if(currentUser)flushOutbox().catch(e=>{console.warn("NIÚMI outbox:",e);setCloudStatus("Guardado local · cambios pendientes")})};t.onerror=()=>rej(t.error)})}
 function allRecords(profileId=activeProfileId){if(localDataBlocked)return Promise.resolve([]);if(activeRecipientStorageContext.isActive){const grant=activeRecipientStorageContext.current;if(profileId!==activeProfileId&&profileId!==grant.profileId)return Promise.reject(new Error("Lectura fuera del perfil compartido abierto."));return activeRecipientStorageContext.resolve(grant.profileId).allRecords().then(rows=>rows.filter(x=>(x.profileId||grant.profileId)===grant.profileId));}if(vaultDescriptor)return encryptedStorage().allRecords().then(rows=>rows.filter(x=>(x.profileId||"owner")===profileId));return new Promise((res,rej)=>{let r=txStore(STORE).getAll();r.onsuccess=()=>res((r.result||[]).filter(x=>(x.profileId||"owner")===profileId));r.onerror=()=>rej(r.error)})}
 function getLocalRecordsForOwnershipCheck(){if(activeRecipientStorageContext.isActive)return Promise.reject(new Error("Los perfiles compartidos no participan en comprobaciones de propiedad de la bóveda local."));if(vaultDescriptor)return encryptedStorage().allRecords().then(rows=>rows.filter(x=>(x.profileId||"owner")===activeProfileId));return new Promise((resolve,reject)=>{const request=txStore(STORE).getAll();request.onsuccess=()=>resolve((request.result||[]).filter(x=>(x.profileId||"owner")===activeProfileId));request.onerror=()=>reject(request.error)})}
 function prefStorageKey(key,profileId=activeProfileId){assertCurrentProfilePreferenceKey(key,profileId);return normalizeProfilePreferenceKey(key,profileId)}
@@ -653,7 +653,9 @@ async function bindFamilyVaultDeviceSharing(){
       const ownerUid=$("#familyGrantOwnerUid").value.trim(),profileId=$("#familyGrantProfileId").value.trim();
       if(!acceptedRecipientGrant||acceptedRecipientGrant.ownerUid!==ownerUid||acceptedRecipientGrant.profileId!==profileId)throw new Error("Acepta primero la concesión exacta que deseas abrir.");
       const opened=await onboarding.openSharedProfileStorage({ownerUid,profileId});
-      activeRecipientStorageContext.activate({...opened,onboarding});
+      const previousProfileId=activeProfileId;
+      activeRecipientStorageContext.activate({...opened,onboarding,previousProfileId});
+      activeProfileId=profileId;
       status("familyRecipientActiveStatus","Abierto · perfil "+profileId+" compartido por "+ownerUid+". Los cambios se guardan cifrados solo en este dispositivo; sincronización desactivada.");
       $("#familyRecipientCloseProfile").disabled=false;
       await refreshDashboard();refreshCurrentPage();
@@ -662,7 +664,7 @@ async function bindFamilyVaultDeviceSharing(){
   });
   $("#familyRecipientCloseProfile")?.addEventListener("click",async()=>{
     const previous=activeRecipientStorageContext.clear();
-    if(previous){status("familyRecipientActiveStatus","Perfil compartido cerrado. El almacenamiento propietario vuelve a estar activo.");$("#familyRecipientCloseProfile").disabled=true;await refreshDashboard();refreshCurrentPage();}
+    if(previous){activeProfileId=previous.previousProfileId||"owner";status("familyRecipientActiveStatus","Perfil compartido cerrado. El almacenamiento propietario vuelve a estar activo.");$("#familyRecipientCloseProfile").disabled=true;await refreshDashboard();refreshCurrentPage();}
   });
   $("#familyOwnerIssueGrant")?.addEventListener("click",async()=>{
     const button=$("#familyOwnerIssueGrant");button.disabled=true;
@@ -2719,6 +2721,7 @@ async function unlockVaultCredential(){const password=await askSecret("Contrase�
 async function recoverVaultCredential(){const recovery=await askSecret("Introduce tu clave de recuperación de 64 caracteres hexadecimales.");if(recovery===null)return;const key=await unlockVaultWithRecovery(vaultDescriptor,recovery.trim());vaultRuntime?.lock();vaultRuntime=null;vaultSessionKey=key;vaultLifecycle?.reset();try{vaultRuntime=await createUnlockedVaultRuntime(key);}catch(error){vaultSessionKey=null;throw error;}await familyInit();if(currentUser)await refreshMembershipAndSync();updateVaultUI();hideVaultShield();await refreshDashboard();refreshCurrentPage();toast(vaultRuntime?"Bóveda recuperada y almacenamiento cifrado verificado.":"Credencial recuperada. La migración local todavía está pendiente; tus datos heredados no se han modificado.");}
 async function rotateVaultRecoveryCredential(){if(localDataBlocked)throw new Error("No puedes cambiar las credenciales de una bóveda vinculada a otra cuenta.");if(!vaultSessionKey)throw new Error("Desbloquea la bóveda antes de generar una nueva clave de recuperación.");const password=await askSecret("Confirma la contraseña actual para generar una nueva clave de recuperación.");if(password===null)return;const rotated=await rotateVaultRecoveryKey(vaultDescriptor,password);alert("NUEVA CLAVE DE RECUPERACIÓN. Guárdala ahora en un lugar seguro; sustituye la anterior para abrir esta bóveda.\n\nOjo: la clave de datos no cambia y el recuerdo de este dispositivo, si está activo, sigue vigente. Si alguien copió la clave anterior junto con una copia anterior de la bóveda, podrá seguir descifrando; rotar la clave de datos es un paso pendiente.\n\n"+rotated.recoveryKey);if(await askSecret("Escribe GUARDADA solo después de copiar la nueva clave.")!=="GUARDADA")throw new Error("No se confirmó el resguardo. La clave anterior sigue vigente.");await vaultMetaPut(rotated.vault);vaultDescriptor=rotated.vault;updateVaultUI();toast("Nueva clave de recuperación guardada. La anterior ya no abre esta bóveda; la clave de datos no cambió.");}
 async function claimFamilyVaultOwnerIdentity(){
+  activeRecipientStorageContext.assertOwner("vincular la identidad propietaria");
   if(ownerClaimBusy)throw new Error("Ya hay una vinculación de propietario en curso.");
   ownerClaimBusy=true;
   updateVaultUI();
@@ -2771,6 +2774,7 @@ async function claimFamilyVaultOwnerIdentity(){
   } finally {ownerClaimBusy=false;updateVaultUI();}
 }
 async function rotateFamilyVaultDataKey(){
+  activeRecipientStorageContext.assertOwner("rotar la clave propietaria");
   if(localDataBlocked)throw new Error("No puedes rotar una bóveda vinculada a otra cuenta.");
   if(!(vaultRuntime instanceof FamilyVaultRuntime)||vaultRuntime.state!=="ready"||
      vaultRuntime.activeProfileId!=="owner"||activeProfileId!=="owner") {
@@ -2809,6 +2813,7 @@ function installVaultLifecycle(){if(vaultVisibilityHandler)document.removeEventL
 async function getVaultMigrationStatus(){const req=db.transaction(VAULT,"readonly").objectStore(VAULT).get("vaultMigration");return new Promise((resolve,reject)=>{req.onsuccess=()=>resolve(req.result?.value||null);req.onerror=()=>reject(req.error)})}
 async function getVaultPlaintextPurged(){const req=db.transaction(VAULT,"readonly").objectStore(VAULT).get("plaintextPurged");return new Promise((resolve,reject)=>{req.onsuccess=()=>resolve(req.result?.value===true);req.onerror=()=>reject(req.error)})}
 async function purgePlaintextVaultCopies(){
+  activeRecipientStorageContext.assertOwner("eliminar copias originales");
   if(activeProfileId!=="owner")throw new Error("Solo el perfil principal puede eliminar las copias originales.");
   if(vaultRuntime instanceof FamilyVaultRuntime)throw new Error("La eliminación de copias originales se mantiene bloqueada durante la activación familiar. Primero debe completarse una revisión específica de todos los perfiles y respaldos.");
   if(localDataBlocked)throw new Error("No puedes eliminar copias de datos pertenecientes a otra cuenta.");
@@ -2831,6 +2836,7 @@ async function purgePlaintextVaultCopies(){
   await refreshDashboard();refreshSyncIndicator();
 }
 async function stageLocalVaultMigration(){
+  activeRecipientStorageContext.assertOwner("preparar la migración propietaria");
   if(localDataBlocked)throw new Error("No puedes migrar datos pertenecientes a otra cuenta.");
   if(!vaultSessionKey||!(vaultRuntime instanceof VaultRuntime))throw new Error("Desbloquea la bóveda propietaria antes de preparar la migración familiar.");
   const statusEl=$("#vaultMigrationStatus");
