@@ -1,0 +1,13 @@
+import assert from "node:assert/strict";
+import {createFamilyVaultActiveStorageContext} from "../family-vault-active-storage-context.mjs";
+const context=createFamilyVaultActiveStorageContext();
+const storage={saveRecord(){},allRecords(){},getRecord(){},deleteRecord(){},getPreference(){},setPreference(){}};
+assert.equal(context.resolve("owner"),null);context.assertOwner("migración");
+const grant={ownerUid:"owner-uid",recipientUid:"recipient-uid",profileId:"profile-7",storage,onboarding:{lock(){}}};
+assert.deepEqual(context.activate(grant),{ownerUid:"owner-uid",recipientUid:"recipient-uid",profileId:"profile-7"});
+assert.equal(context.resolve("profile-7"),storage);
+assert.throws(()=>context.resolve("owner"),/no coincide/);
+assert.throws(()=>context.activate(grant),/Ya hay un perfil compartido/);
+assert.throws(()=>context.assertOwner("migración"),/Cierra el perfil compartido/);
+assert.equal(context.clear().storage,storage);assert.equal(context.isActive,false);assert.equal(context.resolve("owner"),null);
+console.log("NIÚMI active storage context: recipient routing, owner isolation and clear PASS");
