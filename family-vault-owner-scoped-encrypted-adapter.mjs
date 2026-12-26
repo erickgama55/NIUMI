@@ -147,7 +147,7 @@ export function createFamilyOwnerScopedEncryptedAdapter({ repository, ownerUid, 
       if (entry.profileId !== undefined && entry.profileId !== profileId) throw new Error("Precondición de otro perfil rechazada.");
       const id = await rowId(ownerUid,profileId,entry.dataset,entry.logicalId);
       const keyId = entry.dataset + "\\0" + id;
-      if (expectedKeys.has(keyId) || seen.has(keyId)) throw new Error("Precondición duplicada o contradictoria.");
+      if (expectedKeys.has(keyId)) throw new Error("Precondición duplicada.");
       expectedKeys.add(keyId);
       const current = await repository.get(entry.dataset,id);
       const actual = current ? await decodeRow(ownerUid,current,resolveProfileKey) : undefined;
