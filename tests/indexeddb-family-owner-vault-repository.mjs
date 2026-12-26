@@ -1,0 +1,69 @@
+import assert from "node:assert/strict";
+import {createServer} from "node:http";
+import {readFile} from "node:fs/promises";
+import {extname,resolve,sep} from "node:path";
+import {chromium} from "playwright";
+
+const root=resolve(process.cwd());
+const server=createServer(async(req,res)=>{
+  try{
+    const path=decodeURIComponent(new URL(req.url,"http://127.0.0.1").pathname);
+    if(path==="/"){res.writeHead(200,{"content-type":"text/html"});res.end("<!doctype html><title>Owner vault repository test</title>");return;}
+    const file=resolve(root,"."+path);
+    if(!file.startsWith(root+sep)||extname(file)!==".mjs"){res.writeHead(403);res.end();return;}
+    res.writeHead(200,{"content-type":"text/javascript","cache-control":"no-store"});res.end(await readFile(file));
+  }catch{res.writeHead(404);res.end();}
+});
+await new Promise(resolveListen=>server.listen(0,"127.0.0.1",resolveListen));
+let browser;
+try{
+  browser=await chromium.launch({headless:true});
+  const page=await browser.newPage();
+  await page.goto(`http://127.0.0.1:${server.address().port}`);
+  const result=await page.evaluate(async()=>{
+    const {createIndexedDbFamilyOwnerVaultRepository}=await import("/indexeddb-family-owner-vault-repository.mjs");
+    const datasets=["records","preferences","outbox","inbox","clocks","cursors","tombstones"];
+    const stores=Object.fromEntries(datasets.map(name=>[name,"familyOwnerVault"+name[0].toUpperCase()+name.slice(1)]));
+    const dbName="niumi-owner-vault-repository-"+crypto.randomUUID(),open=indexedDB.open(dbName,1);
+    open.onupgradeneeded=()=>{
+      const db=open.result;db.createObjectStore("vaultMeta",{keyPath:"id"});
+      for(const store of Object.values(stores))db.createObjectStore(store,{keyPath:"id"});
+    };
+    const db=await new Promise((resolve,reject)=>{open.onsuccess=()=>resolve(open.result);open.onerror=()=>reject(open.error);});
+    const ownerUid="owner-1",metaId="familyVaultOwnerActive:"+ownerUid;
+    const counts=Object.fromEntries(datasets.map(name=>[name,0]));
+    const tx=db.transaction("vaultMeta","readwrite");
+    tx.objectStore("vaultMeta").put({id:metaId,value:{version:1,status:"active",namespace:"familyOwnerVault",ownerUid,profileIds:["owner","paty"],counts}});
+    await new Promise((resolve,reject)=>{tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error);});
+    const repo=createIndexedDbFamilyOwnerVaultRepository(db,{ownerUid});
+    const row=(dataset,id,profileId="owner")=>({id,ownerUid,profileId,encrypted:true,familyEncrypted:true,envelope:{version:1,ciphertext:"opaque-"+id}});
+    await repo.applyBatch({puts:[
+      {dataset:"records",row:row("records","r1")},
+      {dataset:"preferences",row:row("preferences","p1","paty")},
+      {dataset:"inbox",row:row("inbox","i1")}
+    ]});
+    const snapshot=await repo.snapshot();
+    if(snapshot.counts.records!==1||snapshot.counts.preferences!==1||snapshot.counts.inbox!==1)throw new Error("Atomic batch counts were not reflected in marker.");
+    if((await repo.getAll("records")).length!==1)throw new Error("Owner-scoped read failed.");
+    if(await repo.get("records","foreign-row")!==undefined)throw new Error("Foreign row became visible.");
+    let foreignWriteRejected=false;
+    try{await repo.put("records",row("records","bad","unknown-profile"));}catch{foreignWriteRejected=true;}
+    if(!foreignWriteRejected)throw new Error("Foreign profile write was accepted.");
+    let plaintextRejected=false;
+    try{await repo.put("records",{id:"plain",ownerUid,profileId:"owner",encrypted:false,familyEncrypted:false});}catch{plaintextRejected=true;}
+    if(!plaintextRejected)throw new Error("Plaintext row was accepted.");
+    await repo.delete("records","r1");
+    if((await repo.snapshot()).counts.records!==0)throw new Error("Atomic delete count did not update.");
+    const other=createIndexedDbFamilyOwnerVaultRepository(db,{ownerUid:"other-owner"});
+    let inactiveRejected=false;
+    try{await other.getAll("records");}catch{inactiveRejected=true;}
+    if(!inactiveRejected)throw new Error("A different owner accessed this active namespace.");
+    return {ok:true,counts:(await repo.snapshot()).counts};
+  });
+  if(!result?.ok)throw new Error("Owner vault repository test failed.");
+  console.log("indexeddb-family-owner-vault-repository: OK");
+  await browser.close();browser=null;
+}finally{
+  if(browser)await browser.close();
+  await new Promise(resolveClose=>server.close(resolveClose));
+}
