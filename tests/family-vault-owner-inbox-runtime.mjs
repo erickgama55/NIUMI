@@ -41,4 +41,18 @@ assert.equal(applied.puts[0].logicalId,"remote-record");
 await assert.rejects(()=>inbox.listInbox("another-profile"),/otro perfil/);
 runtime.sessionGeneration++;
 await assert.rejects(()=>inbox.getInboxCursor(profileId),/La sesión cambió/);
+
+const childRuntime=Object.create(FamilyVaultRuntime.prototype);
+Object.assign(childRuntime,{state:"ready",sessionGeneration:3,activeProfileId:"child",
+  authenticatedInboxOps:new Map(),
+  async createOwnerScopedEncryptedAdapter(){return {
+    async get(){return {value:"child-cursor"};},
+    async acceptInboxPage(){return {accepted:0,retained:0,cursor:"child-cursor",atomic:true};},
+    async list(){return [{opId:"child-op",profileId:"child"}];},
+    async applyAuthenticatedInboxOperation(){return {status:"applied",atomic:true};}
+  };}});
+const childInbox=await childRuntime.getOwnerScopedInboxAdapter({authenticatedUid:"owner-runtime-test"});
+assert.equal(await childInbox.getInboxCursor("child"),"child-cursor");
+assert.deepEqual(await childInbox.listPendingInbox("child"),[{opId:"child-op",profileId:"child"}]);
+await assert.rejects(()=>childInbox.listInbox("owner"),/otro perfil/);
 console.log("family-vault-owner-inbox-runtime: ok");
