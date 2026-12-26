@@ -135,16 +135,16 @@ export function createFamilyOwnerScopedEncryptedAdapter({ repository, ownerUid, 
       assertDataset(entry?.dataset); assertLogicalId(entry?.logicalId);
       if (entry.profileId !== undefined && entry.profileId !== profileId) throw new Error("Mutación de otro perfil rechazada.");
       const id = await rowId(ownerUid,profileId,entry.dataset,entry.logicalId);
-      if (seen.has(entry.dataset + "\\0" + id)) throw new Error("Mutación duplicada o contradictoria.");
-      seen.add(entry.dataset + "\\0" + id);
+      if (seen.has(JSON.stringify([entry.dataset,id]))) throw new Error("Mutación duplicada o contradictoria.");
+      seen.add(JSON.stringify([entry.dataset,id]));
       normalized.push({dataset:entry.dataset,row:await encodeRow(ownerUid,profileId,entry.dataset,entry.logicalId,entry.value,key)});
     }
     const removed = [];
     for (const entry of deletes) {
       assertDataset(entry?.dataset); assertLogicalId(entry?.logicalId);
       const id = await rowId(ownerUid,profileId,entry.dataset,entry.logicalId);
-      if (seen.has(entry.dataset + "\\0" + id)) throw new Error("Mutación duplicada o contradictoria.");
-      seen.add(entry.dataset + "\\0" + id);
+      if (seen.has(JSON.stringify([entry.dataset,id]))) throw new Error("Mutación duplicada o contradictoria.");
+      seen.add(JSON.stringify([entry.dataset,id]));
       removed.push({dataset:entry.dataset,id});
     }
     const normalizedExpects = [];
@@ -153,7 +153,7 @@ export function createFamilyOwnerScopedEncryptedAdapter({ repository, ownerUid, 
       assertDataset(entry?.dataset); assertLogicalId(entry?.logicalId);
       if (entry.profileId !== undefined && entry.profileId !== profileId) throw new Error("Precondición de otro perfil rechazada.");
       const id = await rowId(ownerUid,profileId,entry.dataset,entry.logicalId);
-      const keyId = entry.dataset + "\\0" + id;
+      const keyId = JSON.stringify([entry.dataset,id]);
       if (expectedKeys.has(keyId)) throw new Error("Precondición duplicada.");
       expectedKeys.add(keyId);
       const current = await repository.get(entry.dataset,id);
