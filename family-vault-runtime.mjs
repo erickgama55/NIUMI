@@ -1819,10 +1819,18 @@ export class FamilyVaultRuntime {
         resolveProfileKey:id=>restoreKeyring.getKey(id)
       });
       assertCurrent();
+      // The backup keyring is source-only: it authenticates and decrypts the
+      // portable backup above. Staging must be re-encrypted with the currently
+      // unlocked destination keyring, otherwise destroying restoreKeyring below
+      // would make the staged rows unreadable after activation.
+      const destinationProfileIds=this.profiles.map(profile=>profile.id).sort();
+      const sourceProfileIds=[...familyPlan.profileIds].sort();
+      if(stable(destinationProfileIds)!==stable(sourceProfileIds)) {
+        throw new Error("Los perfiles del respaldo no coinciden con los perfiles actuales. La reconciliación de altas, bajas y perfiles con identidad distinta debe completarse antes de re-cifrar.");
+      }
       const result=await this.prepareOwnerScopedRestore({
         authenticatedUid,masterPin,assertAuthenticatedContext,
-        profileIds:familyPlan.profileIds,datasets,batchSize,
-        resolveProfileKey:id=>restoreKeyring.getKey(id)
+        profileIds:destinationProfileIds,datasets,batchSize
       });
       assertCurrent();
       return Object.freeze({...result,sourceFormat:familyPlan.format,
