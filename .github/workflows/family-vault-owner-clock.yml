@@ -30,6 +30,7 @@ on:
       - "family-vault-runtime.mjs"
       - "family-vault-owner-profile-storage-base.mjs"
       - "tests/family-vault-owner-profile-storage-base.mjs"
+      - "tests/family-vault-owner-inbox-runtime.mjs"
       - "family-vault-shared-profile-namespace.mjs"
       - "family-vault-shared-profile-physical-keys.mjs"
       - "vault-crypto.mjs"
