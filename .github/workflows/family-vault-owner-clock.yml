@@ -26,6 +26,10 @@ on:
       - "tests/firebase-emulator-family-vault-transport.mjs"
       - "tests/family-vault-two-device-firestore-emulator.mjs"
       - "family-vault-recipient-device-context.mjs"
+      - "family-vault-recipient-device-onboarding.mjs"
+      - "tests/family-vault-recipient-device-onboarding.mjs"
+      - "family-vault-recipient-device-onboarding.mjs"
+      - "tests/family-vault-recipient-device-onboarding.mjs"
       - "tests/family-vault-recipient-device-context.mjs"
       - "family-vault-shared-profile-grant-store.mjs"
       - "tests/family-vault-shared-profile-grant-store.mjs"
@@ -105,6 +109,8 @@ jobs:
           node --check tests/family-vault-owner-inbox-runtime.mjs
           node --check tests/family-vault-owner-routing.mjs
           node --check family-vault-recipient-device-context.mjs
+          node --check family-vault-recipient-device-onboarding.mjs
+          node --check tests/family-vault-recipient-device-onboarding.mjs
           node --check tests/family-vault-recipient-device-context.mjs
           node --check family-vault-shared-profile-grant-store.mjs
           node --check tests/family-vault-shared-profile-grant-store.mjs
@@ -127,6 +133,7 @@ jobs:
           node tests/indexeddb-family-owner-restore-staging.mjs
           node tests/family-vault-recipient-onboarding.mjs
           node tests/family-vault-recipient-device-context.mjs
+          node tests/family-vault-recipient-device-onboarding.mjs
           node tests/family-vault-shared-profile-grant-store.mjs
           node tests/firestore-family-vault-recipient-adapter.mjs
           npx firebase emulators:exec --only firestore --project demo-niumi-family-vault "node tests/firebase-emulator-family-vault-transport.mjs && node tests/family-vault-two-device-firestore-emulator.mjs"
