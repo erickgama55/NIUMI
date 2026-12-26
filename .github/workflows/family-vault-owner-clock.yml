@@ -1,0 +1,34 @@
+name: Family Vault owner-scoped clock validation
+
+on:
+  pull_request:
+    branches:
+      - feat/family-vault-owner-runtime-restore-2026-12-26
+    paths:
+      - ".github/workflows/family-vault-owner-clock.yml"
+      - "family-vault-owner-scoped-encrypted-adapter.mjs"
+      - "tests/family-vault-owner-scoped-encrypted-adapter.mjs"
+      - "family-vault-shared-profile-namespace.mjs"
+      - "family-vault-shared-profile-physical-keys.mjs"
+      - "vault-crypto.mjs"
+      - "family-profile-crypto.mjs"
+
+permissions:
+  contents: read
+
+jobs:
+  owner-scoped-clock:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check adapter and regression test syntax
+        run: |
+          node --check family-vault-owner-scoped-encrypted-adapter.mjs
+          node --check tests/family-vault-owner-scoped-encrypted-adapter.mjs
+      - name: Run owner-scoped encryption, restore, and causal clock regressions
+        run: node tests/family-vault-owner-scoped-encrypted-adapter.mjs
