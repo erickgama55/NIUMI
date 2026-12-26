@@ -17,6 +17,8 @@ on:
       - "indexeddb-family-owner-vault-repository.mjs"
       - "tests/family-vault-runtime.mjs"
       - "family-vault-recipient-onboarding.mjs"
+      - "family-vault-owner-grant-issuer.mjs"
+      - "tests/family-vault-owner-grant-issuer.mjs"
       - "firestore-family-vault-recipient-adapter.mjs"
       - "family-profile-key-envelope.mjs"
       - "family-profile-crypto.mjs"
@@ -65,6 +67,8 @@ on:
       - "tests/indexeddb-family-owner-vault-repository.mjs"
       - "tests/family-vault-runtime.mjs"
       - "family-vault-recipient-onboarding.mjs"
+      - "family-vault-owner-grant-issuer.mjs"
+      - "tests/family-vault-owner-grant-issuer.mjs"
       - "firestore-family-vault-recipient-adapter.mjs"
       - "family-profile-key-envelope.mjs"
       - "family-profile-crypto.mjs"
@@ -109,6 +113,8 @@ jobs:
           node --check tests/family-vault-owner-inbox-runtime.mjs
           node --check tests/family-vault-owner-routing.mjs
           node --check family-vault-recipient-device-context.mjs
+          node --check family-vault-owner-grant-issuer.mjs
+          node --check tests/family-vault-owner-grant-issuer.mjs
           node --check family-vault-recipient-device-onboarding.mjs
           node --check tests/family-vault-recipient-device-onboarding.mjs
           node --check tests/family-vault-recipient-device-context.mjs
@@ -133,6 +139,7 @@ jobs:
           node tests/indexeddb-family-owner-restore-staging.mjs
           node tests/family-vault-recipient-onboarding.mjs
           node tests/family-vault-recipient-device-context.mjs
+          node tests/family-vault-owner-grant-issuer.mjs
           node tests/family-vault-recipient-device-onboarding.mjs
           node tests/family-vault-shared-profile-grant-store.mjs
           node tests/firestore-family-vault-recipient-adapter.mjs
