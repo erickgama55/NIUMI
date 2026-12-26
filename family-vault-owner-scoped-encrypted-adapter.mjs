@@ -28,6 +28,12 @@ function assertDataset(dataset) {
 function assertLogicalId(id) {
   if (typeof id !== "string" || !id.trim() || id.length > 512) throw new Error("Identificador lógico inválido.");
 }
+const CAUSAL_DEVICE_ID=/^[A-Za-z0-9_-]{8,128}$/;
+function assertCausalClock(clock){if(!clock||typeof clock!=="object"||Array.isArray(clock))throw new Error("Reloj causal inválido.");const entries=Object.entries(clock);if(entries.length<1||entries.length>64)throw new Error("Cantidad de dispositivos causales inválida.");for(const [id,count] of entries)if(!CAUSAL_DEVICE_ID.test(id)||!Number.isSafeInteger(count)||count<1)throw new Error("Contador causal inválido.");}
+function assertCausalEntry(e){if(!e||typeof e!=="object"||Array.isArray(e)||typeof e.opId!=="string"||!e.opId||e.opId.length>512||!["record","preference"].includes(e.entity)||!["upsert","delete"].includes(e.action))throw new Error("Entrada causal inválida.");assertCausalClock(e.clock);}
+function compareCausalClocks(a,b){const ids=new Set([...Object.keys(a||{}),...Object.keys(b||{})]);let ahead=false,behind=false;for(const id of ids){const x=Object.hasOwn(a||{},id)?a[id]:0,y=Object.hasOwn(b||{},id)?b[id]:0;if(x>y)ahead=true;if(x<y)behind=true;}return ahead&&behind?"concurrent":ahead?"after":behind?"before":"equal";}
+function mergeCausalClocks(...clocks){const merged=new Map();for(const clock of clocks)for(const [id,count] of Object.entries(clock||{}))merged.set(id,Math.max(merged.get(id)||0,count));if(merged.size>64)throw new Error("La unión de relojes causales excede el límite.");return Object.fromEntries([...merged].sort(([a],[b])=>a.localeCompare(b)));}
+function persistedFrontier(row){if(row?.frontier!==undefined&&!Array.isArray(row.frontier))throw new Error("La frontera causal persistida está dañada.");if(row?.clock!==undefined)assertCausalClock(row.clock);const frontier=row?.frontier?.length?row.frontier:row?.lastApplied?[row.lastApplied]:[];if(frontier.length>256)throw new Error("La frontera causal excede el límite.");frontier.forEach(assertCausalEntry);return frontier;}
 function assertKeyResolver(resolveProfileKey) {
   if (typeof resolveProfileKey !== "function") throw new TypeError("Se requiere el resolvedor de claves independientes por perfil.");
 }
@@ -255,63 +261,40 @@ export function createFamilyOwnerScopedEncryptedAdapter({ repository, ownerUid, 
     return Object.freeze({accepted:puts.length-1,retained:rows.length-(puts.length-1),cursor:cursor ?? null,atomic:true});
   }
   /**
-   * Commits an already-authenticated inbox decision with its domain changes
-   * and causal frontier in one owner-scoped IndexedDB transaction. The caller
-   * must derive status from the authenticated causal frontier; this method
-   * enforces identity, packet fingerprint, terminal idempotency and CAS.
+   * Derives terminal inbox status from the authenticated operation and persisted causal frontier.
    */
-  async function applyAuthenticatedInboxOperation({opId,packetFingerprint,status,puts=[],deletes=[],causalId,expectedCausal,nextCausal}={}) {
-    if (typeof opId !== "string" || !opId || typeof packetFingerprint !== "string" ||
-        !["applied","ignored","conflict"].includes(status) || !Array.isArray(puts) ||
-        !Array.isArray(deletes) || typeof causalId !== "string" || !causalId ||
-        !nextCausal || typeof nextCausal !== "object" || Array.isArray(nextCausal)) {
+  async function applyAuthenticatedInboxOperation({opId,packetFingerprint,operation,puts=[],deletes=[],causalId}={}) {
+    if(typeof opId!=="string"||!opId||typeof packetFingerprint!=="string"||!operation||operation.opId!==opId||
+       typeof operation.id!=="string"||!operation.id||operation.id.length>512||!["record","preference"].includes(operation.entity)||
+       !["upsert","delete"].includes(operation.action)||!Array.isArray(puts)||!Array.isArray(deletes)||causalId!==operation.entity+":"+operation.id)
       throw new Error("Confirmación autenticada de inbox inválida.");
-    }
-    const profileId=currentProfile(), key=await resolveProfileKey(profileId);
-    if(!key) throw new Error("El perfil debe estar desbloqueado para aplicar inbox.");
-    const inboxRowId=await rowId(ownerUid,profileId,"inbox",opId);
-    const inboxRow=await repository.get("inbox",inboxRowId);
-    if(!inboxRow) throw new Error("La operación autenticada no existe en el inbox.");
+    assertCausalEntry(operation);
+    const profileId=currentProfile(),key=await resolveProfileKey(profileId);
+    if(!key)throw new Error("El perfil debe estar desbloqueado para aplicar inbox.");
+    const inboxRowId=await rowId(ownerUid,profileId,"inbox",opId),inboxRow=await repository.get("inbox",inboxRowId);
+    if(!inboxRow)throw new Error("La operación autenticada no existe en el inbox.");
     const inboxValue=await decodeRow(ownerUid,inboxRow,resolveProfileKey);
-    if(inboxValue?.opId!==opId || inboxValue?.profileId!==profileId ||
-       stable(inboxValue.packet)!==packetFingerprint) throw new Error("La identidad o el contenido del inbox cambió.");
-    if(inboxValue.status && inboxValue.status!=="pending") {
-      if(["applied","ignored","conflict"].includes(inboxValue.status)) return Object.freeze({status:inboxValue.status,idempotent:true});
-      throw new Error("Estado terminal de inbox inválido.");
-    }
-    const normalizedPuts=[],normalizedDeletes=[],expects=[
-      {dataset:"inbox",id:inboxRowId,expected:inboxRow}
-    ];
-    const seen=new Set();
-    for(const entry of puts) {
-      assertDataset(entry?.dataset); assertLogicalId(entry?.logicalId);
-      if(!["records","preferences","outbox"].includes(entry.dataset) ||
-         (entry.profileId!==undefined && entry.profileId!==profileId)) throw new Error("Escritura de inbox fuera de dominio o perfil.");
-      const id=await rowId(ownerUid,profileId,entry.dataset,entry.logicalId);
-      const keyId=entry.dataset+"\\0"+id;
-      if(seen.has(keyId)) throw new Error("Mutación de inbox duplicada.");
-      seen.add(keyId);
-      normalizedPuts.push({dataset:entry.dataset,row:await encodeRow(ownerUid,profileId,entry.dataset,entry.logicalId,entry.value,key)});
-    }
-    for(const entry of deletes) {
-      assertDataset(entry?.dataset); assertLogicalId(entry?.logicalId);
-      if(!["records","preferences","outbox"].includes(entry.dataset)) throw new Error("Eliminación de inbox fuera del dominio.");
-      const id=await rowId(ownerUid,profileId,entry.dataset,entry.logicalId);
-      const keyId=entry.dataset+"\\0"+id;
-      if(seen.has(keyId)) throw new Error("Mutación de inbox contradictoria.");
-      seen.add(keyId); normalizedDeletes.push({dataset:entry.dataset,id});
-    }
-    const causalRowId=await rowId(ownerUid,profileId,"clocks",causalId);
-    const causalRow=await repository.get("clocks",causalRowId);
-    const causalValue=causalRow?await decodeRow(ownerUid,causalRow,resolveProfileKey):undefined;
-    if(stable(causalValue)!==stable(expectedCausal)) throw new Error("Conflicto owner-scoped: la frontera causal cambió.");
+    if(inboxValue?.opId!==opId||inboxValue?.profileId!==profileId||stable(inboxValue.packet)!==packetFingerprint)throw new Error("La identidad o el contenido del inbox cambió.");
+    if(inboxValue.status&&inboxValue.status!=="pending"){if(["applied","ignored","conflict"].includes(inboxValue.status))return Object.freeze({status:inboxValue.status,idempotent:true});throw new Error("Estado terminal de inbox inválido.");}
+    const ds=operation.entity==="record"?"records":"preferences";
+    if(operation.action==="upsert"&&(puts.length!==1||deletes.length||puts[0]?.dataset!==ds||puts[0]?.logicalId!==operation.id))throw new Error("La mutación no coincide con la operación causal autenticada.");
+    if(operation.action==="delete"&&(puts.length||deletes.length!==1||deletes[0]?.dataset!==ds||deletes[0]?.logicalId!==operation.id))throw new Error("La eliminación no coincide con la operación causal autenticada.");
+    const causalRowId=await rowId(ownerUid,profileId,"clocks",causalId),causalRow=await repository.get("clocks",causalRowId);
+    const causal=causalRow?await decodeRow(ownerUid,causalRow,resolveProfileKey):undefined,frontier=persistedFrontier(causal);
+    let status="applied";
+    if(frontier.some(e=>e.opId===opId))status="ignored";
+    else if(frontier.length){const relations=frontier.map(e=>compareCausalClocks(operation.clock,e.clock));if(relations.includes("before"))status="ignored";else if(relations.includes("concurrent")||relations.includes("equal"))status="conflict";}
+    const entry={opId,action:operation.action,entity:operation.entity,clock:operation.clock,appliedAt:new Date().toISOString()};
+    let next=causal;
+    if(status==="applied")next={profileId,clock:mergeCausalClocks(causal?.clock,operation.clock),lastApplied:entry,frontier:[entry]};
+    else if(status==="conflict"){const retained=frontier.filter(e=>compareCausalClocks(operation.clock,e.clock)!=="after");if(!retained.some(e=>e.opId===opId))retained.push(entry);if(retained.length>256)throw new Error("La frontera causal excede el límite.");next={profileId,clock:mergeCausalClocks(causal?.clock,...retained.map(e=>e.clock)),frontier:retained};}
+    const normalizedPuts=[],normalizedDeletes=[],expects=[{dataset:"inbox",id:inboxRowId,expected:inboxRow}];
+    if(status==="applied"){for(const item of puts){if(item.profileId!==undefined&&item.profileId!==profileId)throw new Error("Escritura de inbox fuera del perfil.");normalizedPuts.push({dataset:item.dataset,row:await encodeRow(ownerUid,profileId,item.dataset,item.logicalId,item.value,key)});}for(const item of deletes)normalizedDeletes.push({dataset:item.dataset,id:await rowId(ownerUid,profileId,item.dataset,item.logicalId)});}
     const terminal={...inboxValue,status,processedAt:new Date().toISOString()};
     normalizedPuts.push({dataset:"inbox",row:await encodeRow(ownerUid,profileId,"inbox",opId,terminal,key)});
-    normalizedPuts.push({dataset:"clocks",row:await encodeRow(ownerUid,profileId,"clocks",causalId,nextCausal,key)});
+    if(status!=="ignored")normalizedPuts.push({dataset:"clocks",row:await encodeRow(ownerUid,profileId,"clocks",causalId,next,key)});
     expects.push({dataset:"clocks",id:causalRowId,expected:causalRow??null});
-    assertSession(profileId);
-    await repository.applyBatch({puts:normalizedPuts,deletes:normalizedDeletes,expects});
-    assertSession(profileId);
+    assertSession(profileId);await repository.applyBatch({puts:normalizedPuts,deletes:normalizedDeletes,expects});assertSession(profileId);
     return Object.freeze({status,idempotent:false,atomic:true});
   }
   async function snapshot() {
