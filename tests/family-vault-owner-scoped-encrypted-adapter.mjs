@@ -56,4 +56,22 @@ assert.equal(restore.counts.records,1);
 const restored=restore.datasets.records[0];
 assert.deepEqual(await decryptFamilySharedProfileValue(ownerUid,"owner","records","restore-r",restored.envelope,ownerKey),
   {id:"restore-r",kind:"note",profileId:"owner",data:{restored:true}});
+
+const sevenNames=["records","preferences","outbox","inbox","clocks","cursors","tombstones"];
+const sevenInput=Object.fromEntries(sevenNames.map((name,index)=>[name,[{
+  profileId:index%2?"child":"owner",id:"crypto-"+name,
+  value:{profileId:index%2?"child":"owner",dataset:name,marker:"authenticated-"+name,index}
+}]]));
+const sevenRestore=await prepareFamilyOwnerScopedRestore({ownerUid,profileIds:["owner","child"],datasets:sevenInput,resolveProfileKey:resolve});
+for(let index=0;index<sevenNames.length;index++){
+  const dataset=sevenNames[index],row=sevenRestore.datasets[dataset][0];
+  assert.equal(row.dataset,dataset);
+  assert.equal(row.ownerUid,ownerUid);
+  assert.equal(row.encrypted,true);
+  assert.equal(row.familyEncrypted,true);
+  const key=resolve(row.profileId);
+  const plaintext=await decryptFamilySharedProfileValue(ownerUid,row.profileId,dataset,row.logicalId,row.envelope,key);
+  assert.deepEqual(plaintext,sevenInput[dataset][0].value);
+}
+assert.deepEqual(sevenRestore.counts,Object.fromEntries(sevenNames.map(name=>[name,1])));
 console.log("NIÚMI owner-scoped encrypted adapter and restore bridge: PASS");
