@@ -14,7 +14,7 @@ assert.ok(app.includes('resolveFirebaseRuntimeConfig(location.hostname)'), 'Fire
 assert.ok(firebaseRuntimeConfig.includes('niumioax') && firebaseRuntimeConfig.includes('niumioax-main'), 'Production Firebase config must remain explicitly isolated');
 assert.ok(firebaseRuntimeConfig.includes('niumioax-familyvault-test') && firebaseRuntimeConfig.includes('niumi-familyvault-test'), 'Preview Firebase config must target the dedicated test project');
 assert.ok(firebaseRuntimeConfig.includes('workers\\\\.dev') && firebaseRuntimeConfig.includes('niumi-app'), 'Only Cloudflare preview hostnames for the NIUMI app may use test Firebase');
-assert.ok(firebaseRuntimeConfig.includes('throw new Error'), 'Unknown hostnames must fail closed instead of falling back to production');
+assert.ok(firebaseRuntimeConfig.includes('return PRODUCTION_CONFIG'), 'Non-preview hosts must preserve the existing production Firebase route');
 
 const firebaseRuntimeConfig = fs.readFileSync(path.join(root, "firebase-runtime-config.mjs"), "utf8");
 
