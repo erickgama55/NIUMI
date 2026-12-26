@@ -40,3 +40,27 @@ export function createIndexedDbFamilyOwnerRestoreStagingAdapter(db,{ownerUid}={}
 }
 export const FAMILY_OWNER_RESTORE_DATASETS=DATASETS;
 export const FAMILY_OWNER_RESTORE_STORES=STORES;
+
+/**
+ * Persists the encrypted output of prepareFamilyOwnerScopedRestore in durable
+ * batches and resumes from committed per-dataset cursors after interruption.
+ */
+export async function stageFamilyOwnerScopedRestore({adapter,plan,batchSize=100,verifyRows}={}){
+ if(!adapter||typeof adapter.begin!=="function"||typeof adapter.readManifest!=="function"||typeof adapter.commitBatch!=="function"||typeof adapter.finalize!=="function")throw new TypeError("Durable owner restore adapter is required.");
+ if(!plan||plan.version!==1||plan.status!=="verified-not-activated"||plan.writesNothing!==true||plan.activatesNothing!==true||!Array.isArray(plan.profileIds)||!plan.datasets||!plan.counts||typeof plan.sourceFingerprint!=="string")throw new Error("Encrypted owner restore plan is invalid.");
+ if(!Number.isInteger(batchSize)||batchSize<1||batchSize>500)throw new RangeError("Restore batch size is invalid.");
+ if(typeof verifyRows!=="function")throw new TypeError("Authenticated destination-key verification is required.");
+ const names=DATASETS;
+ for(const name of names)if(!Array.isArray(plan.datasets[name])||plan.datasets[name].length!==plan.counts[name])throw new Error("Restore plan dataset/count mismatch: "+name);
+ await adapter.begin({profileIds:plan.profileIds,sourceFingerprint:plan.sourceFingerprint,counts:plan.counts});
+ let manifest=await adapter.readManifest();
+ for(const name of names){
+  const rows=plan.datasets[name];
+  if(manifest.cursors[name]>rows.length)throw new Error("Restore cursor exceeds source dataset.");
+  for(let offset=manifest.cursors[name];offset<rows.length;offset+=batchSize){
+   const batch=rows.slice(offset,offset+batchSize);
+   manifest=await adapter.commitBatch(name,batch,{expectedCursor:offset});
+  }
+ }
+ return adapter.finalize({verifyRows});
+}
