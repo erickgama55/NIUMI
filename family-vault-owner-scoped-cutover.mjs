@@ -26,6 +26,11 @@ const stable=value=>{
   if(Array.isArray(value))return `[${value.map(stable).join(",")}]`;
   return `{${Object.keys(value).sort().map(key=>`${JSON.stringify(key)}:${stable(value[key])}`).join(",")}}`;
 };
+const manifestIdentity=value=>{
+  if(!value||typeof value!=="object")return value;
+  const {cutoverStatus,activatedAt,...identity}=value;
+  return identity;
+};
 const requestResult=request=>new Promise((resolve,reject)=>{
   request.onsuccess=()=>resolve(request.result);
   request.onerror=()=>reject(request.error||new Error("Error de IndexedDB."));
@@ -136,7 +141,7 @@ export async function activateFamilyOwnerScopedCutover({db,plan}={}){
   try{
     const key=PREFIX+`family-owner-migration:v1:${ownerUid}`;
     const current=(await requestResult(meta.get(key)))?.value;
-    if(stable(current)!==stable(manifest))throw new Error("El staging cambió desde la preparación; activación cancelada.");
+    if(stable(manifestIdentity(current))!==stable(manifestIdentity(manifest)))throw new Error("El staging cambió desde la preparación; activación cancelada.");
     const markerId=`familyVaultOwnerActive:${ownerUid}`;
     const previous=(await requestResult(meta.get(markerId)))?.value;
     if(previous&&(previous.ownerUid!==ownerUid||previous.sourceFingerprint!==manifest.sourceFingerprint||stable(previous.profileIds)!==stable(manifest.profileIds)))throw new Error("El marcador existente pertenece a otra identidad o huella; se requiere una migración/reconciliación explícita.");
