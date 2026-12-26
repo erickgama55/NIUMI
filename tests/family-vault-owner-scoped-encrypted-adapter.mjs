@@ -74,4 +74,22 @@ for(let index=0;index<sevenNames.length;index++){
   assert.deepEqual(plaintext,sevenInput[dataset][0].value);
 }
 assert.deepEqual(sevenRestore.counts,Object.fromEntries(sevenNames.map(name=>[name,1])));
+
+let releaseKey;
+let keyRequested;
+const waitingKey=new Promise(resolve=>{releaseKey=resolve;});
+const requested=new Promise(resolve=>{keyRequested=resolve;});
+const guarded=createFamilyOwnerScopedEncryptedAdapter({repository,ownerUid,
+  resolveProfileKey:async id=>{if(id==="owner"){keyRequested();await waitingKey;}return resolve(id);},
+  activeProfileId:()=>active});
+active="owner";
+const beforeRace=stores.records.size;
+const racingWrite=guarded.put("records","must-not-cross-session",{id:"must-not-cross-session",kind:"note",profileId:"owner",data:{safe:true}});
+await requested;
+active="child";
+releaseKey(ownerKey);
+await assert.rejects(racingWrite,/La sesión cambió/);
+assert.equal(stores.records.size,beforeRace,"profile switch during key resolution must not write into another session");
+active="owner";
+
 console.log("NIÚMI owner-scoped encrypted adapter and restore bridge: PASS");
