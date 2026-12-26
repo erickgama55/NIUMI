@@ -54,6 +54,7 @@ function assertManifest(manifest,ownerUid){
     throw new Error("El manifiesto owner-scoped no está completo, verificado o vinculado al propietario.");
   }
 }
+function canonicalRows(rows){return [...rows].sort((a,b)=>a.id.localeCompare(b.id));}
 function assertRows(name,rows,ownerUid,profileIds){
   if(!Array.isArray(rows))throw new Error(`Dataset ${name} inválido.`);
   const ids=new Set();
@@ -92,7 +93,8 @@ export async function prepareFamilyOwnerScopedCutover({db,ownerUid,verifyRows}={
   assertManifest(manifest,ownerUid);
   const datasets={};
   for(const name of DATASETS){
-    const rows=await readStaging(db,name);
+    const allRows=await readStaging(db,name);
+    const rows=allRows.filter(row=>row?.ownerUid===ownerUid);
     assertRows(name,rows,ownerUid,manifest.profileIds);
     if(rows.length!==manifest.counts[name])throw new Error(`Conteo staged inconsistente en ${name}.`);
     const verified=await verifyRows(name,rows,ownerUid);
@@ -131,14 +133,14 @@ export async function activateFamilyOwnerScopedCutover({db,plan}={}){
     if(stable(current)!==stable(manifest))throw new Error("El staging cambió desde la preparación; activación cancelada.");
     const markerId=`familyVaultOwnerActive:${ownerUid}`;
     const previous=(await requestResult(meta.get(markerId)))?.value;
-    if(previous&&previous.status==="active"&&previous.ownerUid!==ownerUid)throw new Error("El marcador activo pertenece a otro propietario.");
+    if(previous&&(previous.ownerUid!==ownerUid||previous.sourceFingerprint!==manifest.sourceFingerprint||stable(previous.profileIds)!==stable(manifest.profileIds)))throw new Error("El marcador existente pertenece a otra identidad o huella; se requiere una migración/reconciliación explícita.");
     for(const name of DATASETS){
       const source=tx.objectStore(SOURCE[name]),target=tx.objectStore(TARGET[name]);
       const [sourceRows,targetRows]=await Promise.all([requestResult(source.getAll()),requestResult(target.getAll())]);
       const staged=(sourceRows||[]).filter(row=>row?.ownerUid===ownerUid);
-      if(stable(staged)!==stable(plan.datasets[name]))throw new Error(`El staging ${name} cambió; activación cancelada.`);
+      if(stable(canonicalRows(staged))!==stable(canonicalRows(plan.datasets[name])))throw new Error(`El staging ${name} cambió; activación cancelada.`);
       const existing=(targetRows||[]).filter(row=>row?.ownerUid===ownerUid);
-      if(existing.length&&stable(existing)!==stable(plan.datasets[name]))throw new Error(`El destino ${name} contiene datos distintos; no se sobrescribe.`);
+      if(existing.length&&stable(canonicalRows(existing))!==stable(canonicalRows(plan.datasets[name])))throw new Error(`El destino ${name} contiene datos distintos; no se sobrescribe.`);
       for(const row of targetRows||[]){
         if(row?.ownerUid!==ownerUid&&plan.datasets[name].some(item=>item.id===row?.id))
           throw new Error(`Colisión física con otro propietario en ${name}.`);
