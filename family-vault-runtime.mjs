@@ -1792,7 +1792,6 @@ export class FamilyVaultRuntime {
   async createOwnerScopedEncryptedStorage({authenticatedUid,assertAuthenticatedContext}={}) {
     const generation=this.sessionGeneration,profileId=this.activeProfileId;
     const adapter=await this.createOwnerScopedEncryptedAdapter({authenticatedUid,assertAuthenticatedContext});
-    await adapter.snapshot();
     const assertCurrent=()=>{
       if(this.state!=="ready"||this.sessionGeneration!==generation||this.activeProfileId!==profileId) {
         throw new Error("La sesión cambió al construir el almacenamiento owner-scoped.");
