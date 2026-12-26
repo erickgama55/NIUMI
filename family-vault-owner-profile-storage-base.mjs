@@ -129,7 +129,7 @@ export function createOwnerScopedProfileStorageBase(adapter,{activeProfileId}={}
       }
       const operation=causalStateUpdate.operation;
       if (causalStateUpdate.profileId!==currentProfile() ||
-          causalStateUpdate.id!==operation.entity+":"+operation.id ||
+          typeof causalStateUpdate.id!=="string" || !causalStateUpdate.id ||
           inboxUpdate.expectedProfileId!==currentProfile()) {
         throw new Error("La confirmación de inbox no pertenece al perfil activo.");
       }
