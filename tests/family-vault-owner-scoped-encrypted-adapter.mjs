@@ -87,7 +87,7 @@ assert.deepEqual((await adapter.get("clocks","clock-owner-1")).clock,{"device-12
 await assert.rejects(()=>adapter.applyAtomic({puts:[{dataset:"records",logicalId:"foreign",profileId:"child",value:{}}]}),/otro perfil/);
 const snap=await adapter.snapshot();
 assert.equal(snap.datasets.records.length,2);
-assert.equal(snap.datasets.clocks.length,2,"snapshot includes the CAS clock and the atomic batch clock");
+assert.equal(snap.datasets.clocks.length,3,"snapshot includes the CAS clock, the inbox causal clock, and the atomic batch clock");
 const restore=await prepareFamilyOwnerScopedRestore({ownerUid,profileIds:["owner","child"],resolveProfileKey:resolve,
   datasets:{records:[{profileId:"owner",id:"restore-r",value:{id:"restore-r",kind:"note",profileId:"owner",data:{restored:true}}}],
     preferences:[],outbox:[],inbox:[],clocks:[],cursors:[],tombstones:[]}});
