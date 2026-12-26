@@ -7,11 +7,26 @@ on:
     paths:
       - ".github/workflows/family-vault-owner-clock.yml"
       - "family-vault-owner-scoped-encrypted-adapter.mjs"
-      - "tests/family-vault-owner-scoped-encrypted-adapter.mjs"
+      - "family-vault-owner-scoped-causal-staging.mjs"
+      - "family-vault-owner-scoped-runtime-source.mjs"
+      - "family-vault-owner-scoped-staging.mjs"
+      - "family-vault-owner-scoped-migration-coordinator.mjs"
+      - "family-vault-owner-scoped-migration.mjs"
+      - "family-vault-owner-scoped-cutover.mjs"
+      - "indexeddb-family-owner-vault-repository.mjs"
+      - "indexeddb-family-owner-migration-staging.mjs"
+      - "family-vault-runtime.mjs"
       - "family-vault-shared-profile-namespace.mjs"
       - "family-vault-shared-profile-physical-keys.mjs"
       - "vault-crypto.mjs"
       - "family-profile-crypto.mjs"
+      - "tests/family-vault-owner-scoped-encrypted-adapter.mjs"
+      - "tests/family-vault-owner-scoped-causal-staging.mjs"
+      - "tests/family-vault-owner-scoped-staging.mjs"
+      - "tests/family-vault-owner-scoped-migration-coordinator.mjs"
+      - "tests/family-vault-owner-scoped-cutover.mjs"
+      - "tests/indexeddb-family-owner-vault-repository.mjs"
+      - "tests/family-vault-runtime.mjs"
 
 permissions:
   contents: read
@@ -26,9 +41,23 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Check adapter and regression test syntax
+      - name: Check owner-scoped adapter and regression syntax
         run: |
           node --check family-vault-owner-scoped-encrypted-adapter.mjs
-          node --check tests/family-vault-owner-scoped-encrypted-adapter.mjs
-      - name: Run owner-scoped encryption, restore, and causal clock regressions
-        run: node tests/family-vault-owner-scoped-encrypted-adapter.mjs
+          node --check family-vault-owner-scoped-causal-staging.mjs
+          node --check family-vault-owner-scoped-runtime-source.mjs
+          node --check family-vault-owner-scoped-staging.mjs
+          node --check family-vault-owner-scoped-migration-coordinator.mjs
+          node --check family-vault-owner-scoped-migration.mjs
+          node --check family-vault-owner-scoped-cutover.mjs
+          node --check indexeddb-family-owner-vault-repository.mjs
+          node --check family-vault-runtime.mjs
+      - name: Run owner-scoped adapter and migration regressions
+        run: |
+          node tests/family-vault-owner-scoped-encrypted-adapter.mjs
+          node tests/family-vault-owner-scoped-causal-staging.mjs
+          node tests/family-vault-owner-scoped-staging.mjs
+          node tests/family-vault-owner-scoped-migration-coordinator.mjs
+          node tests/family-vault-owner-scoped-cutover.mjs
+          node tests/indexeddb-family-owner-vault-repository.mjs
+          node tests/family-vault-runtime.mjs
