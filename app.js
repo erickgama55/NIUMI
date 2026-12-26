@@ -404,6 +404,7 @@ async function bindLocalFamilyAccess(){
           await vaultRuntime.unlockProfile({familyVaultKey:vaultSessionKey,profileId,pin,authenticatedUid:currentUser?.uid});
           purgeTransientProfileState();
           activeProfileId=profileId;
+          await restoreOwnerScopedRoutingIfActive(vaultRuntime);
           familyProfiles=safeProfiles.map(profile=>({id:profile.id,name:profile.name}));
           pendingProfileId=null;switchPin.value="";switchDialog.close();
           updateVaultUI();
@@ -2721,6 +2722,24 @@ async function runFamilyVaultSyncOnce(){
   const session=createFamilyVaultSyncSession({enabled:true,coordinator,runtime:vaultRuntime,limit:50});
   return session.syncOnce();
 }
+async function restoreOwnerScopedRoutingIfActive(runtime){
+  if(!(runtime instanceof FamilyVaultRuntime)||runtime.state!=="ready"||!currentUser?.uid)return false;
+  const uid=currentUser.uid,user=currentUser;
+  const marker=await new Promise((resolve,reject)=>{
+    const tx=db.transaction(VAULT,"readonly"),request=tx.objectStore(VAULT).get("familyVaultOwnerActive:"+uid);
+    request.onsuccess=()=>resolve(request.result?.value||null);
+    request.onerror=()=>reject(request.error||new Error("No se pudo leer el marcador owner-scoped."));
+  });
+  if(!marker)return false;
+  if(marker.status!=="active"||marker.namespace!=="familyOwnerVault"||marker.ownerUid!==uid)throw new Error("El marcador owner-scoped existe, pero no es un namespace activo válido.");
+  const assertContext=()=>{
+    if(currentUser!==user||auth?.currentUser?.uid!==uid||vaultRuntime&&vaultRuntime!==runtime||runtime.state!=="ready")throw new Error("La sesión cambió al recuperar el enrutamiento owner-scoped.");
+  };
+  assertContext();
+  const result=await runtime.enableOwnerScopedRouting({authenticatedUid:uid,assertAuthenticatedContext:assertContext});
+  assertContext();
+  return result.enabled===true;
+}
 async function createUnlockedVaultRuntime(key){
   const familyStatus=await getFamilyVaultCutoverStatus();
   if(familyStatus){
@@ -2735,6 +2754,7 @@ async function createUnlockedVaultRuntime(key){
       if(ownerPin===null){runtime.lock();return null;}
       await runtime.unlockProfile({familyVaultKey:key,profileId:"owner",pin:ownerPin,authenticatedUid:currentUser?.uid});
     }
+    await restoreOwnerScopedRoutingIfActive(runtime);
     return runtime;
   }
   const migration=await getVaultMigrationStatus();
