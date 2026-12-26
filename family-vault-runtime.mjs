@@ -27,6 +27,7 @@ import { createFamilyOwnerScopedEncryptedAdapter } from "./family-vault-owner-sc
 import { prepareFamilyOwnerScopedRestore } from "./family-vault-owner-scoped-encrypted-adapter.mjs";
 import { familyVaultRestorePlanToOwnerScopedDatasets } from "./family-vault-backup.mjs";
 import { createIndexedDbFamilyOwnerRestoreStagingAdapter, stageFamilyOwnerScopedRestore } from "./indexeddb-family-owner-restore-staging.mjs";
+import { activateFamilyOwnerRestore, rollbackFamilyOwnerRestore } from "./indexeddb-family-owner-restore-cutover.mjs";
 import { createOwnerScopedProfileStorageBase } from "./family-vault-owner-profile-storage-base.mjs";
 import { createFamilyVaultOwnerScopedMigration } from "./family-vault-owner-scoped-migration.mjs";
 import { prepareFamilyOwnerScopedCutover, activateFamilyOwnerScopedCutover, rollbackFamilyOwnerScopedCutover } from "./family-vault-owner-scoped-cutover.mjs";
@@ -1776,6 +1777,36 @@ export class FamilyVaultRuntime {
   /** Rebuilds the randomized encrypted plan and resumes the durable staging cursor. */
   async resumeOwnerScopedRestore(options={}) {
     return this.prepareOwnerScopedRestore(options);
+  }
+
+  /** Authenticates and atomically promotes a cryptographically re-verified staged restore. */
+  async activateOwnerScopedRestore({authenticatedUid,masterPin,assertAuthenticatedContext}={}) {
+    if(this.state!=="ready"||this.activeProfileId!=="owner"||!this.keyring)throw new Error("La activación de restauración requiere el perfil propietario desbloqueado.");
+    const generation=this.sessionGeneration;
+    const assertCurrent=()=>{if(this.state!=="ready"||this.activeProfileId!=="owner"||this.sessionGeneration!==generation)throw new Error("La sesión cambió durante la activación de restauración.");if(typeof assertAuthenticatedContext==="function")assertAuthenticatedContext();};
+    assertCurrent();await this.assertOwnerIdentity(authenticatedUid);assertCurrent();
+    const adapter=createIndexedDbFamilyOwnerRestoreStagingAdapter(this.db,{ownerUid:authenticatedUid});
+    const manifest=await adapter.readManifest();assertCurrent();
+    if(manifest?.status!=="verified-not-activated")throw new Error("La restauración debe estar verificada y pendiente de activación.");
+    for(const dataset of ["records","preferences","outbox","inbox","clocks","cursors","tombstones"]){
+      const rows=await adapter.readDataset(dataset);assertCurrent();
+      const verified=await this.verifyOwnerScopedMigrationRows({authenticatedUid,masterPin,assertAuthenticatedContext,dataset,rows});
+      assertCurrent();if(verified!==manifest.counts[dataset])throw new Error("Readback criptográfico incompleto antes de promover "+dataset+".");
+    }
+    assertCurrent();
+    return activateFamilyOwnerRestore({db:this.db,ownerUid:authenticatedUid,expectedFingerprint:manifest.sourceFingerprint,assertCurrent});
+  }
+  /** Restores the previous seven-dataset namespace and its marker atomically. */
+  async rollbackOwnerScopedRestore({authenticatedUid,masterPin,assertAuthenticatedContext,expectedFingerprint}={}) {
+    if(this.state!=="ready"||this.activeProfileId!=="owner"||!this.keyring)throw new Error("El rollback requiere el perfil propietario desbloqueado.");
+    const generation=this.sessionGeneration;
+    const assertCurrent=()=>{if(this.state!=="ready"||this.activeProfileId!=="owner"||this.sessionGeneration!==generation)throw new Error("La sesión cambió durante el rollback de restauración.");if(typeof assertAuthenticatedContext==="function")assertAuthenticatedContext();};
+    assertCurrent();await this.assertOwnerIdentity(authenticatedUid);assertCurrent();
+    const state=await this.base.getPreference("_familyAccessState");assertCurrent();
+    const authorization=await authenticateFamilyAdmin(state,masterPin);assertCurrent();
+    await this.base.setPreference("_familyAccessState",authorization.state);assertCurrent();
+    if(!authorization.authenticated)throw new Error("PIN maestro incorrecto; rollback rechazado.");
+    return rollbackFamilyOwnerRestore({db:this.db,ownerUid:authenticatedUid,expectedFingerprint,assertCurrent});
   }
 
   /**
