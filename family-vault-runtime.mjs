@@ -1730,7 +1730,7 @@ export class FamilyVaultRuntime {
    * This method never activates or changes routing.
    */
   async prepareOwnerScopedRestore({authenticatedUid,masterPin,assertAuthenticatedContext,
-    profileIds,datasets,batchSize=100,sourceFingerprint}={}) {
+    profileIds,datasets,batchSize=100}={}) {
     if(this.state!=="ready"||this.activeProfileId!=="owner"||!this.keyring||!this.base) {
       throw new Error("La restauración owner-scoped requiere el perfil propietario desbloqueado.");
     }
@@ -1749,11 +1749,12 @@ export class FamilyVaultRuntime {
     await this.keyring.unlockAllForAdministrator();assertCurrent();
     try {
       const plan=await prepareFamilyOwnerScopedRestore({
-        ownerUid:authenticatedUid,profileIds,datasets,sourceFingerprint,
+        ownerUid:authenticatedUid,profileIds,datasets,
         resolveProfileKey:id=>this.keyring.getKey(id)
       });
       assertCurrent();
       const adapter=createIndexedDbFamilyOwnerRestoreStagingAdapter(this.db,{ownerUid:authenticatedUid});
+      const previousManifest=await adapter.readManifest();assertCurrent();
       const result=await stageFamilyOwnerScopedRestore({
         adapter,plan,batchSize,
         verifyRows:(dataset,rows,ownerUid)=>this.verifyOwnerScopedMigrationRows({
@@ -1763,7 +1764,7 @@ export class FamilyVaultRuntime {
       assertCurrent();
       return Object.freeze({status:result.status,sourceFingerprint:result.sourceFingerprint,
         profileIds:result.profileIds,counts:result.counts,cursors:result.cursors,
-        resumed:result.createdAt!==result.updatedAt||Object.values(result.cursors).some(value=>value>0),
+        resumed:Boolean(previousManifest&&previousManifest.sourceFingerprint===plan.sourceFingerprint),
         activatesNothing:true});
     } finally {
       if(this.state==="ready"&&this.activeProfileId==="owner"&&this.sessionGeneration===generation) {
