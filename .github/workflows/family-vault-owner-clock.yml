@@ -25,6 +25,10 @@ on:
       - "tests/firestore-family-vault-recipient-adapter.mjs"
       - "tests/firebase-emulator-family-vault-transport.mjs"
       - "tests/family-vault-two-device-firestore-emulator.mjs"
+      - "family-vault-recipient-device-context.mjs"
+      - "tests/family-vault-recipient-device-context.mjs"
+      - "family-vault-shared-profile-grant-store.mjs"
+      - "tests/family-vault-shared-profile-grant-store.mjs"
   pull_request:
     branches:
       - feat/family-vault-owner-runtime-restore-2026-12-26
@@ -65,6 +69,10 @@ on:
       - "tests/firestore-family-vault-recipient-adapter.mjs"
       - "tests/firebase-emulator-family-vault-transport.mjs"
       - "tests/family-vault-two-device-firestore-emulator.mjs"
+      - "family-vault-recipient-device-context.mjs"
+      - "tests/family-vault-recipient-device-context.mjs"
+      - "family-vault-shared-profile-grant-store.mjs"
+      - "tests/family-vault-shared-profile-grant-store.mjs"
 
 permissions:
   contents: read
@@ -96,6 +104,10 @@ jobs:
           node --check tests/family-vault-owner-profile-storage-base.mjs
           node --check tests/family-vault-owner-inbox-runtime.mjs
           node --check tests/family-vault-owner-routing.mjs
+          node --check family-vault-recipient-device-context.mjs
+          node --check tests/family-vault-recipient-device-context.mjs
+          node --check family-vault-shared-profile-grant-store.mjs
+          node --check tests/family-vault-shared-profile-grant-store.mjs
       - name: Install browser test dependency
         run: |
           npm install --no-save --package-lock=false playwright@^1.58.0 firebase@^12 @firebase/rules-unit-testing@^5 firebase-tools@^14 ip-address@10.7.6
@@ -114,5 +126,7 @@ jobs:
           node tests/family-vault-owner-routing.mjs
           node tests/indexeddb-family-owner-restore-staging.mjs
           node tests/family-vault-recipient-onboarding.mjs
+          node tests/family-vault-recipient-device-context.mjs
+          node tests/family-vault-shared-profile-grant-store.mjs
           node tests/firestore-family-vault-recipient-adapter.mjs
           npx firebase emulators:exec --only firestore --project demo-niumi-family-vault "node tests/firebase-emulator-family-vault-transport.mjs && node tests/family-vault-two-device-firestore-emulator.mjs"
