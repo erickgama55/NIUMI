@@ -16,7 +16,11 @@ const repository={
   ownerUid,
   async getAll(name){return [...stores[name].values()];},
   async get(name,id){return stores[name].get(id);},
-  async applyBatch({puts=[],deletes=[]}={}){
+  async applyBatch({puts=[],deletes=[],expects=[]}={}){
+    for(const {dataset,id,expected} of expects){
+      const current=stores[dataset].get(id)??null;
+      assert.deepEqual(current,expected,"CAS expected row must match inside the repository transaction");
+    }
     for(const {dataset,row} of puts)stores[dataset].set(row.id,structuredClone(row));
     for(const {dataset,id} of deletes)stores[dataset].delete(id);
   },
@@ -27,6 +31,13 @@ const repository={
 };
 const resolve=id=>id==="owner"?ownerKey:id==="child"?childKey:null;
 const adapter=createFamilyOwnerScopedEncryptedAdapter({repository,ownerUid,resolveProfileKey:resolve,activeProfileId:()=>active});
+
+await adapter.put("clocks","clock-cas",{profileId:"owner",clock:{"device-123":1}});
+const firstClock=await adapter.get("clocks","clock-cas");
+assert.equal(await adapter.compareAndSwap("clocks","clock-cas",firstClock,
+  {profileId:"owner",clock:{"device-123":2}}),true);
+assert.equal(await adapter.compareAndSwap("clocks","clock-cas",firstClock,
+  {profileId:"owner",clock:{"device-123":3}}),false,"stale causal state must not overwrite a newer frontier");
 await adapter.put("records","r1",{id:"r1",kind:"note",profileId:"owner",data:{secret:"owner"}});
 const physical=[...stores.records.values()][0];
 assert.equal(physical.encrypted,true);
