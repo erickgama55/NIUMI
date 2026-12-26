@@ -81,13 +81,14 @@ export function createIndexedDbFamilyOwnerVaultRepository(db,{ownerUid}={}){
   async function get(name,id){
     if(typeof id!=="string"||!id)throw new TypeError("ID físico inválido.");
     const store=storeFor(name),tx=db.transaction(["vaultMeta",store],"readonly"),done=transactionDone(tx);
-    const [markerRow,row]=await Promise.all([requestResult(tx.objectStore("vaultMeta").get(ownerMetaId)),requestResult(tx.objectStore(store).get(id))]);
+    const [markerRow,rows]=await Promise.all([requestResult(tx.objectStore("vaultMeta").get(ownerMetaId)),requestResult(tx.objectStore(store).getAll())]);
     await done;
     const marker=markerRow?.value;
     if(marker?.status!=="active"||marker.ownerUid!==ownerUid||marker.namespace!=="familyOwnerVault"||!Array.isArray(marker.profileIds)||!marker.profileIds.includes("owner")||!marker.counts||DATASETS.some(dataset=>!Number.isSafeInteger(marker.counts[dataset])||marker.counts[dataset]<0))throw new Error("El namespace owner-scoped no está activado y verificado.");
-    if(!row||row.ownerUid!==ownerUid)return undefined;
-    assertRow(row,ownerUid);
-    if(!marker.profileIds.includes(row.profileId))throw new Error("La fila pertenece a un perfil fuera del manifiesto activo.");
+    const owned=(rows||[]).filter(item=>item?.ownerUid===ownerUid);
+    if(owned.length!==marker.counts[name])throw new Error("El conteo del conjunto owner-scoped no coincide con su marcador.");
+    if(owned.some(item=>{try{assertRow(item,ownerUid);return !marker.profileIds.includes(item.profileId);}catch{return true;}}))throw new Error("El conjunto owner-scoped contiene una fila dañada o fuera del manifiesto.");
+    const row=owned.find(item=>item.id===id);
     return row;
   }
   async function applyBatch({puts=[],deletes=[]}={}){
