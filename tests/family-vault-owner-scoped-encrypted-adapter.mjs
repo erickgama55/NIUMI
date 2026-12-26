@@ -57,6 +57,38 @@ assert.deepEqual(await adapter.applyAuthenticatedInboxOperation({
   puts:inboxPuts,causalId:"record:inbox-applied"
 }),{status:"applied",idempotent:true});
 
+// The adapter, not the caller, derives ignored/conflict from the persisted frontier.
+const makeInboxRow=n=>({opId:"outbox:"+String(n).padStart(64,"0"),profileId:"owner",kind:"family-outbox-v1",familyEncrypted:true,packet:{marker:true,packet:{ciphertext:"opaque-"+n}},createdAt:"2026-12-26T00:00:00.000Z"});
+const ignoredRow=makeInboxRow(2);
+await adapter.acceptInboxPage([ignoredRow],"page-ignored","page-2");
+await adapter.put("clocks","record:ignored-target",{profileId:"owner",clock:{"device-123":5},
+  frontier:[{opId:"outbox:"+ "b".repeat(64),entity:"record",action:"upsert",clock:{"device-123":5}}]});
+const ignoredResult=await adapter.applyAuthenticatedInboxOperation({opId:ignoredRow.opId,
+  packetFingerprint:JSON.stringify(ignoredRow.packet),
+  operation:{opId:ignoredRow.opId,id:"ignored-target",entity:"record",action:"upsert",clock:{"device-123":4}},
+  causalId:"record:ignored-target",puts:[{dataset:"records",logicalId:"ignored-target",value:{profileId:"owner",id:"ignored-target"}}]});
+assert.equal(ignoredResult.status,"ignored");
+assert.equal(await adapter.get("records","ignored-target"),undefined);
+assert.equal((await adapter.get("inbox",ignoredRow.opId)).status,"ignored");
+const conflictRow=makeInboxRow(3);
+await adapter.acceptInboxPage([conflictRow],"page-conflict","page-ignored");
+await adapter.put("clocks","record:conflict-target",{profileId:"owner",clock:{"device-123":5},
+  frontier:[{opId:"outbox:"+ "c".repeat(64),entity:"record",action:"upsert",clock:{"device-123":5}}]});
+const conflictResult=await adapter.applyAuthenticatedInboxOperation({opId:conflictRow.opId,
+  packetFingerprint:JSON.stringify(conflictRow.packet),
+  operation:{opId:conflictRow.opId,id:"conflict-target",entity:"record",action:"upsert",clock:{"device-456":1}},
+  causalId:"record:conflict-target",puts:[{dataset:"records",logicalId:"conflict-target",value:{profileId:"owner",id:"conflict-target"}}]});
+assert.equal(conflictResult.status,"conflict");
+assert.equal(await adapter.get("records","conflict-target"),undefined);
+assert.equal((await adapter.get("inbox",conflictRow.opId)).status,"conflict");
+assert.equal((await adapter.get("clocks","record:conflict-target")).frontier.length,2);
+const invalidRow=makeInboxRow(4);
+await adapter.acceptInboxPage([invalidRow],"page-invalid","page-conflict");
+await assert.rejects(()=>adapter.applyAuthenticatedInboxOperation({opId:invalidRow.opId,
+  packetFingerprint:JSON.stringify(invalidRow.packet),
+  operation:{opId:invalidRow.opId,id:"target-a",entity:"record",action:"upsert",clock:{"device-123":6}},
+  causalId:"record:target-a",puts:[{dataset:"records",logicalId:"target-b",value:{profileId:"owner"}}]}),
+  /no coincide/,"authenticated causal operation cannot authorize a different logical row");
 const causalUpdate=await adapter.updateCausalState("clocks","clock-cas",value=>({...value,clock:{"device-123":value.clock["device-123"]+1}}));
 assert.equal(causalUpdate.attempts,1);
 assert.deepEqual((await adapter.get("clocks","clock-cas")).clock,{"device-123":3});
