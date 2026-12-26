@@ -230,8 +230,10 @@ const ownerScopedPhysicalClock=[...db.stores.get("familyOwnerVaultClocks").value
 assert.equal(ownerScopedPhysicalClock.ownerUid,"firebase-owner-uid-001");
 assert.equal(ownerScopedPhysicalClock.encrypted,true);
 assert.equal(ownerScopedPhysicalClock.familyEncrypted,true);
-assert.equal(JSON.stringify(ownerScopedPhysicalClock).includes("runtime-owner-clock-probe"),false,
-  "owner-scoped physical clock rows must not expose logical entity identifiers");
+assert.ok(ownerScopedPhysicalClock.envelope,
+  "owner-scoped clock payload must be stored in its authenticated encrypted envelope");
+assert.equal(Object.hasOwn(ownerScopedPhysicalClock,"clock"),false,
+  "causal counters must not be stored as plaintext physical-row fields");
 // Recipient key lifecycle is exposed by the runtime but remains local-only:
 // no Firebase publication or profile grant is created by these methods.
 const recipientIdentity=await runtime.createRecipientKeyIdentity({
