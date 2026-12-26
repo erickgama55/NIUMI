@@ -1731,7 +1731,7 @@ export class FamilyVaultRuntime {
    * This method never activates or changes routing.
    */
   async prepareOwnerScopedRestore({authenticatedUid,masterPin,assertAuthenticatedContext,
-    profileIds,datasets,batchSize=100}={}) {
+    profileIds,datasets,batchSize=100,resolveProfileKey}={}) {
     if(this.state!=="ready"||this.activeProfileId!=="owner"||!this.keyring||!this.base) {
       throw new Error("La restauración owner-scoped requiere el perfil propietario desbloqueado.");
     }
@@ -1751,7 +1751,7 @@ export class FamilyVaultRuntime {
     try {
       const plan=await prepareFamilyOwnerScopedRestore({
         ownerUid:authenticatedUid,profileIds,datasets,
-        resolveProfileKey:id=>this.keyring.getKey(id)
+        resolveProfileKey:resolveProfileKey||((id)=>this.keyring.getKey(id))
       });
       assertCurrent();
       const adapter=createIndexedDbFamilyOwnerRestoreStagingAdapter(this.db,{ownerUid:authenticatedUid});
@@ -1818,7 +1818,8 @@ export class FamilyVaultRuntime {
       assertCurrent();
       const result=await this.prepareOwnerScopedRestore({
         authenticatedUid,masterPin,assertAuthenticatedContext,
-        profileIds:familyPlan.profileIds,datasets,batchSize
+        profileIds:familyPlan.profileIds,datasets,batchSize,
+        resolveProfileKey:id=>restoreKeyring.getKey(id)
       });
       assertCurrent();
       return Object.freeze({...result,sourceFormat:familyPlan.format,
