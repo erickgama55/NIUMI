@@ -92,4 +92,20 @@ await assert.rejects(racingWrite,/La sesión cambió/);
 assert.equal(stores.records.size,beforeRace,"profile switch during key resolution must not write into another session");
 active="owner";
 
+
+let releaseReadKey;
+let readKeyRequested;
+const waitingReadKey=new Promise(resolve=>{releaseReadKey=resolve;});
+const requestedReadKey=new Promise(resolve=>{readKeyRequested=resolve;});
+const guardedRead=createFamilyOwnerScopedEncryptedAdapter({repository,ownerUid,
+  resolveProfileKey:async id=>{if(id==="owner"){readKeyRequested();await waitingReadKey;}return resolve(id);},
+  activeProfileId:()=>active});
+active="owner";
+const racingRead=guardedRead.get("records","r1");
+await requestedReadKey;
+active="child";
+releaseReadKey(ownerKey);
+await assert.rejects(racingRead,/La sesión cambió/);
+active="owner";
+
 console.log("NIÚMI owner-scoped encrypted adapter and restore bridge: PASS");
