@@ -110,7 +110,7 @@ jobs:
           node --check tests/family-vault-shared-profile-grant-store.mjs
       - name: Install browser test dependency
         run: |
-          npm install --no-save --package-lock=false playwright@^1.58.0 firebase@^12 @firebase/rules-unit-testing@^5 firebase-tools@^14 ip-address@10.7.6
+          npm install --no-save --package-lock=false playwright@^1.58.0 firebase@^12 @firebase/rules-unit-testing@^5 firebase-tools@^14 ip-address@10.7.6 fake-indexeddb@^6
           npx playwright install --with-deps chromium
       - name: Run owner-scoped adapter and migration regressions
         run: |
