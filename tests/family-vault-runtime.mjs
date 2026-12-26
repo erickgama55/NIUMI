@@ -18,7 +18,7 @@ class FakeRequest {}
 class FakeDB {
   constructor() {
     this.stores=new Map();
-    for(const name of ["profileVaultRecords","profileVaultPreferences","profileVaultOutbox","profileVaultInbox","profileVaultClocks","familyRestoreVaultRecords","familyRestoreVaultPreferences","familyRestoreVaultOutbox","familyRestoreVaultInbox","familyRestoreVaultClocks","familyRestoreVaultCursors","familyRestoreVaultTombstones","vaultMeta"]) this.stores.set(name,new Map());
+    for(const name of ["profileVaultRecords","profileVaultPreferences","profileVaultOutbox","profileVaultInbox","profileVaultClocks","familyRestoreVaultRecords","familyRestoreVaultPreferences","familyRestoreVaultOutbox","familyRestoreVaultInbox","familyRestoreVaultClocks","familyRestoreVaultCursors","familyRestoreVaultTombstones","familyOwnerVaultRecords","familyOwnerVaultPreferences","familyOwnerVaultOutbox","familyOwnerVaultInbox","familyOwnerVaultClocks","familyOwnerVaultCursors","familyOwnerVaultTombstones","vaultMeta"]) this.stores.set(name,new Map());
     this.objectStoreNames={contains:name=>this.stores.has(name)};
     this.failNextPutStore=null;
     this.failNextTransactionStores=null;
@@ -203,6 +203,35 @@ await assert.rejects(()=>runtime.claimOwnerIdentity({
 const added=await runtime.addProfile({name:"Monse",pin:"112233",masterPin:"135790"});
 assert.equal(added.name,"Monse");
 assert.equal(runtime.listProfiles().length,3);
+
+// The owner-scoped encrypted adapter is now constructed through the live
+// authenticated runtime, but remains opt-in until a verified owner marker exists.
+const ownerScopedMarkerId="familyVaultOwnerActive:firebase-owner-uid-001";
+const ownerScopedDatasets=["records","preferences","outbox","inbox","clocks","cursors","tombstones"];
+const ownerScopedCounts=Object.fromEntries(ownerScopedDatasets.map(name=>[name,0]));
+db.stores.get("vaultMeta").set(ownerScopedMarkerId,{id:ownerScopedMarkerId,value:{
+  version:1,status:"active",namespace:"familyOwnerVault",ownerUid:"firebase-owner-uid-001",
+  sourceFingerprint:"a".repeat(64),profileIds:["owner",state.profiles[0].id,added.id].sort(),
+  counts:ownerScopedCounts,activatedAt:"2026-12-26T12:00:00.000Z"
+}});
+const ownerScopedRuntimeAdapter=await runtime.createOwnerScopedEncryptedAdapter({
+  authenticatedUid:"firebase-owner-uid-001"
+});
+const ownerScopedClock=await ownerScopedRuntimeAdapter.reserveMutationClock(
+  "record:runtime-owner-clock-probe","device-owner-0001"
+);
+assert.deepEqual(ownerScopedClock,{"device-owner-0001":1},
+  "runtime owner-scoped reservations must use the encrypted owner namespace");
+const ownerScopedClockRow=await ownerScopedRuntimeAdapter.get(
+  "clocks","vector:record:runtime-owner-clock-probe"
+);
+assert.deepEqual(ownerScopedClockRow.clock,ownerScopedClock);
+const ownerScopedPhysicalClock=[...db.stores.get("familyOwnerVaultClocks").values()][0];
+assert.equal(ownerScopedPhysicalClock.ownerUid,"firebase-owner-uid-001");
+assert.equal(ownerScopedPhysicalClock.encrypted,true);
+assert.equal(ownerScopedPhysicalClock.familyEncrypted,true);
+assert.equal(JSON.stringify(ownerScopedPhysicalClock).includes("runtime-owner-clock-probe"),false,
+  "owner-scoped physical clock rows must not expose logical entity identifiers");
 // Recipient key lifecycle is exposed by the runtime but remains local-only:
 // no Firebase publication or profile grant is created by these methods.
 const recipientIdentity=await runtime.createRecipientKeyIdentity({
