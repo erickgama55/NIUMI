@@ -135,6 +135,19 @@ try {
   await assertSucceeds(getDoc(doc(stranger, profilePath + "/epochAnchor/current")));
   await assertSucceeds(getDoc(doc(stranger, profilePath + "/epochManifests/2")));
   await assertSucceeds(getDocs(collection(stranger, profilePath + "/operations")));
+  // Re-accepting a group invitation must invalidate a previous profile grant,
+  // even if its encrypted envelope and epoch are otherwise still current.
+  await env.withSecurityRulesDisabled(async context => {
+    await updateDoc(doc(context.firestore(), "groups/niumioax-main/members/" + strangerUid),
+      { inviteId: "newly-accepted-invite-after-rejoin" });
+  });
+  await assertFails(getDoc(doc(stranger, profilePath + "/recipientGrants/" + strangerUid)));
+  await assertFails(getDoc(doc(stranger, profilePath + "/epochAnchor/current")));
+  await env.withSecurityRulesDisabled(async context => {
+    await updateDoc(doc(context.firestore(), "groups/niumioax-main/members/" + strangerUid),
+      { inviteId: "accepted-invite-for-stranger" });
+  });
+  await assertSucceeds(getDoc(doc(stranger, profilePath + "/recipientGrants/" + strangerUid)));
   await assertFails(getDoc(doc(outsider, profilePath + "/recipientGrants/" + strangerUid)));
   await assertFails(getDoc(doc(outsider, profilePath + "/epochAnchor/current")));
   await assertFails(setDoc(doc(stranger, profilePath + "/recipientGrants/" + strangerUid), grant));
