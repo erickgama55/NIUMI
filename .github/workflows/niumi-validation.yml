@@ -8,6 +8,7 @@ on:
       - feat/family-vault-atomic-inbox-commit
       - fix/family-vault-owner-migration-concurrency-2026-12-25
       - feat/family-vault-owner-scoped-cutover-2026-12-26
+      - feat/family-vault-owner-runtime-restore-2026-12-26
   pull_request:
     branches:
       - main
