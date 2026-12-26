@@ -72,14 +72,18 @@ export function createIndexedDbFamilyOwnerVaultRepository(db,{ownerUid}={}){
     const rows=await requestResult(tx.objectStore(store).getAll());await done;
     const owned=(rows||[]).filter(row=>row?.ownerUid===ownerUid);
     if(owned.some(row=>!marker.profileIds.includes(row.profileId)))throw new Error("El namespace contiene una fila de perfil ajeno al manifiesto.");
+    if(owned.some(row=>{try{assertRow(row,ownerUid);return false;}catch{return true;}}))throw new Error("El namespace contiene una fila dañada o no cifrada.");
+    if(owned.length!==marker.counts[name])throw new Error("El conteo del conjunto owner-scoped no coincide con su marcador.");
     return owned;
   }
   async function get(name,id){
     if(typeof id!=="string"||!id)throw new TypeError("ID físico inválido.");
-    const store=storeFor(name);await assertActive();
+    const store=storeFor(name),marker=await assertActive();
     const tx=db.transaction(store,"readonly"),done=transactionDone(tx);
     const row=await requestResult(tx.objectStore(store).get(id));await done;
     if(!row||row.ownerUid!==ownerUid)return undefined;
+    assertRow(row,ownerUid);
+    if(!marker.profileIds.includes(row.profileId))throw new Error("La fila pertenece a un perfil fuera del manifiesto activo.");
     return row;
   }
   async function applyBatch({puts=[],deletes=[]}={}){
@@ -94,6 +98,8 @@ export function createIndexedDbFamilyOwnerVaultRepository(db,{ownerUid}={}){
     });
     const putKeys=normalizedPuts.map(({store,row})=>`${store}\u0000${row.id}`);
     if(new Set(putKeys).size!==putKeys.length)throw new Error("El lote contiene IDs físicos duplicados.");
+    const deleteKeys=normalizedDeletes.map(({store,id})=>`${store}\u0000${id}`);
+    if(new Set(deleteKeys).size!==deleteKeys.length||deleteKeys.some(key=>putKeys.includes(key)))throw new Error("El lote contiene operaciones contradictorias sobre una misma fila.");
     const names=[...new Set([...normalizedPuts.map(x=>x.store),...normalizedDeletes.map(x=>x.store),"vaultMeta"])];
     if(!names.length)return;
     const tx=db.transaction(names,"readwrite"),done=transactionDone(tx),meta=tx.objectStore("vaultMeta");
