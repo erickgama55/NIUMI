@@ -57,12 +57,10 @@ function clockId(operation) {
   }
   return "vector:" + operation.entity + ":" + operation.id;
 }
-export function createOwnerScopedProfileStorageBase(adapter) {
+export function createOwnerScopedProfileStorageBase(adapter,{activeProfileId}={}) {
   assertAdapter(adapter);
-  const currentProfile = () => {
-    if (typeof adapter.activeProfileId==="function") return adapter.activeProfileId();
-    return null;
-  };
+  if (typeof activeProfileId!=="function") throw new TypeError("Se requiere el perfil activo del runtime.");
+  const currentProfile = () => activeProfileId();
   async function applyProfileMutation({puts=[],deletes=[],localCausalUpdate=null,localCausalUpdates=null}={}) {
     if (!Array.isArray(puts) || !Array.isArray(deletes) ||
         (localCausalUpdates!==null && !Array.isArray(localCausalUpdates))) {
@@ -121,15 +119,7 @@ export function createOwnerScopedProfileStorageBase(adapter) {
       throw new Error("La aplicación owner-scoped del inbox requiere el puente causal autenticado; no se usará la ruta heredada.");
     },
     async clearLocalData() {
-      const [records,preferences,outbox]=await Promise.all([
-        adapter.list("records"),adapter.list("preferences"),adapter.list("outbox")
-      ]);
-      const deletes=[
-        ...records.map(item=>({dataset:"records",logicalId:item.id})),
-        ...preferences.filter(item=>!String(item.key).startsWith("_")).map(item=>({dataset:"preferences",logicalId:item.key})),
-        ...outbox.map(item=>({dataset:"outbox",logicalId:item.opId}))
-      ];
-      if (deletes.length) await adapter.applyAtomic({deletes});
+      throw new Error("El borrado total owner-scoped requiere una autorización explícita y un plan de purga verificado.");
     }
   });
 }
