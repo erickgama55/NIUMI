@@ -86,6 +86,7 @@ let initializeApp, getAuth, onAuthStateChanged, createUserWithEmailAndPassword,
     getFirestore, collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, onSnapshot, runTransaction, writeBatch, serverTimestamp,
     query, where, orderBy, startAfter, limit, documentId;
 let firebaseReady = false, authBound = false, firebaseInitPromise = null;
+let recipientSyncBusy=false;
 async function loadFirebaseSDK(){
   if(firebaseReady) return true;
   const [appSDK, authSDK, dbSDK] = await Promise.all([
@@ -3602,6 +3603,33 @@ async function registerDevice(user) {
   await setDoc(doc(cloud, "users", user.uid, "devices", id), info, { merge: true });
   await putPrefLocal("_deviceId", id, new Date().toISOString());
 }
+async function syncActiveRecipientProfile(){
+  const shared=activeRecipientStorageContext.current;
+  if(!shared)return null;
+  if(!currentUser||!currentUser.emailVerified||currentUser.uid!==shared.recipientUid)
+    throw new Error("La cuenta autenticada ya no coincide con el destinatario de la concesión.");
+  if(!navigator.onLine)throw new Error("Sin conexión. Los cambios permanecen cifrados en este dispositivo.");
+  if(recipientSyncBusy)throw new Error("Ya hay una sincronización destinataria en curso.");
+  if(!shared.onboarding||typeof shared.onboarding.createSharedProfileSync!=="function")
+    throw new Error("No está disponible el onboarding autenticado del perfil compartido.");
+  recipientSyncBusy=true;
+  try{
+    await initializeFirebase();
+    const coordinator=shared.onboarding.createSharedProfileSync({
+      storage:shared.storage,ownerUid:shared.ownerUid,firestoreDb:cloud,
+      sdk:{collection,doc,getDoc,getDocs,setDoc,updateDoc,runTransaction,query,where,orderBy,startAfter,limit,documentId},
+      limit:50,enabled:FAMILY_VAULT_SYNC_ENABLED
+    });
+    if(!coordinator.enabled){
+      setCloudStatus("Perfil compartido abierto · sincronización protegida por la bandera de seguridad.");
+      return coordinator.syncOnce();
+    }
+    setCloudStatus("Sincronizando perfil compartido cifrado…");
+    const result=await coordinator.syncOnce();
+    setCloudStatus("Perfil compartido sincronizado · "+result.uploaded+" enviados, "+result.downloaded+" recibidos, "+result.applied+" aplicados.");
+    return result;
+  }finally{recipientSyncBusy=false;}
+}
 function bindConnectivity() {
   if (onlineHandler) {
     window.removeEventListener("online", onlineHandler);
@@ -3610,7 +3638,8 @@ function bindConnectivity() {
   onlineHandler = () => {
     if (navigator.onLine && currentUser) {
       setCloudStatus("Conexión recuperada · sincronizando…");
-      (cloudUnsub ? flushOutbox() : mergeCloudData(currentUser)).catch(e => {
+      (activeRecipientStorageContext.isActive ? syncActiveRecipientProfile() :
+        (cloudUnsub ? flushOutbox() : mergeCloudData(currentUser))).catch(e => {
         console.warn(e);
         setCloudStatus("Conexión recuperada · quedan cambios pendientes");
       });
@@ -3621,10 +3650,10 @@ function bindConnectivity() {
   window.addEventListener("online", onlineHandler);
   window.addEventListener("offline", onlineHandler);
   if (visibilityHandler) document.removeEventListener("visibilitychange", visibilityHandler);
-  visibilityHandler = () => { if (document.visibilityState === "visible" && navigator.onLine && currentUser) flushOutbox().catch(console.warn); };
+  visibilityHandler = () => { if (document.visibilityState === "visible" && navigator.onLine && currentUser) (activeRecipientStorageContext.isActive ? syncActiveRecipientProfile() : flushOutbox()).catch(console.warn); };
   document.addEventListener("visibilitychange", visibilityHandler);
   const syncButton = $("#syncNow");
-  if (syncButton) syncButton.onclick = () => { if(!authBound){localDataBlocked=true;authBooting=true;connectFirebase().catch(console.warn);return} currentUser ? mergeCloudData(currentUser) : toast("Inicia sesión para sincronizar tus dispositivos.") };
+  if (syncButton) syncButton.onclick = () => { if(!authBound){localDataBlocked=true;authBooting=true;connectFirebase().catch(console.warn);return} if(!currentUser){toast("Inicia sesión para sincronizar tus dispositivos.");return} (activeRecipientStorageContext.isActive ? syncActiveRecipientProfile() : mergeCloudData(currentUser)).catch(error=>{console.warn(error);toast(error.message||"No se pudo sincronizar.");}); };
   if (!navigator.onLine) setCloudStatus("Sin conexión · los cambios se guardan en este dispositivo");
 }
 function deviceId(){let id=localStorage.getItem("niumi_device_id");if(!id){id=crypto.randomUUID?crypto.randomUUID():"dev-"+Date.now();localStorage.setItem("niumi_device_id",id)}return id}
