@@ -160,8 +160,8 @@ assert.equal(ownerScopedDatasets.clocks[0].value.clock["device-peer-0001"],2);
 assert.equal(ownerScopedDatasets.cursors[0].value.profileId,"owner");
 assert.equal(ownerScopedDatasets.tombstones[0].profileId,"owner");
 assert.equal(ownerScopedDatasets.tombstones[0].value.profileId,"removed-profile");
-assert.equal(JSON.stringify(ownerScopedDatasets).includes("private-owner-secret"),true,
-  "the conversion is an in-memory plaintext bridge and must be passed directly to encryption staging");
+assert.equal(JSON.stringify(ownerScopedDatasets).includes("private-owner-secret"),false,
+  "converted owner-scoped datasets must not expose decrypted record payloads in plaintext");
 
 const ownerPacket = plan.records.find(row => row.profileId === "owner").data.__niumiFamilyEncryptedV1;
 const patyPacket = plan.records.find(row => row.profileId === patyId).data.__niumiFamilyEncryptedV1;
