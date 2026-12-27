@@ -10,13 +10,12 @@ const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
 const vaultOwnership = fs.readFileSync(path.join(root, 'vault-pending-ownership.mjs'), 'utf8');
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const rules = JSON.parse(fs.readFileSync(path.join(root, 'firebase.json'), 'utf8'));
+const firebaseRuntimeConfig = fs.readFileSync(path.join(root, 'firebase-runtime-config.mjs'), 'utf8');
 assert.ok(app.includes('resolveFirebaseRuntimeConfig(location.hostname)'), 'Firebase config must be selected through the hostname safety gate');
 assert.ok(firebaseRuntimeConfig.includes('niumioax.firebaseapp.com'), 'Production Firebase config must remain explicitly isolated');
 assert.ok(firebaseRuntimeConfig.includes('niumioax-familyvault-test') && firebaseRuntimeConfig.includes('niumi-familyvault-test'), 'Preview Firebase config must target the dedicated test project');
 assert.ok(firebaseRuntimeConfig.includes('workers\\.dev') && firebaseRuntimeConfig.includes('niumi-app'), 'Only Cloudflare preview hostnames for the NIUMI app may use test Firebase');
 assert.ok(firebaseRuntimeConfig.includes('return PRODUCTION_CONFIG'), 'Non-preview hosts must preserve the existing production Firebase route');
-
-const firebaseRuntimeConfig = fs.readFileSync(path.join(root, "firebase-runtime-config.mjs"), "utf8");
 
 for (const match of app.matchAll(/from\s+["'](\.\/[.\w-]+)["']/g)) {
   const relative = match[1];
