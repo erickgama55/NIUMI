@@ -1,14 +1,6 @@
 name: Deploy NIÚMI app to Cloudflare
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - "**"
-      - ".assetsignore"
-      - "wrangler.jsonc"
-      - ".github/workflows/deploy-cloudflare-app.yml"
   workflow_dispatch:
 
 permissions:
