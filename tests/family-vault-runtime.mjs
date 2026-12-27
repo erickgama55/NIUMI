@@ -1329,10 +1329,11 @@ for(const dataset of ownerRotationDatasets) {
   if(dataset==="records") {
     const record={id:logicalId,profileId:rotatingProfileId,kind:"measurement",data:{weight:73}};
     const packet=await encryptFamilyProfileValue(rotatingProfileId,"records",logicalId,record,oldRotatingProfileKey);
-    await ownerScopedRuntimeAdapter.put(dataset,logicalId,{
+    ownerRotationFixtures.records={
       id:rotatingProfileId+"::"+encodeURIComponent(logicalId),logicalId,profileId:rotatingProfileId,
       kind:"family-encrypted-v1",familyEncrypted:true,data:{__niumiFamilyEncryptedV1:packet}
-    });
+    };
+    await ownerScopedRuntimeAdapter.put(dataset,logicalId,ownerRotationFixtures.records);
   } else {
     await ownerScopedRuntimeAdapter.put(dataset,logicalId,ownerRotationFixtures[dataset]);
   }
