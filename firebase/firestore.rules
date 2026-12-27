@@ -266,6 +266,9 @@ service cloud.firestore {
       function vaultAnchorPath() {
         return /databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochAnchor/current;
       }
+      function vaultManifestPath(epoch) {
+        return /databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochManifests/$(epoch);
+      }
 
       // Ancla anti-rollback: monotonía estricta de epoch.
       match /epochAnchor/current {
@@ -284,7 +287,12 @@ service cloud.firestore {
           && request.resource.data.status in ['active', 'migrating']
           && request.resource.data.manifestHash is string
           && request.resource.data.prevManifestHash == 'genesis'
-          && request.resource.data.updatedAt is string;
+          && request.resource.data.updatedAt is string
+          && existsAfter(vaultManifestPath('1'))
+          && getAfter(vaultManifestPath('1')).data.epoch == 1
+          && getAfter(vaultManifestPath('1')).data.prevEpoch == 0
+          && getAfter(vaultManifestPath('1')).data.manifestHash == request.resource.data.manifestHash
+          && getAfter(vaultManifestPath('1')).data.prevManifestHash == 'genesis';
         allow update: if signedIn()
           && request.auth.uid == uid
           && activeMember('niumioax-main')
@@ -298,7 +306,12 @@ service cloud.firestore {
               && request.resource.data.manifestHash == resource.data.manifestHash
               && request.resource.data.prevManifestHash == resource.data.prevManifestHash)
             || (request.resource.data.epoch == resource.data.epoch + 1
-              && request.resource.data.prevManifestHash == resource.data.manifestHash)
+              && request.resource.data.prevManifestHash == resource.data.manifestHash
+              && existsAfter(vaultManifestPath(request.resource.data.epoch))
+              && getAfter(vaultManifestPath(request.resource.data.epoch)).data.epoch == request.resource.data.epoch
+              && getAfter(vaultManifestPath(request.resource.data.epoch)).data.prevEpoch == resource.data.epoch
+              && getAfter(vaultManifestPath(request.resource.data.epoch)).data.manifestHash == request.resource.data.manifestHash
+              && getAfter(vaultManifestPath(request.resource.data.epoch)).data.prevManifestHash == resource.data.manifestHash)
           )
           && request.resource.data.status in ['active', 'migrating']
           && request.resource.data.updatedAt is string;

@@ -46,9 +46,14 @@ assert.equal(Object.hasOwn(remote.data, "id"), false);
 assert.equal(JSON.stringify(remote.data).includes("dato privado"), false);
 assert.equal(JSON.stringify(remote.data).includes("weight-2026-12-20"), false);
 
-const restored = await validateFamilyVaultRemoteEnvelope(remote.documentId, remote.data, "erick");
+const restored = await validateFamilyVaultRemoteEnvelope(remote.documentId, remote.data, "erick", { expectedEpoch: 1 });
 assert.equal(restored.kind, "family-outbox-v1");
 assert.equal(restored.opId, operationId);
+assert.equal(restored.epoch, 1);
+
+// Epoch fencing: stale/future envelopes cannot be accepted as the active epoch.
+await assert.rejects(() => validateFamilyVaultRemoteEnvelope(remote.documentId, remote.data, "erick", { expectedEpoch: 2 }), /época/);
+await assert.rejects(() => createFamilyVaultRemoteEnvelope({ ...row, epoch: 0 }), /época/i);
 assert.deepEqual(
   await decryptFamilyProfileValue("erick", "outbox", operationId, restored.packet, profileKey),
   operation
