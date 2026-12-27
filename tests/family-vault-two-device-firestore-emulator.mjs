@@ -178,6 +178,11 @@ await env.withSecurityRulesDisabled(async context=>{
 await assert.rejects(()=>getDoc(doc(firestoreB,profilePath+"/epochAnchor/current")),
   /permission-denied|Missing or insufficient permissions/i,
   "A grant bound to a different key version must not authorize access.");
+await assert.rejects(
+  () => getDoc(doc(firestoreB, profilePath + "/recipientGrants/" + recipientUid)),
+  /permission-denied|Missing or insufficient permissions/i,
+  "A recipient must not read a grant with a key version that differs from the active manifest."
+);
 await env.withSecurityRulesDisabled(async context=>{
   const db=context.firestore();
   const {updateDoc}=await import("firebase/firestore");
