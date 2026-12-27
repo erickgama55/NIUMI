@@ -15,7 +15,7 @@ import { authenticateFamilyVaultInboxRows } from "./family-vault-inbox-authentic
 import { reserveFamilyVaultVectorClock, familyVaultClockKey } from "./family-vault-vector-clock-store.mjs";
 import { FamilyProfileKeyring, familyProfileDescriptorsFromState, addFamilyProfileWithDataKey } from "./family-profile-keyring.mjs";
 import { authenticateFamilyAdmin, authenticateFamilyProfile, renameFamilyProfile, rotateFamilyMasterPin, removeFamilyProfileFromState } from "./family-profiles.mjs";
-import { rewrapFamilyProfileDataKeyDescriptor, rotateFamilyProfileDataKey, decryptFamilyProfileValue } from "./family-profile-crypto.mjs";
+import { rewrapFamilyProfileDataKeyDescriptor, rotateFamilyProfileDataKey, encryptFamilyProfileValue, decryptFamilyProfileValue } from "./family-profile-crypto.mjs";
 import { prepareFamilyProfileRotation } from "./family-profile-rotation.mjs";
 import { createIndexedDbFamilyVaultRestoreRepository } from "./family-vault-restore-persistence.mjs";
 import { createFamilyRecipientKeyPair } from "./family-profile-key-envelope.mjs";
@@ -1009,7 +1009,23 @@ export class FamilyVaultRuntime {
           for(const dataset of ["records","preferences","outbox","inbox","clocks","cursors","tombstones"]) {
             for(const row of ownerSnapshot.datasets[dataset]) {
               if(row.profileId!==profileId) continue;
-              const value=await decryptFamilySharedProfileValue(ownerUid,profileId,dataset,row.logicalId,row.envelope,oldKey);
+              let value=await decryptFamilySharedProfileValue(ownerUid,profileId,dataset,row.logicalId,row.envelope,oldKey);
+              assertSessionCurrent();
+              // Owner-scoped domain rows contain a second, profile-level envelope.
+              // Rotate both layers; otherwise the outer row authenticates with the
+              // new key while ProfileEncryptedStorage still cannot open its payload.
+              if(dataset==="records") {
+                const marker="__niumiFamilyEncryptedV1",packet=value?.data?.[marker];
+                if(!packet) throw new Error("Registro owner-scoped sin sobre de perfil durante la rotación.");
+                const plain=await decryptFamilyProfileValue(profileId,"records",row.logicalId,packet,oldKey);
+                value={...value,data:{...value.data,[marker]:await encryptFamilyProfileValue(profileId,"records",row.logicalId,plain,created.key)}};
+              } else if(dataset==="preferences"&&value?.value?.__niumiFamilyEncryptedV1===true) {
+                const plain=await decryptFamilyProfileValue(profileId,"preferences",row.logicalId,value.value.packet,oldKey);
+                value={...value,value:{...value.value,packet:await encryptFamilyProfileValue(profileId,"preferences",row.logicalId,plain,created.key)}};
+              } else if((dataset==="outbox"||dataset==="inbox")&&value?.packet) {
+                const plain=await decryptFamilyProfileValue(profileId,"outbox",row.logicalId,value.packet,oldKey);
+                value={...value,packet:await encryptFamilyProfileValue(profileId,"outbox",row.logicalId,plain,created.key)};
+              }
               assertSessionCurrent();
               const envelope=await encryptFamilySharedProfileValue(ownerUid,profileId,dataset,row.logicalId,value,created.key);
               assertSessionCurrent();
