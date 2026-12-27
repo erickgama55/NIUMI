@@ -6,6 +6,9 @@ on:
       - fix/family-vault-owner-clock-reservation-2026-12-26
       - fix/family-vault-epoch-manifest-linkage-2026-12-27
       - test/family-vault-remote-epoch-fencing-2026-12-27
+      - test/family-vault-key-rotation-regressions-2026-12-27
+      - test/family-vault-remote-epoch-fencing-2026-12-27
+      - test/family-vault-key-rotation-regressions-2026-12-27
     paths:
       - ".github/workflows/family-vault-owner-clock.yml"
       - "family-vault-runtime.mjs"
