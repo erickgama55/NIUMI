@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - fix/family-vault-owner-clock-reservation-2026-12-26
+      - fix/family-vault-epoch-manifest-linkage-2026-12-27
     paths:
       - ".github/workflows/family-vault-owner-clock.yml"
       - "family-vault-runtime.mjs"
@@ -51,6 +52,7 @@ on:
     branches:
       - feat/family-vault-owner-runtime-restore-2026-12-26
       - fix/family-vault-owner-key-collision-guards-2026-12-26
+      - fix/family-vault-owner-clock-reservation-2026-12-26
     paths:
       - ".github/workflows/family-vault-owner-clock.yml"
       - "app.js"
