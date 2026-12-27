@@ -3,7 +3,7 @@ import { webcrypto } from "node:crypto";
 globalThis.crypto ||= webcrypto;
 import { createVault, rotateVaultDataEncryptionKey } from "../vault-crypto.mjs";
 import { createFamilyAccessWithOwner, addFamilyProfileWithDataKey, familyProfileDescriptorsFromState } from "../family-profile-keyring.mjs";
-import { encryptFamilyProfileValue, decryptFamilyProfileValue } from "../family-profile-crypto.mjs";
+import { encryptFamilyProfileValue, decryptFamilyProfileValue as decryptProfileValue } from "../family-profile-crypto.mjs";
 import { EncryptedVaultRepository } from "../vault-repository.mjs";
 import { persistFamilyVaultCutoverPlan } from "../family-vault-cutover-persistence.mjs";
 import { createIndexedDbFamilyVaultCutoverAdapter } from "../family-vault-cutover-persistence.mjs";
@@ -968,7 +968,7 @@ const stagedOwnerAdapter=await runtime.createOwnerScopedEncryptedAdapter({
 });
 for(const stored of await stagedOwnerAdapter.list("records")){
   if(stored.profileId==="owner"){
-    const roundTrip=await decryptFamilyProfileValue("owner","records",stored.logicalId,
+    const roundTrip=await decryptProfileValue("owner","records",stored.logicalId,
       stored.data.__niumiFamilyEncryptedV1,runtime.keyring.getKey("owner"));
     assert.equal(roundTrip.id,stored.logicalId,
       "restored inner profile envelope must authenticate with the destination owner's key");
