@@ -11,6 +11,7 @@ const vaultOwnership = fs.readFileSync(path.join(root, 'vault-pending-ownership.
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const rules = JSON.parse(fs.readFileSync(path.join(root, 'firebase.json'), 'utf8'));
 const firebaseRuntimeConfig = fs.readFileSync(path.join(root, 'firebase-runtime-config.mjs'), 'utf8');
+const familyVaultRuntime = fs.readFileSync(path.join(root, 'family-vault-runtime.mjs'), 'utf8');
 assert.ok(app.includes('resolveFirebaseRuntimeConfig(location.hostname)'), 'Firebase config must be selected through the hostname safety gate');
 assert.ok(firebaseRuntimeConfig.includes('niumioax.firebaseapp.com'), 'Production Firebase config must remain explicitly isolated');
 assert.ok(firebaseRuntimeConfig.includes('projectId: \"niumi-familyvault-test\"'), 'Preview Firebase config must target the dedicated test project');
@@ -27,7 +28,7 @@ assert.ok(app.includes('const FAMILY_VAULT_SYNC_ENABLED=false'), 'Family Vault c
 assert.ok(app.includes('function encryptedStorage(){if(!vaultDescriptor)return null;if(!vaultRuntime)throw new Error') && app.includes('return vaultRuntime.getStorage();'), 'All normal encrypted app storage access must resolve through the runtime active-storage router');
 assert.ok(app.includes('runtime.enableOwnerScopedRouting({authenticatedUid:uid,assertAuthenticatedContext:assertContext})'), 'Owner-scoped routing must be explicitly enabled only after authenticated cutover');
 assert.ok(app.includes('async function restoreOwnerScopedRoutingIfActive(runtime)') && app.includes('await restoreOwnerScopedRoutingIfActive(runtime);'), 'An already-active owner namespace must restore its local route after unlock');
-assert.ok(app.includes('await storage.allRecords()') && app.includes('await storage.allPreferences()') && app.includes('await storage.allOutbox()'), 'Owner-scoped routing must authenticate all domain datasets before switching the active storage facade');
+assert.ok(familyVaultRuntime.includes('await storage.allRecords()') && familyVaultRuntime.includes('await storage.allPreferences()') && familyVaultRuntime.includes('await storage.allOutbox()'), 'Owner-scoped routing must authenticate all domain datasets before switching the active storage facade');
 
 
 for (const match of app.matchAll(/from\s+["'](\.\/[.\w-]+)["']/g)) {
