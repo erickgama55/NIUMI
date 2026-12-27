@@ -12,7 +12,8 @@ import {
   acceptFamilyVaultRecipientGrant
 } from "./family-vault-recipient-onboarding.mjs";
 import { createIndexedDbFamilySharedProfileGrantStore } from "./family-vault-shared-profile-grant-store.mjs";
-import { createFamilyVaultRecipientSharedProfileStorage } from "./family-vault-recipient-shared-profile-storage.mjs";\nimport { createFamilyVaultRecipientSyncCoordinator } from "./family-vault-recipient-sync-coordinator.mjs";
+import { createFamilyVaultRecipientSharedProfileStorage } from "./family-vault-recipient-shared-profile-storage.mjs";
+import { createFamilyVaultRecipientSyncCoordinator } from "./family-vault-recipient-sync-coordinator.mjs";
 
 function assertAdapter(adapter) {
   if (!adapter || typeof adapter.registerPublicKey !== "function" ||
@@ -64,7 +65,11 @@ export function createFamilyVaultRecipientDeviceOnboarding({
       return Object.freeze({ ownerUid, recipientUid, profileId, epoch: unlocked.epoch,
         keyVersion: unlocked.keyVersion, storage });
     },
-    createSharedProfileSync({storage,firestoreDb,sdk,limit=50,enabled=false}={}) {\n      if(context.state!=="ready") throw new Error("Desbloquea la bóveda local destinataria antes de sincronizar.");\n      return createFamilyVaultRecipientSyncCoordinator({enabled,storage,recipientUid,ownerUid:storage?.ownerUid,firestoreDb,sdk,limit});\n    },\n    lock() { context.lock(); }
+    createSharedProfileSync({storage,ownerUid,firestoreDb,sdk,limit=50,enabled=false}={}) {
+      if(context.state!=="ready") throw new Error("Desbloquea la bóveda local destinataria antes de sincronizar.");
+      return createFamilyVaultRecipientSyncCoordinator({enabled,storage,recipientUid,ownerUid,firestoreDb,sdk,limit});
+    },
+    lock() { context.lock(); }
   });
 }
 
