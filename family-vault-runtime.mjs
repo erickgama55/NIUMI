@@ -1981,6 +1981,15 @@ export class FamilyVaultRuntime {
    */
   async createOwnerScopedEncryptedStorage({authenticatedUid,assertAuthenticatedContext}={}) {
     const generation=this.sessionGeneration,profileId=this.activeProfileId;
+    if(this.state!=="ready"||!profileId||!this.keyring)throw new Error("Desbloquea primero el perfil para crear el almacenamiento owner-scoped.");
+    // Rehydrate the active profile DEK at the routing boundary. Restore/readback
+    // flows deliberately cycle administrator and profile-only keyring states;
+    // a fresh unwrap prevents a stale or partially transitioned key session
+    // from being captured by the owner-scoped adapter.
+    await this.keyring.unlockProfile(profileId);
+    if(this.state!=="ready"||this.sessionGeneration!==generation||this.activeProfileId!==profileId) {
+      throw new Error("La sesión cambió al reabrir la clave del perfil owner-scoped.");
+    }
     const adapter=await this.createOwnerScopedEncryptedAdapter({authenticatedUid,assertAuthenticatedContext});
     const assertCurrent=()=>{
       if(this.state!=="ready"||this.sessionGeneration!==generation||this.activeProfileId!==profileId) {
