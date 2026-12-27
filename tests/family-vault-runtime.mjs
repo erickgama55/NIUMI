@@ -1366,6 +1366,12 @@ for(const dataset of ownerRotationDatasets) {
     "Previous profile DEK must not decrypt owner-scoped "+dataset+".");
 }
 await runtime.unlockProfile({familyVaultKey:rotatedFamily.key,profileId:rotatingProfileId,pin:"246810"});
+const afterProfileState=await runtime.base.getPreference("_familyAccessState");
+const afterProfileDescriptors=familyProfileDescriptorsFromState(afterProfileState);
+const newProfileProbeKeyring=new adminKeyring({familyVaultKey:rotatedFamily.key,descriptors:afterProfileDescriptors});
+const newRotatingProfileKey=await newProfileProbeKeyring.unlockProfile(rotatingProfileId);
+assert.notDeepEqual(afterProfileDescriptors[rotatingProfileId].wrappedKey,
+  beforeProfileDescriptors[rotatingProfileId].wrappedKey,"The selected profile must receive a genuinely new DEK.");
 const {decryptFamilyProfileValue:decryptOwnerRotationRecord}=await import("../family-profile-crypto.mjs");
 for(const dataset of ownerRotationDatasets) {
   const actual=await ownerScopedRuntimeAdapter.get(dataset,"rotation-probe:"+dataset);
@@ -1388,12 +1394,6 @@ assert.deepEqual(db.stores.get("vaultMeta").get(`familyVaultInboxCursor:${rotati
   beforeProfileRotation.cursor,"Profile DEK rotation must preserve the inbox cursor exactly.");
 assert.deepEqual([...db.stores.get("profileVaultRecords").values()].filter(row=>!row.id.startsWith(rotatingProfileId+"::")),
   beforeProfileRotation.otherRecords,"Rows belonging to other profiles must remain byte-for-byte unchanged.");
-const afterProfileState=await runtime.base.getPreference("_familyAccessState");
-const afterProfileDescriptors=familyProfileDescriptorsFromState(afterProfileState);
-const newProfileProbeKeyring=new adminKeyring({familyVaultKey:rotatedFamily.key,descriptors:afterProfileDescriptors});
-const newRotatingProfileKey=await newProfileProbeKeyring.unlockProfile(rotatingProfileId);
-assert.notDeepEqual(afterProfileDescriptors[rotatingProfileId].wrappedKey,
-  beforeProfileDescriptors[rotatingProfileId].wrappedKey,"The selected profile must receive a genuinely new DEK.");
 const rotatedProfileRecord=(await runtime.base.allRecords()).find(row=>row.logicalId==="profile-rotation-record");
 assert.ok(rotatedProfileRecord);
 const {decryptFamilyProfileValue}=await import("../family-profile-crypto.mjs");
