@@ -27,4 +27,13 @@ const retry = source.includes('queueMicrotask(() => syncAuthenticatedData(user).
 assert.equal(retry, true, "queued sync retries must preserve the guarded entrypoint");
 assert.match(source, /const FAMILY_VAULT_SYNC_ENABLED=false;/, "production sync remains gated pending real-device validation");
 
-console.log("NIÚMI Family Vault app unlock and guarded sync routing: PASS");
+
+const recipientOpenStart = source.indexOf('$("#familyRecipientOpenProfile")?.addEventListener("click"');
+const recipientOpenEnd = source.indexOf('$("#familyRecipientCloseProfile")?.addEventListener("click"', recipientOpenStart);
+assert.ok(recipientOpenStart >= 0 && recipientOpenEnd > recipientOpenStart, "recipient shared-profile open handler must exist");
+const recipientOpen = source.slice(recipientOpenStart, recipientOpenEnd);
+assert.match(recipientOpen, /activeRecipientStorageContext\.activate/, "recipient profile must be activated only after explicit open");
+assert.match(recipientOpen, /await syncAuthenticatedData\(currentUser\)/, "opening an accepted recipient profile must enter the guarded sync route");
+assert.match(source, /enabled:FAMILY_VAULT_SYNC_ENABLED/, "recipient transport must inherit the global fail-closed production gate");
+
+console.log("NIÚMI Family Vault app owner/recipient guarded sync routing: PASS");
