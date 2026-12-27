@@ -67,7 +67,7 @@ assert.ok(stage.includes('const source=createLegacyLocalMigrationSource()'), 'Mi
 assert.ok(!stage.includes('vaultRuntime.getStorage()'), 'Migration must not require the runtime it is responsible for creating');
 assert.ok(stage.includes('plaintextRetained')||stage.includes('verified-not-activated'), 'Migration must preserve the verified, non-destructive staging path');
 const familySetupStart=app.indexOf('async function bindLocalFamilyAccess(){');
-const familySetupEnd=app.indexOf('\\nasync function bindFamilyAdmin()',familySetupStart);
+const familySetupEnd=app.indexOf('\\nfunction familyAdminPanel()',familySetupStart);
 assert.ok(familySetupStart>=0&&familySetupEnd>familySetupStart,'Local family setup handler must exist');
 const familySetup=app.slice(familySetupStart,familySetupEnd);
 assert.match(familySetup,/const vaultReady=!!\\(vaultDescriptor&&vaultSessionKey\\)/,'Family credentials may be prepared after unlocking the owner credential, before runtime activation');
