@@ -950,6 +950,7 @@ const destinationKeyRotation=await runtime.rotateProfileDataEncryptionKey({
 });
 assert.equal(destinationKeyRotation.rotated,true);
 assert.equal(destinationKeyRotation.profileId,"owner");
+const destinationOwnerKey=runtime.keyring.getKey("owner");
 // The portable family plan must be decrypted with its imported profile keys,
  // then re-encrypted and durably staged under the authenticated owner namespace.
 for(const name of ["familyOwnerRestoreRecords","familyOwnerRestorePreferences","familyOwnerRestoreOutbox",
@@ -969,7 +970,7 @@ const stagedOwnerAdapter=await runtime.createOwnerScopedEncryptedAdapter({
 for(const stored of await stagedOwnerAdapter.list("records")){
   if(stored.profileId==="owner"){
     const roundTrip=await decryptProfileValue("owner","records",stored.logicalId,
-      stored.data.__niumiFamilyEncryptedV1,runtime.keyring.getKey("owner"));
+      stored.data.__niumiFamilyEncryptedV1,destinationOwnerKey);
     assert.equal(roundTrip.id,stored.logicalId,
       "restored inner profile envelope must authenticate with the destination owner's key");
   }
