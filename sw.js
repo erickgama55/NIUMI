@@ -8,6 +8,8 @@ const FILES=["/","/index.html","/styles.css","/next-meal-guidance.mjs","/app.js"
   "/family-vault-shared-profile-physical-keys.mjs","/indexeddb-family-vault-owner-migration-staging.mjs","/profile-encrypted-storage.mjs","/indexeddb-family-vault-adapter.mjs","/vault-lifecycle.mjs","/vault-pending-ownership.mjs","/vault-access-policy.mjs","/vault-app-router.mjs","/vault-app-bridge.mjs","/indexeddb-vault-adapter.mjs","/manifest.json","/assets/niumi-icon.svg","/assets/niumi-apple-touch-icon.png","/ui-polish.css","/ui-polish.mjs","/gamification.mjs","/rank-engine.mjs",
   "/agenda-routine-link.mjs","/assessment-ui.mjs","/backup-outbox-consistency.mjs","/family-vault-cutover.mjs","/family-vault-inbox-apply.mjs","/family-vault-inbox-authentication.mjs","/family-vault-remote-transport.mjs","/firestore-family-vault-remote-adapter.mjs","/firestore-family-vault-recipient-adapter.mjs","/family-vault-active-storage-context.mjs","/family-vault-recipient-device-onboarding.mjs",
   "/family-vault-recipient-shared-profile-storage.mjs",
+  "/family-vault-recipient-sync-local-adapter.mjs",
+  "/family-vault-recipient-sync-coordinator.mjs",
   "/family-vault-owner-scoped-encrypted-adapter.mjs","/family-vault-shared-profile-grant-store.mjs","/family-vault-recipient-onboarding.mjs",
   "/family-vault-recipient-device-context.mjs",
   "/family-vault-owner-grant-issuer.mjs",
