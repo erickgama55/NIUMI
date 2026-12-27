@@ -14,6 +14,14 @@ const outsiderUid = "vault-unrelated-member";
 const profileId = "owner";
 const documentId = "op_" + "a".repeat(64);
 const operationId = "outbox:" + "b".repeat(64);
+const epoch1Manifest = await createFamilyVaultEpochManifest({
+  epoch: 1, prevEpoch: 0, prevManifestHash: "genesis", keyVersion: 1,
+  createdAt: "2026-12-20T12:00:00.000Z"
+});
+const epoch2Manifest = await createFamilyVaultEpochManifest({
+  epoch: 2, prevEpoch: 1, prevManifestHash: epoch1Manifest.manifestHash, keyVersion: 2,
+  createdAt: "2026-12-24T12:00:00.000Z"
+});
 const operation = {
   application: "NIUMI-FAMILY-SYNC", schemaVersion: 1, profileId, operationId,
   epoch: 2,
@@ -40,9 +48,9 @@ try {
     const { setDoc: seedAnchor } = await import("firebase/firestore");
     const profilePath = "users/" + ownerUid + "/familyVaultProfiles/" + profileId;
     await seedAnchor(doc(db, profilePath + "/epochAnchor/current"),
-      { epoch: 1, status: "active", manifestHash: "1111111111111111111111111111111111111111111111111111111111111111", prevManifestHash: "genesis", updatedAt: "2026-12-20T12:00:00.000Z" });
+      { epoch: 1, status: "active", manifestHash: epoch1Manifest.manifestHash, prevManifestHash: "genesis", updatedAt: "2026-12-20T12:00:00.000Z" });
     await seedAnchor(doc(db, profilePath + "/epochManifests/1"),
-      { version: 1, epoch: 1, prevEpoch: 0, manifestHash: "1111111111111111111111111111111111111111111111111111111111111111", prevManifestHash: "genesis", keyVersion: 1, createdAt: "2026-12-20T12:00:00.000Z" });
+      epoch1Manifest);
   });
   const owner = env.authenticatedContext(ownerUid,
     { email: "owner@example.test", email_verified: true }).firestore();
@@ -65,16 +73,16 @@ try {
     { epoch: 1, status: "active", manifestHash: "6666666666666666666666666666666666666666666666666666666666666666", prevManifestHash: "genesis", updatedAt: "2026-12-24T12:00:00.000Z" });
   await assertSucceeds(validCreateBatch.commit());
 
-  await assertFails(updateDoc(anchorRef, { epoch: 3, status: "active", manifestHash: "3333333333333333333333333333333333333333333333333333333333333333", prevManifestHash: "2222222222222222222222222222222222222222222222222222222222222222", updatedAt: "2026-12-24T12:00:00.000Z" }));
-  await assertFails(updateDoc(anchorRef, { epoch: 2, status: "active", manifestHash: "2222222222222222222222222222222222222222222222222222222222222222", prevManifestHash: "1111111111111111111111111111111111111111111111111111111111111111", updatedAt: "2026-12-24T12:00:00.000Z" }));
+  await assertFails(updateDoc(anchorRef, { epoch: 3, status: "active", manifestHash: "3333333333333333333333333333333333333333333333333333333333333333", prevManifestHash: epoch2Manifest.manifestHash, updatedAt: "2026-12-24T12:00:00.000Z" }));
+  await assertFails(updateDoc(anchorRef, { epoch: 2, status: "active", manifestHash: epoch2Manifest.manifestHash, prevManifestHash: epoch1Manifest.manifestHash, updatedAt: "2026-12-24T12:00:00.000Z" }));
   // A new epoch cannot be activated directly from active: the profile
   // must enter migrating first, which blocks operation writes in the rules.
   const prepareEpoch2Batch = () => {
     const batch = writeBatch(owner);
     batch.set(doc(owner, profilePath + "/epochManifests/2"),
-      { version: 1, epoch: 2, prevEpoch: 1, manifestHash: "2222222222222222222222222222222222222222222222222222222222222222", prevManifestHash: "1111111111111111111111111111111111111111111111111111111111111111", keyVersion: 2, createdAt: "2026-12-24T12:00:00.000Z" });
+      epoch2Manifest);
     batch.update(anchorRef,
-      { epoch: 2, status: "active", manifestHash: "2222222222222222222222222222222222222222222222222222222222222222", prevManifestHash: "1111111111111111111111111111111111111111111111111111111111111111", updatedAt: "2026-12-24T12:00:00.000Z" });
+      { epoch: 2, status: "active", manifestHash: epoch2Manifest.manifestHash, prevManifestHash: epoch1Manifest.manifestHash, updatedAt: "2026-12-24T12:00:00.000Z" });
     return batch;
   };
   await assertFails(prepareEpoch2Batch().commit());
@@ -171,8 +179,8 @@ try {
   });
   assert.deepEqual(await recipientRemote.readEpochAnchor(profileId), {
     epoch: 2, status: "active",
-    manifestHash: "2222222222222222222222222222222222222222222222222222222222222222",
-    prevManifestHash: "1111111111111111111111111111111111111111111111111111111111111111"
+    manifestHash: epoch2Manifest.manifestHash,
+    prevManifestHash: epoch1Manifest.manifestHash
   });
   const recipientRemotePage = await recipientRemote.listPage(profileId, null, 10, 2);
   assert.equal(recipientRemotePage.documents.some(row => row.documentId === "op_" + "f".repeat(64)), true,
@@ -189,13 +197,13 @@ try {
   epoch3Batch.set(doc(owner, profilePath + "/epochManifests/3"), {
     version: 1, epoch: 3, prevEpoch: 2,
     manifestHash: "3333333333333333333333333333333333333333333333333333333333333333",
-    prevManifestHash: "2222222222222222222222222222222222222222222222222222222222222222",
+    prevManifestHash: epoch2Manifest.manifestHash,
     keyVersion: 3, createdAt: "2026-12-24T12:03:00.000Z"
   });
   epoch3Batch.update(anchorRef, {
     epoch: 3, status: "active",
     manifestHash: "3333333333333333333333333333333333333333333333333333333333333333",
-    prevManifestHash: "2222222222222222222222222222222222222222222222222222222222222222",
+    prevManifestHash: epoch2Manifest.manifestHash,
     updatedAt: "2026-12-24T12:03:00.000Z"
   });
   await assertSucceeds(epoch3Batch.commit());
