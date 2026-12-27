@@ -5,6 +5,7 @@ on:
     branches:
       - fix/family-vault-owner-clock-reservation-2026-12-26
       - fix/family-vault-epoch-manifest-linkage-2026-12-27
+      - test/family-vault-remote-epoch-fencing-2026-12-27
     paths:
       - ".github/workflows/family-vault-owner-clock.yml"
       - "family-vault-runtime.mjs"
@@ -36,6 +37,7 @@ on:
       - "tests/firestore-family-vault-recipient-adapter.mjs"
       - "tests/firebase-emulator-family-vault-transport.mjs"
       - "tests/family-vault-two-device-firestore-emulator.mjs"
+      - "tests/family-vault-remote-transport.mjs"
       - "family-vault-recipient-device-context.mjs"
       - "family-vault-recipient-device-onboarding.mjs"
       - "tests/family-vault-recipient-device-onboarding.mjs"
@@ -53,6 +55,7 @@ on:
       - feat/family-vault-owner-runtime-restore-2026-12-26
       - fix/family-vault-owner-key-collision-guards-2026-12-26
       - fix/family-vault-owner-clock-reservation-2026-12-26
+      - fix/family-vault-epoch-manifest-linkage-2026-12-27
     paths:
       - ".github/workflows/family-vault-owner-clock.yml"
       - "app.js"
@@ -166,6 +169,7 @@ jobs:
           node tests/family-vault-owner-scoped-staging.mjs
           node tests/family-vault-owner-scoped-migration-coordinator.mjs
           node tests/family-vault-owner-scoped-cutover.mjs
+          node tests/family-vault-remote-transport.mjs
           node tests/indexeddb-family-owner-vault-repository.mjs
           node tests/family-vault-runtime.mjs
           node tests/family-vault-backup.mjs
