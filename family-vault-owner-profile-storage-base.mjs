@@ -57,10 +57,12 @@ function clockId(operation) {
   }
   return "vector:" + operation.entity + ":" + operation.id;
 }
-export function createOwnerScopedProfileStorageBase(adapter,{activeProfileId}={}) {
+export function createOwnerScopedProfileStorageBase(adapter,{activeProfileId,internalPreferenceBase=null}={}) {
   assertAdapter(adapter);
   if (typeof activeProfileId!=="function") throw new TypeError("Se requiere el perfil activo del runtime.");
   const currentProfile = () => activeProfileId();
+  if(internalPreferenceBase!==null&&(!internalPreferenceBase||typeof internalPreferenceBase.getPreference!=="function"||typeof internalPreferenceBase.setPreference!=="function"||typeof internalPreferenceBase.getPreferenceMeta!=="function"||typeof internalPreferenceBase.allPreferences!=="function")) throw new TypeError("La base familiar de preferencias internas está incompleta.");
+  const internalBase=()=>{if(!internalPreferenceBase)throw new Error("Las preferencias administrativas requieren la base familiar original.");return internalPreferenceBase;};
   async function applyProfileMutation({puts=[],deletes=[],localCausalUpdate=null,localCausalUpdates=null}={}) {
     if (!Array.isArray(puts) || !Array.isArray(deletes) ||
         (localCausalUpdates!==null && !Array.isArray(localCausalUpdates))) {
@@ -110,15 +112,16 @@ export function createOwnerScopedProfileStorageBase(adapter,{activeProfileId}={}
     async deleteRecord() { throw new Error("Usa ProfileEncryptedStorage para eliminar registros owner-scoped."); },
     async setPreference(key,value,updatedAt=new Date().toISOString()) {
       if (typeof key!=="string" || !key.trim()) throw new Error("Clave de preferencia inválida.");
+      if(key.startsWith("_")) return internalBase().setPreference(key,value,updatedAt);
       const row={key,value,updatedAt};
       await adapter.put("preferences",key,row);
       return row;
     },
     async getRecord(id) { return adapter.get("records",id); },
     async allRecords() { return adapter.list("records"); },
-    async getPreference(key) { const row=await adapter.get("preferences",key); return row?.value ?? ""; },
-    async getPreferenceMeta(key) { const row=await adapter.get("preferences",key); return row?.updatedAt || ""; },
-    async allPreferences() { return adapter.list("preferences"); },
+    async getPreference(key) { if(typeof key==="string"&&key.startsWith("_"))return internalBase().getPreference(key);const row=await adapter.get("preferences",key);return row?.value??""; },
+    async getPreferenceMeta(key) { if(typeof key==="string"&&key.startsWith("_"))return internalBase().getPreferenceMeta(key);const row=await adapter.get("preferences",key);return row?.updatedAt||""; },
+    async allPreferences() { const rows=await adapter.list("preferences");if(!internalPreferenceBase)return rows;const internal=(await internalBase().allPreferences()).filter(row=>typeof row?.key==="string"&&row.key.startsWith("_"));return [...rows,...internal]; },
     async allOutbox() { return adapter.list("outbox"); },
     async removeOutbox(opId) { return adapter.remove("outbox",opId); },
     async putOutbox(operation) { return adapter.put("outbox",operation.opId,operation); },
