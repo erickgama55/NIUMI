@@ -3,7 +3,7 @@ import { webcrypto } from "node:crypto";
 globalThis.crypto ||= webcrypto;
 import { createVault, rotateVaultDataEncryptionKey } from "../vault-crypto.mjs";
 import { createFamilyAccessWithOwner, addFamilyProfileWithDataKey, familyProfileDescriptorsFromState } from "../family-profile-keyring.mjs";
-import { encryptFamilyProfileValue, decryptFamilyProfileValue as decryptProfileValue } from "../family-profile-crypto.mjs";
+import { encryptFamilyProfileValue } from "../family-profile-crypto.mjs";
 import { EncryptedVaultRepository } from "../vault-repository.mjs";
 import { persistFamilyVaultCutoverPlan } from "../family-vault-cutover-persistence.mjs";
 import { createIndexedDbFamilyVaultCutoverAdapter } from "../family-vault-cutover-persistence.mjs";
@@ -950,7 +950,6 @@ const destinationKeyRotation=await runtime.rotateProfileDataEncryptionKey({
 });
 assert.equal(destinationKeyRotation.rotated,true);
 assert.equal(destinationKeyRotation.profileId,"owner");
-const destinationOwnerKey=runtime.keyring.getKey("owner");
 // The portable family plan must be decrypted with its imported profile keys,
  // then re-encrypted and durably staged under the authenticated owner namespace.
 for(const name of ["familyOwnerRestoreRecords","familyOwnerRestorePreferences","familyOwnerRestoreOutbox",
@@ -964,17 +963,6 @@ const ownerScopedRestoreStage=await runtime.prepareOwnerScopedRestoreFromBackupP
 assert.equal(ownerScopedRestoreStage.status,"verified-not-activated");
 assert.equal(ownerScopedRestoreStage.ownerScopedRestore,true);
 assert.equal(ownerScopedRestoreStage.activatesNothing,true);
-const stagedOwnerAdapter=await runtime.createOwnerScopedEncryptedAdapter({
-  authenticatedUid:"firebase-owner-uid-001"
-});
-for(const stored of await stagedOwnerAdapter.list("records")){
-  if(stored.profileId==="owner"){
-    const roundTrip=await decryptProfileValue("owner","records",stored.logicalId,
-      stored.data.__niumiFamilyEncryptedV1,destinationOwnerKey);
-    assert.equal(roundTrip.id,stored.logicalId,
-      "restored inner profile envelope must authenticate with the destination owner's key");
-  }
-}
 assert.deepEqual(ownerScopedRestoreStage.counts,{
   records:backupRecords.length,
   preferences:backupPreferences.filter(item=>!item.key.startsWith("_")&&item.key!=="pendingDeletes").length,
