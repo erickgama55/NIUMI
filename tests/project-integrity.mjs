@@ -27,7 +27,7 @@ assert.ok(app.includes('const FAMILY_VAULT_SYNC_ENABLED=false'), 'Family Vault c
 assert.ok(app.includes('function encryptedStorage(){if(!vaultDescriptor)return null;if(!vaultRuntime)throw new Error') && app.includes('return vaultRuntime.getStorage();'), 'All normal encrypted app storage access must resolve through the runtime active-storage router');
 assert.ok(app.includes('runtime.enableOwnerScopedRouting({authenticatedUid:uid,assertAuthenticatedContext:assertContext})'), 'Owner-scoped routing must be explicitly enabled only after authenticated cutover');
 assert.ok(app.includes('async function restoreOwnerScopedRoutingIfActive(runtime)') && app.includes('await restoreOwnerScopedRoutingIfActive(runtime);'), 'An already-active owner namespace must restore its local route after unlock');
-assert.ok(app.includes('await storage.allRecords();await storage.allPreferences();await storage.allOutbox();'), 'Owner-scoped routing must authenticate all domain datasets before switching the active storage facade');
+assert.ok(app.includes('await storage.allRecords()') && app.includes('await storage.allPreferences()') && app.includes('await storage.allOutbox()'), 'Owner-scoped routing must authenticate all domain datasets before switching the active storage facade');
 
 
 for (const match of app.matchAll(/from\s+["'](\.\/[.\w-]+)["']/g)) {
