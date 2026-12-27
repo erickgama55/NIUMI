@@ -1015,10 +1015,13 @@ export class FamilyVaultRuntime {
               // Rotate both layers; otherwise the outer row authenticates with the
               // new key while ProfileEncryptedStorage still cannot open its payload.
               if(dataset==="records") {
-                const marker="__niumiFamilyEncryptedV1",packet=value?.data?.[marker];
-                if(!packet) throw new Error("Registro owner-scoped sin sobre de perfil durante la rotación.");
-                const plain=await decryptFamilyProfileValue(profileId,"records",row.logicalId,packet,oldKey);
-                value={...value,data:{...value.data,[marker]:await encryptFamilyProfileValue(profileId,"records",row.logicalId,plain,created.key)}};
+                const marker="__niumiFamilyEncryptedV1",packet=value?.data?.[marker],logicalId=value?.logicalId;
+                if(!packet||typeof logicalId!=="string"||!logicalId.trim()||
+                   value.id!==profileId+"::"+encodeURIComponent(logicalId)) {
+                  throw new Error("Registro owner-scoped sin identidad o sobre de perfil válido durante la rotación.");
+                }
+                const plain=await decryptFamilyProfileValue(profileId,"records",logicalId,packet,oldKey);
+                value={...value,data:{...value.data,[marker]:await encryptFamilyProfileValue(profileId,"records",logicalId,plain,created.key)}};
               } else if(dataset==="preferences"&&value?.value?.__niumiFamilyEncryptedV1===true) {
                 const plain=await decryptFamilyProfileValue(profileId,"preferences",row.logicalId,value.value.packet,oldKey);
                 value={...value,value:{...value.value,packet:await encryptFamilyProfileValue(profileId,"preferences",row.logicalId,plain,created.key)}};
