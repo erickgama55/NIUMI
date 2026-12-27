@@ -1950,7 +1950,7 @@ export class FamilyVaultRuntime {
       if(typeof assertAuthenticatedContext==="function") assertAuthenticatedContext();
     };
     assertCurrent();
-    const base=createOwnerScopedProfileStorageBase(adapter,{activeProfileId:()=>this.activeProfileId});
+    const base=createOwnerScopedProfileStorageBase(adapter,{activeProfileId:()=>this.activeProfileId,internalPreferenceBase:this.base});
     const storage=new ProfileEncryptedStorage({
       base,activeProfileId:()=>this.activeProfileId,
       keyResolver:id=>this.keyring.getKey(id),
