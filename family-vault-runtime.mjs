@@ -349,7 +349,7 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
      * intentionally a low-level primitive; callers must authenticate and stage
      * every replacement envelope before invoking it.
      */
-    async applyVaultRotation({puts=[],descriptor,expected,profileId=null,inboxPuts=[],inboxExpected=null,causalExpected=null}={}) {
+    async applyVaultRotation({puts=[],descriptor,expected,profileId=null,inboxPuts=[],inboxExpected=null,causalExpected=null,ownerScopedRotation=null}={}) {
       inboxPuts=inboxPuts??[];
       inboxExpected=inboxExpected??[];
       causalExpected=causalExpected??{clocks:[],cursors:[]};
@@ -409,8 +409,34 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
           throw new Error("La rotación no contiene un conjunto válido de sustituciones.");
         }
       }
+      const ownerStoreMap={records:"familyOwnerVaultRecords",preferences:"familyOwnerVaultPreferences",
+        outbox:"familyOwnerVaultOutbox",inbox:"familyOwnerVaultInbox",clocks:"familyOwnerVaultClocks",
+        cursors:"familyOwnerVaultCursors",tombstones:"familyOwnerVaultTombstones"};
+      const ownerDatasets=Object.keys(ownerStoreMap);
+      if(ownerScopedRotation!==null) {
+        if(profileId===null||typeof ownerScopedRotation.ownerUid!=="string"||
+           !ownerScopedRotation.expectedMarker||!ownerScopedRotation.expectedDatasets||
+           !Array.isArray(ownerScopedRotation.puts)||
+           ownerDatasets.some(name=>!Array.isArray(ownerScopedRotation.expectedDatasets[name]))||
+           ownerScopedRotation.expectedMarker.ownerUid!==ownerScopedRotation.ownerUid||
+           ownerScopedRotation.expectedMarker.status!=="active"||
+           ownerScopedRotation.expectedMarker.namespace!=="familyOwnerVault") {
+          throw new Error("Snapshot de rotación owner-scoped inválido.");
+        }
+        for(const entry of ownerScopedRotation.puts) {
+          if(!ownerStoreMap[entry?.dataset]||entry.row?.ownerUid!==ownerScopedRotation.ownerUid||
+             entry.row.profileId!==profileId||entry.row.encrypted!==true||entry.row.familyEncrypted!==true||
+             !entry.row.envelope||typeof entry.row.id!=="string") {
+            throw new Error("La rotación owner-scoped contiene una fila no cifrada o fuera del perfil.");
+          }
+        }
+        for(const name of ownerDatasets) if(!db.objectStoreNames.contains(ownerStoreMap[name])) {
+          throw new Error("Falta un almacén owner-scoped requerido para la rotación.");
+        }
+      }
       const txStores=[...storeNames,"vaultMeta",
-        ...(profileId!==null?["profileVaultInbox","profileVaultClocks"]:[])];
+        ...(profileId!==null?["profileVaultInbox","profileVaultClocks"]:[]),
+        ...(ownerScopedRotation?ownerDatasets.map(name=>ownerStoreMap[name]):[])];
       const tx=db.transaction([...new Set(txStores)],"readwrite"),done=transactionDone(tx);
       try {
         const currentRows=await Promise.all(storeNames.map(storeName=>
@@ -419,6 +445,30 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
           const storeName=storeNames[index];
           if(stable(currentRows[index])!==stable(expectedRows[storeName])) {
             throw new Error("La bóveda cambió durante la rotación; se canceló sin reemplazar datos.");
+          }
+        }
+        if(ownerScopedRotation) {
+          const ownerMetaId="familyVaultOwnerActive:"+ownerScopedRotation.ownerUid;
+          const [markerRow,...ownerRows]=await Promise.all([
+            requestValue(tx.objectStore("vaultMeta").get(ownerMetaId)),
+            ...ownerDatasets.map(name=>requestValue(tx.objectStore(ownerStoreMap[name]).getAll()))
+          ]);
+          if(stable(markerRow?.value)!==stable(ownerScopedRotation.expectedMarker)) {
+            throw new Error("El marcador owner-scoped cambió durante la rotación; se canceló sin reemplazar datos.");
+          }
+          for(let index=0;index<ownerDatasets.length;index++) {
+            const name=ownerDatasets[index];
+            const owned=(ownerRows[index]||[]).filter(row=>row?.ownerUid===ownerScopedRotation.ownerUid);
+            if(stable(owned)!==stable(ownerScopedRotation.expectedDatasets[name])) {
+              throw new Error("El namespace owner-scoped cambió durante la rotación; no se modificó ningún dato.");
+            }
+            const expectedProfileIds=new Set(owned.filter(row=>row.profileId===profileId).map(row=>row.id));
+            const replacements=ownerScopedRotation.puts.filter(entry=>entry.dataset===name);
+            const replacementIds=new Set(replacements.map(entry=>entry.row.id));
+            if(expectedProfileIds.size!==replacementIds.size||
+               [...expectedProfileIds].some(id=>!replacementIds.has(id))) {
+              throw new Error("La rotación owner-scoped no sustituye exactamente las filas del perfil.");
+            }
           }
         }
         if(profileId!==null) {
@@ -444,6 +494,11 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
           for(const row of inboxPuts) inbox.put(row);
           // Vector clocks and inbox cursors are intentionally read and compared
           // inside this transaction but never rewritten by key rotation.
+        }
+        if(ownerScopedRotation) {
+          for(const entry of ownerScopedRotation.puts) {
+            tx.objectStore(ownerStoreMap[entry.dataset]).put(entry.row);
+          }
         }
         const meta=tx.objectStore("vaultMeta");
         meta.put({id:"descriptor",value:descriptor});
