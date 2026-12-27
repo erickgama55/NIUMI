@@ -1846,8 +1846,13 @@ export class FamilyVaultRuntime {
       assertCurrent();
       if(!restoreAdmin.authenticated)throw new Error("PIN maestro del respaldo incorrecto; restauración owner-scoped rechazada.");
       await restoreKeyring.unlockAllForAdministrator();assertCurrent();
+      // Both keyrings are required: the backup key authenticates source rows,
+      // while the live destination keyring re-wraps ProfileEncryptedStorage's
+      // inner record/preference/outbox envelopes before owner-scoped encryption.
+      await this.keyring.unlockAllForAdministrator();assertCurrent();
       const datasets=await familyVaultRestorePlanToOwnerScopedDatasets(familyPlan,{
-        resolveProfileKey:id=>restoreKeyring.getKey(id)
+        resolveProfileKey:id=>restoreKeyring.getKey(id),
+        resolveDestinationProfileKey:id=>this.keyring.getKey(id)
       });
       assertCurrent();
       // The backup keyring is source-only: it authenticates and decrypts the
@@ -1868,6 +1873,9 @@ export class FamilyVaultRuntime {
         sourceCounts:familyPlan.counts,ownerScopedRestore:true});
     } finally {
       restoreKeyring.dispose();
+      if(this.state==="ready"&&this.activeProfileId==="owner"&&this.sessionGeneration===generation) {
+        await this.keyring.unlockProfile("owner");
+      }
     }
   }
 
