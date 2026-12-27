@@ -110,6 +110,29 @@ const data = {
 assert.deepEqual(await adapter.createIfAbsent(profileId, documentId, data), data);
 assert.deepEqual(await adapter.createIfAbsent(profileId, documentId, data), data,
   "same operation retry must be idempotent");
+
+// A recipient authenticates with their own UID but addresses the owner's
+// namespace. This is the bridge required by recipient grants; it must never
+// silently write under users/{recipientUid}.
+const recipientUid = "firebase-recipient-uid";
+const recipientAdapter = createFirestoreFamilyVaultRemoteAdapter({
+  db, uid: recipientUid, ownerUid: uid, sdk
+});
+assert.deepEqual(await recipientAdapter.readEpochAnchor(profileId), {
+  epoch: 3, status: "active", manifestHash: epoch3.manifestHash,
+  prevManifestHash: epoch3.prevManifestHash
+});
+const recipientDocumentId = "op_" + "e".repeat(64);
+const recipientOperationId = "outbox:" + "f".repeat(64);
+const recipientData = {
+  ...data, operationId: recipientOperationId,
+  packet: { ...data.packet, recordId: recipientOperationId }
+};
+assert.deepEqual(await recipientAdapter.createIfAbsent(profileId, recipientDocumentId, recipientData), recipientData);
+assert.equal(store.has(`users/${uid}/familyVaultProfiles/${profileId}/operations/${recipientDocumentId}`), true,
+  "recipient writes must target the owner's granted profile namespace");
+assert.equal(store.has(`users/${recipientUid}/familyVaultProfiles/${profileId}/operations/${recipientDocumentId}`), false,
+  "recipient writes must not create a shadow namespace under the recipient UID");
 store.set(`users/${uid}/familyVaultProfiles/${profileId}/operations/op_${"c".repeat(64)}`, {
   ...data, operationId: "outbox:" + "d".repeat(64), epoch: 2
 });
