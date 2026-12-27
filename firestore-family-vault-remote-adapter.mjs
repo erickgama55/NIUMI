@@ -89,7 +89,7 @@ export function createFirestoreFamilyVaultRemoteAdapter({ db, uid, ownerUid = ui
     /** Reads and cryptographically verifies the complete immutable epoch chain. */
     async readEpochAnchor(profileId) {
       assertProfileId(profileId);
-      const profilePath = ["users", uid, "familyVaultProfiles", profileId];
+      const profilePath = ["users", ownerUid, "familyVaultProfiles", profileId];
       const anchorRef = sdk.doc(sdk.collection(db, ...profilePath, "epochAnchor"), "current");
       const anchorSnapshot = await sdk.getDoc(anchorRef);
       if (!anchorSnapshot.exists()) throw new Error("No existe un ancla de época autenticada para este perfil.");
