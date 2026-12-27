@@ -486,8 +486,8 @@ async function bindLocalFamilyAccess(){
         }else{
           const authResult=await authenticateFamilyAdmin(state,master);
           state=authResult.state;
-          if(vaultRuntime)await setPref("_familyAccessState",state);else await createLegacyLocalMigrationSource().setPreference("_familyAccessState",state);
           if(!authResult.authenticated)throw new Error(authResult.reason==="locked"?"Administrador bloqueado temporalmente.": "PIN maestro incorrecto.");
+          if(vaultRuntime)await setPref("_familyAccessState",state);else await createLegacyLocalMigrationSource().setPreference("_familyAccessState",state);
           keyring=new FamilyProfileKeyring({familyVaultKey:vaultSessionKey,descriptors:familyProfileDescriptorsFromState(state)});
           state=await ensureFamilyProfileDataKeys(state,keyring);
         }
