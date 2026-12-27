@@ -418,7 +418,7 @@ service cloud.firestore {
         allow create: if signedIn()
           && ((request.auth.uid == uid && activeMember('niumioax-main'))
             || activeVaultGrant(uid, profileId, request.auth.uid))
-          && profileId.matches('^[A-Za-z0-9_-]{1,128}          && request.resource.data.keys().hasOnly([
+          && profileId.matches('^[A-Za-z0-9_-]{1,128}$')
               'epoch', 'status', 'manifestHash', 'prevManifestHash', 'updatedAt'
             ])
           && request.resource.data.epoch == 1
@@ -538,8 +538,8 @@ service cloud.firestore {
         allow create: if signedIn()
           && ((request.auth.uid == uid && activeMember('niumioax-main'))
             || activeVaultGrant(uid, profileId, request.auth.uid))
-          && profileId.matches('^[A-Za-z0-9_-]{1,128}
-          && exists(vaultAnchorPath())
+          && profileId.matches('^[A-Za-z0-9_-]{1,128}$')
+          && operationId.matches('^outbox:[0-9a-f]{64}$')
           && validOpaqueOperation();
         allow update, delete: if false;
       }
