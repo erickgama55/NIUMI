@@ -3775,6 +3775,16 @@ async function refreshMembershipAndSync(){
       return;
     }
 
+    // Once a Family Vault runtime is ready and membership is verified, use
+    // the guarded encrypted entrypoint. Do not route through legacy ownership
+    // checks or plaintext merge after a successful unlock/recovery.
+    if(vaultDescriptor&&vaultRuntime instanceof FamilyVaultRuntime&&vaultRuntime.state==="ready"){
+      await vaultRuntime.assertOwnerIdentity(currentUser.uid);
+      await syncAuthenticatedData(currentUser);
+      refreshCurrentPage();
+      return;
+    }
+
     const localOwner=await getPref("_accountUid");
     if(localOwner&&localOwner!==currentUser.uid){
       localDataBlocked=true;localDataForeign=true;localDataUnclaimed=false;
