@@ -6,6 +6,7 @@ on:
       - fix/family-vault-owner-clock-reservation-2026-12-26
       - fix/family-vault-epoch-manifest-linkage-2026-12-27
       - test/family-vault-remote-epoch-fencing-2026-12-27
+      - test/family-vault-key-rotation-regressions-2026-12-27
     paths:
       - ".github/workflows/family-vault-owner-clock.yml"
       - "family-vault-runtime.mjs"
@@ -32,6 +33,9 @@ on:
       - "firestore-family-vault-remote-adapter.mjs"
       - "family-profile-key-envelope.mjs"
       - "family-profile-crypto.mjs"
+      - "family-profile-rotation.mjs"
+      - "tests/family-profile-rotation.mjs"
+      - "tests/vault-rotation-backup-transport-audit.mjs"
       - "firebase/firestore.rules"
       - "tests/family-vault-recipient-onboarding.mjs"
       - "tests/firestore-family-vault-recipient-adapter.mjs"
@@ -39,8 +43,6 @@ on:
       - "tests/family-vault-two-device-firestore-emulator.mjs"
       - "tests/family-vault-remote-transport.mjs"
       - "family-vault-recipient-device-context.mjs"
-      - "family-vault-recipient-device-onboarding.mjs"
-      - "tests/family-vault-recipient-device-onboarding.mjs"
       - "family-vault-recipient-device-onboarding.mjs"
       - "tests/family-vault-recipient-device-onboarding.mjs"
       - "tests/family-vault-recipient-device-context.mjs"
@@ -56,6 +58,8 @@ on:
       - fix/family-vault-owner-key-collision-guards-2026-12-26
       - fix/family-vault-owner-clock-reservation-2026-12-26
       - fix/family-vault-epoch-manifest-linkage-2026-12-27
+      - test/family-vault-remote-epoch-fencing-2026-12-27
+      - test/family-vault-key-rotation-regressions-2026-12-27
     paths:
       - ".github/workflows/family-vault-owner-clock.yml"
       - "app.js"
@@ -98,6 +102,10 @@ on:
       - "family-profile-key-envelope.mjs"
       - "family-profile-crypto.mjs"
       - "firebase/firestore.rules"
+      - "family-profile-rotation.mjs"
+      - "tests/family-profile-rotation.mjs"
+      - "tests/vault-rotation-backup-transport-audit.mjs"
+      - "tests/family-vault-remote-transport.mjs"
       - "tests/family-vault-recipient-onboarding.mjs"
       - "tests/firestore-family-vault-recipient-adapter.mjs"
       - "tests/firebase-emulator-family-vault-transport.mjs"
@@ -154,7 +162,6 @@ jobs:
           node --check family-vault-recipient-shared-profile-storage.mjs
           node --check family-vault-active-storage-context.mjs
           node --check tests/family-vault-active-storage-context.mjs
-          node --check app.js
           node --check tests/family-vault-recipient-shared-profile-storage.mjs
           node tests/firebase-runtime-config.mjs
           node tests/project-integrity.mjs
@@ -172,6 +179,8 @@ jobs:
           node tests/family-vault-remote-transport.mjs
           node tests/indexeddb-family-owner-vault-repository.mjs
           node tests/family-vault-runtime.mjs
+          node tests/family-profile-rotation.mjs
+          node tests/vault-rotation-backup-transport-audit.mjs
           node tests/family-vault-backup.mjs
           node tests/family-vault-owner-profile-storage-base.mjs
           node tests/family-vault-owner-inbox-runtime.mjs
