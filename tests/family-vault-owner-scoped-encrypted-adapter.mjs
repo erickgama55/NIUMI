@@ -92,6 +92,12 @@ await assert.rejects(()=>adapter.applyAuthenticatedInboxOperation({opId:invalidR
 const causalUpdate=await adapter.updateCausalState("clocks","clock-cas",value=>({...value,clock:{"device-123":value.clock["device-123"]+1}}));
 assert.equal(causalUpdate.attempts,1);
 assert.deepEqual((await adapter.get("clocks","clock-cas")).clock,{"device-123":3});
+const reservedClock1 = await adapter.reserveMutationClock("record:clock-reserve", "device-123");
+assert.deepEqual(reservedClock1, {"device-123":1});
+const reservedClock2 = await adapter.reserveMutationClock("record:clock-reserve", "device-123", {"device-456":3});
+assert.deepEqual(reservedClock2, {"device-123":2,"device-456":3},
+  "owner-scoped reservations must merge observed history and increment atomically");
+await assert.rejects(()=>adapter.reserveMutationClock("record:clock-reserve","bad",null),/dispositivo causal inválido/);
 await adapter.put("records","r1",{id:"r1",kind:"note",profileId:"owner",data:{secret:"owner"}});
 const physical=[...stores.records.values()][0];
 assert.equal(physical.encrypted,true);
@@ -120,7 +126,7 @@ assert.deepEqual((await adapter.get("clocks","clock-owner-1")).clock,{"device-12
 await assert.rejects(()=>adapter.applyAtomic({puts:[{dataset:"records",logicalId:"foreign",profileId:"child",value:{}}]}),/otro perfil/);
 const snap=await adapter.snapshot();
 assert.equal(snap.datasets.records.length,3,"snapshot includes the inbox-applied record and both isolated profile records");
-assert.equal(snap.datasets.clocks.length,5,"snapshot includes CAS, inbox applied, ignored, conflict, and atomic batch clocks");
+assert.equal(snap.datasets.clocks.length,6,"snapshot includes CAS, inbox applied, ignored, conflict, reserved vector, and atomic batch clocks");
 const restore=await prepareFamilyOwnerScopedRestore({ownerUid,profileIds:["owner","child"],resolveProfileKey:resolve,
   datasets:{records:[{profileId:"owner",id:"restore-r",value:{id:"restore-r",kind:"note",profileId:"owner",data:{restored:true}}}],
     preferences:[],outbox:[],inbox:[],clocks:[],cursors:[],tombstones:[]}});
@@ -208,5 +214,61 @@ repository.get=originalGet;
 assert.ok(concurrentResults.every(result=>result.updated));
 assert.deepEqual((await adapter.get("clocks","clock-cas")).clock,{"device-123":concurrentStart.clock["device-123"]+2},
   "concurrent causal updates must retry CAS and preserve both increments");
+
+// Concurrent mutation-clock reservations must retry CAS without losing increments.
+const reservationAdapter=createFamilyOwnerScopedEncryptedAdapter({repository,ownerUid,resolveProfileKey:resolve,activeProfileId:()=>active});
+await reservationAdapter.reserveMutationClock("record:clock-reserve-concurrent","device-123");
+const concurrentReservationRow=[...stores.clocks.values()].find(row=>row.logicalId==="vector:record:clock-reserve-concurrent"&&row.profileId==="owner");
+assert.ok(concurrentReservationRow,"initial reservation must persist an owner-scoped vector row");
+let releaseReservationReads;
+let reservationReadCount=0;
+let pauseReservationReads=true;
+const bothReservationReads=new Promise(resolve=>{releaseReservationReads=resolve;});
+repository.get=async(dataset,id)=>{
+  const value=await originalGet(dataset,id);
+  if(pauseReservationReads&&dataset==="clocks"&&id===concurrentReservationRow.id){
+    reservationReadCount++;
+    if(reservationReadCount===2){pauseReservationReads=false;releaseReservationReads();}
+    await bothReservationReads;
+  }
+  return value;
+};
+const concurrentReservations=await Promise.all([
+  reservationAdapter.reserveMutationClock("record:clock-reserve-concurrent","device-123"),
+  reservationAdapter.reserveMutationClock("record:clock-reserve-concurrent","device-123")
+]);
+repository.get=originalGet;
+assert.deepEqual(concurrentReservations.map(clock=>clock["device-123"]).sort((a,b)=>a-b),[2,3],
+  "concurrent reservations must return distinct monotonic counters");
+assert.deepEqual((await reservationAdapter.get("clocks","vector:record:clock-reserve-concurrent")).clock,{"device-123":3},
+  "CAS retry must persist both concurrent reservations without losing an increment");
+
+// A fresh process re-encrypts with randomized nonces, but the restore identity
+// must remain bound to the stable portable source snapshot rather than ciphertext.
+const portableRestore={
+  records:[{profileId:"owner",id:"restore-record",value:{id:"restore-record",name:"Persisted source"}}],
+  preferences:[],outbox:[],inbox:[],clocks:[],cursors:[],tombstones:[]
+};
+const restorePlanA=await prepareFamilyOwnerScopedRestore({
+  ownerUid,profileIds:["owner"],datasets:portableRestore,resolveProfileKey:resolve
+});
+const restorePlanB=await prepareFamilyOwnerScopedRestore({
+  ownerUid,profileIds:["owner"],datasets:structuredClone(portableRestore),resolveProfileKey:resolve
+});
+assert.equal(restorePlanA.sourceFingerprint,restorePlanB.sourceFingerprint,
+  "restore source fingerprint must survive process restart and randomized re-encryption");
+assert.notDeepEqual(restorePlanA.datasets.records[0].envelope,restorePlanB.datasets.records[0].envelope,
+  "fresh restore plans should be independently encrypted");
+const explicitFingerprint="d".repeat(64);
+const explicitPlan=await prepareFamilyOwnerScopedRestore({
+  ownerUid,profileIds:["owner"],datasets:portableRestore,resolveProfileKey:resolve,
+  sourceFingerprint:explicitFingerprint
+});
+assert.equal(explicitPlan.sourceFingerprint,explicitFingerprint,
+  "validated portable source fingerprint must be preserved");
+await assert.rejects(()=>prepareFamilyOwnerScopedRestore({
+  ownerUid,profileIds:["owner"],datasets:portableRestore,resolveProfileKey:resolve,
+  sourceFingerprint:"not-a-fingerprint"
+}),/huella/i);
 
 console.log("NIÚMI owner-scoped encrypted adapter and restore bridge: PASS");

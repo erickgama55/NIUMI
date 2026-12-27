@@ -125,12 +125,13 @@ export async function prepareFamilyOwnerScopedCutover({db,ownerUid,verifyRows}={
  * readwrite transaction. Destination stores must be empty for this owner;
  * a retry is accepted only when the existing owner rows match byte-for-byte.
  */
-export async function activateFamilyOwnerScopedCutover({db,plan}={}){
+export async function activateFamilyOwnerScopedCutover({db,plan,assertCurrent=()=>{}}={}){
   assertDb(db);
   if(!plan||!AUTHENTICATED_PLANS.has(plan)||plan.prepared!==true||typeof plan.ownerUid!=="string"||!plan.manifest)
     throw new TypeError("Se requiere el plan autenticado producido por prepareFamilyOwnerScopedCutover en esta sesión.");
+  if(typeof assertCurrent!=="function")throw new TypeError("Se requiere guardia de sesión para activar el namespace owner-scoped.");
   const {ownerUid,manifest}=plan;
-  assertOwner(ownerUid);assertManifest(manifest,ownerUid);
+  assertCurrent();assertOwner(ownerUid);assertManifest(manifest,ownerUid);
   for(const name of DATASETS){
     assertRows(name,plan.datasets?.[name],ownerUid,manifest.profileIds);
     if(plan.datasets[name].length!==manifest.counts[name])throw new Error(`Plan incompleto en ${name}.`);
@@ -141,13 +142,16 @@ export async function activateFamilyOwnerScopedCutover({db,plan}={}){
   try{
     const key=PREFIX+`family-owner-migration:v1:${ownerUid}`;
     const current=(await requestResult(meta.get(key)))?.value;
+    assertCurrent();
     if(stable(manifestIdentity(current))!==stable(manifestIdentity(manifest)))throw new Error("El staging cambió desde la preparación; activación cancelada.");
     const markerId=`familyVaultOwnerActive:${ownerUid}`;
     const previous=(await requestResult(meta.get(markerId)))?.value;
+    assertCurrent();
     if(previous&&(previous.ownerUid!==ownerUid||previous.sourceFingerprint!==manifest.sourceFingerprint||stable(previous.profileIds)!==stable(manifest.profileIds)))throw new Error("El marcador existente pertenece a otra identidad o huella; se requiere una migración/reconciliación explícita.");
     for(const name of DATASETS){
       const source=tx.objectStore(SOURCE[name]),target=tx.objectStore(TARGET[name]);
       const [sourceRows,targetRows]=await Promise.all([requestResult(source.getAll()),requestResult(target.getAll())]);
+      assertCurrent();
       const staged=(sourceRows||[]).filter(row=>row?.ownerUid===ownerUid);
       if(stable(canonicalRows(staged))!==stable(canonicalRows(plan.datasets[name])))throw new Error(`El staging ${name} cambió; activación cancelada.`);
       const existing=(targetRows||[]).filter(row=>row?.ownerUid===ownerUid);
@@ -156,8 +160,10 @@ export async function activateFamilyOwnerScopedCutover({db,plan}={}){
         if(row?.ownerUid!==ownerUid&&plan.datasets[name].some(item=>item.id===row?.id))
           throw new Error(`Colisión física con otro propietario en ${name}.`);
       }
+      assertCurrent();
       if(!existing.length)for(const row of plan.datasets[name])target.add(structuredClone(row));
     }
+    assertCurrent();
     const activatedAt=previous?.activatedAt||new Date().toISOString();
     const marker={version:1,status:"active",namespace:"familyOwnerVault",ownerUid,
       sourceFingerprint:manifest.sourceFingerprint,profileIds:[...manifest.profileIds],
@@ -175,22 +181,27 @@ export async function activateFamilyOwnerScopedCutover({db,plan}={}){
 }
 
 /** Rollback is a marker-only atomic switch; data and legacy stores are retained. */
-export async function rollbackFamilyOwnerScopedCutover({db,ownerUid,expectedFingerprint}={}){
+export async function rollbackFamilyOwnerScopedCutover({db,ownerUid,expectedFingerprint,assertCurrent=()=>{}}={}){
   assertDb(db);assertOwner(ownerUid);
   if(typeof expectedFingerprint!=="string"||!/^[a-f0-9]{64}$/.test(expectedFingerprint))
     throw new TypeError("Huella de activación inválida.");
+  if(typeof assertCurrent!=="function")throw new TypeError("Se requiere guardia de sesión para rollback owner-scoped.");
+  assertCurrent();
   const tx=db.transaction("vaultMeta","readwrite"),done=transactionDone(tx),meta=tx.objectStore("vaultMeta");
   const markerId=`familyVaultOwnerActive:${ownerUid}`,manifestKey=PREFIX+`family-owner-migration:v1:${ownerUid}`;
   try{
     const marker=(await requestResult(meta.get(markerId)))?.value;
     const manifest=(await requestResult(meta.get(manifestKey)))?.value;
+    assertCurrent();
     if(marker?.status!=="active"||marker.ownerUid!==ownerUid||marker.sourceFingerprint!==expectedFingerprint||
        manifest?.status!=="verified"||manifest.sourceFingerprint!==expectedFingerprint)
       throw new Error("Rollback rechazado: activación o manifiesto no coinciden.");
+    assertCurrent();
     const rolledBackAt=new Date().toISOString();
     meta.put({id:markerId,value:{...marker,status:"rolled-back",rolledBackAt}});
     meta.put({id:manifestKey,value:{...manifest,cutoverStatus:"rolled-back",rolledBackAt}});
     await done;
+    assertCurrent();
     return Object.freeze({status:"rolled-back",ownerUid,sourceFingerprint:expectedFingerprint});
   }catch(error){try{tx.abort();}catch{}await done.catch(()=>{});throw error;}
 }

@@ -10,6 +10,28 @@ const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
 const vaultOwnership = fs.readFileSync(path.join(root, 'vault-pending-ownership.mjs'), 'utf8');
 const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 const rules = JSON.parse(fs.readFileSync(path.join(root, 'firebase.json'), 'utf8'));
+const firebaseRuntimeConfig = fs.readFileSync(path.join(root, 'firebase-runtime-config.mjs'), 'utf8');
+const familyVaultRuntime = fs.readFileSync(path.join(root, 'family-vault-runtime.mjs'), 'utf8');
+assert.ok(app.includes('resolveFirebaseRuntimeConfig(location.hostname)'), 'Firebase config must be selected through the hostname safety gate');
+assert.ok(firebaseRuntimeConfig.includes('niumioax.firebaseapp.com'), 'Production Firebase config must remain explicitly isolated');
+assert.ok(firebaseRuntimeConfig.includes('projectId: \"niumi-familyvault-test\"'), 'Preview Firebase config must target the dedicated test project');
+assert.ok(firebaseRuntimeConfig.includes('workers\\.dev') && firebaseRuntimeConfig.includes('niumi-app'), 'Only Cloudflare preview hostnames for the NIUMI app may use test Firebase');
+assert.ok(firebaseRuntimeConfig.includes('return PRODUCTION_CONFIG'), 'Non-preview hosts must preserve the existing production Firebase route');
+assert.ok(app.includes('const activeRecipientStorageContext=createFamilyVaultActiveStorageContext()'), 'App must maintain one explicit recipient storage context');
+assert.ok(app.includes('activeRecipientStorageContext.resolve(grant.profileId).saveRecord'), 'Shared-profile writes must route only through recipient-scoped encrypted storage');
+assert.ok(app.includes('activeRecipientStorageContext.resolve(grant.profileId).allRecords()'), 'Shared-profile reads must route only through recipient-scoped encrypted storage');
+assert.ok(app.includes('activeRecipientStorageContext.resolve(grant.profileId).getPreference'), 'Shared-profile preference reads must route only through recipient-scoped encrypted storage');
+assert.ok(app.includes('activeRecipientStorageContext.resolve(grant.profileId).setPreference'), 'Shared-profile preference writes must route only through recipient-scoped encrypted storage');
+assert.ok(app.includes('activeRecipientStorageContext.assertOwner("autorizar otro perfil")'), 'Owner grant issuance must be blocked while a recipient profile is open');
+assert.ok(app.includes('clearFamilyVaultRecipientContextAndRestoreLocalProfile({context:activeRecipientStorageContext'), 'Account changes and vault locks must clear the active recipient context');
+assert.ok(app.includes('const FAMILY_VAULT_SYNC_ENABLED=false'), 'Family Vault cloud synchronization must remain disabled in this staged rollout');
+assert.ok(app.includes('function encryptedStorage(){if(!vaultDescriptor)return null;if(!vaultRuntime)throw new Error') && app.includes('return vaultRuntime.getStorage();'), 'All normal encrypted app storage access must resolve through the runtime active-storage router');
+assert.ok(app.includes('runtime.enableOwnerScopedRouting({authenticatedUid:uid,assertAuthenticatedContext:assertContext})'), 'Owner-scoped routing must be explicitly enabled only after authenticated cutover');
+assert.ok(app.includes('async function restoreOwnerScopedRoutingIfActive(runtime)') && app.includes('await restoreOwnerScopedRoutingIfActive(runtime);'), 'An already-active owner namespace must restore its local route after unlock');
+assert.ok(app.includes('await vaultRuntime.unlockProfile({familyVaultKey:vaultSessionKey,profileId,pin,authenticatedUid:currentUser?.uid});') && app.includes('activeProfileId=profileId;\n          await restoreOwnerScopedRoutingIfActive(vaultRuntime);'), 'Profile switching must revalidate and restore the owner-scoped route for the newly unlocked profile');
+assert.ok(app.includes('await runtime.enableOwnerScopedRouting({authenticatedUid:uid,assertAuthenticatedContext:assertContext});') && app.includes('await runtime.rollbackOwnerScopedRestore('), 'Restore activation and rollback must use the authenticated runtime path, not direct UI storage writes');
+assert.ok(familyVaultRuntime.includes('await storage.allRecords()') && familyVaultRuntime.includes('await storage.allPreferences()') && familyVaultRuntime.includes('await storage.allOutbox()'), 'Owner-scoped routing must authenticate all domain datasets before switching the active storage facade');
+
 
 for (const match of app.matchAll(/from\s+["'](\.\/[.\w-]+)["']/g)) {
   const relative = match[1];

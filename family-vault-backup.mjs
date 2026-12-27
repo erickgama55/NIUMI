@@ -390,3 +390,78 @@ export async function prepareFamilyVaultBackupRestore(envelope, passphrase, dest
     mode: "preflight-only"
   });
 }
+
+
+/**
+ * Convert a fully authenticated portable family restore plan into the
+ * seven logical datasets consumed by the owner-scoped re-encryption bridge.
+ * Plaintext exists only in the returned in-memory object; callers must pass
+ * it directly to prepareFamilyOwnerScopedRestore and never persist it.
+ */
+export async function familyVaultRestorePlanToOwnerScopedDatasets(plan,{resolveProfileKey,resolveDestinationProfileKey}={}) {
+  if(!plan||plan.format!=="NIUMI-FAMILY-RESTORE-PLAN-V2"||plan.writesNothing!==true||
+     plan.activatesNothing!==true||!Array.isArray(plan.profileIds)||
+     typeof resolveProfileKey!=="function"||typeof resolveDestinationProfileKey!=="function") {
+    throw new TypeError("Se requiere un plan familiar autenticado y resolvedores de claves de origen y destino.");
+  }
+  const profileIds=new Set(plan.profileIds);
+  const datasets={records:[],preferences:[],outbox:[],inbox:[],clocks:[],cursors:[],tombstones:[]};
+  const keyFor=id=>{if(!profileIds.has(id))throw new Error("El dataset contiene un perfil desconocido.");const key=resolveProfileKey(id);if(!key)throw new Error("La clave de origen del perfil no está desbloqueada.");return key;};
+  const destinationKeyFor=id=>{if(!profileIds.has(id))throw new Error("El dataset contiene un perfil desconocido.");const key=resolveDestinationProfileKey(id);if(!key)throw new Error("La clave de destino del perfil no está desbloqueada.");return key;};
+  const profilePhysicalId=(profileId,logicalId)=>profileId+"::"+encodeURIComponent(logicalId);
+  const profileOutboxPhysicalId=async(profileId,operationId)=>{
+    const bytes=new TextEncoder().encode("niumi-profile-outbox/v1/"+profileId+"/"+operationId);
+    const digest=new Uint8Array(await crypto.subtle.digest("SHA-256",bytes));
+    return "outbox:"+Array.from(digest,x=>x.toString(16).padStart(2,"0")).join("");
+  };
+  for(const row of plan.records){
+    if(!profileIds.has(row?.profileId)||typeof row.logicalId!=="string"||!row.data?.[MARKER])throw new Error("Registro familiar inválido durante la conversión owner-scoped.");
+    const value=await decryptFamilyProfileValue(row.profileId,"records",row.logicalId,row.data[MARKER],keyFor(row.profileId));
+    if(!value||value.id!==row.logicalId||value.profileId!==row.profileId)throw new Error("Identidad de registro inconsistente durante la conversión owner-scoped.");
+    const key=destinationKeyFor(row.profileId);
+    const packet=await encryptFamilyProfileValue(row.profileId,"records",row.logicalId,value,key);
+    const storedId=profilePhysicalId(row.profileId,row.logicalId);
+    const stored={id:storedId,logicalId:row.logicalId,kind:"family-encrypted-v1",profileId:row.profileId,
+      familyEncrypted:true,data:{[MARKER]:packet},createdAt:value.createdAt||new Date().toISOString(),
+      updatedAt:value.updatedAt||value.createdAt||new Date().toISOString(),source:"profile-encrypted"};
+    datasets.records.push({profileId:row.profileId,id:storedId,value:stored});
+  }
+  for(const row of plan.preferences){
+    const match=typeof row?.key==="string"&&row.key.match(/^profile:([A-Za-z0-9_-]{1,128}):(.+)$/);
+    if(!match||!profileIds.has(match[1])||row.value?.[MARKER]!==true||!row.value?.packet)throw new Error("Preferencia familiar inválida durante la conversión owner-scoped.");
+    const value=await decryptFamilyProfileValue(match[1],"preferences",row.key,row.value.packet,keyFor(match[1]));
+    const packet=await encryptFamilyProfileValue(match[1],"preferences",row.key,value,destinationKeyFor(match[1]));
+    datasets.preferences.push({profileId:match[1],id:row.key,
+      value:{key:row.key,value:{[MARKER]:true,packet},updatedAt:row.updatedAt||new Date().toISOString()}});
+  }
+  for(const row of plan.outbox){
+    if(!profileIds.has(row?.profileId)||typeof row.opId!=="string"||!row.packet)throw new Error("Outbox familiar inválido durante la conversión owner-scoped.");
+    const value=await decryptFamilyProfileValue(row.profileId,"outbox",row.opId,row.packet,keyFor(row.profileId));
+    if(typeof value?.opId!=="string"||!value.opId.trim())throw new Error("Identidad lógica de outbox inválida durante la conversión owner-scoped.");
+    const physicalId=await profileOutboxPhysicalId(row.profileId,value.opId);
+    const packet=await encryptFamilyProfileValue(row.profileId,"outbox",physicalId,value,destinationKeyFor(row.profileId));
+    datasets.outbox.push({profileId:row.profileId,id:physicalId,
+      value:{opId:physicalId,profileId:row.profileId,kind:"family-outbox-v1",familyEncrypted:true,
+        packet,createdAt:value.createdAt||new Date().toISOString()}});
+  }
+  for(const row of plan.causalState.inbox){
+    if(!profileIds.has(row?.profileId)||typeof row.opId!=="string"||!row.packet)throw new Error("Inbox familiar inválido durante la conversión owner-scoped.");
+    const value=await decryptFamilyProfileValue(row.profileId,"outbox",row.opId,row.packet,keyFor(row.profileId));
+    const packet=await encryptFamilyProfileValue(row.profileId,"outbox",row.opId,value,destinationKeyFor(row.profileId));
+    datasets.inbox.push({profileId:row.profileId,id:row.opId,value:{...row,packet,operation:value}});
+  }
+  for(const row of plan.causalState.clocks){
+    if(!profileIds.has(row?.profileId)||typeof row.id!=="string")throw new Error("Reloj familiar inválido durante la conversión owner-scoped.");
+    const {profileId,...value}=row;
+    datasets.clocks.push({profileId,id:row.id,value});
+  }
+  for(const row of plan.causalState.cursors){
+    if(!profileIds.has(row?.profileId))throw new Error("Cursor familiar inválido durante la conversión owner-scoped.");
+    datasets.cursors.push({profileId:row.profileId,id:"familyVaultInboxCursor:"+row.profileId,value:{profileId:row.profileId,value:row.value??null}});
+  }
+  for(const row of plan.causalState.tombstones){
+    if(!row||typeof row.profileId!=="string"||profileIds.has(row.profileId))throw new Error("Tombstone familiar inválido durante la conversión owner-scoped.");
+    datasets.tombstones.push({profileId:"owner",id:"familyVaultProfileTombstone:"+row.profileId,value:{profileId:row.profileId,removedAt:row.removedAt}});
+  }
+  return Object.freeze(Object.fromEntries(Object.entries(datasets).map(([name,rows])=>[name,Object.freeze(rows)])));
+}

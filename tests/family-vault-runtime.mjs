@@ -3,7 +3,7 @@ import { webcrypto } from "node:crypto";
 globalThis.crypto ||= webcrypto;
 import { createVault, rotateVaultDataEncryptionKey } from "../vault-crypto.mjs";
 import { createFamilyAccessWithOwner, addFamilyProfileWithDataKey, familyProfileDescriptorsFromState } from "../family-profile-keyring.mjs";
-import { encryptFamilyProfileValue } from "../family-profile-crypto.mjs";
+import { encryptFamilyProfileValue, decryptFamilyProfileValue as decryptProfileValue } from "../family-profile-crypto.mjs";
 import { EncryptedVaultRepository } from "../vault-repository.mjs";
 import { persistFamilyVaultCutoverPlan } from "../family-vault-cutover-persistence.mjs";
 import { createIndexedDbFamilyVaultCutoverAdapter } from "../family-vault-cutover-persistence.mjs";
@@ -13,12 +13,14 @@ import { createFamilyVaultBackupEnvelope, prepareFamilyVaultBackupRestore } from
 import { persistFamilyVaultRestorePlan, createIndexedDbFamilyVaultRestoreRepository } from "../family-vault-restore-persistence.mjs";
 import { familyVaultClockKey } from "../family-vault-vector-clock-store.mjs";
 import { createFamilyVaultRuntimeOwnerScopedMigrationSource } from "../family-vault-owner-scoped-runtime-source.mjs";
+import { decryptFamilySharedProfileValue } from "../family-vault-shared-profile-namespace.mjs";
+import { createIndexedDbFamilyOwnerVaultRepository } from "../indexeddb-family-owner-vault-repository.mjs";
 
 class FakeRequest {}
 class FakeDB {
   constructor() {
     this.stores=new Map();
-    for(const name of ["profileVaultRecords","profileVaultPreferences","profileVaultOutbox","profileVaultInbox","profileVaultClocks","familyRestoreVaultRecords","familyRestoreVaultPreferences","familyRestoreVaultOutbox","familyRestoreVaultInbox","familyRestoreVaultClocks","familyRestoreVaultCursors","familyRestoreVaultTombstones","vaultMeta"]) this.stores.set(name,new Map());
+    for(const name of ["profileVaultRecords","profileVaultPreferences","profileVaultOutbox","profileVaultInbox","profileVaultClocks","familyRestoreVaultRecords","familyRestoreVaultPreferences","familyRestoreVaultOutbox","familyRestoreVaultInbox","familyRestoreVaultClocks","familyRestoreVaultCursors","familyRestoreVaultTombstones","familyOwnerVaultRecords","familyOwnerVaultPreferences","familyOwnerVaultOutbox","familyOwnerVaultInbox","familyOwnerVaultClocks","familyOwnerVaultCursors","familyOwnerVaultTombstones","familyOwnerRestoreRecords","familyOwnerRestorePreferences","familyOwnerRestoreOutbox","familyOwnerRestoreInbox","familyOwnerRestoreClocks","familyOwnerRestoreCursors","familyOwnerRestoreTombstones","familyOwnerRollbackRecords","familyOwnerRollbackPreferences","familyOwnerRollbackOutbox","familyOwnerRollbackInbox","familyOwnerRollbackClocks","familyOwnerRollbackCursors","familyOwnerRollbackTombstones","vaultMeta"]) this.stores.set(name,new Map());
     this.objectStoreNames={contains:name=>this.stores.has(name)};
     this.failNextPutStore=null;
     this.failNextTransactionStores=null;
@@ -76,6 +78,7 @@ class FakeDB {
         get:key=>request(()=>map.get(key)),
         getAll:()=>request(()=>[...map.values()]),
         put:value=>write(()=>map.set(value.id??value.key,value)),
+        add:value=>write(()=>{const key=value.id??value.key;if(map.has(key))throw new Error("ConstraintError: duplicate object store key");map.set(key,value);}),
         delete:key=>write(()=>map.delete(key)),
         clear:()=>write(()=>map.clear())
       };
@@ -203,6 +206,112 @@ await assert.rejects(()=>runtime.claimOwnerIdentity({
 const added=await runtime.addProfile({name:"Monse",pin:"112233",masterPin:"135790"});
 assert.equal(added.name,"Monse");
 assert.equal(runtime.listProfiles().length,3);
+
+// The owner-scoped encrypted adapter is now constructed through the live
+// authenticated runtime, but remains opt-in until a verified owner marker exists.
+const ownerScopedMarkerId="familyVaultOwnerActive:firebase-owner-uid-001";
+const ownerScopedDatasets=["records","preferences","outbox","inbox","clocks","cursors","tombstones"];
+const ownerScopedCounts=Object.fromEntries(ownerScopedDatasets.map(name=>[name,0]));
+db.stores.get("vaultMeta").set(ownerScopedMarkerId,{id:ownerScopedMarkerId,value:{
+  version:1,status:"active",namespace:"familyOwnerVault",ownerUid:"firebase-owner-uid-001",
+  sourceFingerprint:"a".repeat(64),profileIds:["owner",state.profiles[0].id,added.id].sort(),
+  counts:ownerScopedCounts,activatedAt:"2026-12-26T12:00:00.000Z"
+}});
+const ownerScopedRuntimeAdapter=await runtime.createOwnerScopedEncryptedAdapter({
+  authenticatedUid:"firebase-owner-uid-001"
+});
+const ownerScopedClock=await ownerScopedRuntimeAdapter.reserveMutationClock(
+  "record:runtime-owner-clock-probe","device-owner-0001"
+);
+assert.deepEqual(ownerScopedClock,{"device-owner-0001":1},
+  "runtime owner-scoped reservations must use the encrypted owner namespace");
+const ownerScopedClockRow=await ownerScopedRuntimeAdapter.get(
+  "clocks","vector:record:runtime-owner-clock-probe"
+);
+assert.deepEqual(ownerScopedClockRow.clock,ownerScopedClock);
+const ownerScopedPhysicalClock=[...db.stores.get("familyOwnerVaultClocks").values()][0];
+assert.equal(ownerScopedPhysicalClock.ownerUid,"firebase-owner-uid-001");
+assert.equal(ownerScopedPhysicalClock.encrypted,true);
+assert.equal(ownerScopedPhysicalClock.familyEncrypted,true);
+assert.ok(ownerScopedPhysicalClock.envelope,
+  "owner-scoped clock payload must be stored in its authenticated encrypted envelope");
+assert.equal(Object.hasOwn(ownerScopedPhysicalClock,"clock"),false,
+  "causal counters must not be stored as plaintext physical-row fields");
+const ownerScopedStorage=await runtime.createOwnerScopedEncryptedStorage({
+  authenticatedUid:"firebase-owner-uid-001"
+});
+await ownerScopedStorage.saveRecord({
+  id:"owner-runtime-profile-record",kind:"nutrition",profileId:"owner",
+  data:{calories:365}
+});
+assert.deepEqual((await ownerScopedStorage.getRecord("owner-runtime-profile-record")).data,{calories:365});
+await ownerScopedStorage.setPreference("profile:owner:owner-runtime-theme","dark");
+assert.equal(await ownerScopedStorage.getPreference("profile:owner:owner-runtime-theme"),"dark");
+assert.equal((await ownerScopedStorage.allRecords()).length,1);
+assert.equal((await ownerScopedStorage.allOutbox()).length,2,
+  "owner-scoped facade must expose its encrypted record and preference outbox entries");
+
+// Exercise the live runtime routing seam, not only a detached storage facade.
+// Unlocking another profile clears the previous route; explicit revalidation
+// must bind the new profile key before any owner-scoped read or write.
+const ownerRoute=await runtime.enableOwnerScopedRouting({authenticatedUid:"firebase-owner-uid-001"});
+assert.deepEqual(ownerRoute,{enabled:true,profileId:"owner",namespace:"familyOwnerVault"});
+assert.equal(runtime.getStorage(),runtime.ownerScopedStorage);
+assert.deepEqual((await runtime.getStorage().getRecord("owner-runtime-profile-record")).data,{calories:365});
+await runtime.unlockProfile({familyVaultKey:family.key,profileId:added.id,pin:"112233",authenticatedUid:"firebase-owner-uid-001"});
+assert.equal(runtime.ownerScopedStorage,null,"profile unlock must clear the previous owner's live storage route");
+assert.deepEqual(await runtime.getStorage().allRecords(),[],"unrouted child session must not inherit owner-scoped records");
+const childRoute=await runtime.enableOwnerScopedRouting({authenticatedUid:"firebase-owner-uid-001"});
+assert.equal(childRoute.profileId,added.id);
+assert.equal(await runtime.getStorage().getRecord("owner-runtime-profile-record"),undefined,
+  "child profile must not read the owner's encrypted record through the live runtime route");
+await runtime.getStorage().saveRecord({id:"child-runtime-profile-record",kind:"nutrition",profileId:added.id,data:{calories:222}});
+assert.deepEqual((await runtime.getStorage().getRecord("child-runtime-profile-record")).data,{calories:222});
+await runtime.unlockProfile({familyVaultKey:family.key,profileId:"owner",pin:"135790",authenticatedUid:"firebase-owner-uid-001"});
+assert.equal(runtime.ownerScopedStorage,null,"switching back must also clear the child route");
+await runtime.enableOwnerScopedRouting({authenticatedUid:"firebase-owner-uid-001"});
+assert.deepEqual((await runtime.getStorage().getRecord("owner-runtime-profile-record")).data,{calories:365});
+assert.equal(await runtime.getStorage().getRecord("child-runtime-profile-record"),undefined,
+  "owner profile must not read the child's encrypted record through the live runtime route");
+
+// Owner-scoped restore runtime: inject a failure after the records dataset has
+// committed, then recreate the encrypted plan and resume from durable cursors.
+const ownerRestoreProfileIds=runtime.listProfiles().map(profile=>profile.id).sort();
+const ownerRestoreDatasets={
+  records:[{profileId:"owner",id:"owner-restore-resume-probe",value:{id:"owner-restore-resume-probe",kind:"test",data:{persisted:true}}}],
+  preferences:[{profileId:"owner",id:"profile:owner:owner-restore-resume-probe",value:"dark"}],
+  outbox:[],inbox:[],clocks:[],cursors:[],tombstones:[]
+};
+db.failNextPutStore="familyOwnerRestorePreferences";
+await assert.rejects(()=>runtime.prepareOwnerScopedRestore({
+  authenticatedUid:"firebase-owner-uid-001",masterPin:"135790",
+  profileIds:ownerRestoreProfileIds,datasets:ownerRestoreDatasets,batchSize:1
+}),/Transaction aborted|Injected IndexedDB write failure/,
+  "restore interruption must leave earlier committed datasets resumable");
+const restoreManifestId="familyVaultOwnerRestore:family-owner-restore:v1:firebase-owner-uid-001";
+const interruptedOwnerRestore=(await new Promise((resolve,reject)=>{
+  const tx=db.transaction("vaultMeta","readonly"),request=tx.objectStore("vaultMeta").get(restoreManifestId);
+  request.onsuccess=()=>resolve(request.result?.value);request.onerror=()=>reject(request.error);
+}));
+assert.equal(interruptedOwnerRestore.status,"staging");
+assert.equal(interruptedOwnerRestore.cursors.records,1,
+  "record dataset should be durably committed before the injected preference failure");
+assert.equal(interruptedOwnerRestore.cursors.preferences,0);
+const resumedOwnerRestore=await runtime.resumeOwnerScopedRestore({
+  authenticatedUid:"firebase-owner-uid-001",masterPin:"135790",
+  profileIds:ownerRestoreProfileIds,datasets:structuredClone(ownerRestoreDatasets),batchSize:1
+});
+assert.equal(resumedOwnerRestore.status,"verified-not-activated");
+assert.equal(resumedOwnerRestore.resumed,true,
+  "runtime must report a durable resume after rebuilding randomized ciphertext");
+assert.equal(resumedOwnerRestore.activatesNothing,true);
+assert.equal(resumedOwnerRestore.cursors.records,1);
+assert.equal(resumedOwnerRestore.cursors.preferences,1);
+assert.equal((await runtime.createOwnerScopedEncryptedAdapter({
+  authenticatedUid:"firebase-owner-uid-001"
+})).ownerUid,"firebase-owner-uid-001");
+assert.notEqual((await runtime.base.getPreference("profile:owner:owner-restore-resume-probe")),"dark",
+  "restore staging must not write plaintext into the active profile namespace");
 // Recipient key lifecycle is exposed by the runtime but remains local-only:
 // no Firebase publication or profile grant is created by these methods.
 const recipientIdentity=await runtime.createRecipientKeyIdentity({
@@ -797,6 +906,9 @@ assert.equal((await metaAdapter.readMeta("familyVaultCutover")).status,"active")
 const marker=await metaAdapter.readMeta("familyVaultActive");
 assert.equal(marker.status,"active");
 assert.equal(marker.namespace,"profileVault");
+// The legacy migration assertions above intentionally run on the legacy route.
+// Re-enable the owner route explicitly before owner restore/rollback assertions.
+await runtime.enableOwnerScopedRouting({authenticatedUid:"firebase-owner-uid-001"});
 
 // Export and restore the complete family through encrypted staging, then
 // atomically promote the verified restore namespace over the active stores.
@@ -834,6 +946,117 @@ await runtime.keyring.unlockProfile("owner");
 const restorePlan=await prepareFamilyVaultBackupRestore(
   familyEnvelope,"family-restore-test-passphrase",family.key
 );
+// Rotate the live destination owner's data key after the backup was created.
+// This makes source and destination keys genuinely different and ensures the
+// restore bridge cannot pass by verifying ciphertext with the backup keyring.
+db.stores.get("vaultMeta").set("descriptor",{id:"descriptor",value:family.vault});
+const destinationKeyRotation=await runtime.rotateProfileDataEncryptionKey({
+  profileId:"owner",masterPin:"135790"
+});
+assert.equal(destinationKeyRotation.rotated,true);
+assert.equal(destinationKeyRotation.profileId,"owner");
+// The portable family plan must be decrypted with its imported profile keys,
+ // then re-encrypted and durably staged under the authenticated owner namespace.
+for(const name of ["familyOwnerRestoreRecords","familyOwnerRestorePreferences","familyOwnerRestoreOutbox",
+  "familyOwnerRestoreInbox","familyOwnerRestoreClocks","familyOwnerRestoreCursors","familyOwnerRestoreTombstones"]) {
+  db.stores.get(name).clear();
+}
+db.stores.get("vaultMeta").delete("familyVaultOwnerRestore:family-owner-restore:v1:firebase-owner-uid-001");
+const ownerScopedRestoreStage=await runtime.prepareOwnerScopedRestoreFromBackupPlan({
+  authenticatedUid:"firebase-owner-uid-001",masterPin:"135790",familyPlan:restorePlan,batchSize:1
+});
+assert.equal(ownerScopedRestoreStage.status,"verified-not-activated");
+assert.equal(ownerScopedRestoreStage.ownerScopedRestore,true);
+assert.equal(ownerScopedRestoreStage.activatesNothing,true);
+assert.deepEqual(ownerScopedRestoreStage.counts,{
+  records:backupRecords.length,
+  preferences:backupPreferences.filter(item=>!item.key.startsWith("_")&&item.key!=="pendingDeletes").length,
+  outbox:backupOutbox.length,
+  inbox:1,clocks:1,cursors:1,tombstones:1
+},"owner-scoped restore counts must cover the complete exported family, not only the synthetic fixture rows");
+assert.equal((await runtime.createOwnerScopedEncryptedAdapter({
+  authenticatedUid:"firebase-owner-uid-001"
+})).ownerUid,"firebase-owner-uid-001",
+  "restore staging must not activate or replace the current owner namespace");
+
+// Exercise the complete authenticated restore promotion through the runtime,
+// then prove durable rollback restores the exact prior owner namespace marker
+// and records without changing another profile's data.
+const ownerMarkerBeforeRestore=structuredClone(db.stores.get("vaultMeta").get(ownerScopedMarkerId).value);
+const ownerRecordsBeforeRestore=await runtime.getStorage().allRecords();
+await assert.rejects(()=>runtime.activateOwnerScopedRestore({
+  authenticatedUid:"firebase-owner-uid-001",masterPin:"000000"
+}),/PIN maestro incorrecto|PIN/);
+assert.deepEqual(db.stores.get("vaultMeta").get(ownerScopedMarkerId).value,ownerMarkerBeforeRestore,
+  "failed restore authorization must not alter the active owner marker");
+const activatedOwnerRestore=await runtime.activateOwnerScopedRestore({
+  authenticatedUid:"firebase-owner-uid-001",masterPin:"135790"
+});
+assert.equal(activatedOwnerRestore.status,"active");
+assert.equal(activatedOwnerRestore.restoreCutover,true);
+const postActivationAdapter=await runtime.createOwnerScopedEncryptedAdapter({
+  authenticatedUid:"firebase-owner-uid-001"
+});
+const postActivationOwnerRows=await postActivationAdapter.list("records");
+for(const stored of postActivationOwnerRows){
+  const decoded=await decryptProfileValue("owner","records",stored.logicalId,
+    stored.data.__niumiFamilyEncryptedV1,runtime.keyring.getKey("owner"));
+  assert.equal(decoded.id,stored.logicalId,
+    "promoted owner record must retain a valid destination-key envelope");
+}
+// Re-read through the same adapter, then through a fresh storage facade. This
+// distinguishes repository/keyring instability from facade construction.
+const repeatedOwnerRows=await postActivationAdapter.list("records");
+assert.deepEqual(repeatedOwnerRows,postActivationOwnerRows,
+  "owner-scoped adapter reads must be repeatable without mutating encrypted rows");
+const preflightOwnerStorage=await runtime.createOwnerScopedEncryptedStorage({
+  authenticatedUid:"firebase-owner-uid-001"
+});
+assert.equal((await preflightOwnerStorage.allRecords()).length,postActivationOwnerRows.length,
+  "a fresh owner-scoped storage facade must authenticate the same promoted rows");
+const ownerKeyBeforeRepeatedFacadeRead=runtime.keyring.getKey("owner");
+assert.equal((await preflightOwnerStorage.allRecords()).length,postActivationOwnerRows.length,
+  "repeated reads through one fresh facade must remain decryptable");
+assert.strictEqual(runtime.keyring.getKey("owner"),ownerKeyBeforeRepeatedFacadeRead,
+  "read-only routing preflight must not replace the active profile key");
+const secondPreflightAdapter=await runtime.createOwnerScopedEncryptedAdapter({
+  authenticatedUid:"firebase-owner-uid-001"
+});
+assert.equal((await secondPreflightAdapter.list("records")).length,postActivationOwnerRows.length,
+  "a second adapter instance must decrypt the same promoted rows");
+const routedRestoredOwner=await runtime.enableOwnerScopedRouting({
+  authenticatedUid:"firebase-owner-uid-001"
+});
+assert.equal(routedRestoredOwner.enabled,true);
+assert.deepEqual((await runtime.getStorage().allRecords()).map(row=>row.id).sort(),
+  backupRecords.filter(row=>row.profileId==="owner").map(row=>row.logicalId).sort(),
+  "runtime route must read the restored owner profile after atomic promotion");
+runtime.disableOwnerScopedRouting();
+const rolledBackOwnerRestore=await runtime.rollbackOwnerScopedRestore({
+  authenticatedUid:"firebase-owner-uid-001",masterPin:"135790",
+  expectedFingerprint:ownerScopedRestoreStage.sourceFingerprint
+});
+assert.equal(rolledBackOwnerRestore.status,"rolled-back");
+assert.deepEqual(db.stores.get("vaultMeta").get(ownerScopedMarkerId).value,ownerMarkerBeforeRestore,
+  "rollback must restore the exact prior active marker");
+const routedPreviousOwner=await runtime.enableOwnerScopedRouting({
+  authenticatedUid:"firebase-owner-uid-001"
+});
+assert.equal(routedPreviousOwner.enabled,true);
+assert.deepEqual((await runtime.getStorage().allRecords()).map(row=>row.id).sort(),
+  ownerRecordsBeforeRestore.map(row=>row.id).sort(),
+  "rollback must restore the previous owner records through the live runtime route");
+const rollbackMeta=db.stores.get("vaultMeta").get("familyVaultOwnerRestoreRollback:firebase-owner-uid-001").value;
+assert.equal(rollbackMeta.status,"rolled-back");
+const mismatchedOwnerRestorePlan={
+  ...restorePlan,
+  profileIds:[...restorePlan.profileIds,"backup-only-profile"]
+};
+await assert.rejects(()=>runtime.prepareOwnerScopedRestoreFromBackupPlan({
+  authenticatedUid:"firebase-owner-uid-001",masterPin:"135790",
+  familyPlan:mismatchedOwnerRestorePlan,batchSize:1
+}),/Los perfiles del respaldo no coinciden con los perfiles actuales/,
+  "owner-scoped restore must reject an unreconciled backup profile manifest before staging");
 const restoreTarget=createIndexedDbFamilyVaultRestoreRepository(db,family.key);
 const causalStageFixture={id:"clock:owner:restore-stage",profileId:"owner",version:1,clock:{"device-owner-0001":1},frontier:[]};
 await restoreTarget.causalRepository.put("clocks",causalStageFixture);
@@ -1094,23 +1317,83 @@ const beforeProfileState=await runtime.base.getPreference("_familyAccessState");
 const beforeProfileDescriptors=familyProfileDescriptorsFromState(beforeProfileState);
 const oldProfileProbeKeyring=new adminKeyring({familyVaultKey:rotatedFamily.key,descriptors:beforeProfileDescriptors});
 const oldRotatingProfileKey=await oldProfileProbeKeyring.unlockProfile(rotatingProfileId);
+// Seed every owner-scoped dataset for this profile so rotation coverage checks
+// both encryption layers, not only the legacy profileVault namespace.
+await runtime.unlockProfile({familyVaultKey:rotatedFamily.key,profileId:rotatingProfileId,pin:"246810"});
+const ownerRotationDatasets=["records","preferences","outbox","inbox","clocks","cursors","tombstones"];
+const ownerRotationFixtures=Object.fromEntries(ownerRotationDatasets.map(dataset=>[
+  dataset,{profileId:rotatingProfileId,dataset,rotationProbe:"owner-scoped-"+dataset}
+]));
+for(const dataset of ownerRotationDatasets) {
+  const logicalId="rotation-probe:"+dataset;
+  if(dataset==="records") {
+    const record={id:logicalId,profileId:rotatingProfileId,kind:"measurement",data:{weight:73}};
+    const packet=await encryptFamilyProfileValue(rotatingProfileId,"records",logicalId,record,oldRotatingProfileKey);
+    ownerRotationFixtures.records={
+      id:rotatingProfileId+"::"+encodeURIComponent(logicalId),logicalId,profileId:rotatingProfileId,
+      kind:"family-encrypted-v1",familyEncrypted:true,data:{__niumiFamilyEncryptedV1:packet}
+    };
+    await ownerScopedRuntimeAdapter.put(dataset,logicalId,ownerRotationFixtures.records);
+  } else {
+    await ownerScopedRuntimeAdapter.put(dataset,logicalId,ownerRotationFixtures[dataset]);
+  }
+}
+await runtime.unlockProfile({familyVaultKey:rotatedFamily.key,profileId:"owner",pin:"135790"});
+const ownerRowsBeforeRotation=await createIndexedDbFamilyOwnerVaultRepository(db,{ownerUid:"firebase-owner-uid-001"}).snapshot();
+const ownerRotationEnvelopesBefore=Object.fromEntries(ownerRotationDatasets.map(dataset=>[
+  dataset,ownerRowsBeforeRotation.datasets[dataset].find(row=>row.profileId===rotatingProfileId&&row.logicalId==="rotation-probe:"+dataset)?.envelope
+]));
+assert.ok(ownerRotationDatasets.every(dataset=>ownerRotationEnvelopesBefore[dataset]),
+  "Every owner-scoped dataset must have a profile-specific encrypted rotation fixture.");
 const profileRotation=await runtime.rotateProfileDataEncryptionKey({
   profileId:rotatingProfileId,masterPin:"135790"
 });
 assert.equal(profileRotation.rotated,true);
 assert.equal(profileRotation.profileId,rotatingProfileId);
-assert.deepEqual([...db.stores.get("profileVaultClocks").entries()],beforeProfileRotation.clocks,
-  "Profile DEK rotation must not rewrite vector clocks or frontiers.");
-assert.deepEqual(db.stores.get("vaultMeta").get(`familyVaultInboxCursor:${rotatingProfileId}`),
-  beforeProfileRotation.cursor,"Profile DEK rotation must preserve the inbox cursor exactly.");
-assert.deepEqual([...db.stores.get("profileVaultRecords").values()].filter(row=>!row.id.startsWith(rotatingProfileId+"::")),
-  beforeProfileRotation.otherRecords,"Rows belonging to other profiles must remain byte-for-byte unchanged.");
+// The seven owner-scoped envelopes must change, reject the previous profile
+// DEK, and remain readable with the newly installed profile DEK.
+const ownerRowsAfterRotation=await createIndexedDbFamilyOwnerVaultRepository(db,{ownerUid:"firebase-owner-uid-001"}).snapshot();
+for(const dataset of ownerRotationDatasets) {
+  const row=ownerRowsAfterRotation.datasets[dataset].find(item=>
+    item.profileId===rotatingProfileId&&item.logicalId==="rotation-probe:"+dataset);
+  assert.ok(row,"Rotated owner-scoped row must remain present: "+dataset);
+  assert.notDeepEqual(row.envelope,ownerRotationEnvelopesBefore[dataset],
+    "Owner-scoped envelope must be freshly encrypted: "+dataset);
+  await assert.rejects(
+    ()=>decryptFamilySharedProfileValue("firebase-owner-uid-001",rotatingProfileId,dataset,
+      row.logicalId,row.envelope,oldRotatingProfileKey),
+    /No se pudo autenticar|autenticar o descifrar/,
+    "Previous profile DEK must not decrypt owner-scoped "+dataset+".");
+}
+await runtime.unlockProfile({familyVaultKey:rotatedFamily.key,profileId:rotatingProfileId,pin:"246810"});
 const afterProfileState=await runtime.base.getPreference("_familyAccessState");
 const afterProfileDescriptors=familyProfileDescriptorsFromState(afterProfileState);
 const newProfileProbeKeyring=new adminKeyring({familyVaultKey:rotatedFamily.key,descriptors:afterProfileDescriptors});
 const newRotatingProfileKey=await newProfileProbeKeyring.unlockProfile(rotatingProfileId);
 assert.notDeepEqual(afterProfileDescriptors[rotatingProfileId].wrappedKey,
   beforeProfileDescriptors[rotatingProfileId].wrappedKey,"The selected profile must receive a genuinely new DEK.");
+const {decryptFamilyProfileValue:decryptOwnerRotationRecord}=await import("../family-profile-crypto.mjs");
+for(const dataset of ownerRotationDatasets) {
+  const actual=await ownerScopedRuntimeAdapter.get(dataset,"rotation-probe:"+dataset);
+  if(dataset==="records") {
+    assert.deepEqual(
+      await decryptOwnerRotationRecord(rotatingProfileId,"records","rotation-probe:records",
+        actual.data.__niumiFamilyEncryptedV1,newRotatingProfileKey),
+      {id:"rotation-probe:records",profileId:rotatingProfileId,kind:"measurement",data:{weight:73}},
+      "New profile DEK must decrypt the actual owner-scoped record payload."
+    );
+  } else {
+    assert.deepEqual(actual,ownerRotationFixtures[dataset],
+      "New profile DEK must decrypt owner-scoped "+dataset+".");
+  }
+}
+await runtime.unlockProfile({familyVaultKey:rotatedFamily.key,profileId:"owner",pin:"135790"});
+assert.deepEqual([...db.stores.get("profileVaultClocks").entries()],beforeProfileRotation.clocks,
+  "Profile DEK rotation must not rewrite vector clocks or frontiers.");
+assert.deepEqual(db.stores.get("vaultMeta").get(`familyVaultInboxCursor:${rotatingProfileId}`),
+  beforeProfileRotation.cursor,"Profile DEK rotation must preserve the inbox cursor exactly.");
+assert.deepEqual([...db.stores.get("profileVaultRecords").values()].filter(row=>!row.id.startsWith(rotatingProfileId+"::")),
+  beforeProfileRotation.otherRecords,"Rows belonging to other profiles must remain byte-for-byte unchanged.");
 const rotatedProfileRecord=(await runtime.base.allRecords()).find(row=>row.logicalId==="profile-rotation-record");
 assert.ok(rotatedProfileRecord);
 const {decryptFamilyProfileValue}=await import("../family-profile-crypto.mjs");

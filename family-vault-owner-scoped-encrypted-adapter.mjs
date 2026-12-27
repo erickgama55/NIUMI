@@ -44,8 +44,9 @@ function rowId(ownerUid, profileId, dataset, logicalId) {
 async function encodeRow(ownerUid, profileId, dataset, logicalId, value, key) {
   const id = await rowId(ownerUid, profileId, dataset, logicalId);
   const envelope = await encryptFamilySharedProfileValue(ownerUid, profileId, dataset, logicalId, value, key);
-  return { id, ownerUid, profileId, logicalId, dataset, kind: `family-owner-${dataset}-v1`,
-    encrypted: true, familyEncrypted: true, envelope };
+  return { id, ownerUid, profileId, logicalId, dataset,
+    ...(dataset === "preferences" ? { key: logicalId } : {}),
+    kind: `family-owner-${dataset}-v1`, encrypted: true, familyEncrypted: true, envelope };
 }
 async function decodeRow(ownerUid, row, resolveProfileKey) {
   if (!row || row.ownerUid !== ownerUid || !PROFILE.test(row.profileId) ||
@@ -308,7 +309,23 @@ export function createFamilyOwnerScopedEncryptedAdapter({ repository, ownerUid, 
     }
     return Object.freeze({ownerUid,profileIds:raw.profileIds,counts:raw.counts,datasets:Object.freeze(datasets)});
   }
-  return Object.freeze({ownerUid,get,list,put,remove,applyAtomic,compareAndSwap,updateCausalState,acceptInboxPage,applyAuthenticatedInboxOperation,snapshot});
+  async function reserveMutationClock(entityId, deviceId, observedClock = null) {
+    assertLogicalId(entityId);
+    if (!CAUSAL_DEVICE_ID.test(deviceId || "")) throw new Error("Identificador de dispositivo causal inválido.");
+    if (observedClock !== null) assertCausalClock(observedClock);
+    const profileId = currentProfile();
+    const logicalId = "vector:" + entityId;
+    const result = await updateCausalState("clocks", logicalId, current => {
+      const merged = mergeCausalClocks(current?.clock, observedClock);
+      const next = {...merged};
+      next[deviceId] = (next[deviceId] || 0) + 1;
+      assertCausalClock(next);
+      return {profileId, clock:next, ...(current?.frontier ? {frontier:current.frontier} : {})};
+    });
+    assertSession(profileId);
+    return result.value.clock;
+  }
+  return Object.freeze({ownerUid,get,list,put,remove,applyAtomic,compareAndSwap,updateCausalState,reserveMutationClock,acceptInboxPage,applyAuthenticatedInboxOperation,snapshot});
 }
 
 /**
@@ -316,8 +333,14 @@ export function createFamilyOwnerScopedEncryptedAdapter({ repository, ownerUid, 
  * destination owner's profile keys. The returned rows are suitable for a
  * dedicated restore staging namespace; this function never writes or activates.
  */
-export async function prepareFamilyOwnerScopedRestore({ ownerUid, profileIds, datasets, resolveProfileKey } = {}) {
+export async function prepareFamilyOwnerScopedRestore({ ownerUid, profileIds, datasets, resolveProfileKey, sourceFingerprint } = {}) {
   assertOwner(ownerUid); assertKeyResolver(resolveProfileKey);
+  if (sourceFingerprint !== undefined &&
+      (typeof sourceFingerprint !== "string" || !/^[a-f0-9]{64}$/.test(sourceFingerprint))) {
+    throw new Error("Huella de origen de restauración inválida.");
+  }
+  // Fingerprint the portable plaintext snapshot before randomized encryption.
+  // This remains stable when a process restarts and re-encrypts the same source.
   if (!Array.isArray(profileIds) || !profileIds.includes("owner") ||
       profileIds.some(id => typeof id !== "string" || !PROFILE.test(id)) ||
       new Set(profileIds).size !== profileIds.length || !datasets || typeof datasets !== "object" ||
@@ -330,21 +353,24 @@ export async function prepareFamilyOwnerScopedRestore({ ownerUid, profileIds, da
     const seen = new Set(); output[name] = [];
     for (const item of datasets[name]) {
       assertProfile(item?.profileId); assertLogicalId(item.id);
-      if (!allowed.has(item.profileId) || seen.has(JSON.stringify([item.profileId,item.id]))) {
+      if (!allowed.has(item.profileId) || seen.has(item.profileId + "\\0" + item.id)) {
         throw new Error(`Identidad duplicada o ajena en restauración: ${name}.`);
       }
-      seen.add(JSON.stringify([item.profileId,item.id]));
+      seen.add(item.profileId + "\\0" + item.id);
       const key = await resolveProfileKey(item.profileId);
       if (!key) throw new Error(`Falta la clave de destino del perfil ${item.profileId}.`);
       output[name].push(await encodeRow(ownerUid,item.profileId,name,item.id,item.value,key));
     }
   }
   const counts = Object.fromEntries(DATASETS.map(name => [name,output[name].length]));
-  const bytes = new TextEncoder().encode(stable({ownerUid,profileIds,datasets:output}));
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256",bytes));
-  const sourceFingerprint = Array.from(digest,x=>x.toString(16).padStart(2,"0")).join("");
+  let fingerprint = sourceFingerprint;
+  if (fingerprint === undefined) {
+    const bytes = new TextEncoder().encode(stable({ownerUid,profileIds,datasets}));
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256",bytes));
+    fingerprint = Array.from(digest,x=>x.toString(16).padStart(2,"0")).join("");
+  }
   return Object.freeze({version:1,ownerUid,profileIds:Object.freeze([...profileIds]),datasets:Object.freeze(output),
-    counts:Object.freeze(counts),sourceFingerprint,status:"verified-not-activated",writesNothing:true,activatesNothing:true});
+    counts:Object.freeze(counts),sourceFingerprint:fingerprint,status:"verified-not-activated",writesNothing:true,activatesNothing:true});
 }
 
 export const FAMILY_OWNER_SCOPED_ENCRYPTED_ADAPTER = Object.freeze({

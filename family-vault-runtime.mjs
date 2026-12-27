@@ -15,13 +15,22 @@ import { authenticateFamilyVaultInboxRows } from "./family-vault-inbox-authentic
 import { reserveFamilyVaultVectorClock, familyVaultClockKey } from "./family-vault-vector-clock-store.mjs";
 import { FamilyProfileKeyring, familyProfileDescriptorsFromState, addFamilyProfileWithDataKey } from "./family-profile-keyring.mjs";
 import { authenticateFamilyAdmin, authenticateFamilyProfile, renameFamilyProfile, rotateFamilyMasterPin, removeFamilyProfileFromState } from "./family-profiles.mjs";
-import { rewrapFamilyProfileDataKeyDescriptor, rotateFamilyProfileDataKey } from "./family-profile-crypto.mjs";
+import { rewrapFamilyProfileDataKeyDescriptor, rotateFamilyProfileDataKey, encryptFamilyProfileValue, decryptFamilyProfileValue } from "./family-profile-crypto.mjs";
 import { prepareFamilyProfileRotation } from "./family-profile-rotation.mjs";
 import { createIndexedDbFamilyVaultRestoreRepository } from "./family-vault-restore-persistence.mjs";
 import { createFamilyRecipientKeyPair } from "./family-profile-key-envelope.mjs";
 import { createIndexedDbFamilyRecipientKeyStore } from "./family-recipient-key-store.mjs";
 import { createFamilyVaultOwnerBinding, assertFamilyVaultOwnerBinding } from "./family-vault-owner-identity.mjs";
-import { decryptFamilySharedProfileValue } from "./family-vault-shared-profile-namespace.mjs";
+import { encryptFamilySharedProfileValue, decryptFamilySharedProfileValue } from "./family-vault-shared-profile-namespace.mjs";
+import { createIndexedDbFamilyOwnerVaultRepository } from "./indexeddb-family-owner-vault-repository.mjs";
+import { createFamilyOwnerScopedEncryptedAdapter } from "./family-vault-owner-scoped-encrypted-adapter.mjs";
+import { prepareFamilyOwnerScopedRestore } from "./family-vault-owner-scoped-encrypted-adapter.mjs";
+import { familyVaultRestorePlanToOwnerScopedDatasets } from "./family-vault-backup.mjs";
+import { createIndexedDbFamilyOwnerRestoreStagingAdapter, stageFamilyOwnerScopedRestore } from "./indexeddb-family-owner-restore-staging.mjs";
+import { activateFamilyOwnerRestore, rollbackFamilyOwnerRestore } from "./indexeddb-family-owner-restore-cutover.mjs";
+import { createOwnerScopedProfileStorageBase } from "./family-vault-owner-profile-storage-base.mjs";
+import { createFamilyVaultOwnerScopedMigration } from "./family-vault-owner-scoped-migration.mjs";
+import { prepareFamilyOwnerScopedCutover, activateFamilyOwnerScopedCutover, rollbackFamilyOwnerScopedCutover } from "./family-vault-owner-scoped-cutover.mjs";
 
 const META_CUTOVER = "familyVaultCutover";
 const META_ACTIVE = "familyVaultActive";
@@ -340,7 +349,7 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
      * intentionally a low-level primitive; callers must authenticate and stage
      * every replacement envelope before invoking it.
      */
-    async applyVaultRotation({puts=[],descriptor,expected,profileId=null,inboxPuts=[],inboxExpected=null,causalExpected=null}={}) {
+    async applyVaultRotation({puts=[],descriptor,expected,profileId=null,inboxPuts=[],inboxExpected=null,causalExpected=null,ownerScopedRotation=null}={}) {
       inboxPuts=inboxPuts??[];
       inboxExpected=inboxExpected??[];
       causalExpected=causalExpected??{clocks:[],cursors:[]};
@@ -400,8 +409,34 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
           throw new Error("La rotación no contiene un conjunto válido de sustituciones.");
         }
       }
+      const ownerStoreMap={records:"familyOwnerVaultRecords",preferences:"familyOwnerVaultPreferences",
+        outbox:"familyOwnerVaultOutbox",inbox:"familyOwnerVaultInbox",clocks:"familyOwnerVaultClocks",
+        cursors:"familyOwnerVaultCursors",tombstones:"familyOwnerVaultTombstones"};
+      const ownerDatasets=Object.keys(ownerStoreMap);
+      if(ownerScopedRotation!==null) {
+        if(profileId===null||typeof ownerScopedRotation.ownerUid!=="string"||
+           !ownerScopedRotation.expectedMarker||!ownerScopedRotation.expectedDatasets||
+           !Array.isArray(ownerScopedRotation.puts)||
+           ownerDatasets.some(name=>!Array.isArray(ownerScopedRotation.expectedDatasets[name]))||
+           ownerScopedRotation.expectedMarker.ownerUid!==ownerScopedRotation.ownerUid||
+           ownerScopedRotation.expectedMarker.status!=="active"||
+           ownerScopedRotation.expectedMarker.namespace!=="familyOwnerVault") {
+          throw new Error("Snapshot de rotación owner-scoped inválido.");
+        }
+        for(const entry of ownerScopedRotation.puts) {
+          if(!ownerStoreMap[entry?.dataset]||entry.row?.ownerUid!==ownerScopedRotation.ownerUid||
+             entry.row.profileId!==profileId||entry.row.encrypted!==true||entry.row.familyEncrypted!==true||
+             !entry.row.envelope||typeof entry.row.id!=="string") {
+            throw new Error("La rotación owner-scoped contiene una fila no cifrada o fuera del perfil.");
+          }
+        }
+        for(const name of ownerDatasets) if(!db.objectStoreNames.contains(ownerStoreMap[name])) {
+          throw new Error("Falta un almacén owner-scoped requerido para la rotación.");
+        }
+      }
       const txStores=[...storeNames,"vaultMeta",
-        ...(profileId!==null?["profileVaultInbox","profileVaultClocks"]:[])];
+        ...(profileId!==null?["profileVaultInbox","profileVaultClocks"]:[]),
+        ...(ownerScopedRotation?ownerDatasets.map(name=>ownerStoreMap[name]):[])];
       const tx=db.transaction([...new Set(txStores)],"readwrite"),done=transactionDone(tx);
       try {
         const currentRows=await Promise.all(storeNames.map(storeName=>
@@ -410,6 +445,30 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
           const storeName=storeNames[index];
           if(stable(currentRows[index])!==stable(expectedRows[storeName])) {
             throw new Error("La bóveda cambió durante la rotación; se canceló sin reemplazar datos.");
+          }
+        }
+        if(ownerScopedRotation) {
+          const ownerMetaId="familyVaultOwnerActive:"+ownerScopedRotation.ownerUid;
+          const [markerRow,...ownerRows]=await Promise.all([
+            requestValue(tx.objectStore("vaultMeta").get(ownerMetaId)),
+            ...ownerDatasets.map(name=>requestValue(tx.objectStore(ownerStoreMap[name]).getAll()))
+          ]);
+          if(stable(markerRow?.value)!==stable(ownerScopedRotation.expectedMarker)) {
+            throw new Error("El marcador owner-scoped cambió durante la rotación; se canceló sin reemplazar datos.");
+          }
+          for(let index=0;index<ownerDatasets.length;index++) {
+            const name=ownerDatasets[index];
+            const owned=(ownerRows[index]||[]).filter(row=>row?.ownerUid===ownerScopedRotation.ownerUid);
+            if(stable(owned)!==stable(ownerScopedRotation.expectedDatasets[name])) {
+              throw new Error("El namespace owner-scoped cambió durante la rotación; no se modificó ningún dato.");
+            }
+            const expectedProfileIds=new Set(owned.filter(row=>row.profileId===profileId).map(row=>row.id));
+            const replacements=ownerScopedRotation.puts.filter(entry=>entry.dataset===name);
+            const replacementIds=new Set(replacements.map(entry=>entry.row.id));
+            if(expectedProfileIds.size!==replacementIds.size||
+               [...expectedProfileIds].some(id=>!replacementIds.has(id))) {
+              throw new Error("La rotación owner-scoped no sustituye exactamente las filas del perfil.");
+            }
           }
         }
         if(profileId!==null) {
@@ -435,6 +494,11 @@ export function createProfileNamespaceAdapter(db, storeMap=STORE_MAP) {
           for(const row of inboxPuts) inbox.put(row);
           // Vector clocks and inbox cursors are intentionally read and compared
           // inside this transaction but never rewritten by key rotation.
+        }
+        if(ownerScopedRotation) {
+          for(const entry of ownerScopedRotation.puts) {
+            tx.objectStore(ownerStoreMap[entry.dataset]).put(entry.row);
+          }
         }
         const meta=tx.objectStore("vaultMeta");
         meta.put({id:"descriptor",value:descriptor});
@@ -565,6 +629,7 @@ export class FamilyVaultRuntime {
     this.base=null;
     this.keyring=null;
     this.storage=null;
+    this.ownerScopedStorage=null;
     this.activeProfileId=null;
     this.familyVaultKey=null;
     this.state="locked";
@@ -707,6 +772,7 @@ export class FamilyVaultRuntime {
     this.repository=prepared.repository; this.base=prepared.base; this.keyring=prepared.keyring;
     this.familyVaultKey=prepared.keyring.familyVaultKey; this.activeProfileId=profileId;
     this.profiles=[{id:"owner",name:"Perfil principal"},...prepared.familyAccessState.profiles.map(profile=>({id:profile.id,name:profile.name}))];
+    this.ownerScopedStorage=null;
     this.storage=new ProfileEncryptedStorage({base:this.base,activeProfileId:()=>this.activeProfileId,
       keyResolver:id=>this.keyring.getKey(id),canReadInternalPreference:()=>this.activeProfileId==="owner",
       deviceId:this.deviceId,clockResolver:(profileId,entityId,deviceId,observedClock)=>this.reserveMutationClock(profileId,entityId,deviceId,observedClock)});
@@ -930,10 +996,52 @@ export class FamilyVaultRuntime {
       nextKeyring=new FamilyProfileKeyring({familyVaultKey:this.familyVaultKey,descriptors});
       await nextKeyring.unlockProfile("owner");
       assertSessionCurrent();
+      let ownerScopedRotation=null;
+      const ownerUid=state.ownerIdentity?.uid;
+      if(ownerUid) {
+        const ownerMarker=await readMeta(this.db,"familyVaultOwnerActive:"+ownerUid);
+        assertSessionCurrent();
+        if(ownerMarker?.status==="active"&&ownerMarker.namespace==="familyOwnerVault"&&ownerMarker.ownerUid===ownerUid) {
+          const ownerRepository=createIndexedDbFamilyOwnerVaultRepository(this.db,{ownerUid});
+          const ownerSnapshot=await ownerRepository.snapshot();
+          assertSessionCurrent();
+          const ownerScopedPuts=[];
+          for(const dataset of ["records","preferences","outbox","inbox","clocks","cursors","tombstones"]) {
+            for(const row of ownerSnapshot.datasets[dataset]) {
+              if(row.profileId!==profileId) continue;
+              let value=await decryptFamilySharedProfileValue(ownerUid,profileId,dataset,row.logicalId,row.envelope,oldKey);
+              assertSessionCurrent();
+              // Owner-scoped domain rows contain a second, profile-level envelope.
+              // Rotate both layers; otherwise the outer row authenticates with the
+              // new key while ProfileEncryptedStorage still cannot open its payload.
+              if(dataset==="records") {
+                const marker="__niumiFamilyEncryptedV1",packet=value?.data?.[marker],logicalId=value?.logicalId;
+                if(!packet||typeof logicalId!=="string"||!logicalId.trim()||
+                   value.id!==profileId+"::"+encodeURIComponent(logicalId)) {
+                  throw new Error("Registro owner-scoped sin identidad o sobre de perfil válido durante la rotación.");
+                }
+                const plain=await decryptFamilyProfileValue(profileId,"records",logicalId,packet,oldKey);
+                value={...value,data:{...value.data,[marker]:await encryptFamilyProfileValue(profileId,"records",logicalId,plain,created.key)}};
+              } else if(dataset==="preferences"&&value?.value?.__niumiFamilyEncryptedV1===true) {
+                const plain=await decryptFamilyProfileValue(profileId,"preferences",row.logicalId,value.value.packet,oldKey);
+                value={...value,value:{...value.value,packet:await encryptFamilyProfileValue(profileId,"preferences",row.logicalId,plain,created.key)}};
+              } else if((dataset==="outbox"||dataset==="inbox")&&value?.packet) {
+                const plain=await decryptFamilyProfileValue(profileId,"outbox",row.logicalId,value.packet,oldKey);
+                value={...value,packet:await encryptFamilyProfileValue(profileId,"outbox",row.logicalId,plain,created.key)};
+              }
+              assertSessionCurrent();
+              const envelope=await encryptFamilySharedProfileValue(ownerUid,profileId,dataset,row.logicalId,value,created.key);
+              assertSessionCurrent();
+              ownerScopedPuts.push({dataset,row:{...row,envelope}});
+            }
+          }
+          ownerScopedRotation={ownerUid,expectedMarker:ownerMarker,expectedDatasets:ownerSnapshot.datasets,puts:ownerScopedPuts};
+        }
+      }
       const counts=await this.repository.rotateAll({
         newKey:this.familyVaultKey,descriptor:familyDescriptor,replacements,
         profileId,inboxPuts:staged.inbox,inboxExpected,
-        causalExpected:{clocks,cursors}
+        causalExpected:{clocks,cursors},ownerScopedRotation
       });
       assertSessionCurrent();
       oldKeyring.dispose();
@@ -1322,7 +1430,7 @@ export class FamilyVaultRuntime {
     // lock is reserved for in-flight PIN-authenticated transitions.
     this.keyring?.dispose(); this.repository?.dispose();
     this.authenticatedInboxOps.clear();
-    this.repository=null; this.base=null; this.keyring=null; this.storage=null;
+    this.repository=null; this.base=null; this.keyring=null; this.storage=null; this.ownerScopedStorage=null;
     this.familyVaultKey=null; this.activeProfileId=null; this.profiles=[]; this.state="locked";
   }
   listProfiles() {
@@ -1497,7 +1605,7 @@ export class FamilyVaultRuntime {
    * Authenticates a complete staged dataset while profile keys are temporarily
    * unlocked. Plaintext never leaves this method; callers receive only a count.
    */
-  async verifyOwnerScopedMigrationRows({authenticatedUid,masterPin,assertAuthenticatedContext,dataset,rows}={}) {
+  async verifyOwnerScopedMigrationRows({authenticatedUid,masterPin,assertAuthenticatedContext,dataset,rows,resolveProfileKey}={}) {
     const allowed=new Set(["records","preferences","outbox","inbox","clocks","cursors","tombstones"]);
     if(!allowed.has(dataset)||!Array.isArray(rows)) throw new Error("Conjunto de readback owner-scoped inválido.");
     if(this.state!=="ready"||this.activeProfileId!=="owner"||!this.keyring) throw new Error("La verificación requiere la sesión propietaria desbloqueada.");
@@ -1526,7 +1634,7 @@ export class FamilyVaultRuntime {
            row.encrypted!==true||row.familyEncrypted!==true||!row.envelope) throw new Error("Fila staging inválida o de otro propietario.");
         seen.add(row.id);
         const keyProfile=dataset==="tombstones"?"owner":row.profileId;
-        const key=this.keyring.getKey(keyProfile);
+        const key=resolveProfileKey?resolveProfileKey(keyProfile):this.keyring.getKey(keyProfile);
         if(!key) throw new Error("No se pudo desbloquear la clave del perfil para verificar staging.");
         const value=await decryptFamilySharedProfileValue(authenticatedUid,keyProfile,dataset,logicalId,row.envelope,key);
         assertCurrent();
@@ -1682,6 +1790,414 @@ export class FamilyVaultRuntime {
     if(this.state!=="ready"||this.activeProfileId!==profileId) throw new Error("El perfil activo cambió durante la reserva del reloj.");
     return clock;
   }
+
+  /**
+   * Creates the restartable seven-dataset migration coordinator. Running the
+   * returned coordinator stages and cryptographically verifies data only;
+   * it does not activate the owner namespace or change app routing.
+   */
+  async createOwnerScopedMigrationCoordinator({authenticatedUid,masterPin,assertAuthenticatedContext,batchSize=50}={}) {
+    if(this.state!=="ready"||this.activeProfileId!=="owner")throw new Error("La migración requiere el perfil propietario desbloqueado.");
+    const generation=this.sessionGeneration;
+    const assertCurrent=()=>{
+      if(this.state!=="ready"||this.activeProfileId!=="owner"||this.sessionGeneration!==generation)throw new Error("La sesión cambió durante la preparación de migración.");
+      if(typeof assertAuthenticatedContext==="function")assertAuthenticatedContext();
+    };
+    assertCurrent();await this.assertOwnerIdentity(authenticatedUid);assertCurrent();
+    return createFamilyVaultOwnerScopedMigration({db:this.db,runtime:this,authenticatedUid,masterPin,assertAuthenticatedContext,batchSize});
+  }
+  /** Builds an in-memory authenticated cutover plan without writing destination stores. */
+  async prepareOwnerScopedCutover({authenticatedUid,masterPin,assertAuthenticatedContext}={}) {
+    if(this.state!=="ready"||this.activeProfileId!=="owner")throw new Error("La preparación del cutover requiere el perfil propietario desbloqueado.");
+    const generation=this.sessionGeneration;
+    const assertCurrent=()=>{
+      if(this.state!=="ready"||this.activeProfileId!=="owner"||this.sessionGeneration!==generation)throw new Error("La sesión cambió durante la preparación del cutover.");
+      if(typeof assertAuthenticatedContext==="function")assertAuthenticatedContext();
+    };
+    assertCurrent();await this.assertOwnerIdentity(authenticatedUid);assertCurrent();
+    const plan=await prepareFamilyOwnerScopedCutover({db:this.db,ownerUid:authenticatedUid,
+      verifyRows:(dataset,rows,ownerUid)=>this.verifyOwnerScopedMigrationRows({
+        authenticatedUid:ownerUid,masterPin,assertAuthenticatedContext,dataset,rows
+      })});
+    assertCurrent();return plan;
+  }
+  /**
+   * Re-encrypts a portable seven-dataset owner snapshot with destination profile
+   * keys and durably stages it. The source fingerprint is computed before
+   * randomized encryption, so a fresh process can regenerate the plan and
+   * resume from IndexedDB cursors without rewriting committed prefixes.
+   * This method never activates or changes routing.
+   */
+  async prepareOwnerScopedRestore({authenticatedUid,masterPin,assertAuthenticatedContext,
+    profileIds,datasets,batchSize=100,resolveProfileKey}={}) {
+    if(this.state!=="ready"||this.activeProfileId!=="owner"||!this.keyring||!this.base) {
+      throw new Error("La restauración owner-scoped requiere el perfil propietario desbloqueado.");
+    }
+    const generation=this.sessionGeneration;
+    const assertCurrent=()=>{
+      if(this.state!=="ready"||this.activeProfileId!=="owner"||this.sessionGeneration!==generation) {
+        throw new Error("La sesión cambió durante la restauración owner-scoped.");
+      }
+      if(typeof assertAuthenticatedContext==="function")assertAuthenticatedContext();
+    };
+    assertCurrent();await this.assertOwnerIdentity(authenticatedUid);assertCurrent();
+    const state=await this.base.getPreference("_familyAccessState");assertCurrent();
+    const authorization=await authenticateFamilyAdmin(state,masterPin);assertCurrent();
+    await this.base.setPreference("_familyAccessState",authorization.state);assertCurrent();
+    if(!authorization.authenticated)throw new Error("PIN maestro incorrecto; restauración rechazada.");
+    await this.keyring.unlockAllForAdministrator();assertCurrent();
+    try {
+      const plan=await prepareFamilyOwnerScopedRestore({
+        ownerUid:authenticatedUid,profileIds,datasets,
+        resolveProfileKey:resolveProfileKey||((id)=>this.keyring.getKey(id))
+      });
+      assertCurrent();
+      const adapter=createIndexedDbFamilyOwnerRestoreStagingAdapter(this.db,{ownerUid:authenticatedUid});
+      const previousManifest=await adapter.readManifest();assertCurrent();
+      const result=await stageFamilyOwnerScopedRestore({
+        adapter,plan,batchSize,
+        verifyRows:(dataset,rows,ownerUid)=>this.verifyOwnerScopedMigrationRows({
+          authenticatedUid:ownerUid,masterPin,assertAuthenticatedContext,dataset,rows,resolveProfileKey
+        })
+      });
+      assertCurrent();
+      return Object.freeze({status:result.status,sourceFingerprint:result.sourceFingerprint,
+        profileIds:result.profileIds,counts:result.counts,cursors:result.cursors,
+        resumed:Boolean(previousManifest&&previousManifest.sourceFingerprint===plan.sourceFingerprint),
+        activatesNothing:true});
+    } finally {
+      if(this.state==="ready"&&this.activeProfileId==="owner"&&this.sessionGeneration===generation) {
+        await this.keyring.unlockProfile("owner");
+      }
+    }
+  }
+  /** Rebuilds the randomized encrypted plan and resumes the durable staging cursor. */
+  async resumeOwnerScopedRestore(options={}) {
+    return this.prepareOwnerScopedRestore(options);
+  }
+
+  /** Authenticates and atomically promotes a cryptographically re-verified staged restore. */
+  async activateOwnerScopedRestore({authenticatedUid,masterPin,assertAuthenticatedContext}={}) {
+    if(this.state!=="ready"||this.activeProfileId!=="owner"||!this.keyring)throw new Error("La activación de restauración requiere el perfil propietario desbloqueado.");
+    const generation=this.sessionGeneration;
+    const assertCurrent=()=>{if(this.state!=="ready"||this.activeProfileId!=="owner"||this.sessionGeneration!==generation)throw new Error("La sesión cambió durante la activación de restauración.");if(typeof assertAuthenticatedContext==="function")assertAuthenticatedContext();};
+    assertCurrent();await this.assertOwnerIdentity(authenticatedUid);assertCurrent();
+    const adapter=createIndexedDbFamilyOwnerRestoreStagingAdapter(this.db,{ownerUid:authenticatedUid});
+    const manifest=await adapter.readManifest();assertCurrent();
+    if(manifest?.status!=="verified-not-activated")throw new Error("La restauración debe estar verificada y pendiente de activación.");
+    for(const dataset of ["records","preferences","outbox","inbox","clocks","cursors","tombstones"]){
+      const rows=await adapter.readDataset(dataset);assertCurrent();
+      const verified=await this.verifyOwnerScopedMigrationRows({authenticatedUid,masterPin,assertAuthenticatedContext,dataset,rows});
+      assertCurrent();if(verified!==manifest.counts[dataset])throw new Error("Readback criptográfico incompleto antes de promover "+dataset+".");
+    }
+    assertCurrent();
+    return activateFamilyOwnerRestore({db:this.db,ownerUid:authenticatedUid,expectedFingerprint:manifest.sourceFingerprint,assertCurrent});
+  }
+  /** Restores the previous seven-dataset namespace and its marker atomically. */
+  async rollbackOwnerScopedRestore({authenticatedUid,masterPin,assertAuthenticatedContext,expectedFingerprint}={}) {
+    if(this.state!=="ready"||this.activeProfileId!=="owner"||!this.keyring)throw new Error("El rollback requiere el perfil propietario desbloqueado.");
+    const generation=this.sessionGeneration;
+    const assertCurrent=()=>{if(this.state!=="ready"||this.activeProfileId!=="owner"||this.sessionGeneration!==generation)throw new Error("La sesión cambió durante el rollback de restauración.");if(typeof assertAuthenticatedContext==="function")assertAuthenticatedContext();};
+    assertCurrent();await this.assertOwnerIdentity(authenticatedUid);assertCurrent();
+    const state=await this.base.getPreference("_familyAccessState");assertCurrent();
+    const authorization=await authenticateFamilyAdmin(state,masterPin);assertCurrent();
+    await this.base.setPreference("_familyAccessState",authorization.state);assertCurrent();
+    if(!authorization.authenticated)throw new Error("PIN maestro incorrecto; rollback rechazado.");
+    return rollbackFamilyOwnerRestore({db:this.db,ownerUid:authenticatedUid,expectedFingerprint,assertCurrent});
+  }
+
+  /**
+   * Converts an already authenticated portable family backup into owner-scoped
+   * encrypted staging. No active namespace or routing is changed here.
+   */
+  async prepareOwnerScopedRestoreFromBackupPlan({authenticatedUid,masterPin,backupMasterPin=masterPin,assertAuthenticatedContext,
+    familyPlan,batchSize=100}={}) {
+    if(!familyPlan||familyPlan.format!=="NIUMI-FAMILY-RESTORE-PLAN-V2"||
+       familyPlan.writesNothing!==true||familyPlan.activatesNothing!==true) {
+      throw new Error("Primero valida un respaldo familiar compatible.");
+    }
+    if(this.state!=="ready"||this.activeProfileId!=="owner"||!this.keyring) {
+      throw new Error("La restauración owner-scoped requiere el perfil propietario desbloqueado.");
+    }
+    const generation=this.sessionGeneration;
+    const assertCurrent=()=>{
+      if(this.state!=="ready"||this.activeProfileId!=="owner"||this.sessionGeneration!==generation) {
+        throw new Error("La sesión cambió durante la conversión del respaldo owner-scoped.");
+      }
+      if(typeof assertAuthenticatedContext==="function")assertAuthenticatedContext();
+    };
+    assertCurrent();await this.assertOwnerIdentity(authenticatedUid);assertCurrent();
+    if(!familyPlan.familyAccessState?.ownerIdentity)throw new Error("El respaldo no contiene una identidad propietaria verificable; restauración owner-scoped rechazada.");
+    assertFamilyVaultOwnerBinding(familyPlan.familyAccessState.ownerIdentity,authenticatedUid);
+    assertCurrent();
+    const state=await this.base.getPreference("_familyAccessState");assertCurrent();
+    const authorization=await authenticateFamilyAdmin(state,masterPin);assertCurrent();
+    if(!authorization.authenticated)throw new Error("PIN maestro incorrecto; restauración owner-scoped rechazada.");
+    await this.base.setPreference("_familyAccessState",authorization.state);assertCurrent();
+    const restoreKeyring=new FamilyProfileKeyring({
+      familyVaultKey:this.familyVaultKey,
+      descriptors:familyProfileDescriptorsFromState(familyPlan.familyAccessState)
+    });
+    try {
+      const restoreAdmin=await authenticateFamilyAdmin(familyPlan.familyAccessState,backupMasterPin);
+      assertCurrent();
+      if(!restoreAdmin.authenticated)throw new Error("PIN maestro del respaldo incorrecto; restauración owner-scoped rechazada.");
+      await restoreKeyring.unlockAllForAdministrator();assertCurrent();
+      // Both keyrings are required: the backup key authenticates source rows,
+      // while the live destination keyring re-wraps ProfileEncryptedStorage's
+      // inner record/preference/outbox envelopes before owner-scoped encryption.
+      await this.keyring.unlockAllForAdministrator();assertCurrent();
+      const datasets=await familyVaultRestorePlanToOwnerScopedDatasets(familyPlan,{
+        resolveProfileKey:id=>restoreKeyring.getKey(id),
+        resolveDestinationProfileKey:id=>this.keyring.getKey(id)
+      });
+      assertCurrent();
+      // Authenticate the inner per-profile envelopes with the live destination
+      // keys before durable staging; outer owner encryption alone is insufficient.
+      for(const item of datasets.records) {
+        const stored=item.value;
+        if(stored?.kind!=="family-encrypted-v1"||stored.profileId!==item.profileId||
+           !stored.data?.__niumiFamilyEncryptedV1) throw new Error("Envoltura interna de registro restaurado inválida.");
+        const record=await decryptFamilyProfileValue(item.profileId,"records",stored.logicalId,
+          stored.data.__niumiFamilyEncryptedV1,this.keyring.getKey(item.profileId));
+        assertCurrent();
+        if(record?.id!==stored.logicalId||record?.profileId!==item.profileId) {
+          throw new Error("El registro restaurado no autentica con la clave de destino del perfil.");
+        }
+      }
+      for(const item of datasets.preferences) {
+        const packet=item.value?.value?.packet;
+        if(!packet) throw new Error("Envoltura interna de preferencia restaurada inválida.");
+        await decryptFamilyProfileValue(item.profileId,"preferences",item.id,packet,this.keyring.getKey(item.profileId));
+        assertCurrent();
+      }
+      for(const item of datasets.outbox) {
+        const operation=await decryptFamilyProfileValue(item.profileId,"outbox",item.id,item.value.packet,
+          this.keyring.getKey(item.profileId));
+        assertCurrent();
+        if(operation?.profileId!==item.profileId) throw new Error("El outbox restaurado no autentica con la clave de destino del perfil.");
+      }
+      for(const item of datasets.inbox) {
+        const operation=await decryptFamilyProfileValue(item.profileId,"outbox",item.id,item.value.packet,
+          this.keyring.getKey(item.profileId));
+        assertCurrent();
+        if(stable(operation)!==stable(item.value.operation)) throw new Error("El inbox restaurado no coincide con su paquete cifrado de destino.");
+      }
+      // The backup keyring is source-only: it authenticates and decrypts the
+      // portable backup above. Staging must be re-encrypted with the currently
+      // unlocked destination keyring, otherwise destroying restoreKeyring below
+      // would make the staged rows unreadable after activation.
+      const destinationProfileIds=this.profiles.map(profile=>profile.id).sort();
+      const sourceProfileIds=[...familyPlan.profileIds].sort();
+      if(stable(destinationProfileIds)!==stable(sourceProfileIds)) {
+        throw new Error("Los perfiles del respaldo no coinciden con los perfiles actuales. La reconciliación de altas, bajas y perfiles con identidad distinta debe completarse antes de re-cifrar.");
+      }
+      const result=await this.prepareOwnerScopedRestore({
+        authenticatedUid,masterPin,assertAuthenticatedContext,
+        profileIds:destinationProfileIds,datasets,batchSize
+      });
+      assertCurrent();
+      return Object.freeze({...result,sourceFormat:familyPlan.format,
+        sourceCounts:familyPlan.counts,ownerScopedRestore:true});
+    } finally {
+      restoreKeyring.dispose();
+      if(this.state==="ready"&&this.activeProfileId==="owner"&&this.sessionGeneration===generation) {
+        await this.keyring.unlockProfile("owner");
+      }
+    }
+  }
+
+  /** Explicit owner-scoped activation; never called by startup or normal routing. */
+  async activateOwnerScopedCutover({authenticatedUid,masterPin,assertAuthenticatedContext}={}) {
+    if(this.state!=="ready"||this.activeProfileId!=="owner")throw new Error("La activación requiere el perfil propietario desbloqueado.");
+    const generation=this.sessionGeneration;
+    const assertCurrent=()=>{
+      if(this.state!=="ready"||this.activeProfileId!=="owner"||this.sessionGeneration!==generation)throw new Error("La sesión cambió durante la activación owner-scoped.");
+      if(typeof assertAuthenticatedContext==="function")assertAuthenticatedContext();
+    };
+    assertCurrent();await this.assertOwnerIdentity(authenticatedUid);assertCurrent();
+    const plan=await this.prepareOwnerScopedCutover({authenticatedUid,masterPin,assertAuthenticatedContext});
+    assertCurrent();
+    const marker=await activateFamilyOwnerScopedCutover({db:this.db,plan,assertCurrent});
+    assertCurrent();return marker;
+  }
+  /** Marker-only rollback; encrypted owner-scoped rows are retained. */
+  async rollbackOwnerScopedCutover({authenticatedUid,expectedFingerprint,assertAuthenticatedContext}={}) {
+    if(this.state!=="ready"||this.activeProfileId!=="owner")throw new Error("El rollback requiere el perfil propietario desbloqueado.");
+    const generation=this.sessionGeneration;
+    if(typeof assertAuthenticatedContext==="function")assertAuthenticatedContext();
+    await this.assertOwnerIdentity(authenticatedUid);
+    if(this.state!=="ready"||this.activeProfileId!=="owner"||this.sessionGeneration!==generation)throw new Error("La sesión cambió antes del rollback owner-scoped.");
+    const result=await rollbackFamilyOwnerScopedCutover({db:this.db,ownerUid:authenticatedUid,expectedFingerprint,assertCurrent:()=>{
+      if(this.state!=="ready"||this.activeProfileId!=="owner"||this.sessionGeneration!==generation)throw new Error("La sesión cambió durante el rollback owner-scoped.");
+      if(typeof assertAuthenticatedContext==="function")assertAuthenticatedContext();
+    }});
+    if(this.state!=="ready"||this.activeProfileId!=="owner"||this.sessionGeneration!==generation)throw new Error("La sesión cambió durante el rollback owner-scoped.");
+    if(typeof assertAuthenticatedContext==="function")assertAuthenticatedContext();
+    return result;
+  }
+
+  /**
+   * Creates the owner-scoped encrypted adapter only after the authenticated
+   * owner binding and active namespace marker have both been verified.
+   * This is an explicit integration seam; it does not switch live app routing.
+   */
+  async createOwnerScopedEncryptedAdapter({authenticatedUid,assertAuthenticatedContext}={}) {
+    if(this.state!=="ready"||!this.activeProfileId||!this.keyring) {
+      throw new Error("Desbloquea primero Family Vault.");
+    }
+    const generation=this.sessionGeneration,profileId=this.activeProfileId;
+    const assertCurrent=()=>{
+      if(this.state!=="ready"||this.sessionGeneration!==generation||this.activeProfileId!==profileId) {
+        throw new Error("La sesión cambió al preparar el adaptador owner-scoped.");
+      }
+      if(typeof assertAuthenticatedContext==="function") assertAuthenticatedContext();
+    };
+    assertCurrent();
+    // Owner binding is family-global. Validate it without requiring the owner
+    // profile to be the currently selected profile; child sessions must be
+    // able to use their own owner-scoped rows without switching profiles.
+    const ownerState=await this.base.getPreference("_familyAccessState");
+    assertCurrent();
+    if(!ownerState?.ownerIdentity)throw new Error("La bóveda aún no tiene una identidad propietaria vinculada.");
+    assertFamilyVaultOwnerBinding(ownerState.ownerIdentity,authenticatedUid);
+    assertCurrent();
+    const repository=createIndexedDbFamilyOwnerVaultRepository(this.db,{ownerUid:authenticatedUid});
+    const adapter=createFamilyOwnerScopedEncryptedAdapter({
+      repository,ownerUid:authenticatedUid,
+      resolveProfileKey:id=>this.keyring.getKey(id),
+      activeProfileId:()=>this.activeProfileId
+    });
+    assertCurrent();
+    return adapter;
+  }
+  /**
+   * Builds the complete ProfileEncryptedStorage facade over the owner-scoped
+   * namespace. This remains opt-in: callers must explicitly request it after
+   * the owner namespace has been activated and verified.
+   */
+  async createOwnerScopedEncryptedStorage({authenticatedUid,assertAuthenticatedContext}={}) {
+    const generation=this.sessionGeneration,profileId=this.activeProfileId;
+    if(this.state!=="ready"||!profileId||!this.keyring)throw new Error("Desbloquea primero el perfil para crear el almacenamiento owner-scoped.");
+    if(!this.keyring.getKey(profileId))throw new Error("La clave del perfil activo no está desbloqueada para el almacenamiento owner-scoped.");
+    const adapter=await this.createOwnerScopedEncryptedAdapter({authenticatedUid,assertAuthenticatedContext});
+    const assertCurrent=()=>{
+      if(this.state!=="ready"||this.sessionGeneration!==generation||this.activeProfileId!==profileId) {
+        throw new Error("La sesión cambió al construir el almacenamiento owner-scoped.");
+      }
+      if(typeof assertAuthenticatedContext==="function") assertAuthenticatedContext();
+    };
+    assertCurrent();
+    const base=createOwnerScopedProfileStorageBase(adapter,{activeProfileId:()=>this.activeProfileId,internalPreferenceBase:this.base});
+    const storage=new ProfileEncryptedStorage({
+      base,activeProfileId:()=>this.activeProfileId,
+      keyResolver:id=>this.keyring.getKey(id),
+      canReadInternalPreference:()=>this.activeProfileId==="owner",
+      deviceId:this.deviceId,
+      clockResolver:async(_requestedProfileId,entityId,deviceId,observedClock)=>{
+        assertCurrent();
+        const clock=await adapter.reserveMutationClock(entityId,deviceId,observedClock);
+        assertCurrent();
+        return clock;
+      }
+    });
+    assertCurrent();
+    return storage;
+  }
+  /**
+   * Opt-in inbox adapter backed entirely by the authenticated owner namespace.
+   * It mirrors the legacy inbox contract while keeping page acceptance,
+   * cursor advancement, domain mutation and terminal acknowledgement in the
+   * owner-scoped encrypted repository.
+   */
+  async getOwnerScopedInboxAdapter({authenticatedUid,assertAuthenticatedContext}={}) {
+    const generation=this.sessionGeneration,profileId=this.activeProfileId;
+    const adapter=await this.createOwnerScopedEncryptedAdapter({authenticatedUid,assertAuthenticatedContext});
+    const assertActive=()=>{
+      if(this.state!=="ready"||this.sessionGeneration!==generation||this.activeProfileId!==profileId) {
+        throw new Error("La sesión cambió; vuelve a obtener el inbox owner-scoped.");
+      }
+      if(typeof assertAuthenticatedContext==="function")assertAuthenticatedContext();
+    };
+    const cursorKey="familyVaultInboxCursor:"+profileId;
+    const readCursor=async()=>{assertActive();const value=await adapter.get("cursors",cursorKey);assertActive();return value?.value??null;};
+    return Object.freeze({
+      getInboxCursor:async requestedProfileId=>{
+        assertActive();if(requestedProfileId!==profileId)throw new Error("Acceso al inbox de otro perfil bloqueado.");
+        return readCursor();
+      },
+      acceptInboxAndCursor:async(requestedProfileId,rows,cursor,expectedCursor)=>{
+        assertActive();if(requestedProfileId!==profileId)throw new Error("Acceso al inbox de otro perfil bloqueado.");
+        const result=await adapter.acceptInboxPage(rows,cursor,expectedCursor);assertActive();return result;
+      },
+      listInbox:async(requestedProfileId,limit=50)=>{
+        assertActive();if(requestedProfileId!==profileId)throw new Error("Acceso al inbox de otro perfil bloqueado.");
+        if(!Number.isInteger(limit)||limit<1||limit>100)throw new RangeError("El límite del inbox debe estar entre 1 y 100.");
+        return (await adapter.list("inbox")).sort((a,b)=>a.opId.localeCompare(b.opId)).slice(0,limit);
+      },
+      listPendingInbox:async(requestedProfileId,limit=50)=>{
+        assertActive();if(requestedProfileId!==profileId)throw new Error("Acceso al inbox de otro perfil bloqueado.");
+        if(!Number.isInteger(limit)||limit<1||limit>100)throw new RangeError("El límite del inbox debe estar entre 1 y 100.");
+        return (await adapter.list("inbox")).filter(row=>!row.status||row.status==="pending")
+          .sort((a,b)=>a.opId.localeCompare(b.opId)).slice(0,limit);
+      },
+      authenticateInboxRows:async(requestedProfileId,rows)=>{
+        assertActive();if(requestedProfileId!==profileId)throw new Error("Acceso al inbox de otro perfil bloqueado.");
+        const result=await this.authenticateInboxRows(rows);assertActive();return result;
+      },
+      commitInboxMutation:async(requestedProfileId,{puts=[],deletes=[],opId,status}={})=>{
+        assertActive();if(requestedProfileId!==profileId)throw new Error("Acceso al inbox de otro perfil bloqueado.");
+        const capability=this.authenticatedInboxOps.get(profileId+"::"+opId);
+        if(typeof opId!=="string"||!["applied","ignored","conflict"].includes(status)||
+           !capability||capability.sessionGeneration!==generation)throw new Error("La operación no fue autenticada por esta sesión de perfil.");
+        if(!Array.isArray(puts)||!Array.isArray(deletes))throw new TypeError("Mutación de inbox inválida.");
+        const operation=capability.operation,expectedKind=operation.entity==="record"?"records":"preferences";
+        const expectedId=operation.entity==="record"?profileId+"::"+encodeURIComponent(operation.id):operation.id;
+        if(status!=="applied"&&(puts.length||deletes.length))throw new Error("Una operación ignorada o en conflicto no puede modificar datos de perfil.");
+        if(status==="applied"){
+          if(operation.action==="upsert"){
+            if(puts.length!==1||deletes.length||puts[0]?.kind!==expectedKind||stable(puts[0]?.item)!==stable(operation.payload))throw new Error("La escritura no coincide exactamente con la operación autenticada.");
+            if(operation.entity==="record"&&operation.payload.id!==expectedId)throw new Error("El registro autenticado tiene un ID físico inválido.");
+          }else if(puts.length||deletes.length!==1||deletes[0]?.kind!==expectedKind||deletes[0]?.id!==expectedId){
+            throw new Error("La eliminación no coincide exactamente con la operación autenticada.");
+          }
+        }
+        const normalizedPuts=puts.map(entry=>({dataset:expectedKind,logicalId:operation.id,value:entry.item,profileId}));
+        const normalizedDeletes=deletes.map(()=>({dataset:expectedKind,logicalId:operation.id}));
+        const result=await adapter.applyAuthenticatedInboxOperation({
+          opId,packetFingerprint:capability.fingerprint,operation,
+          puts:normalizedPuts,deletes:normalizedDeletes,causalId:operation.entity+":"+operation.id
+        });
+        assertActive();return result;
+      }
+    });
+  }
+  /**
+   * Explicitly opts the current unlocked profile into the verified owner
+   * namespace. Startup and ordinary unlock never call this automatically.
+   */
+  async enableOwnerScopedRouting({authenticatedUid,assertAuthenticatedContext}={}) {
+    if(this.state!=="ready"||!this.activeProfileId)throw new Error("Desbloquea primero Family Vault.");
+    const generation=this.sessionGeneration,profileId=this.activeProfileId;
+    const storage=await this.createOwnerScopedEncryptedStorage({authenticatedUid,assertAuthenticatedContext});
+    if(this.state!=="ready"||this.sessionGeneration!==generation||this.activeProfileId!==profileId) {
+      throw new Error("La sesión cambió antes de activar el enrutamiento owner-scoped.");
+    }
+    // Read all three domain datasets to force marker/count validation and
+    // authenticated profile-envelope verification before routing any writes.
+    await storage.allRecords();await storage.allPreferences();await storage.allOutbox();
+    if(this.state!=="ready"||this.sessionGeneration!==generation||this.activeProfileId!==profileId) {
+      throw new Error("La sesión cambió durante la validación del enrutamiento owner-scoped.");
+    }
+    if(typeof assertAuthenticatedContext==="function")assertAuthenticatedContext();
+    this.ownerScopedStorage=storage;
+    return Object.freeze({enabled:true,profileId,namespace:"familyOwnerVault"});
+  }
+  disableOwnerScopedRouting() {
+    this.ownerScopedStorage=null;
+    return Object.freeze({enabled:false,profileId:this.activeProfileId});
+  }
+
   /**
    * Authenticates opaque inbox rows with the active profile's independent key.
    * Returns plaintext only in memory; it does not apply or acknowledge rows.
@@ -1703,6 +2219,6 @@ export class FamilyVaultRuntime {
   }
   getStorage() {
     if(this.state!=="ready"||!this.storage) throw new Error("La bóveda familiar está bloqueada.");
-    return this.storage;
+    return this.ownerScopedStorage||this.storage;
   }
 }

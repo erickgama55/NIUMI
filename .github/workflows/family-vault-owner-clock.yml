@@ -1,0 +1,199 @@
+name: Family Vault owner-scoped clock validation
+
+on:
+  push:
+    branches:
+      - fix/family-vault-owner-clock-reservation-2026-12-26
+    paths:
+      - ".github/workflows/family-vault-owner-clock.yml"
+      - "family-vault-runtime.mjs"
+      - "app.js"
+      - "firebase-runtime-config.mjs"
+      - "tests/firebase-runtime-config.mjs"
+      - "tests/project-integrity.mjs"
+      - "sw.js"
+      - "indexeddb-family-owner-restore-staging.mjs"
+      - "indexeddb-family-owner-restore-cutover.mjs"
+      - "tests/indexeddb-family-owner-restore-cutover.mjs"
+      - "family-vault-owner-profile-storage-base.mjs"
+      - "tests/family-vault-owner-profile-storage-base.mjs"
+      - "tests/family-vault-owner-inbox-runtime.mjs"
+      - "tests/family-vault-owner-routing.mjs"
+      - "family-vault-owner-scoped-encrypted-adapter.mjs"
+      - "indexeddb-family-owner-vault-repository.mjs"
+      - "tests/family-vault-runtime.mjs"
+      - "tests/family-vault-backup.mjs"
+      - "family-vault-recipient-onboarding.mjs"
+      - "family-vault-owner-grant-issuer.mjs"
+      - "tests/family-vault-owner-grant-issuer.mjs"
+      - "firestore-family-vault-recipient-adapter.mjs"
+      - "firestore-family-vault-remote-adapter.mjs"
+      - "family-profile-key-envelope.mjs"
+      - "family-profile-crypto.mjs"
+      - "firebase/firestore.rules"
+      - "tests/family-vault-recipient-onboarding.mjs"
+      - "tests/firestore-family-vault-recipient-adapter.mjs"
+      - "tests/firebase-emulator-family-vault-transport.mjs"
+      - "tests/family-vault-two-device-firestore-emulator.mjs"
+      - "family-vault-recipient-device-context.mjs"
+      - "family-vault-recipient-device-onboarding.mjs"
+      - "tests/family-vault-recipient-device-onboarding.mjs"
+      - "family-vault-recipient-device-onboarding.mjs"
+      - "tests/family-vault-recipient-device-onboarding.mjs"
+      - "tests/family-vault-recipient-device-context.mjs"
+      - "family-vault-shared-profile-grant-store.mjs"
+      - "tests/family-vault-shared-profile-grant-store.mjs"
+      - "family-vault-recipient-shared-profile-storage.mjs"
+      - "family-vault-active-storage-context.mjs"
+      - "tests/family-vault-active-storage-context.mjs"
+      - "tests/family-vault-recipient-shared-profile-storage.mjs"
+  pull_request:
+    branches:
+      - feat/family-vault-owner-runtime-restore-2026-12-26
+      - fix/family-vault-owner-key-collision-guards-2026-12-26
+    paths:
+      - ".github/workflows/family-vault-owner-clock.yml"
+      - "app.js"
+      - "firebase-runtime-config.mjs"
+      - "tests/firebase-runtime-config.mjs"
+      - "tests/project-integrity.mjs"
+      - "sw.js"
+      - "family-vault-owner-scoped-encrypted-adapter.mjs"
+      - "family-vault-owner-scoped-causal-staging.mjs"
+      - "family-vault-owner-scoped-runtime-source.mjs"
+      - "family-vault-owner-scoped-staging.mjs"
+      - "family-vault-owner-scoped-migration-coordinator.mjs"
+      - "family-vault-owner-scoped-migration.mjs"
+      - "family-vault-owner-scoped-cutover.mjs"
+      - "indexeddb-family-owner-vault-repository.mjs"
+      - "indexeddb-family-owner-migration-staging.mjs"
+      - "family-vault-runtime.mjs"
+      - "indexeddb-family-owner-restore-staging.mjs"
+      - "indexeddb-family-owner-restore-cutover.mjs"
+      - "tests/indexeddb-family-owner-restore-cutover.mjs"
+      - "family-vault-owner-profile-storage-base.mjs"
+      - "tests/family-vault-owner-profile-storage-base.mjs"
+      - "tests/family-vault-owner-inbox-runtime.mjs"
+      - "family-vault-shared-profile-namespace.mjs"
+      - "family-vault-shared-profile-physical-keys.mjs"
+      - "vault-crypto.mjs"
+      - "family-profile-crypto.mjs"
+      - "tests/family-vault-owner-scoped-encrypted-adapter.mjs"
+      - "tests/family-vault-owner-scoped-causal-staging.mjs"
+      - "tests/family-vault-owner-scoped-staging.mjs"
+      - "tests/family-vault-owner-scoped-migration-coordinator.mjs"
+      - "tests/family-vault-owner-scoped-cutover.mjs"
+      - "tests/indexeddb-family-owner-vault-repository.mjs"
+      - "tests/family-vault-runtime.mjs"
+      - "family-vault-recipient-onboarding.mjs"
+      - "family-vault-owner-grant-issuer.mjs"
+      - "tests/family-vault-owner-grant-issuer.mjs"
+      - "firestore-family-vault-recipient-adapter.mjs"
+      - "firestore-family-vault-remote-adapter.mjs"
+      - "family-profile-key-envelope.mjs"
+      - "family-profile-crypto.mjs"
+      - "firebase/firestore.rules"
+      - "tests/family-vault-recipient-onboarding.mjs"
+      - "tests/firestore-family-vault-recipient-adapter.mjs"
+      - "tests/firebase-emulator-family-vault-transport.mjs"
+      - "tests/family-vault-two-device-firestore-emulator.mjs"
+      - "family-vault-recipient-device-context.mjs"
+      - "tests/family-vault-recipient-device-context.mjs"
+      - "family-vault-active-storage-context.mjs"
+      - "tests/family-vault-active-storage-context.mjs"
+      - "family-vault-shared-profile-grant-store.mjs"
+      - "tests/family-vault-shared-profile-grant-store.mjs"
+
+permissions:
+  contents: read
+
+jobs:
+  owner-scoped-clock:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check owner-scoped adapter and regression syntax
+        run: |
+          node --check family-vault-owner-scoped-encrypted-adapter.mjs
+          node --check family-vault-owner-scoped-causal-staging.mjs
+          node --check family-vault-owner-scoped-runtime-source.mjs
+          node --check family-vault-owner-scoped-staging.mjs
+          node --check family-vault-owner-scoped-migration-coordinator.mjs
+          node --check family-vault-owner-scoped-migration.mjs
+          node --check family-vault-owner-scoped-cutover.mjs
+          node --check indexeddb-family-owner-vault-repository.mjs
+          node --check family-vault-runtime.mjs
+          node --check app.js
+          node --check firebase-runtime-config.mjs
+          node --check tests/firebase-runtime-config.mjs
+          node --check indexeddb-family-owner-restore-staging.mjs
+          node --check indexeddb-family-owner-restore-cutover.mjs
+          node --check tests/indexeddb-family-owner-restore-cutover.mjs
+          node --check family-vault-owner-profile-storage-base.mjs
+          node --check tests/family-vault-owner-profile-storage-base.mjs
+          node --check tests/family-vault-owner-inbox-runtime.mjs
+          node --check tests/family-vault-owner-routing.mjs
+          node --check family-vault-recipient-device-context.mjs
+          node --check family-vault-owner-grant-issuer.mjs
+          node --check tests/family-vault-owner-grant-issuer.mjs
+          node --check family-vault-recipient-device-onboarding.mjs
+          node --check tests/family-vault-recipient-device-onboarding.mjs
+          node --check tests/family-vault-recipient-device-context.mjs
+          node --check family-vault-shared-profile-grant-store.mjs
+          node --check tests/family-vault-shared-profile-grant-store.mjs
+          node --check family-vault-recipient-shared-profile-storage.mjs
+          node --check family-vault-active-storage-context.mjs
+          node --check tests/family-vault-active-storage-context.mjs
+          node --check app.js
+          node --check tests/family-vault-recipient-shared-profile-storage.mjs
+          node tests/firebase-runtime-config.mjs
+          node tests/project-integrity.mjs
+      - name: Install browser test dependency
+        run: |
+          npm install --no-save --package-lock=false playwright@^1.58.0 firebase@^12 @firebase/rules-unit-testing@^5 firebase-tools@^14 ip-address@10.7.6 fake-indexeddb@^6
+          npx playwright install --with-deps chromium
+      - name: Run owner-scoped adapter and migration regressions
+        run: |
+          node tests/family-vault-owner-scoped-encrypted-adapter.mjs
+          node tests/family-vault-owner-scoped-causal-staging.mjs
+          node tests/family-vault-owner-scoped-staging.mjs
+          node tests/family-vault-owner-scoped-migration-coordinator.mjs
+          node tests/family-vault-owner-scoped-cutover.mjs
+          node tests/indexeddb-family-owner-vault-repository.mjs
+          node tests/family-vault-runtime.mjs
+          node tests/family-vault-backup.mjs
+          node tests/family-vault-owner-profile-storage-base.mjs
+          node tests/family-vault-owner-inbox-runtime.mjs
+          node tests/family-vault-owner-routing.mjs
+          node tests/indexeddb-family-owner-restore-staging.mjs
+          node tests/indexeddb-family-owner-restore-cutover.mjs
+          node tests/family-vault-recipient-onboarding.mjs
+          node tests/family-vault-recipient-device-context.mjs
+          node tests/family-vault-owner-grant-issuer.mjs
+          node tests/family-vault-recipient-device-onboarding.mjs
+          node tests/family-vault-shared-profile-grant-store.mjs
+          node tests/family-vault-recipient-shared-profile-storage.mjs
+          node tests/family-vault-active-storage-context.mjs
+          node tests/firestore-family-vault-recipient-adapter.mjs
+          npx firebase emulators:exec --only firestore --project demo-niumi-family-vault "node tests/firebase-emulator-family-vault-transport.mjs && node tests/family-vault-two-device-firestore-emulator.mjs"
+
+  recipient-storage-context:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Validate recipient routing without external dependencies
+        run: |
+          node --check app.js
+          node --check family-vault-active-storage-context.mjs
+          node --check tests/family-vault-active-storage-context.mjs
+          node tests/family-vault-active-storage-context.mjs

@@ -110,6 +110,29 @@ const data = {
 assert.deepEqual(await adapter.createIfAbsent(profileId, documentId, data), data);
 assert.deepEqual(await adapter.createIfAbsent(profileId, documentId, data), data,
   "same operation retry must be idempotent");
+
+// A recipient authenticates with their own UID but addresses the owner's
+// namespace. This is the bridge required by recipient grants; it must never
+// silently write under users/{recipientUid}.
+const recipientUid = "firebase-recipient-uid";
+const recipientAdapter = createFirestoreFamilyVaultRemoteAdapter({
+  db, uid: recipientUid, ownerUid: uid, sdk
+});
+assert.deepEqual(await recipientAdapter.readEpochAnchor(profileId), {
+  epoch: 3, status: "active", manifestHash: epoch3.manifestHash,
+  prevManifestHash: epoch3.prevManifestHash
+});
+const recipientDocumentId = "op_" + "e".repeat(64);
+const recipientOperationId = "outbox:" + "f".repeat(64);
+const recipientData = {
+  ...data, operationId: recipientOperationId,
+  packet: { ...data.packet, recordId: recipientOperationId }
+};
+assert.deepEqual(await recipientAdapter.createIfAbsent(profileId, recipientDocumentId, recipientData), recipientData);
+assert.equal(store.has(`users/${uid}/familyVaultProfiles/${profileId}/operations/${recipientDocumentId}`), true,
+  "recipient writes must target the owner's granted profile namespace");
+assert.equal(store.has(`users/${recipientUid}/familyVaultProfiles/${profileId}/operations/${recipientDocumentId}`), false,
+  "recipient writes must not create a shadow namespace under the recipient UID");
 store.set(`users/${uid}/familyVaultProfiles/${profileId}/operations/op_${"c".repeat(64)}`, {
   ...data, operationId: "outbox:" + "d".repeat(64), epoch: 2
 });
@@ -122,9 +145,10 @@ await assert.rejects(
   /protocolo E2EE/
 );
 const page = await adapter.listPage(profileId, null, 10, 3);
-assert.equal(page.documents.length, 1, "old-epoch operations must not block the active-epoch scan");
-assert.equal(page.documents[0].data.epoch, 3);
-assert.equal(page.documents[0].documentId, documentId);
+assert.equal(page.documents.length, 2, "old-epoch operations must not block the active-epoch scan");
+assert.ok(page.documents.every(item => item.data.epoch === 3), "Only active-epoch operations are returned");
+assert.deepEqual(new Set(page.documents.map(item => item.documentId)), new Set([documentId, recipientDocumentId]),
+  "Owner and recipient operations in the active epoch are both returned");
 assert.equal(typeof page.nextCursor, "string",
   "A short non-empty final page must advance the durable cursor.");
 const exhausted = await adapter.listPage(profileId, page.nextCursor, 10, 3);

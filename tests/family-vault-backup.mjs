@@ -11,7 +11,8 @@ import {
   authenticateAdminAndUnlockAll, authenticateAndUnlockFamilyProfile
 } from "../family-profile-keyring.mjs";
 import {
-  createFamilyVaultBackupEnvelope, prepareFamilyVaultBackupRestore
+  createFamilyVaultBackupEnvelope, prepareFamilyVaultBackupRestore,
+  familyVaultRestorePlanToOwnerScopedDatasets
 } from "../family-vault-backup.mjs";
 
 async function outboxRow(profileId, operation, key) {
@@ -139,6 +140,29 @@ const restoredAdmin = await authenticateAdminAndUnlockAll(plan.familyAccessState
 assert.equal(restoredAdmin.authenticated, true);
 const restoredOwnerKey = restoredKeyring.getKey("owner");
 const restoredPatyKey = restoredKeyring.getKey(patyId);
+const ownerScopedDatasets=await familyVaultRestorePlanToOwnerScopedDatasets(plan,{
+  resolveProfileKey:id=>restoredKeyring.getKey(id),
+  resolveDestinationProfileKey:id=>restoredKeyring.getKey(id)
+});
+assert.deepEqual(Object.fromEntries(Object.entries(ownerScopedDatasets).map(([name,rows])=>[name,rows.length])),{
+  records:2,preferences:2,outbox:3,inbox:1,clocks:1,cursors:1,tombstones:1
+});
+const convertedOwnerRecord=ownerScopedDatasets.records.find(row=>row.profileId==="owner").value;
+const convertedPatyRecord=ownerScopedDatasets.records.find(row=>row.profileId===patyId).value;
+assert.equal((await decryptFamilyProfileValue("owner","records","r1",
+  convertedOwnerRecord.data.__niumiFamilyEncryptedV1,restoredOwnerKey)).data.food,"private-owner-secret");
+assert.equal((await decryptFamilyProfileValue(patyId,"records","r1",
+  convertedPatyRecord.data.__niumiFamilyEncryptedV1,restoredPatyKey)).data.food,"private-paty-secret");
+assert.equal(ownerScopedDatasets.inbox[0].value.operation.id,"r3");
+assert.equal(ownerScopedDatasets.outbox[0].id,ownerScopedDatasets.outbox[0].value.opId,
+  "owner-scoped outbox identity must use the decrypted logical operation ID, not the legacy physical hash");
+assert.equal(ownerScopedDatasets.clocks[0].value.clock["device-peer-0001"],2);
+assert.equal(ownerScopedDatasets.cursors[0].value.profileId,"owner");
+assert.equal(ownerScopedDatasets.tombstones[0].profileId,"owner");
+assert.equal(ownerScopedDatasets.tombstones[0].value.profileId,"removed-profile");
+assert.equal(JSON.stringify(ownerScopedDatasets).includes("private-owner-secret"),false,
+  "converted owner-scoped datasets must not expose decrypted record payloads in plaintext");
+
 const ownerPacket = plan.records.find(row => row.profileId === "owner").data.__niumiFamilyEncryptedV1;
 const patyPacket = plan.records.find(row => row.profileId === patyId).data.__niumiFamilyEncryptedV1;
 import { decryptFamilyProfileValue } from "../family-profile-crypto.mjs";
