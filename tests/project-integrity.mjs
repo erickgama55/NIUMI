@@ -24,6 +24,10 @@ assert.ok(app.includes('activeRecipientStorageContext.resolve(grant.profileId).s
 assert.ok(app.includes('activeRecipientStorageContext.assertOwner("autorizar otro perfil")'), 'Owner grant issuance must be blocked while a recipient profile is open');
 assert.ok(app.includes('clearFamilyVaultRecipientContextAndRestoreLocalProfile({context:activeRecipientStorageContext'), 'Account changes and vault locks must clear the active recipient context');
 assert.ok(app.includes('const FAMILY_VAULT_SYNC_ENABLED=false'), 'Family Vault cloud synchronization must remain disabled in this staged rollout');
+assert.ok(app.includes('function encryptedStorage(){if(!vaultDescriptor)return null;if(!vaultRuntime)throw new Error') && app.includes('return vaultRuntime.getStorage();'), 'All normal encrypted app storage access must resolve through the runtime active-storage router');
+assert.ok(app.includes('runtime.enableOwnerScopedRouting({authenticatedUid:uid,assertAuthenticatedContext:assertContext})'), 'Owner-scoped routing must be explicitly enabled only after authenticated cutover');
+assert.ok(app.includes('async function restoreOwnerScopedRoutingIfActive(runtime)') && app.includes('await restoreOwnerScopedRoutingIfActive(runtime);'), 'An already-active owner namespace must restore its local route after unlock');
+assert.ok(app.includes('await storage.allRecords();await storage.allPreferences();await storage.allOutbox();'), 'Owner-scoped routing must authenticate all domain datasets before switching the active storage facade');
 
 
 for (const match of app.matchAll(/from\s+["'](\.\/[.\w-]+)["']/g)) {
