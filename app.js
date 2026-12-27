@@ -3589,7 +3589,7 @@ async function mergeCloudData(user) {
     refreshSyncIndicator();
     if (syncRequested) {
       syncRequested = false;
-      queueMicrotask(() => mergeCloudData(user));
+      queueMicrotask(() => syncAuthenticatedData(user).catch(error => { console.warn(error); setCloudStatus(error?.message || "Quedaron cambios pendientes de sincronización."); }));
     }
   }
 }
