@@ -1,0 +1,44 @@
+name: Deploy Family Vault Firestore rules (niumioax)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: family-vault-firestore-rules-niumioax
+  cancel-in-progress: false
+
+jobs:
+  deploy-firestore-rules:
+    name: Deploy Firestore rules to niumioax
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_NIUMIOAX }}
+
+      - name: Install Firebase CLI
+        run: npm install --global firebase-tools@14
+
+      - name: Verify target project and rules file
+        run: |
+          test -s firebase.json
+          test -s firebase/firestore.rules
+          node -e "const c=require('./firebase.json'); if(c.firestore?.rules !== 'firebase/firestore.rules') process.exit(1)"
+          echo "Target project: niumioax"
+          echo "Billing configuration will not be changed."
+
+      - name: Deploy Firestore rules only
+        run: firebase deploy --only firestore:rules --project niumioax --non-interactive
