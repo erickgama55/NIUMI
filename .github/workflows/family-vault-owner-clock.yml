@@ -7,6 +7,7 @@ on:
       - fix/family-vault-epoch-manifest-linkage-2026-12-27
       - test/family-vault-remote-epoch-fencing-2026-12-27
       - test/family-vault-key-rotation-regressions-2026-12-27
+      - test/family-vault-recipient-negative-access-2026-12-27
     paths:
       - ".github/workflows/family-vault-owner-clock.yml"
       - "family-vault-runtime.mjs"
@@ -60,6 +61,7 @@ on:
       - fix/family-vault-epoch-manifest-linkage-2026-12-27
       - test/family-vault-remote-epoch-fencing-2026-12-27
       - test/family-vault-key-rotation-regressions-2026-12-27
+      - test/family-vault-recipient-negative-access-2026-12-27
     paths:
       - ".github/workflows/family-vault-owner-clock.yml"
       - "app.js"

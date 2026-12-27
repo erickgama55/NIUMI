@@ -146,6 +146,48 @@ const firestoreA=env.authenticatedContext(ownerUid,{email:"owner@example.test",e
 const firestoreB=env.authenticatedContext(recipientUid,{email:"recipient@example.test",email_verified:true}).firestore();
 const remoteA=createFirestoreFamilyVaultRemoteAdapter({db:firestoreA,uid:ownerUid,sdk});
 const remoteB=createFirestoreFamilyVaultRemoteAdapter({db:firestoreB,uid:recipientUid,ownerUid,sdk});
+
+// Negative authorization checks: active group membership alone must not grant
+// access to an owner's vault. A revoked or stale grant must also fail closed.
+const outsiderUid="vault-two-device-outsider";
+await env.withSecurityRulesDisabled(async context=>{
+  const db=context.firestore();
+  const {setDoc,updateDoc}=await import("firebase/firestore");
+  await setDoc(doc(db,"groups/niumioax-main/members/"+outsiderUid),{
+    uid:outsiderUid,role:"member",status:"active",inviteId:"outsider-invite"
+  });
+});
+const outsiderDb=env.authenticatedContext(outsiderUid,{email:"outsider@example.test",email_verified:true}).firestore();
+const anchorRef=doc(firestoreA,profilePath+"/epochAnchor/current");
+await assert.rejects(()=>getDoc(doc(outsiderDb,profilePath+"/epochAnchor/current")),
+  /permission-denied|Missing or insufficient permissions/i,
+  "An active group member without a profile grant must not read the owner epoch anchor.");
+await env.withSecurityRulesDisabled(async context=>{
+  const db=context.firestore();
+  const {updateDoc}=await import("firebase/firestore");
+  await updateDoc(doc(db,profilePath+"/recipientGrants/"+recipientUid),{status:"revoked"});
+});
+await assert.rejects(()=>getDoc(doc(firestoreB,profilePath+"/epochAnchor/current")),
+  /permission-denied|Missing or insufficient permissions/i,
+  "A revoked recipient grant must immediately deny epoch-anchor reads.");
+await env.withSecurityRulesDisabled(async context=>{
+  const db=context.firestore();
+  const {updateDoc}=await import("firebase/firestore");
+  await updateDoc(doc(db,profilePath+"/recipientGrants/"+recipientUid),{status:"active",keyVersion:2});
+});
+await assert.rejects(()=>getDoc(doc(firestoreB,profilePath+"/epochAnchor/current")),
+  /permission-denied|Missing or insufficient permissions/i,
+  "A grant bound to a different key version must not authorize access.");
+await assert.rejects(
+  () => getDoc(doc(firestoreB, profilePath + "/recipientGrants/" + recipientUid)),
+  /permission-denied|Missing or insufficient permissions/i,
+  "A recipient must not read a grant with a key version that differs from the active manifest."
+);
+await env.withSecurityRulesDisabled(async context=>{
+  const db=context.firestore();
+  const {updateDoc}=await import("firebase/firestore");
+  await updateDoc(doc(db,profilePath+"/recipientGrants/"+recipientUid),{keyVersion:1});
+});
 assert.deepEqual(await remoteA.readEpochAnchor(profileId),{
   epoch:1,status:"active",manifestHash:manifest.manifestHash,prevManifestHash:"genesis"
 });
