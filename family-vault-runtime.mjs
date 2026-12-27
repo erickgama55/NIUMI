@@ -21,7 +21,7 @@ import { createIndexedDbFamilyVaultRestoreRepository } from "./family-vault-rest
 import { createFamilyRecipientKeyPair } from "./family-profile-key-envelope.mjs";
 import { createIndexedDbFamilyRecipientKeyStore } from "./family-recipient-key-store.mjs";
 import { createFamilyVaultOwnerBinding, assertFamilyVaultOwnerBinding } from "./family-vault-owner-identity.mjs";
-import { decryptFamilySharedProfileValue } from "./family-vault-shared-profile-namespace.mjs";
+import { encryptFamilySharedProfileValue, decryptFamilySharedProfileValue } from "./family-vault-shared-profile-namespace.mjs";
 import { createIndexedDbFamilyOwnerVaultRepository } from "./indexeddb-family-owner-vault-repository.mjs";
 import { createFamilyOwnerScopedEncryptedAdapter } from "./family-vault-owner-scoped-encrypted-adapter.mjs";
 import { prepareFamilyOwnerScopedRestore } from "./family-vault-owner-scoped-encrypted-adapter.mjs";
@@ -941,10 +941,33 @@ export class FamilyVaultRuntime {
       nextKeyring=new FamilyProfileKeyring({familyVaultKey:this.familyVaultKey,descriptors});
       await nextKeyring.unlockProfile("owner");
       assertSessionCurrent();
+      let ownerScopedRotation=null;
+      const ownerUid=state.ownerIdentity?.uid;
+      if(ownerUid) {
+        const ownerMarker=await readMeta(this.db,"familyVaultOwnerActive:"+ownerUid);
+        assertSessionCurrent();
+        if(ownerMarker?.status==="active"&&ownerMarker.namespace==="familyOwnerVault"&&ownerMarker.ownerUid===ownerUid) {
+          const ownerRepository=createIndexedDbFamilyOwnerVaultRepository(this.db,{ownerUid});
+          const ownerSnapshot=await ownerRepository.snapshot();
+          assertSessionCurrent();
+          const ownerScopedPuts=[];
+          for(const dataset of ["records","preferences","outbox","inbox","clocks","cursors","tombstones"]) {
+            for(const row of ownerSnapshot.datasets[dataset]) {
+              if(row.profileId!==profileId) continue;
+              const value=await decryptFamilySharedProfileValue(ownerUid,profileId,dataset,row.logicalId,row.envelope,oldKey);
+              assertSessionCurrent();
+              const envelope=await encryptFamilySharedProfileValue(ownerUid,profileId,dataset,row.logicalId,value,created.key);
+              assertSessionCurrent();
+              ownerScopedPuts.push({dataset,row:{...row,envelope}});
+            }
+          }
+          ownerScopedRotation={ownerUid,expectedMarker:ownerMarker,expectedDatasets:ownerSnapshot.datasets,puts:ownerScopedPuts};
+        }
+      }
       const counts=await this.repository.rotateAll({
         newKey:this.familyVaultKey,descriptor:familyDescriptor,replacements,
         profileId,inboxPuts:staged.inbox,inboxExpected,
-        causalExpected:{clocks,cursors}
+        causalExpected:{clocks,cursors},ownerScopedRotation
       });
       assertSessionCurrent();
       oldKeyring.dispose();
