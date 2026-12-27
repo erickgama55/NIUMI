@@ -147,8 +147,12 @@ const ownerScopedDatasets=await familyVaultRestorePlanToOwnerScopedDatasets(plan
 assert.deepEqual(Object.fromEntries(Object.entries(ownerScopedDatasets).map(([name,rows])=>[name,rows.length])),{
   records:2,preferences:2,outbox:3,inbox:1,clocks:1,cursors:1,tombstones:1
 });
-assert.equal(ownerScopedDatasets.records.find(row=>row.profileId==="owner").value.data.food,"private-owner-secret");
-assert.equal(ownerScopedDatasets.records.find(row=>row.profileId===patyId).value.data.food,"private-paty-secret");
+const convertedOwnerRecord=ownerScopedDatasets.records.find(row=>row.profileId==="owner").value;
+const convertedPatyRecord=ownerScopedDatasets.records.find(row=>row.profileId===patyId).value;
+assert.equal((await decryptFamilyProfileValue("owner","records","r1",
+  convertedOwnerRecord.data.__niumiFamilyEncryptedV1,restoredOwnerKey)).data.food,"private-owner-secret");
+assert.equal((await decryptFamilyProfileValue(patyId,"records","r2",
+  convertedPatyRecord.data.__niumiFamilyEncryptedV1,restoredPatyKey)).data.food,"private-paty-secret");
 assert.equal(ownerScopedDatasets.inbox[0].value.operation.id,"r3");
 assert.equal(ownerScopedDatasets.outbox[0].id,ownerScopedDatasets.outbox[0].value.opId,
   "owner-scoped outbox identity must use the decrypted logical operation ID, not the legacy physical hash");
