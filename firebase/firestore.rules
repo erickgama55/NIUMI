@@ -368,8 +368,22 @@ service cloud.firestore {
             && request.resource.data.envelope.context.version == 1
             && request.resource.data.createdAt is timestamp;
         }
-        allow get: if signedIn() && ((request.auth.uid == uid && activeMember('niumioax-main'))
-          || (request.auth.uid == recipientUid && activeVaultGrant(uid, profileId, recipientUid)));
+        // Recipient grant reads use only the grant and membership documents.
+        // Do not call activeVaultGrant() here: that helper reads the epoch anchor,
+        // whose recipient rule in turn validates this grant (a circular rule dependency).
+        allow get: if signedIn()
+          && ((request.auth.uid == uid && activeMember('niumioax-main'))
+            || (request.auth.uid == recipientUid
+              && activeMember('niumioax-main')
+              && activeGroupMember('niumioax-main', uid)
+              && resource.data.status == 'active'
+              && resource.data.ownerUid == uid
+              && resource.data.recipientUid == recipientUid
+              && resource.data.profileId == profileId
+              && resource.data.inviteId == get(memberPath('niumioax-main', recipientUid)).data.inviteId
+              && resource.data.epoch is int
+              && resource.data.keyVersion is int
+              && resource.data.envelope is map));
         allow list: if false;
         allow create: if signedIn() && request.auth.uid == uid && activeMember('niumioax-main') && validGrant();
         allow update: if signedIn() && request.auth.uid == uid && activeMember('niumioax-main')
