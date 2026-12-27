@@ -31,7 +31,14 @@ function stable(value){
   if(value&&typeof value==="object")return `{${Object.keys(value).sort().map(k=>`${JSON.stringify(k)}:${stable(value[k])}`).join(",")}}`;
   return JSON.stringify(value);
 }
-const base=createOwnerScopedProfileStorageBase(adapter,{activeProfileId:()=>profileId});
+const internalRows=new Map([["_familyAccessState",{value:{ownerIdentity:"owner-A",admin:true},updatedAt:"2026-12-26T09:00:00.000Z"}]]);
+const internalPreferenceBase={
+  async getPreference(key){return internalRows.get(key)?.value??"";},
+  async setPreference(key,value,updatedAt){internalRows.set(key,{value,updatedAt});return value;},
+  async getPreferenceMeta(key){return internalRows.get(key)?.updatedAt||"";},
+  async allPreferences(){return [...internalRows].map(([key,row])=>({key,...structuredClone(row)}));}
+};
+const base=createOwnerScopedProfileStorageBase(adapter,{activeProfileId:()=>profileId,internalPreferenceBase});
 const key=await crypto.subtle.generateKey({name:"AES-GCM",length:256},false,["encrypt","decrypt"]);
 const storage=new ProfileEncryptedStorage({base,activeProfileId:()=>profileId,keyResolver:async()=>key,
   canReadInternalPreference:()=>profileId==="owner",deviceId:"device_owner_0001",
@@ -42,6 +49,14 @@ assert.equal((await storage.allRecords()).length,1);
 await storage.setPreference("profile:owner:theme","dark","2026-12-26T10:00:00.000Z");
 assert.equal(await storage.getPreference("profile:owner:theme"),"dark");
 assert.equal((await storage.allPreferences()).find(x=>x.key==="profile:owner:theme").value,"dark");
+assert.deepEqual(await storage.getPreference("_familyAccessState"),{ownerIdentity:"owner-A",admin:true});
+assert.equal(await storage.getPreferenceMeta("_familyAccessState"),"2026-12-26T09:00:00.000Z");
+await storage.setPreference("_familyAccessState",{ownerIdentity:"owner-A",admin:true,updated:true},"2026-12-26T11:00:00.000Z");
+assert.equal((await storage.getPreference("_familyAccessState")).updated,true);
+const allPrefs=await storage.allPreferences();
+assert.ok(allPrefs.some(row=>row.key==="_familyAccessState"),"internal family preferences remain visible to owner");
+assert.ok(allPrefs.some(row=>row.key==="profile:owner:theme"),"profile preferences remain in owner-scoped storage");
+assert.equal((await adapter.list("preferences")).some(row=>row.key==="_familyAccessState"),false,"internal family preferences never enter profile namespace");
 assert.equal((await storage.allOutbox()).length,2);
 assert.ok(calls.some(x=>x.puts===3&&x.expects===1),"record, outbox and causal frontier must commit together");
 await storage.deleteRecord("r-1");
