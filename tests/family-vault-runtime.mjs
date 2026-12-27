@@ -3,7 +3,7 @@ import { webcrypto } from "node:crypto";
 globalThis.crypto ||= webcrypto;
 import { createVault, rotateVaultDataEncryptionKey } from "../vault-crypto.mjs";
 import { createFamilyAccessWithOwner, addFamilyProfileWithDataKey, familyProfileDescriptorsFromState } from "../family-profile-keyring.mjs";
-import { encryptFamilyProfileValue } from "../family-profile-crypto.mjs";
+import { encryptFamilyProfileValue, decryptFamilyProfileValue as decryptProfileValue } from "../family-profile-crypto.mjs";
 import { EncryptedVaultRepository } from "../vault-repository.mjs";
 import { persistFamilyVaultCutoverPlan } from "../family-vault-cutover-persistence.mjs";
 import { createIndexedDbFamilyVaultCutoverAdapter } from "../family-vault-cutover-persistence.mjs";
@@ -989,6 +989,16 @@ const activatedOwnerRestore=await runtime.activateOwnerScopedRestore({
 });
 assert.equal(activatedOwnerRestore.status,"active");
 assert.equal(activatedOwnerRestore.restoreCutover,true);
+const postActivationAdapter=await runtime.createOwnerScopedEncryptedAdapter({
+  authenticatedUid:"firebase-owner-uid-001"
+});
+const postActivationOwnerRows=await postActivationAdapter.list("records");
+for(const stored of postActivationOwnerRows){
+  const decoded=await decryptProfileValue("owner","records",stored.logicalId,
+    stored.data.__niumiFamilyEncryptedV1,runtime.keyring.getKey("owner"));
+  assert.equal(decoded.id,stored.logicalId,
+    "promoted owner record must retain a valid destination-key envelope");
+}
 const routedRestoredOwner=await runtime.enableOwnerScopedRouting({
   authenticatedUid:"firebase-owner-uid-001"
 });
