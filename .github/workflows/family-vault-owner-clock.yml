@@ -10,6 +10,7 @@ on:
       - "app.js"
       - "firebase-runtime-config.mjs"
       - "tests/firebase-runtime-config.mjs"
+      - "tests/project-integrity.mjs"
       - "sw.js"
       - "indexeddb-family-owner-restore-staging.mjs"
       - "indexeddb-family-owner-restore-cutover.mjs"
@@ -53,6 +54,7 @@ on:
       - "app.js"
       - "firebase-runtime-config.mjs"
       - "tests/firebase-runtime-config.mjs"
+      - "tests/project-integrity.mjs"
       - "sw.js"
       - "family-vault-owner-scoped-encrypted-adapter.mjs"
       - "family-vault-owner-scoped-causal-staging.mjs"
@@ -147,6 +149,7 @@ jobs:
           node --check app.js
           node --check tests/family-vault-recipient-shared-profile-storage.mjs
           node tests/firebase-runtime-config.mjs
+          node tests/project-integrity.mjs
       - name: Install browser test dependency
         run: |
           npm install --no-save --package-lock=false playwright@^1.58.0 firebase@^12 @firebase/rules-unit-testing@^5 firebase-tools@^14 ip-address@10.7.6 fake-indexeddb@^6
