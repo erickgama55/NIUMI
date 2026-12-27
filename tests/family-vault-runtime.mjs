@@ -13,6 +13,7 @@ import { createFamilyVaultBackupEnvelope, prepareFamilyVaultBackupRestore } from
 import { persistFamilyVaultRestorePlan, createIndexedDbFamilyVaultRestoreRepository } from "../family-vault-restore-persistence.mjs";
 import { familyVaultClockKey } from "../family-vault-vector-clock-store.mjs";
 import { createFamilyVaultRuntimeOwnerScopedMigrationSource } from "../family-vault-owner-scoped-runtime-source.mjs";
+import { decryptFamilySharedProfileValue } from "../family-vault-shared-profile-namespace.mjs";
 
 class FakeRequest {}
 class FakeDB {
@@ -1315,11 +1316,49 @@ const beforeProfileState=await runtime.base.getPreference("_familyAccessState");
 const beforeProfileDescriptors=familyProfileDescriptorsFromState(beforeProfileState);
 const oldProfileProbeKeyring=new adminKeyring({familyVaultKey:rotatedFamily.key,descriptors:beforeProfileDescriptors});
 const oldRotatingProfileKey=await oldProfileProbeKeyring.unlockProfile(rotatingProfileId);
+// Seed every owner-scoped dataset for this profile so rotation coverage checks
+// both encryption layers, not only the legacy profileVault namespace.
+await runtime.unlockProfile({familyVaultKey:rotatedFamily.key,profileId:rotatingProfileId,pin:"246810"});
+const ownerRotationDatasets=["records","preferences","outbox","inbox","clocks","cursors","tombstones"];
+const ownerRotationFixtures=Object.fromEntries(ownerRotationDatasets.map(dataset=>[
+  dataset,{profileId:rotatingProfileId,dataset,rotationProbe:"owner-scoped-"+dataset}
+]));
+for(const dataset of ownerRotationDatasets) {
+  await ownerScopedRuntimeAdapter.put(dataset,"rotation-probe:"+dataset,ownerRotationFixtures[dataset]);
+}
+await runtime.unlockProfile({familyVaultKey:rotatedFamily.key,profileId:"owner",pin:"135790"});
+const ownerRowsBeforeRotation=await createIndexedDbFamilyOwnerVaultRepository(db,{ownerUid:"firebase-owner-uid-001"}).snapshot();
+const ownerRotationEnvelopesBefore=Object.fromEntries(ownerRotationDatasets.map(dataset=>[
+  dataset,ownerRowsBeforeRotation.datasets[dataset].find(row=>row.profileId===rotatingProfileId&&row.logicalId==="rotation-probe:"+dataset)?.envelope
+]));
+assert.ok(ownerRotationDatasets.every(dataset=>ownerRotationEnvelopesBefore[dataset]),
+  "Every owner-scoped dataset must have a profile-specific encrypted rotation fixture.");
 const profileRotation=await runtime.rotateProfileDataEncryptionKey({
   profileId:rotatingProfileId,masterPin:"135790"
 });
 assert.equal(profileRotation.rotated,true);
 assert.equal(profileRotation.profileId,rotatingProfileId);
+// The seven owner-scoped envelopes must change, reject the previous profile
+// DEK, and remain readable with the newly installed profile DEK.
+const ownerRowsAfterRotation=await createIndexedDbFamilyOwnerVaultRepository(db,{ownerUid:"firebase-owner-uid-001"}).snapshot();
+for(const dataset of ownerRotationDatasets) {
+  const row=ownerRowsAfterRotation.datasets[dataset].find(item=>
+    item.profileId===rotatingProfileId&&item.logicalId==="rotation-probe:"+dataset);
+  assert.ok(row,"Rotated owner-scoped row must remain present: "+dataset);
+  assert.notDeepEqual(row.envelope,ownerRotationEnvelopesBefore[dataset],
+    "Owner-scoped envelope must be freshly encrypted: "+dataset);
+  await assert.rejects(
+    ()=>decryptFamilySharedProfileValue("firebase-owner-uid-001",rotatingProfileId,dataset,
+      row.logicalId,row.envelope,oldRotatingProfileKey),
+    /No se pudo autenticar|autenticar o descifrar/,
+    "Previous profile DEK must not decrypt owner-scoped "+dataset+".");
+}
+await runtime.unlockProfile({familyVaultKey:rotatedFamily.key,profileId:rotatingProfileId,pin:"246810"});
+for(const dataset of ownerRotationDatasets) {
+  assert.deepEqual(await ownerScopedRuntimeAdapter.get(dataset,"rotation-probe:"+dataset),ownerRotationFixtures[dataset],
+    "New profile DEK must decrypt owner-scoped "+dataset+".");
+}
+await runtime.unlockProfile({familyVaultKey:rotatedFamily.key,profileId:"owner",pin:"135790"});
 assert.deepEqual([...db.stores.get("profileVaultClocks").entries()],beforeProfileRotation.clocks,
   "Profile DEK rotation must not rewrite vector clocks or frontiers.");
 assert.deepEqual(db.stores.get("vaultMeta").get(`familyVaultInboxCursor:${rotatingProfileId}`),
