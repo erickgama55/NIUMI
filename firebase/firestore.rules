@@ -460,6 +460,9 @@ service cloud.firestore {
               && get(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/recipientGrants/$(request.auth.uid)).data.recipientUid == request.auth.uid
               && get(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/recipientGrants/$(request.auth.uid)).data.profileId == profileId
               && get(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/recipientGrants/$(request.auth.uid)).data.inviteId == get(memberPath('niumioax-main', request.auth.uid)).data.inviteId
+              && exists(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochAnchor/current)
+              && get(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochAnchor/current).data.status == 'active'
+              && get(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/epochAnchor/current).data.epoch == resource.data.epoch
               && get(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/recipientGrants/$(request.auth.uid)).data.epoch == resource.data.epoch
               && get(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/recipientGrants/$(request.auth.uid)).data.keyVersion == resource.data.keyVersion));
         allow list: if signedIn() && ((request.auth.uid == uid && activeMember('niumioax-main')) || activeVaultGrant(uid, profileId, request.auth.uid));
