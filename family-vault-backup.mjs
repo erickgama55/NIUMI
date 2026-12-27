@@ -447,7 +447,8 @@ export async function familyVaultRestorePlanToOwnerScopedDatasets(plan,{resolveP
   for(const row of plan.causalState.inbox){
     if(!profileIds.has(row?.profileId)||typeof row.opId!=="string"||!row.packet)throw new Error("Inbox familiar inválido durante la conversión owner-scoped.");
     const value=await decryptFamilyProfileValue(row.profileId,"outbox",row.opId,row.packet,keyFor(row.profileId));
-    datasets.inbox.push({profileId:row.profileId,id:row.opId,value:{...row,operation:value}});
+    const packet=await encryptFamilyProfileValue(row.profileId,"outbox",row.opId,value,destinationKeyFor(row.profileId));
+    datasets.inbox.push({profileId:row.profileId,id:row.opId,value:{...row,packet,operation:value}});
   }
   for(const row of plan.causalState.clocks){
     if(!profileIds.has(row?.profileId)||typeof row.id!=="string")throw new Error("Reloj familiar inválido durante la conversión owner-scoped.");
