@@ -53,7 +53,7 @@ assert.equal(result.ok,true);console.log("indexeddb-family-owner-restore-cutover
   let failedReadback=false;try{await stageFamilyOwnerScopedRestore({adapter,plan,batchSize:1,verifyRows:async()=>0});}catch{failedReadback=true;}
   if(!failedReadback)throw new Error("Failed restore readback was accepted.");
   const partial=await adapter.readManifest();
-  if(partial.status!=="staging"||partial.cursors.records!==1)throw new Error("Failed readback changed durable staging.");
+  if(partial.status!=="staging"||names.some(n=>partial.cursors[n]!==counts[n]))throw new Error("Failed readback must preserve fully staged cursors without finalizing the manifest.");
   let calls=0;const verifyRows=async(_n,rows,owner)=>{calls++;return rows.every(row=>row.ownerUid===owner&&row.envelope?.ciphertext)?rows.length:0;};
   const verified=await stageFamilyOwnerScopedRestore({adapter,plan,batchSize:1,verifyRows});
   if(verified.status!=="verified-not-activated"||names.some(n=>verified.cursors[n]!==counts[n]))throw new Error("Restore did not resume and finalize all datasets.");
