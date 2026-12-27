@@ -8,18 +8,20 @@
  *     -> createFirestoreFamilyVaultRemoteAdapter (users/{uid}/
  *        familyVaultProfiles/{profileId}/operations/{documentId})
  *
- * It is deliberately NOT imported by app.js and `enabled` defaults to false:
- * with the flag off, syncOnce() returns without touching the runtime, the
- * Firestore SDK or the network. Nothing here activates production sync.
+ * app.js imports this coordinator through the guarded Family Vault sync
+ * entrypoint. The production feature flag remains false; with the flag off,
+ * syncOnce() returns without touching the runtime, Firestore SDK or network.
+ * Importing the module does not activate production sync.
  *
  * Transport only: downloaded packets land in the local inbox. The separate
  * applyFamilyVaultInbox() stage now authenticates a complete pending batch
  * and commits each domain mutation with its terminal inbox status and causal
  * frontier atomically. It is covered by two-device, conflict and interruption
  * recovery tests, but this coordinator deliberately does NOT invoke it.
- * app.js still does not import this coordinator; no production sync is active.
- * Keep that boundary until app integration and Firestore rules deployment are
- * explicitly reviewed; see docs/FAMILY-VAULT-ROTATION-BACKUP-TRANSPORT.md.
+ * The application invokes this session only through its authenticated,
+ * owner-identity-checked sync entrypoint. Production sync remains gated until
+ * the complete deployment and physical-device validation are reviewed; see
+ * docs/FAMILY-VAULT-ROTATION-BACKUP-TRANSPORT.md.
  */
 import { createFamilyVaultSyncLocalAdapter } from "./family-vault-sync-local-adapter.mjs";
 import { createFirestoreFamilyVaultRemoteAdapter } from "./firestore-family-vault-remote-adapter.mjs";
