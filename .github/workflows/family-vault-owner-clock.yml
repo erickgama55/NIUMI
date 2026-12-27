@@ -50,6 +50,7 @@ on:
   pull_request:
     branches:
       - feat/family-vault-owner-runtime-restore-2026-12-26
+      - fix/family-vault-owner-key-collision-guards-2026-12-26
     paths:
       - ".github/workflows/family-vault-owner-clock.yml"
       - "app.js"
