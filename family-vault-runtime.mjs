@@ -15,7 +15,7 @@ import { authenticateFamilyVaultInboxRows } from "./family-vault-inbox-authentic
 import { reserveFamilyVaultVectorClock, familyVaultClockKey } from "./family-vault-vector-clock-store.mjs";
 import { FamilyProfileKeyring, familyProfileDescriptorsFromState, addFamilyProfileWithDataKey } from "./family-profile-keyring.mjs";
 import { authenticateFamilyAdmin, authenticateFamilyProfile, renameFamilyProfile, rotateFamilyMasterPin, removeFamilyProfileFromState } from "./family-profiles.mjs";
-import { rewrapFamilyProfileDataKeyDescriptor, rotateFamilyProfileDataKey } from "./family-profile-crypto.mjs";
+import { rewrapFamilyProfileDataKeyDescriptor, rotateFamilyProfileDataKey, decryptFamilyProfileValue } from "./family-profile-crypto.mjs";
 import { prepareFamilyProfileRotation } from "./family-profile-rotation.mjs";
 import { createIndexedDbFamilyVaultRestoreRepository } from "./family-vault-restore-persistence.mjs";
 import { createFamilyRecipientKeyPair } from "./family-profile-key-envelope.mjs";
@@ -1541,10 +1541,43 @@ export class FamilyVaultRuntime {
         if(!key) throw new Error("No se pudo desbloquear la clave del perfil para verificar staging.");
         const value=await decryptFamilySharedProfileValue(authenticatedUid,keyProfile,dataset,logicalId,row.envelope,key);
         assertCurrent();
-        if(dataset==="records"&&value?.id!==logicalId) throw new Error("Identidad lógica de registro no coincide.");
-        if(dataset==="preferences"&&row.key!==logicalId) throw new Error("Identidad lógica de preferencia no coincide.");
-        if(dataset==="outbox"&&value?.opId!==logicalId) throw new Error("Identidad lógica de outbox no coincide.");
-        if(dataset==="inbox"&&value?.opId!==logicalId) throw new Error("Identidad lógica de inbox no coincide.");
+        if(dataset==="records"){
+          if(value?.id!==logicalId||value?.profileId!==row.profileId||value?.kind!=="family-encrypted-v1"||
+             value?.familyEncrypted!==true||typeof value?.logicalId!=="string"||!value.data?.__niumiFamilyEncryptedV1) {
+            throw new Error("Envoltura interna de registro owner-scoped inválida.");
+          }
+          const record=await decryptFamilyProfileValue(row.profileId,"records",value.logicalId,
+            value.data.__niumiFamilyEncryptedV1,key);
+          assertCurrent();
+          if(record?.id!==value.logicalId||record?.profileId!==row.profileId) {
+            throw new Error("Identidad de registro interno no coincide con la clave de destino.");
+          }
+        }
+        if(dataset==="preferences"){
+          if(row.key!==logicalId||value?.key!==logicalId||!value.value?.__niumiFamilyEncryptedV1?.packet) {
+            throw new Error("Envoltura interna de preferencia owner-scoped inválida.");
+          }
+          await decryptFamilyProfileValue(row.profileId,"preferences",logicalId,
+            value.value.__niumiFamilyEncryptedV1.packet,key);
+          assertCurrent();
+        }
+        if(dataset==="outbox"){
+          if(value?.opId!==logicalId||value?.profileId!==row.profileId||value?.kind!=="family-outbox-v1"||
+             value?.familyEncrypted!==true||!value.packet) {
+            throw new Error("Envoltura interna de outbox owner-scoped inválida.");
+          }
+          const operation=await decryptFamilyProfileValue(row.profileId,"outbox",logicalId,value.packet,key);
+          assertCurrent();
+          if(operation?.profileId!==row.profileId) throw new Error("Identidad de outbox interno no coincide con la clave de destino.");
+        }
+        if(dataset==="inbox"){
+          if(value?.opId!==logicalId||value?.profileId!==row.profileId||!value.packet) {
+            throw new Error("Envoltura interna de inbox owner-scoped inválida.");
+          }
+          const operation=await decryptFamilyProfileValue(row.profileId,"outbox",logicalId,value.packet,key);
+          assertCurrent();
+          if(stable(operation)!==stable(value.operation)) throw new Error("Operación de inbox interna no coincide con su paquete cifrado.");
+        }
         if(dataset==="clocks"&&value?.id!==logicalId) throw new Error("Identidad lógica de reloj no coincide.");
         if(dataset==="cursors"&&value?.profileId!==row.profileId) throw new Error("Identidad lógica de cursor no coincide.");
         if(dataset==="tombstones"&&(value?.profileId!==logicalId.replace(/^familyVaultProfileTombstone:/,""))) throw new Error("Identidad lógica de tombstone no coincide.");
