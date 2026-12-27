@@ -28,6 +28,8 @@ assert.ok(app.includes('const FAMILY_VAULT_SYNC_ENABLED=false'), 'Family Vault c
 assert.ok(app.includes('function encryptedStorage(){if(!vaultDescriptor)return null;if(!vaultRuntime)throw new Error') && app.includes('return vaultRuntime.getStorage();'), 'All normal encrypted app storage access must resolve through the runtime active-storage router');
 assert.ok(app.includes('runtime.enableOwnerScopedRouting({authenticatedUid:uid,assertAuthenticatedContext:assertContext})'), 'Owner-scoped routing must be explicitly enabled only after authenticated cutover');
 assert.ok(app.includes('async function restoreOwnerScopedRoutingIfActive(runtime)') && app.includes('await restoreOwnerScopedRoutingIfActive(runtime);'), 'An already-active owner namespace must restore its local route after unlock');
+assert.ok(app.includes('await vaultRuntime.unlockProfile({familyVaultKey:vaultSessionKey,profileId,pin,authenticatedUid:currentUser?.uid});') && app.includes('activeProfileId=profileId;\n          await restoreOwnerScopedRoutingIfActive(vaultRuntime);'), 'Profile switching must revalidate and restore the owner-scoped route for the newly unlocked profile');
+assert.ok(app.includes('await runtime.enableOwnerScopedRouting({authenticatedUid:uid,assertAuthenticatedContext:assertContext});') && app.includes('await runtime.rollbackOwnerScopedRestore('), 'Restore activation and rollback must use the authenticated runtime path, not direct UI storage writes');
 assert.ok(familyVaultRuntime.includes('await storage.allRecords()') && familyVaultRuntime.includes('await storage.allPreferences()') && familyVaultRuntime.includes('await storage.allOutbox()'), 'Owner-scoped routing must authenticate all domain datasets before switching the active storage facade');
 
 
