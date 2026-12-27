@@ -66,7 +66,7 @@ assert.ok(stage.includes('if(!vaultSessionKey)throw new Error'), 'Migration must
 assert.ok(stage.includes('const source=createLegacyLocalMigrationSource()'), 'Migration must use the legacy local source before a runtime exists');
 assert.ok(!stage.includes('vaultRuntime.getStorage()'), 'Migration must not require the runtime it is responsible for creating');
 assert.ok(stage.includes('plaintextRetained')||stage.includes('verified-not-activated'), 'Migration must preserve the verified, non-destructive staging path');
-const familySetupStart=app.indexOf('async function bindLocalFamilyAccess(){');
+const familySetupStart=app.indexOf('function bindLocalFamilyAccess(){');
 const familySetupEnd=app.indexOf('\\nfunction familyAdminPanel()',familySetupStart);
 assert.ok(familySetupStart>=0&&familySetupEnd>familySetupStart,'Local family setup handler must exist');
 const familySetup=app.slice(familySetupStart,familySetupEnd);
