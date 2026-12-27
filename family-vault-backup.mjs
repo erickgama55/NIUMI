@@ -428,7 +428,7 @@ export async function familyVaultRestorePlanToOwnerScopedDatasets(plan,{resolveP
   }
   for(const row of plan.preferences){
     const match=typeof row?.key==="string"&&row.key.match(/^profile:([A-Za-z0-9_-]{1,128}):(.+)$/);
-    if(!match||!profileIds.has(match[1])||!row.value?.packet)throw new Error("Preferencia familiar inválida durante la conversión owner-scoped.");
+    if(!match||!profileIds.has(match[1])||row.value?.[MARKER]!==true||!row.value?.packet)throw new Error("Preferencia familiar inválida durante la conversión owner-scoped.");
     const value=await decryptFamilyProfileValue(match[1],"preferences",row.key,row.value.packet,keyFor(match[1]));
     const packet=await encryptFamilyProfileValue(match[1],"preferences",row.key,value,destinationKeyFor(match[1]));
     datasets.preferences.push({profileId:match[1],id:row.key,
