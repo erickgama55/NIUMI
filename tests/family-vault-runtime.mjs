@@ -1325,7 +1325,17 @@ const ownerRotationFixtures=Object.fromEntries(ownerRotationDatasets.map(dataset
   dataset,{profileId:rotatingProfileId,dataset,rotationProbe:"owner-scoped-"+dataset}
 ]));
 for(const dataset of ownerRotationDatasets) {
-  await ownerScopedRuntimeAdapter.put(dataset,"rotation-probe:"+dataset,ownerRotationFixtures[dataset]);
+  const logicalId="rotation-probe:"+dataset;
+  if(dataset==="records") {
+    const record={id:logicalId,profileId:rotatingProfileId,kind:"measurement",data:{weight:73}};
+    const packet=await encryptFamilyProfileValue(rotatingProfileId,"records",logicalId,record,oldRotatingProfileKey);
+    await ownerScopedRuntimeAdapter.put(dataset,logicalId,{
+      id:rotatingProfileId+"::"+encodeURIComponent(logicalId),logicalId,profileId:rotatingProfileId,
+      kind:"family-encrypted-v1",familyEncrypted:true,data:{__niumiFamilyEncryptedV1:packet}
+    });
+  } else {
+    await ownerScopedRuntimeAdapter.put(dataset,logicalId,ownerRotationFixtures[dataset]);
+  }
 }
 await runtime.unlockProfile({familyVaultKey:rotatedFamily.key,profileId:"owner",pin:"135790"});
 const ownerRowsBeforeRotation=await createIndexedDbFamilyOwnerVaultRepository(db,{ownerUid:"firebase-owner-uid-001"}).snapshot();
