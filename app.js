@@ -693,9 +693,13 @@ async function bindFamilyVaultDeviceSharing(){
       const previousProfileId=activeProfileId;
       activeRecipientStorageContext.activate({...opened,onboarding,previousProfileId});
       activeProfileId=profileId;
-      status("familyRecipientActiveStatus","Abierto · perfil "+profileId+" compartido por "+ownerUid+". Los cambios se guardan cifrados solo en este dispositivo; sincronización desactivada.");
+      status("familyRecipientActiveStatus","Abierto · perfil "+profileId+" compartido por "+ownerUid+". Los cambios se guardan cifrados en el espacio local del destinatario.");
       $("#familyRecipientCloseProfile").disabled=false;
       await refreshDashboard();refreshCurrentPage();
+      // Opening an explicitly accepted shared profile enters the same guarded
+      // sync route as manual/online refresh. The global feature flag still
+      // keeps transport fully disabled until production rollout is approved.
+      await syncAuthenticatedData(currentUser);
     }catch(error){status("familyRecipientActiveStatus",error.message);toast(error.message);}
     finally{button.disabled=false;}
   });
