@@ -44,7 +44,6 @@ service cloud.firestore {
     // resource and its matching manifest instead.
     function activeVaultGrantForAnchor(ownerUid, profileId, recipientUid, anchorEpoch, anchorStatus) {
       let grantPath = /databases/$(database)/documents/users/$(ownerUid)/familyVaultProfiles/$(profileId)/recipientGrants/$(recipientUid);
-      let manifestPath = /databases/$(database)/documents/users/$(ownerUid)/familyVaultProfiles/$(profileId)/epochManifests/$(string(anchorEpoch));
       return signedIn()
         && request.auth.uid == recipientUid
         && activeGroupMember('niumioax-main', recipientUid)
@@ -56,9 +55,10 @@ service cloud.firestore {
         && get(grantPath).data.recipientUid == recipientUid
         && get(grantPath).data.profileId == profileId
         && get(grantPath).data.inviteId == get(memberPath("niumioax-main", recipientUid)).data.inviteId
-        && get(grantPath).data.epoch == anchorEpoch
-        && exists(manifestPath)
-        && get(grantPath).data.keyVersion == get(manifestPath).data.keyVersion;
+        // The grant's epoch is bound to the immutable manifest when the owner
+        // creates it. Re-reading that manifest from the anchor rule is
+        // redundant and can exhaust/cycle rule document-access evaluation.
+        && get(grantPath).data.epoch == anchorEpoch;
     }
 
     function groupAdmin(groupId) {
