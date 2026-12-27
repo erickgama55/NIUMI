@@ -1009,6 +1009,16 @@ const preflightOwnerStorage=await runtime.createOwnerScopedEncryptedStorage({
 });
 assert.equal((await preflightOwnerStorage.allRecords()).length,postActivationOwnerRows.length,
   "a fresh owner-scoped storage facade must authenticate the same promoted rows");
+const ownerKeyBeforeRepeatedFacadeRead=runtime.keyring.getKey("owner");
+assert.equal((await preflightOwnerStorage.allRecords()).length,postActivationOwnerRows.length,
+  "repeated reads through one fresh facade must remain decryptable");
+assert.strictEqual(runtime.keyring.getKey("owner"),ownerKeyBeforeRepeatedFacadeRead,
+  "read-only routing preflight must not replace the active profile key");
+const secondPreflightAdapter=await runtime.createOwnerScopedEncryptedAdapter({
+  authenticatedUid:"firebase-owner-uid-001"
+});
+assert.equal((await secondPreflightAdapter.list("records")).length,postActivationOwnerRows.length,
+  "a second adapter instance must decrypt the same promoted rows");
 const routedRestoredOwner=await runtime.enableOwnerScopedRouting({
   authenticatedUid:"firebase-owner-uid-001"
 });
