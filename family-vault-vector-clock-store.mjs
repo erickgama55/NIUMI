@@ -2,6 +2,7 @@
  * Persistent, per-entity vector-clock reservations for Family Vault.
  * Entity identifiers are SHA-256 hashed before being used as IndexedDB keys.
  * Counters are metadata only; domain values and profile keys are never stored here.
+ * Rows carry their profileId so profile deletion can purge exactly its clocks.
  */
 const DEVICE_ID=/^[A-Za-z0-9_-]{8,128}$/;
 const PROFILE_ID=/^[A-Za-z0-9_-]{1,128}$/;
@@ -48,7 +49,7 @@ export async function reserveFamilyVaultVectorClock(db,{profileId,entityId,devic
     if(!clock.has(deviceId)&&clock.size>=MAX_DEVICES) throw new Error("Se alcanzó el máximo de dispositivos causales.");
     clock.set(deviceId,(clock.get(deviceId)||0)+1);
     const result=Object.freeze(Object.fromEntries([...clock.entries()].sort(([a],[b])=>a.localeCompare(b))));
-    store.put({...current,id,clock:result,version:1});
+    store.put({...current,id,profileId,clock:result,version:1});
     await done;
     return result;
   } catch(error) {

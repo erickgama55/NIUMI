@@ -1,3 +1,5 @@
+import { verifyFamilyVaultEpochChain } from "./family-vault-epoch-manifest.mjs";
+
 /**
  * Firestore transport adapter for NIÚMI Family Vault.
  *
@@ -24,7 +26,7 @@ function assertDocument(documentId, data, profileId) {
   if (typeof documentId !== "string" || !DOCUMENT_ID.test(documentId) ||
       !data || typeof data !== "object" || Array.isArray(data) ||
       data.application !== "NIUMI-FAMILY-SYNC" || data.schemaVersion !== 1 ||
-      data.profileId !== profileId || data.familyEncrypted !== true ||
+      data.profileId !== profileId || !Number.isSafeInteger(data.epoch) || data.epoch < 1 || data.familyEncrypted !== true ||
       !OPERATION_ID.test(data.operationId || "") ||
       data.packet?.application !== "NIUMI-FAMILY-DATA" ||
       data.packet?.version !== 1 || data.packet?.profileId !== profileId ||
@@ -42,8 +44,8 @@ function assertDocument(documentId, data, profileId) {
   if (bytes > MAX_DOCUMENT_BYTES) throw new Error("El documento cifrado excede el límite permitido.");
 }
 function assertSdk(sdk) {
-  const methods = ["collection", "doc", "runTransaction",
-    "query", "orderBy", "startAfter", "limit", "getDocs", "documentId"];
+  const methods = ["collection", "doc", "getDoc", "runTransaction",
+    "query", "where", "orderBy", "startAfter", "limit", "getDocs", "documentId"];
   for (const name of methods) if (typeof sdk?.[name] !== "function") {
     throw new TypeError(`Falta la función Firestore ${name}().`);
   }
@@ -80,6 +82,38 @@ export function createFirestoreFamilyVaultRemoteAdapter({ db, uid, sdk }) {
   };
 
   return Object.freeze({
+    /** Reads and cryptographically verifies the complete immutable epoch chain. */
+    async readEpochAnchor(profileId) {
+      assertProfileId(profileId);
+      const profilePath = ["users", uid, "familyVaultProfiles", profileId];
+      const anchorRef = sdk.doc(sdk.collection(db, ...profilePath, "epochAnchor"), "current");
+      const anchorSnapshot = await sdk.getDoc(anchorRef);
+      if (!anchorSnapshot.exists()) throw new Error("No existe un ancla de época autenticada para este perfil.");
+      const anchor = anchorSnapshot.data();
+      const anchorKeys = ["epoch", "status", "manifestHash", "prevManifestHash", "updatedAt"];
+      if (!anchor || Object.keys(anchor).sort().join("|") !== anchorKeys.sort().join("|") ||
+          !Number.isSafeInteger(anchor.epoch) || anchor.epoch < 1 || anchor.status !== "active" ||
+          typeof anchor.manifestHash !== "string" || !/^[0-9a-f]{64}$/.test(anchor.manifestHash) ||
+          typeof anchor.prevManifestHash !== "string" ||
+          (anchor.epoch === 1 ? anchor.prevManifestHash !== "genesis" : !/^[0-9a-f]{64}$/.test(anchor.prevManifestHash)) ||
+          typeof anchor.updatedAt !== "string" || !Number.isFinite(Date.parse(anchor.updatedAt)) ||
+          new Date(anchor.updatedAt).toISOString() !== anchor.updatedAt) {
+        throw new Error("El ancla de época está incompleta, inactiva o no es válida.");
+      }
+      const manifestCollection = sdk.collection(db, ...profilePath, "epochManifests");
+      const manifestSnapshot = await sdk.getDocs(sdk.query(manifestCollection, sdk.orderBy("epoch", "asc")));
+      const manifests = manifestSnapshot.docs.map(item => {
+        const manifest = item.data();
+        if (!manifest || String(manifest.epoch) !== item.id) {
+          throw new Error("El identificador del manifiesto no coincide con su época.");
+        }
+        return manifest;
+      });
+      await verifyFamilyVaultEpochChain(manifests, anchor);
+      return Object.freeze({ epoch: anchor.epoch, status: anchor.status,
+        manifestHash: anchor.manifestHash, prevManifestHash: anchor.prevManifestHash });
+    },
+
     async createIfAbsent(profileId, documentId, data) {
       assertDocument(documentId, data, profileId);
       const ref = sdk.doc(operations(profileId), documentId);
@@ -91,13 +125,17 @@ export function createFirestoreFamilyVaultRemoteAdapter({ db, uid, sdk }) {
       });
     },
 
-    async listPage(profileId, cursor = null, pageLimit = 50) {
+    async listPage(profileId, cursor = null, pageLimit = 50, expectedEpoch) {
       if (!Number.isInteger(pageLimit) || pageLimit < 1 || pageLimit > MAX_BATCH) {
         throw new RangeError("El tamaño de página debe estar entre 1 y 100.");
+      }
+      if (!Number.isSafeInteger(expectedEpoch) || expectedEpoch < 1) {
+        throw new Error("La lectura remota requiere la época autenticada vigente.");
       }
       const decoded = decodeCursor(cursor);
       const base = operations(profileId);
       const constraints = [
+        sdk.where("epoch", "==", expectedEpoch),
         sdk.orderBy("createdAt", "asc"),
         sdk.orderBy(sdk.documentId(), "asc")
       ];

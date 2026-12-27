@@ -32,7 +32,7 @@ export class VaultRuntime {
     const counts = status.counts || {};
     if (status.status === 'verified-not-activated' &&
       (records.length !== counts.records || preferences.length !== counts.prefs || outbox.length !== counts.outbox)) {
-      repository.lock();
+      repository.dispose();
       throw new Error('La cantidad de datos cifrados no coincide con la migración verificada.');
     }
     if (status.status === 'verified-not-activated') {
@@ -46,7 +46,7 @@ export class VaultRuntime {
     return { state: this.state, counts: { records: records.length, preferences: preferences.length, outbox: outbox.length }, service };
   }
   lock() {
-    this.repository?.lock();
+    this.repository?.dispose?.() ?? this.repository?.lock();
     this.repository = null;
     this.service = null;
     this.state = 'locked';

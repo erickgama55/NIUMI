@@ -97,6 +97,16 @@ export function createIndexedDbFamilyVaultInboxAdapter(db) {
       return (all||[]).filter(row=>row?.profileId===profileId)
         .sort((a,b)=>a.opId.localeCompare(b.opId)).slice(0,limit)
         .map(({id,...row})=>row);
+    },
+    async listPendingInbox(profileId,limit=50) {
+      assertProfile(profileId);
+      if (!Number.isInteger(limit)||limit<1||limit>100) throw new RangeError("El límite del inbox debe estar entre 1 y 100.");
+      const tx=db.transaction(STORE,"readonly"),done=transactionDone(tx);
+      const all=await requestValue(tx.objectStore(STORE).getAll());
+      await done;
+      return (all||[]).filter(row=>row?.profileId===profileId&&(!row.status||row.status==="pending"))
+        .sort((a,b)=>a.opId.localeCompare(b.opId)).slice(0,limit)
+        .map(({id,...row})=>row);
     }
   };
 }

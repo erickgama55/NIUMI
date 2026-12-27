@@ -238,4 +238,32 @@ assert.equal(firstConcurrent.completeScan,undefined);
 const secondConcurrent = await syncFamilyVaultOnce({profileId:"erick",local:concurrentLocal,remote:concurrentRemote});
 assert.equal(secondConcurrent.downloaded,2,"The next full rescan must recover a write missed behind the active page cursor.");
 assert.equal(concurrentState.inbox.length,2);
+// The production local adapter returns encrypted rows without an epoch.
+// The coordinator must supply the authenticated current epoch explicitly.
+const noEpochRow={...row}; delete noEpochRow.epoch;
+let explicitEpochDocument=null;
+const explicitEpochLocal={
+  async listPending(){return [noEpochRow];},
+  async markUploaded(){},
+  async getCursor(){return null;},
+  async acceptInboxAndCursor(){}
+};
+const explicitEpochRemote={
+  async createIfAbsent(_profileId,_documentId,data){explicitEpochDocument=data;return data;},
+  async listPage(){return {documents:[],nextCursor:null};}
+};
+await syncFamilyVaultOnce({profileId:"erick",local:explicitEpochLocal,remote:explicitEpochRemote,epoch:2});
+assert.equal(explicitEpochDocument.epoch,2,"An authenticated coordinator epoch must be attached to real outbox rows.");
+const staleEpochRemote = {
+  async createIfAbsent(_profileId,_documentId,data){return data;},
+  async listPage(){return {documents:[{documentId:lateEnvelope.documentId,data:lateEnvelope.data}],nextCursor:"stale-page"};}
+};
+await assert.rejects(
+  () => syncFamilyVaultOnce({profileId:"erick",local:{
+    async listPending(){return [];}, async markUploaded(){}, async getCursor(){return null;},
+    async acceptInboxAndCursor(){assert.fail("Stale epoch must not reach inbox commit.");}
+  },remote:staleEpochRemote,epoch:2}),
+  /no coincide con la época esperada/
+);
+
 console.log("NIÚMI family-vault sync engine: PASS");

@@ -27,6 +27,7 @@ open.onupgradeneeded = () => {
   db.createObjectStore("profileVaultOutbox", { keyPath: "id" });
   db.createObjectStore("profileVaultInbox", { keyPath: "id" });
   db.createObjectStore("profileVaultClocks", { keyPath: "id" });
+  db.createObjectStore("vaultMeta", { keyPath: "id" });
 };
 let db = await requestValue(open);
 let adapter = createProfileNamespaceAdapter(db);
@@ -354,6 +355,59 @@ assert.deepEqual(replay, { status: "applied", idempotent: true });
   const clock = await requestValue(tx.objectStore("profileVaultClocks").get(conflictClockId));
   assert.equal(clock.frontier.length, 1);
   assert.equal(clock.frontier[0].opId, "outbox:causal-resolution");
+  await transactionDone(tx);
+}
+// The DEK rotation boundary must replace every vault namespace row and the
+// descriptor while deleting remembered-device unlock in one IndexedDB commit.
+const nextDescriptor={application:"NIUMI-VAULT",version:1,cipher:"AES-256-GCM",createdAt:"rotation-test"};
+{
+  const tx=db.transaction(["vaultMeta","profileVaultRecords","profileVaultPreferences","profileVaultOutbox"],"readwrite");
+  tx.objectStore("vaultMeta").put({id:"descriptor",value:{createdAt:"old-vault"}});
+  tx.objectStore("vaultMeta").put({id:"deviceUnlock",value:{id:"deviceUnlock",data:"old"}});
+  tx.objectStore("profileVaultRecords").put({id:"rotation-old-record",encrypted:true,envelope:{ciphertext:"old"},token:"rotation-collision"});
+  tx.objectStore("profileVaultPreferences").put({id:"rotation-old-pref",encrypted:true,envelope:{ciphertext:"old"}});
+  tx.objectStore("profileVaultOutbox").put({id:"rotation-old-outbox",encrypted:true,envelope:{ciphertext:"old"}});
+  await transactionDone(tx);
+}
+const snapshotTx=db.transaction(["profileVaultRecords","profileVaultPreferences","profileVaultOutbox"],"readonly");
+const [rotationRecords,rotationPreferences,rotationOutbox]=await Promise.all([
+  requestValue(snapshotTx.objectStore("profileVaultRecords").getAll()),
+  requestValue(snapshotTx.objectStore("profileVaultPreferences").getAll()),
+  requestValue(snapshotTx.objectStore("profileVaultOutbox").getAll())
+]);
+await transactionDone(snapshotTx);
+const rotationSnapshot={
+  profileVaultRecords:rotationRecords,
+  profileVaultPreferences:rotationPreferences,
+  profileVaultOutbox:rotationOutbox
+};
+await assert.rejects(()=>adapter.applyVaultRotation({descriptor:nextDescriptor,expected:rotationSnapshot,puts:[
+  {store:"profileVaultRecords",row:{id:"rotation-new-record",encrypted:true,envelope:{ciphertext:"new"},token:"rotation-collision"}},
+  {store:"profileVaultRecords",row:{id:"rotation-duplicate-record",encrypted:true,envelope:{ciphertext:"new-duplicate"},token:"rotation-collision"}},
+  {store:"profileVaultPreferences",row:{id:"rotation-new-pref",encrypted:true,envelope:{ciphertext:"new"}}},
+  {store:"profileVaultOutbox",row:{id:"rotation-new-outbox",encrypted:true,envelope:{ciphertext:"new"}}}
+]}),error=>error instanceof Error);
+{
+  const tx=db.transaction(["vaultMeta","profileVaultRecords","profileVaultPreferences","profileVaultOutbox"],"readonly");
+  assert.equal((await requestValue(tx.objectStore("vaultMeta").get("descriptor"))).value.createdAt,"old-vault");
+  assert.ok(await requestValue(tx.objectStore("vaultMeta").get("deviceUnlock")),"Failed rotation must preserve remembered unlock.");
+  assert.ok(await requestValue(tx.objectStore("profileVaultRecords").get("rotation-old-record")),"Failed rotation must preserve old records.");
+  assert.ok(await requestValue(tx.objectStore("profileVaultPreferences").get("rotation-old-pref")));
+  assert.ok(await requestValue(tx.objectStore("profileVaultOutbox").get("rotation-old-outbox")));
+  await transactionDone(tx);
+}
+await adapter.applyVaultRotation({descriptor:nextDescriptor,expected:rotationSnapshot,puts:[
+  ...rotationRecords.map(row=>({store:"profileVaultRecords",row:{...row,envelope:{ciphertext:"rotated"}}})),
+  ...rotationPreferences.map(row=>({store:"profileVaultPreferences",row:{...row,envelope:{ciphertext:"rotated"}}})),
+  ...rotationOutbox.map(row=>({store:"profileVaultOutbox",row:{...row,envelope:{ciphertext:"rotated"}}}))
+]});
+{
+  const tx=db.transaction(["vaultMeta","profileVaultRecords","profileVaultPreferences","profileVaultOutbox"],"readonly");
+  assert.deepEqual((await requestValue(tx.objectStore("vaultMeta").get("descriptor"))).value,nextDescriptor);
+  assert.equal(await requestValue(tx.objectStore("vaultMeta").get("deviceUnlock")),undefined);
+  assert.ok(await requestValue(tx.objectStore("profileVaultRecords").get("rotation-old-record")));
+  assert.ok(await requestValue(tx.objectStore("profileVaultPreferences").get("rotation-old-pref")));
+  assert.ok(await requestValue(tx.objectStore("profileVaultOutbox").get("rotation-old-outbox")));
   await transactionDone(tx);
 }
 db.close();

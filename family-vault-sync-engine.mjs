@@ -22,14 +22,14 @@ function assertRemote(remote){for(const method of ["createIfAbsent","listPage"])
  * durable high-water cursor. Duplicate inbox delivery is idempotent. The
  * local cursor remains an atomic compare-and-set token for concurrent scans.
  */
-export async function syncFamilyVaultOnce({profileId,local,remote,limit=50}){
+export async function syncFamilyVaultOnce({profileId,local,remote,limit=50,epoch}={}){
  assertProfileId(profileId);assertLimit(limit);assertLocal(local);assertRemote(remote);
  const pending=await local.listPending(profileId,limit);
  if(!Array.isArray(pending)||pending.length>limit)throw new Error("La cola local devolvió un lote inválido.");
  let uploaded=0;
  for(const row of pending){
   if(row?.profileId!==profileId)throw new Error("La cola contiene una operación de otro perfil.");
-  const envelope=await createFamilyVaultRemoteEnvelope(row);
+  const envelope=await createFamilyVaultRemoteEnvelope(row,epoch===undefined?{}:{epoch});
   const stored=await remote.createIfAbsent(profileId,envelope.documentId,envelope.data);
   if(!stored||stable(stored)!==stable(envelope.data))throw new Error("El documento remoto existente no coincide; se detuvo la sincronización para evitar sobrescritura.");
   await local.markUploaded(profileId,row.opId,envelope.documentId);uploaded++;
@@ -37,13 +37,14 @@ export async function syncFamilyVaultOnce({profileId,local,remote,limit=50}){
  let expectedCursor=await local.getCursor(profileId);
  let remoteCursor=null,downloaded=0,lastDurableCursor=expectedCursor??null;
  for(;;){
-  const page=await remote.listPage(profileId,remoteCursor,limit);
+  const page=await remote.listPage(profileId,remoteCursor,limit,epoch);
   if(!page||!Array.isArray(page.documents)||page.documents.length>limit||
     (page.nextCursor!==null&&page.nextCursor!==undefined&&(typeof page.nextCursor!=="string"||page.nextCursor.length>2048)))throw new Error("La página remota o su cursor no son válidos.");
   if(page.documents.length===0)break;
   if(typeof page.nextCursor!=="string"||page.nextCursor===remoteCursor)throw new Error("La página remota no avanzó su cursor; se detuvo el escaneo.");
   const rows=[];
-  for(const document of page.documents)rows.push(await validateFamilyVaultRemoteEnvelope(document?.documentId,document?.data,profileId));
+  for(const document of page.documents)rows.push(await validateFamilyVaultRemoteEnvelope(document?.documentId,document?.data,profileId,
+    epoch===undefined?{}:{expectedEpoch:epoch}));
   await local.acceptInboxAndCursor(profileId,rows,page.nextCursor,expectedCursor??null);
   expectedCursor=page.nextCursor;lastDurableCursor=page.nextCursor;
   downloaded+=rows.length;remoteCursor=page.nextCursor;

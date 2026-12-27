@@ -12,13 +12,14 @@
  * with the flag off, syncOnce() returns without touching the runtime, the
  * Firestore SDK or the network. Nothing here activates production sync.
  *
- * Transport only: downloaded packets land in the local inbox. Applying them
- * to domain data (authenticateInboxRows + causal conflict decision +
- * commitInboxMutation) is a separate stage that is not wired yet, even
- * though the causal frontier (#196+#199) is now in main. Do not enable
- * this in the app until that apply stage and the Firestore rules
- * deployment are decided explicitly; see
- * docs/FAMILY-VAULT-ROTATION-BACKUP-TRANSPORT.md.
+ * Transport only: downloaded packets land in the local inbox. The separate
+ * applyFamilyVaultInbox() stage now authenticates a complete pending batch
+ * and commits each domain mutation with its terminal inbox status and causal
+ * frontier atomically. It is covered by two-device, conflict and interruption
+ * recovery tests, but this coordinator deliberately does NOT invoke it.
+ * app.js still does not import this coordinator; no production sync is active.
+ * Keep that boundary until app integration and Firestore rules deployment are
+ * explicitly reviewed; see docs/FAMILY-VAULT-ROTATION-BACKUP-TRANSPORT.md.
  */
 import { createFamilyVaultSyncLocalAdapter } from "./family-vault-sync-local-adapter.mjs";
 import { createFirestoreFamilyVaultRemoteAdapter } from "./firestore-family-vault-remote-adapter.mjs";
@@ -38,7 +39,7 @@ export const FAMILY_VAULT_SYNC_COORDINATOR = Object.freeze({
  *          base, db). Only the active profile is ever synced.
  * firestoreDb / uid / sdk: injected Firebase modular Firestore pieces. The
  *          SDK must provide collection, doc, runTransaction, query, orderBy,
- *          startAfter, limit, getDocs and documentId (app.js does not
+ *          startAfter, limit, getDocs, getDoc and documentId (app.js does not
  *          destructure all of these yet, which is part of the remaining
  *          app-integration work).
  */
@@ -68,13 +69,55 @@ export function createFamilyVaultSyncCoordinator({
           !runtime.base || !runtime.db) {
         throw new Error("La bóveda familiar debe estar desbloqueada para sincronizar.");
       }
-      const profileId = runtime.activeProfileId;
-      const local = createFamilyVaultSyncLocalAdapter({ base: runtime.base, db: runtime.db });
-      const remote = createFirestoreFamilyVaultRemoteAdapter({ db: firestoreDb, uid, sdk });
-      const result = await syncFamilyVaultOnce({ profileId, local, remote, limit });
-      if (runtime.state !== "ready" || runtime.activeProfileId !== profileId) {
-        throw new Error("El perfil activo cambió durante la sincronización.");
+      if(typeof runtime.assertOwnerIdentity!=="function") {
+        throw new Error("La sincronización requiere la verificación canónica de identidad del propietario.");
       }
+      await runtime.assertOwnerIdentity(uid);
+      const profileId = runtime.activeProfileId;
+      const sessionGeneration = runtime.sessionGeneration;
+      const assertSession = () => {
+        if (runtime.state !== "ready" || runtime.activeProfileId !== profileId ||
+            (Number.isSafeInteger(sessionGeneration) && runtime.sessionGeneration !== sessionGeneration)) {
+          throw new Error("La sesión o el perfil activo cambió durante la sincronización.");
+        }
+      };
+      const rawLocal = createFamilyVaultSyncLocalAdapter({ base: runtime.base, db: runtime.db });
+      // Guard every local boundary, not just the end of the network pass. If
+      // the user locks or switches profile while Firestore is in flight, an
+      // upload may already exist remotely (immutable/idempotent), but its
+      // local acknowledgement must not be committed and a downloaded page
+      // must not advance the old profile cursor after the session changed.
+      const local = Object.freeze({
+        async listPending(...args) {
+          assertSession();
+          const result = await rawLocal.listPending(...args);
+          assertSession();
+          return result;
+        },
+        async markUploaded(...args) {
+          assertSession();
+          const result = await rawLocal.markUploaded(...args);
+          assertSession();
+          return result;
+        },
+        async getCursor(...args) {
+          assertSession();
+          const result = await rawLocal.getCursor(...args);
+          assertSession();
+          return result;
+        },
+        async acceptInboxAndCursor(...args) {
+          assertSession();
+          const result = await rawLocal.acceptInboxAndCursor(...args);
+          assertSession();
+          return result;
+        }
+      });
+      const remote = createFirestoreFamilyVaultRemoteAdapter({ db: firestoreDb, uid, sdk });
+      const anchor = await remote.readEpochAnchor(profileId);
+      assertSession();
+      const result = await syncFamilyVaultOnce({ profileId, local, remote, limit, epoch: anchor.epoch });
+      assertSession();
       return Object.freeze({
         ...result,
         status: "transported-not-applied",
