@@ -973,6 +973,46 @@ assert.equal((await runtime.createOwnerScopedEncryptedAdapter({
   authenticatedUid:"firebase-owner-uid-001"
 })).ownerUid,"firebase-owner-uid-001",
   "restore staging must not activate or replace the current owner namespace");
+
+// Exercise the complete authenticated restore promotion through the runtime,
+// then prove durable rollback restores the exact prior owner namespace marker
+// and records without changing another profile's data.
+const ownerMarkerBeforeRestore=structuredClone(db.stores.get("vaultMeta").get(ownerScopedMarkerId).value);
+const ownerRecordsBeforeRestore=await runtime.getStorage().allRecords();
+await assert.rejects(()=>runtime.activateOwnerScopedRestore({
+  authenticatedUid:"firebase-owner-uid-001",masterPin:"000000"
+}),/PIN maestro incorrecto|PIN/);
+assert.deepEqual(db.stores.get("vaultMeta").get(ownerScopedMarkerId).value,ownerMarkerBeforeRestore,
+  "failed restore authorization must not alter the active owner marker");
+const activatedOwnerRestore=await runtime.activateOwnerScopedRestore({
+  authenticatedUid:"firebase-owner-uid-001",masterPin:"135790"
+});
+assert.equal(activatedOwnerRestore.status,"active");
+assert.equal(activatedOwnerRestore.restoreCutover,true);
+const routedRestoredOwner=await runtime.enableOwnerScopedRouting({
+  authenticatedUid:"firebase-owner-uid-001"
+});
+assert.equal(routedRestoredOwner.enabled,true);
+assert.deepEqual((await runtime.getStorage().allRecords()).map(row=>row.id).sort(),
+  backupRecords.filter(row=>row.profileId==="owner").map(row=>row.id).sort(),
+  "runtime route must read the restored owner profile after atomic promotion");
+runtime.disableOwnerScopedRouting();
+const rolledBackOwnerRestore=await runtime.rollbackOwnerScopedRestore({
+  authenticatedUid:"firebase-owner-uid-001",masterPin:"135790",
+  expectedFingerprint:ownerScopedRestoreStage.sourceFingerprint
+});
+assert.equal(rolledBackOwnerRestore.status,"rolled-back");
+assert.deepEqual(db.stores.get("vaultMeta").get(ownerScopedMarkerId).value,ownerMarkerBeforeRestore,
+  "rollback must restore the exact prior active marker");
+const routedPreviousOwner=await runtime.enableOwnerScopedRouting({
+  authenticatedUid:"firebase-owner-uid-001"
+});
+assert.equal(routedPreviousOwner.enabled,true);
+assert.deepEqual((await runtime.getStorage().allRecords()).map(row=>row.id).sort(),
+  ownerRecordsBeforeRestore.map(row=>row.id).sort(),
+  "rollback must restore the previous owner records through the live runtime route");
+const rollbackMeta=db.stores.get("vaultMeta").get("familyVaultOwnerRestoreRollback:firebase-owner-uid-001").value;
+assert.equal(rollbackMeta.status,"rolled-back");
 const mismatchedOwnerRestorePlan={
   ...restorePlan,
   profileIds:[...restorePlan.profileIds,"backup-only-profile"]
