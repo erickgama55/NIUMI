@@ -39,6 +39,28 @@ service cloud.firestore {
         && get(grantPath).data.keyVersion == get(manifestPath).data.keyVersion;
     }
 
+    // Anchor reads must not call activeVaultGrant(), because that helper reads
+    // the anchor itself. Validate the grant against the requested anchor
+    // resource and its matching manifest instead.
+    function activeVaultGrantForAnchor(ownerUid, profileId, recipientUid) {
+      let grantPath = /databases/$(database)/documents/users/$(ownerUid)/familyVaultProfiles/$(profileId)/recipientGrants/$(recipientUid);
+      let manifestPath = /databases/$(database)/documents/users/$(ownerUid)/familyVaultProfiles/$(profileId)/epochManifests/$(string(resource.data.epoch));
+      return signedIn()
+        && request.auth.uid == recipientUid
+        && activeGroupMember('niumioax-main', recipientUid)
+        && activeGroupMember('niumioax-main', ownerUid)
+        && resource.data.status == 'active'
+        && exists(grantPath)
+        && get(grantPath).data.status == 'active'
+        && get(grantPath).data.ownerUid == ownerUid
+        && get(grantPath).data.recipientUid == recipientUid
+        && get(grantPath).data.profileId == profileId
+        && get(grantPath).data.inviteId == get(memberPath("niumioax-main", recipientUid)).data.inviteId
+        && get(grantPath).data.epoch == resource.data.epoch
+        && exists(manifestPath)
+        && get(grantPath).data.keyVersion == get(manifestPath).data.keyVersion;
+    }
+
     function groupAdmin(groupId) {
       return activeMember(groupId)
         && get(memberPath(groupId, request.auth.uid)).data.role == 'admin';
@@ -361,7 +383,7 @@ service cloud.firestore {
       match /epochAnchor/current {
         allow get: if signedIn()
           && ((request.auth.uid == uid && activeMember('niumioax-main'))
-            || activeVaultGrant(uid, profileId, request.auth.uid));
+            || activeVaultGrantForAnchor(uid, profileId, request.auth.uid));
         allow list: if false;
         allow create: if signedIn()
           && (request.auth.uid == uid || activeVaultGrant(uid, profileId, request.auth.uid))
