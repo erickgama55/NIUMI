@@ -34,6 +34,35 @@ const envelope = {
 const recipient = createFirestoreFamilyVaultRecipientAdapter({ db, authenticatedUid: recipientUid, sdk });
 const owner = createFirestoreFamilyVaultRecipientAdapter({ db, authenticatedUid: ownerUid, sdk });
 
+store.set("groups/niumioax-main/members/" + recipientUid, {
+  uid: recipientUid, role: "member", status: "active", inviteId: "accepted-invite"
+});
+assert.deepEqual(await owner.getActiveRecipientMembership({
+  ownerUid, recipientUid, inviteId: "accepted-invite"
+}), { ownerUid, recipientUid, inviteId: "accepted-invite", status: "active", role: "member" });
+await assert.rejects(() => owner.getActiveRecipientMembership({
+  ownerUid, recipientUid, inviteId: "different-invite"
+}), /invitación exacta/);
+await assert.rejects(() => recipient.getActiveRecipientMembership({
+  ownerUid, recipientUid, inviteId: "accepted-invite"
+}), /Solo el propietario/);
+store.set("users/" + ownerUid + "/familyVaultProfiles/" + profileId + "/epochAnchor/current", {
+  status: "active", epoch: 4
+});
+store.set("users/" + ownerUid + "/familyVaultProfiles/" + profileId + "/epochManifests/4", {
+  epoch: 4, keyVersion: 2
+});
+assert.deepEqual(await owner.getCurrentEpoch({ ownerUid, profileId }), {
+  ownerUid, profileId, epoch: 4, keyVersion: 2
+});
+await assert.rejects(() => recipient.getCurrentEpoch({ ownerUid, profileId }), /Solo el propietario/);
+store.set("users/" + ownerUid + "/familyVaultProfiles/" + profileId + "/epochManifests/4", {
+  epoch: 3, keyVersion: 2
+});
+await assert.rejects(() => owner.getCurrentEpoch({ ownerUid, profileId }), /no coincide/);
+store.set("users/" + ownerUid + "/familyVaultProfiles/" + profileId + "/epochManifests/4", {
+  epoch: 4, keyVersion: 2
+});
 await recipient.registerPublicKey({ keyId, publicKey });
 assert.equal((await owner.getPublicKey({ recipientUid, keyId })).publicKey.x, "A".repeat(43));
 await assert.rejects(() => owner.createGrant({

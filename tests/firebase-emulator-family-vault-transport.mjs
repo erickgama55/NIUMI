@@ -14,6 +14,14 @@ const outsiderUid = "vault-unrelated-member";
 const profileId = "owner";
 const documentId = "op_" + "a".repeat(64);
 const operationId = "outbox:" + "b".repeat(64);
+const epoch1Manifest = await createFamilyVaultEpochManifest({
+  epoch: 1, prevEpoch: 0, prevManifestHash: "genesis", keyVersion: 1,
+  createdAt: "2026-12-20T12:00:00.000Z"
+});
+const epoch2Manifest = await createFamilyVaultEpochManifest({
+  epoch: 2, prevEpoch: 1, prevManifestHash: epoch1Manifest.manifestHash, keyVersion: 2,
+  createdAt: "2026-12-24T12:00:00.000Z"
+});
 const operation = {
   application: "NIUMI-FAMILY-SYNC", schemaVersion: 1, profileId, operationId,
   epoch: 2,
@@ -40,9 +48,9 @@ try {
     const { setDoc: seedAnchor } = await import("firebase/firestore");
     const profilePath = "users/" + ownerUid + "/familyVaultProfiles/" + profileId;
     await seedAnchor(doc(db, profilePath + "/epochAnchor/current"),
-      { epoch: 1, status: "active", manifestHash: "1111111111111111111111111111111111111111111111111111111111111111", prevManifestHash: "genesis", updatedAt: "2026-12-20T12:00:00.000Z" });
+      { epoch: 1, status: "active", manifestHash: epoch1Manifest.manifestHash, prevManifestHash: "genesis", updatedAt: "2026-12-20T12:00:00.000Z" });
     await seedAnchor(doc(db, profilePath + "/epochManifests/1"),
-      { version: 1, epoch: 1, prevEpoch: 0, manifestHash: "1111111111111111111111111111111111111111111111111111111111111111", prevManifestHash: "genesis", keyVersion: 1, createdAt: "2026-12-20T12:00:00.000Z" });
+      epoch1Manifest);
   });
   const owner = env.authenticatedContext(ownerUid,
     { email: "owner@example.test", email_verified: true }).firestore();
@@ -51,6 +59,8 @@ try {
   const outsider = env.authenticatedContext(outsiderUid,
     { email: "outsider@example.test", email_verified: true }).firestore();
   const anonymous = env.unauthenticatedContext().firestore();
+  const sdk = { collection, doc, getDoc, getDocs, runTransaction, query, where,
+    orderBy, startAfter, limit, documentId: firestoreDocumentId };
   const profilePath = "users/" + ownerUid + "/familyVaultProfiles/" + profileId;
   const anchorRef = doc(owner, profilePath + "/epochAnchor/current");
   const createWithoutManifest = "users/" + ownerUid + "/familyVaultProfiles/no-manifest";
@@ -62,21 +72,31 @@ try {
   validCreateBatch.set(doc(owner, createWithoutManifest + "/epochAnchor/current"),
     { epoch: 1, status: "active", manifestHash: "6666666666666666666666666666666666666666666666666666666666666666", prevManifestHash: "genesis", updatedAt: "2026-12-24T12:00:00.000Z" });
   await assertSucceeds(validCreateBatch.commit());
+  const badGenesisBatch = writeBatch(owner);
+  badGenesisBatch.set(doc(owner, "users/" + ownerUid + "/familyVaultProfiles/bad-genesis/epochManifests/1"),
+    { version: 1, epoch: 1, prevEpoch: 7, manifestHash: "7777777777777777777777777777777777777777777777777777777777777777", prevManifestHash: "genesis", keyVersion: 1, createdAt: "2026-12-24T12:00:00.000Z" });
+  badGenesisBatch.set(doc(owner, "users/" + ownerUid + "/familyVaultProfiles/bad-genesis/epochAnchor/current"),
+    { epoch: 1, status: "active", manifestHash: "7777777777777777777777777777777777777777777777777777777777777777", prevManifestHash: "genesis", updatedAt: "2026-12-24T12:00:00.000Z" });
+  await assertFails(badGenesisBatch.commit());
 
-  await assertFails(updateDoc(anchorRef, { epoch: 3, status: "active", manifestHash: "3333333333333333333333333333333333333333333333333333333333333333", prevManifestHash: "2222222222222222222222222222222222222222222222222222222222222222", updatedAt: "2026-12-24T12:00:00.000Z" }));
-  await assertFails(updateDoc(anchorRef, { epoch: 2, status: "active", manifestHash: "2222222222222222222222222222222222222222222222222222222222222222", prevManifestHash: "1111111111111111111111111111111111111111111111111111111111111111", updatedAt: "2026-12-24T12:00:00.000Z" }));
+  await assertFails(updateDoc(anchorRef, { epoch: 3, status: "active", manifestHash: "3333333333333333333333333333333333333333333333333333333333333333", prevManifestHash: epoch2Manifest.manifestHash, updatedAt: "2026-12-24T12:00:00.000Z" }));
+  await assertFails(updateDoc(anchorRef, { epoch: 2, status: "active", manifestHash: epoch2Manifest.manifestHash, prevManifestHash: epoch1Manifest.manifestHash, updatedAt: "2026-12-24T12:00:00.000Z" }));
   // A new epoch cannot be activated directly from active: the profile
   // must enter migrating first, which blocks operation writes in the rules.
   const prepareEpoch2Batch = () => {
     const batch = writeBatch(owner);
     batch.set(doc(owner, profilePath + "/epochManifests/2"),
-      { version: 1, epoch: 2, prevEpoch: 1, manifestHash: "2222222222222222222222222222222222222222222222222222222222222222", prevManifestHash: "1111111111111111111111111111111111111111111111111111111111111111", keyVersion: 2, createdAt: "2026-12-24T12:00:00.000Z" });
+      epoch2Manifest);
     batch.update(anchorRef,
-      { epoch: 2, status: "active", manifestHash: "2222222222222222222222222222222222222222222222222222222222222222", prevManifestHash: "1111111111111111111111111111111111111111111111111111111111111111", updatedAt: "2026-12-24T12:00:00.000Z" });
+      { epoch: 2, status: "active", manifestHash: epoch2Manifest.manifestHash, prevManifestHash: epoch1Manifest.manifestHash, updatedAt: "2026-12-24T12:00:00.000Z" });
     return batch;
   };
   await assertFails(prepareEpoch2Batch().commit());
   await assertSucceeds(updateDoc(anchorRef, { status: "migrating" }));
+  const badSuccessorBatch = writeBatch(owner);
+  badSuccessorBatch.set(doc(owner, profilePath + "/epochManifests/2"), { ...epoch2Manifest, prevEpoch: 0 });
+  badSuccessorBatch.update(anchorRef, { epoch: 2, status: "active", manifestHash: epoch2Manifest.manifestHash, prevManifestHash: epoch1Manifest.manifestHash, updatedAt: "2026-12-24T12:00:00.000Z" });
+  await assertFails(badSuccessorBatch.commit());
   // The migration window must reject operation writes until the new epoch
   // manifest and active anchor are committed together.
   await assertFails(setDoc(doc(owner, profilePath + "/operations/" + documentId), operation));
@@ -134,7 +154,22 @@ try {
   await assertSucceeds(getDoc(doc(stranger, profilePath + "/recipientGrants/" + strangerUid)));
   await assertSucceeds(getDoc(doc(stranger, profilePath + "/epochAnchor/current")));
   await assertSucceeds(getDoc(doc(stranger, profilePath + "/epochManifests/2")));
+  await assertSucceeds(getDocs(collection(stranger, profilePath + "/epochManifests")));
+  await assertFails(getDocs(collection(outsider, profilePath + "/epochManifests")));
   await assertSucceeds(getDocs(collection(stranger, profilePath + "/operations")));
+  // Re-accepting a group invitation must invalidate a previous profile grant,
+  // even if its encrypted envelope and epoch are otherwise still current.
+  await env.withSecurityRulesDisabled(async context => {
+    await updateDoc(doc(context.firestore(), "groups/niumioax-main/members/" + strangerUid),
+      { inviteId: "newly-accepted-invite-after-rejoin" });
+  });
+  await assertFails(getDoc(doc(stranger, profilePath + "/recipientGrants/" + strangerUid)));
+  await assertFails(getDoc(doc(stranger, profilePath + "/epochAnchor/current")));
+  await env.withSecurityRulesDisabled(async context => {
+    await updateDoc(doc(context.firestore(), "groups/niumioax-main/members/" + strangerUid),
+      { inviteId: "accepted-invite-for-stranger" });
+  });
+  await assertSucceeds(getDoc(doc(stranger, profilePath + "/recipientGrants/" + strangerUid)));
   await assertFails(getDoc(doc(outsider, profilePath + "/recipientGrants/" + strangerUid)));
   await assertFails(getDoc(doc(outsider, profilePath + "/epochAnchor/current")));
   await assertFails(setDoc(doc(stranger, profilePath + "/recipientGrants/" + strangerUid), grant));
@@ -146,6 +181,25 @@ try {
     packet: { ...operation.packet, recordId: recipientOperationId },
     createdAt: "2026-12-24T12:02:00.000Z" };
   await assertSucceeds(setDoc(doc(stranger, profilePath + "/operations/op_" + "f".repeat(64)), recipientOperation));
+  // Exercise the real transport with recipient authentication and the owner's
+  // namespace. Security Rules must authorize the grant, not a recipient-owned
+  // shadow collection.
+  const recipientRemote = createFirestoreFamilyVaultRemoteAdapter({
+    db: stranger, uid: strangerUid, ownerUid, sdk
+  });
+  assert.deepEqual(await recipientRemote.readEpochAnchor(profileId), {
+    epoch: 2, status: "active",
+    manifestHash: epoch2Manifest.manifestHash,
+    prevManifestHash: epoch1Manifest.manifestHash
+  });
+  const recipientRemotePage = await recipientRemote.listPage(profileId, null, 10, 2);
+  assert.equal(recipientRemotePage.documents.some(row => row.documentId === "op_" + "f".repeat(64)), true,
+    "A granted recipient must read the owner's operation log through the shared transport.");
+  const recipientRemoteRetry = await recipientRemote.createIfAbsent(
+    profileId, "op_" + "f".repeat(64), recipientOperation
+  );
+  assert.deepEqual(recipientRemoteRetry, recipientOperation,
+    "A granted recipient must retry an immutable owner-scoped operation idempotently.");
   // Epoch rotation invalidates the old envelope automatically; a stale grant
   // cannot continue reading or writing with the previous profile DEK.
   await assertSucceeds(updateDoc(anchorRef, { status: "migrating" }));
@@ -153,13 +207,13 @@ try {
   epoch3Batch.set(doc(owner, profilePath + "/epochManifests/3"), {
     version: 1, epoch: 3, prevEpoch: 2,
     manifestHash: "3333333333333333333333333333333333333333333333333333333333333333",
-    prevManifestHash: "2222222222222222222222222222222222222222222222222222222222222222",
+    prevManifestHash: epoch2Manifest.manifestHash,
     keyVersion: 3, createdAt: "2026-12-24T12:03:00.000Z"
   });
   epoch3Batch.update(anchorRef, {
     epoch: 3, status: "active",
     manifestHash: "3333333333333333333333333333333333333333333333333333333333333333",
-    prevManifestHash: "2222222222222222222222222222222222222222222222222222222222222222",
+    prevManifestHash: epoch2Manifest.manifestHash,
     updatedAt: "2026-12-24T12:03:00.000Z"
   });
   await assertSucceeds(epoch3Batch.commit());
@@ -195,8 +249,7 @@ try {
       prevManifestHash: "genesis", updatedAt: "2026-12-24T12:00:00.000Z"
     });
   });
-  const sdk = { collection, doc, getDoc, getDocs, runTransaction, query, where,
-    orderBy, startAfter, limit, documentId: firestoreDocumentId };
+
   const deviceA = createFirestoreFamilyVaultRemoteAdapter({ db: owner, uid: ownerUid, sdk });
   const deviceB = createFirestoreFamilyVaultRemoteAdapter({ db: env.authenticatedContext(ownerUid,
     { email: "owner@example.test", email_verified: true }).firestore(), uid: ownerUid, sdk });

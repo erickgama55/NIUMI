@@ -100,7 +100,7 @@ export class EncryptedVaultRepository {
    * A storage snapshot is compared inside the final IndexedDB transaction so
    * concurrent writes cannot be silently lost during the staging interval.
    */
-  async rotateAll({newKey,descriptor,replacements=[],profileId=null,inboxPuts=[],inboxExpected=null,causalExpected=null}={}) {
+  async rotateAll({newKey,descriptor,replacements=[],profileId=null,inboxPuts=[],inboxExpected=null,causalExpected=null,ownerScopedRotation=null}={}) {
     this.#assert();
     if(!newKey||!Array.isArray(replacements)||typeof this.adapter.applyVaultRotation!=="function") {
       throw new Error("El adaptador no admite rotación completa de la bóveda.");
@@ -136,7 +136,8 @@ export class EncryptedVaultRepository {
     }
     if(replacementMap.size) throw new Error("Un reemplazo de rotación no existe en el repositorio.");
     await this.adapter.applyVaultRotation({puts,descriptor,expected,profileId,
-      inboxPuts:inboxPuts||[],inboxExpected:inboxExpected??[],causalExpected:causalExpected??{clocks:[],cursors:[]}});
+      inboxPuts:inboxPuts||[],inboxExpected:inboxExpected??[],causalExpected:causalExpected??{clocks:[],cursors:[]},
+      ownerScopedRotation});
     this.key=newKey;
     return {records:expected[STORE.records].length,preferences:expected[STORE.preferences].length,
       outbox:expected[STORE.outbox].length};

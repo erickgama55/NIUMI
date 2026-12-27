@@ -101,6 +101,9 @@ const projectId="demo-niumi-family-vault";
 const rules=await readFile(new URL("../firebase/firestore.rules",import.meta.url),"utf8");
 const env=await initializeTestEnvironment({projectId,firestore:{rules}});
 const ownerUid="vault-two-device-owner";
+const recipientUid="vault-two-device-recipient";
+const recipientInviteId="accepted-two-device-invite";
+const recipientKeyId="recipient-device-two-device-0001";
 const profileId="owner";
 const profilePath="users/"+ownerUid+"/familyVaultProfiles/"+profileId;
 const manifest=await createFamilyVaultEpochManifest({
@@ -110,11 +113,28 @@ const manifest=await createFamilyVaultEpochManifest({
 await env.clearFirestore();
 await env.withSecurityRulesDisabled(async context=>{
   const db=context.firestore();
-  await import("firebase/firestore").then(({setDoc})=>setDoc(
-    doc(db,"groups/niumioax-main/members/"+ownerUid),
-    {uid:ownerUid,role:"member",status:"active"}
-  ));
   const {setDoc}=await import("firebase/firestore");
+  await setDoc(doc(db,"groups/niumioax-main/members/"+ownerUid),
+    {uid:ownerUid,role:"member",status:"active"});
+  await setDoc(doc(db,"groups/niumioax-main/members/"+recipientUid),
+    {uid:recipientUid,role:"member",status:"active",inviteId:recipientInviteId});
+  await setDoc(doc(db,"users/"+recipientUid+"/familyVaultRecipientKeys/"+recipientKeyId),{
+    recipientUid,keyId:recipientKeyId,algorithm:"ECDH-P256",version:1,
+    publicKey:{kty:"EC",crv:"P-256",x:"A".repeat(43),y:"B".repeat(43),ext:true,key_ops:[]},
+    status:"active",createdAt:new Date("2026-12-25T12:00:00.000Z")
+  });
+  await setDoc(doc(db,profilePath+"/recipientGrants/"+recipientUid),{
+    ownerUid,recipientUid,profileId,inviteId:recipientInviteId,keyId:recipientKeyId,
+    epoch:1,keyVersion:1,status:"active",
+    envelope:{
+      application:"NIUMI-FAMILY-PROFILE-KEY",version:1,
+      algorithm:"ECDH-P256/HKDF-SHA256/AES-256-GCM",
+      context:{version:1,ownerUid,recipientUid,profileId,epoch:1,keyVersion:1},
+      ephemeralPublicKey:{kty:"EC",crv:"P-256",x:"C".repeat(43),y:"D".repeat(43)},
+      salt:"A".repeat(43)+"=",iv:"A".repeat(16),ciphertext:"A".repeat(64)
+    },
+    createdAt:new Date("2026-12-25T12:00:00.000Z")
+  });
   await setDoc(doc(db,profilePath+"/epochManifests/1"),manifest);
   await setDoc(doc(db,profilePath+"/epochAnchor/current"),{
     epoch:1,status:"active",manifestHash:manifest.manifestHash,
@@ -123,9 +143,51 @@ await env.withSecurityRulesDisabled(async context=>{
 });
 const sdk={collection,doc,getDoc,getDocs,runTransaction,query,where,orderBy,startAfter,limit,documentId};
 const firestoreA=env.authenticatedContext(ownerUid,{email:"owner@example.test",email_verified:true}).firestore();
-const firestoreB=env.authenticatedContext(ownerUid,{email:"owner@example.test",email_verified:true}).firestore();
+const firestoreB=env.authenticatedContext(recipientUid,{email:"recipient@example.test",email_verified:true}).firestore();
 const remoteA=createFirestoreFamilyVaultRemoteAdapter({db:firestoreA,uid:ownerUid,sdk});
-const remoteB=createFirestoreFamilyVaultRemoteAdapter({db:firestoreB,uid:ownerUid,sdk});
+const remoteB=createFirestoreFamilyVaultRemoteAdapter({db:firestoreB,uid:recipientUid,ownerUid,sdk});
+
+// Negative authorization checks: active group membership alone must not grant
+// access to an owner's vault. A revoked or stale grant must also fail closed.
+const outsiderUid="vault-two-device-outsider";
+await env.withSecurityRulesDisabled(async context=>{
+  const db=context.firestore();
+  const {setDoc,updateDoc}=await import("firebase/firestore");
+  await setDoc(doc(db,"groups/niumioax-main/members/"+outsiderUid),{
+    uid:outsiderUid,role:"member",status:"active",inviteId:"outsider-invite"
+  });
+});
+const outsiderDb=env.authenticatedContext(outsiderUid,{email:"outsider@example.test",email_verified:true}).firestore();
+const anchorRef=doc(firestoreA,profilePath+"/epochAnchor/current");
+await assert.rejects(()=>getDoc(doc(outsiderDb,profilePath+"/epochAnchor/current")),
+  /permission-denied|Missing or insufficient permissions/i,
+  "An active group member without a profile grant must not read the owner epoch anchor.");
+await env.withSecurityRulesDisabled(async context=>{
+  const db=context.firestore();
+  const {updateDoc}=await import("firebase/firestore");
+  await updateDoc(doc(db,profilePath+"/recipientGrants/"+recipientUid),{status:"revoked"});
+});
+await assert.rejects(()=>getDoc(doc(firestoreB,profilePath+"/epochAnchor/current")),
+  /permission-denied|Missing or insufficient permissions/i,
+  "A revoked recipient grant must immediately deny epoch-anchor reads.");
+await env.withSecurityRulesDisabled(async context=>{
+  const db=context.firestore();
+  const {updateDoc}=await import("firebase/firestore");
+  await updateDoc(doc(db,profilePath+"/recipientGrants/"+recipientUid),{status:"active",keyVersion:2});
+});
+await assert.rejects(()=>getDoc(doc(firestoreB,profilePath+"/epochAnchor/current")),
+  /permission-denied|Missing or insufficient permissions/i,
+  "A grant bound to a different key version must not authorize access.");
+await assert.rejects(
+  () => getDoc(doc(firestoreB, profilePath + "/recipientGrants/" + recipientUid)),
+  /permission-denied|Missing or insufficient permissions/i,
+  "A recipient must not read a grant with a key version that differs from the active manifest."
+);
+await env.withSecurityRulesDisabled(async context=>{
+  const db=context.firestore();
+  const {updateDoc}=await import("firebase/firestore");
+  await updateDoc(doc(db,profilePath+"/recipientGrants/"+recipientUid),{keyVersion:1});
+});
 assert.deepEqual(await remoteA.readEpochAnchor(profileId),{
   epoch:1,status:"active",manifestHash:manifest.manifestHash,prevManifestHash:"genesis"
 });

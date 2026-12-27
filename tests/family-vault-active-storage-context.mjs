@@ -1,0 +1,23 @@
+import assert from "node:assert/strict";
+import {createFamilyVaultActiveStorageContext,clearFamilyVaultRecipientContextAndRestoreLocalProfile} from "../family-vault-active-storage-context.mjs";
+const context=createFamilyVaultActiveStorageContext();
+const storage={saveRecord(){},allRecords(){},getRecord(){},deleteRecord(){},getPreference(){},setPreference(){}};
+assert.equal(context.resolve("owner"),null);context.assertOwner("migración");
+let lockCount=0;const grant={ownerUid:"owner-uid",recipientUid:"recipient-uid",profileId:"profile-7",storage,onboarding:{lock(){lockCount++;}},previousProfileId:"local-child"};
+assert.deepEqual(context.activate(grant),{ownerUid:"owner-uid",recipientUid:"recipient-uid",profileId:"profile-7"});
+assert.equal(context.current.previousProfileId,"local-child","closing must restore the previous local profile");
+assert.equal(context.resolve("profile-7"),storage);
+assert.throws(()=>context.resolve("owner"),/no coincide/);
+assert.throws(()=>context.activate(grant),/Ya hay un perfil compartido/);
+assert.throws(()=>context.assertOwner("migración"),/Cierra el perfil compartido/);
+assert.equal(context.clear().storage,storage);assert.equal(lockCount,1,"closing a shared profile must invalidate its recipient session");assert.equal(context.isActive,false);assert.equal(context.resolve("owner"),null);
+
+const switched=createFamilyVaultActiveStorageContext();let restoredProfile=null,closeDisabled=false,switchedLock=0;
+switched.activate({...grant,onboarding:{lock(){switchedLock++;}}});
+assert.equal(clearFamilyVaultRecipientContextAndRestoreLocalProfile({context:switched,setActiveProfileId:value=>{restoredProfile=value;},setCloseButtonDisabled:value=>{closeDisabled=value;}}),true);
+assert.equal(switched.isActive,false,"account changes must clear the old recipient context");
+assert.equal(switchedLock,1,"account changes must lock the previous recipient onboarding session");
+assert.equal(restoredProfile,"local-child","account changes must restore the previous local profile");
+assert.equal(closeDisabled,true,"the stale close control must be disabled after account changes");
+assert.equal(clearFamilyVaultRecipientContextAndRestoreLocalProfile({context:switched}),false,"repeated account-change cleanup must be idempotent");
+console.log("NIÚMI active storage context: recipient routing, owner isolation and account-switch cleanup PASS");
