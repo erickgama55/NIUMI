@@ -51,3 +51,19 @@ assert.ok(!app.includes('new FamilyVaultRuntime({db})'), 'Family runtime must al
 assert.equal((app.split("new FamilyVaultRuntime({db,deviceId:deviceId()})").length-1),2,'Both family runtime constructions must pass deviceId');
 assert.ok(app.includes('La restauración individual antigua no puede modificar la bóveda familiar'), 'Legacy single-profile restore must fail closed in family mode');
 assert.ok(app.includes('vaultRuntime instanceof FamilyVaultRuntime'), 'Family mode must block legacy destructive controls');
+const legacyMigrationStart=app.indexOf('function createLegacyLocalMigrationSource(){');
+const legacyMigrationEnd=app.indexOf('async function stageLocalVaultMigration(){',legacyMigrationStart);
+assert.ok(legacyMigrationStart>=0&&legacyMigrationEnd>legacyMigrationStart,'Legacy local migration source adapter must exist');
+const legacySource=app.slice(legacyMigrationStart,legacyMigrationEnd);
+assert.match(legacySource,/db\.transaction\(store,"readonly"\)/,'Migration source must read legacy IndexedDB stores directly');
+assert.match(legacySource,/allRecords:.*readAll\(STORE\)/,'Migration source must expose legacy records');
+assert.match(legacySource,/allPreferences:.*readAll\(PREF\)/,'Migration source must expose legacy preferences');
+assert.match(legacySource,/allOutbox:.*readAll\(OUTBOX\)/,'Migration source must expose legacy outbox');
+const stageStart=legacyMigrationEnd;
+const stageEnd=app.indexOf('async function refreshOwnerScopedRestoreRollbackControl()',stageStart);
+const stage=app.slice(stageStart,stageEnd);
+assert.ok(stage.includes('if(!vaultSessionKey)throw new Error'), 'Migration must require the unlocked credential');
+assert.ok(stage.includes('const source=createLegacyLocalMigrationSource()'), 'Migration must use the legacy local source before a runtime exists');
+assert.ok(!stage.includes('vaultRuntime.getStorage()'), 'Migration must not require the runtime it is responsible for creating');
+assert.ok(stage.includes('plaintextRetained')||stage.includes('verified-not-activated'), 'Migration must preserve the verified, non-destructive staging path');
+
