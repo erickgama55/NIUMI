@@ -886,6 +886,9 @@ await assert.rejects(()=>runtime.authenticateInboxRows([{...encryptedOutboxRows[
 const staleSessionAdapter=runtime.getInboxAdapter();
 await runtime.lock();
 await runtime.unlockProfile({familyVaultKey:family.key,profileId:"owner",pin:"135790"});
+// Lock/unlock clears owner routing. Re-authorize it before the remaining
+// owner-scoped causal and restore tests so fixture writes stay in that namespace.
+await runtime.enableOwnerScopedRouting({authenticatedUid:"firebase-owner-uid-001"});
 await assert.rejects(
   ()=>staleSessionAdapter.listInbox("owner",10),
   /sesión del perfil cambió/,
