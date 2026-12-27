@@ -1,3 +1,6 @@
+
+// The recipient uses the same authenticated packet codec as the owner runtime.
+import { authenticateFamilyVaultInboxRows } from "./family-vault-inbox-authentication.mjs";
 /**
  * Recipient-local encrypted namespace for explicitly granted shared profiles.
  *
@@ -152,7 +155,7 @@ export function createFamilyVaultRecipientSharedProfileStorage({
     },
     activeProfileId:() => { assertReady(); return profileId; }
   });
-  return Object.freeze({ownerUid,recipientUid,profileId,adapter,
+  return Object.freeze({ownerUid,recipientUid,profileId,adapter,\n    authenticateInboxRows:rows=>{assertReady();return authenticateFamilyVaultInboxRows({profileId,rows,profileKey:assertReady()});},
     getRecord:id=>adapter.get("records",id),
     allRecords:()=>adapter.list("records"),
     saveRecord:record=>{
