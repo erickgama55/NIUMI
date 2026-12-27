@@ -134,6 +134,8 @@ try {
   await assertSucceeds(getDoc(doc(stranger, profilePath + "/recipientGrants/" + strangerUid)));
   await assertSucceeds(getDoc(doc(stranger, profilePath + "/epochAnchor/current")));
   await assertSucceeds(getDoc(doc(stranger, profilePath + "/epochManifests/2")));
+  await assertSucceeds(getDocs(collection(stranger, profilePath + "/epochManifests")));
+  await assertFails(getDocs(collection(outsider, profilePath + "/epochManifests")));
   await assertSucceeds(getDocs(collection(stranger, profilePath + "/operations")));
   // Re-accepting a group invitation must invalidate a previous profile grant,
   // even if its encrypted envelope and epoch are otherwise still current.
