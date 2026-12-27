@@ -32,6 +32,9 @@ on:
       - "firestore-family-vault-remote-adapter.mjs"
       - "family-profile-key-envelope.mjs"
       - "family-profile-crypto.mjs"
+      - "family-profile-rotation.mjs"
+      - "tests/family-profile-rotation.mjs"
+      - "tests/vault-rotation-backup-transport-audit.mjs"
       - "firebase/firestore.rules"
       - "tests/family-vault-recipient-onboarding.mjs"
       - "tests/firestore-family-vault-recipient-adapter.mjs"
@@ -172,6 +175,8 @@ jobs:
           node tests/family-vault-remote-transport.mjs
           node tests/indexeddb-family-owner-vault-repository.mjs
           node tests/family-vault-runtime.mjs
+          node tests/family-profile-rotation.mjs
+          node tests/vault-rotation-backup-transport-audit.mjs
           node tests/family-vault-backup.mjs
           node tests/family-vault-owner-profile-storage-base.mjs
           node tests/family-vault-owner-inbox-runtime.mjs
