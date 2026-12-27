@@ -3,7 +3,7 @@ import { webcrypto } from "node:crypto";
 globalThis.crypto ||= webcrypto;
 import { createVault, rotateVaultDataEncryptionKey } from "../vault-crypto.mjs";
 import { createFamilyAccessWithOwner, addFamilyProfileWithDataKey, familyProfileDescriptorsFromState } from "../family-profile-keyring.mjs";
-import { encryptFamilyProfileValue } from "../family-profile-crypto.mjs";
+import { encryptFamilyProfileValue, decryptFamilyProfileValue } from "../family-profile-crypto.mjs";
 import { EncryptedVaultRepository } from "../vault-repository.mjs";
 import { persistFamilyVaultCutoverPlan } from "../family-vault-cutover-persistence.mjs";
 import { createIndexedDbFamilyVaultCutoverAdapter } from "../family-vault-cutover-persistence.mjs";
@@ -963,6 +963,17 @@ const ownerScopedRestoreStage=await runtime.prepareOwnerScopedRestoreFromBackupP
 assert.equal(ownerScopedRestoreStage.status,"verified-not-activated");
 assert.equal(ownerScopedRestoreStage.ownerScopedRestore,true);
 assert.equal(ownerScopedRestoreStage.activatesNothing,true);
+const stagedOwnerAdapter=await runtime.createOwnerScopedEncryptedAdapter({
+  authenticatedUid:"firebase-owner-uid-001"
+});
+for(const stored of await stagedOwnerAdapter.list("records")){
+  if(stored.profileId==="owner"){
+    const roundTrip=await decryptFamilyProfileValue("owner","records",stored.logicalId,
+      stored.data.__niumiFamilyEncryptedV1,runtime.keyring.getKey("owner"));
+    assert.equal(roundTrip.id,stored.logicalId,
+      "restored inner profile envelope must authenticate with the destination owner's key");
+  }
+}
 assert.deepEqual(ownerScopedRestoreStage.counts,{
   records:backupRecords.length,
   preferences:backupPreferences.filter(item=>!item.key.startsWith("_")&&item.key!=="pendingDeletes").length,
