@@ -14,6 +14,7 @@ import { persistFamilyVaultRestorePlan, createIndexedDbFamilyVaultRestoreReposit
 import { familyVaultClockKey } from "../family-vault-vector-clock-store.mjs";
 import { createFamilyVaultRuntimeOwnerScopedMigrationSource } from "../family-vault-owner-scoped-runtime-source.mjs";
 import { decryptFamilySharedProfileValue } from "../family-vault-shared-profile-namespace.mjs";
+import { createIndexedDbFamilyOwnerVaultRepository } from "../indexeddb-family-owner-vault-repository.mjs";
 
 class FakeRequest {}
 class FakeDB {
