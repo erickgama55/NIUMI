@@ -261,7 +261,7 @@ assert.equal(runtime.ownerScopedStorage,null,"profile unlock must clear the prev
 assert.deepEqual(await runtime.getStorage().allRecords(),[],"unrouted child session must not inherit owner-scoped records");
 const childRoute=await runtime.enableOwnerScopedRouting({authenticatedUid:"firebase-owner-uid-001"});
 assert.equal(childRoute.profileId,added.id);
-assert.equal(await runtime.getStorage().getRecord("owner-runtime-profile-record"),null,
+assert.equal(await runtime.getStorage().getRecord("owner-runtime-profile-record"),undefined,
   "child profile must not read the owner's encrypted record through the live runtime route");
 await runtime.getStorage().saveRecord({id:"child-runtime-profile-record",kind:"nutrition",profileId:added.id,data:{calories:222}});
 assert.deepEqual((await runtime.getStorage().getRecord("child-runtime-profile-record")).data,{calories:222});
@@ -269,7 +269,7 @@ await runtime.unlockProfile({familyVaultKey:family.key,profileId:"owner",pin:"13
 assert.equal(runtime.ownerScopedStorage,null,"switching back must also clear the child route");
 await runtime.enableOwnerScopedRouting({authenticatedUid:"firebase-owner-uid-001"});
 assert.deepEqual((await runtime.getStorage().getRecord("owner-runtime-profile-record")).data,{calories:365});
-assert.equal(await runtime.getStorage().getRecord("child-runtime-profile-record"),null,
+assert.equal(await runtime.getStorage().getRecord("child-runtime-profile-record"),undefined,
   "owner profile must not read the child's encrypted record through the live runtime route");
 
 // Owner-scoped restore runtime: inject a failure after the records dataset has
