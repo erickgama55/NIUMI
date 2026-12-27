@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - release/family-vault-production-2026-12-27
     paths:
       - "**"
       - ".assetsignore"
