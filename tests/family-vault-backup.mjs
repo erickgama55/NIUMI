@@ -141,7 +141,8 @@ assert.equal(restoredAdmin.authenticated, true);
 const restoredOwnerKey = restoredKeyring.getKey("owner");
 const restoredPatyKey = restoredKeyring.getKey(patyId);
 const ownerScopedDatasets=await familyVaultRestorePlanToOwnerScopedDatasets(plan,{
-  resolveProfileKey:id=>restoredKeyring.getKey(id)
+  resolveProfileKey:id=>restoredKeyring.getKey(id),
+  resolveDestinationProfileKey:id=>restoredKeyring.getKey(id)
 });
 assert.deepEqual(Object.fromEntries(Object.entries(ownerScopedDatasets).map(([name,rows])=>[name,rows.length])),{
   records:2,preferences:2,outbox:3,inbox:1,clocks:1,cursors:1,tombstones:1
