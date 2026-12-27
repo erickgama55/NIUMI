@@ -2895,12 +2895,36 @@ async function purgePlaintextVaultCopies(){
   toast("Copias en texto claro eliminadas. Conserva tu respaldo y clave de recuperación.");
   await refreshDashboard();refreshSyncIndicator();
 }
+function createLegacyLocalMigrationSource(){
+  const readAll=store=>new Promise((resolve,reject)=>{
+    if(![STORE,PREF,OUTBOX].includes(store))return reject(new Error("Almacén local de origen no permitido."));
+    const request=db.transaction(store,"readonly").objectStore(store).getAll();
+    request.onsuccess=()=>resolve(request.result||[]);
+    request.onerror=()=>reject(request.error||new Error("No se pudo leer el almacenamiento local de origen."));
+  });
+  const writePreference=(key,value)=>new Promise((resolve,reject)=>{
+    const tx=db.transaction(PREF,"readwrite");
+    tx.objectStore(PREF).put({key,value,updatedAt:new Date().toISOString()});
+    tx.oncomplete=resolve;
+    tx.onerror=()=>reject(tx.error||new Error("No se pudo guardar el estado de migración local."));
+    tx.onabort=()=>reject(tx.error||new Error("La escritura del estado de migración fue cancelada."));
+  });
+  return {
+    allRecords:()=>readAll(STORE),
+    allPreferences:()=>readAll(PREF),
+    allOutbox:()=>readAll(OUTBOX),
+    getPreference:async key=>(await readAll(PREF)).find(row=>row.key===key)?.value??null,
+    setPreference:writePreference
+  };
+}
 async function stageLocalVaultMigration(){
   activeRecipientStorageContext.assertOwner("preparar la migración propietaria");
   if(localDataBlocked)throw new Error("No puedes migrar datos pertenecientes a otra cuenta.");
-  if(!vaultSessionKey||!(vaultRuntime instanceof VaultRuntime))throw new Error("Desbloquea la bóveda propietaria antes de preparar la migración familiar.");
+  if(!vaultSessionKey)throw new Error("Desbloquea primero la credencial propietaria de la bóveda.");
+  if(vaultRuntime)throw new Error("La bóveda ya tiene un runtime activo; utiliza el flujo de migración familiar correspondiente.");
   const statusEl=$("#vaultMigrationStatus");
-  let familyState=await vaultRuntime.getStorage().getPreference("_familyAccessState");
+  const source=createLegacyLocalMigrationSource();
+  let familyState=await source.getPreference("_familyAccessState");
   if(!familyState||!Array.isArray(familyState.profiles)){
     throw new Error("Primero configura el acceso familiar en Grupo familiar. No se asignarán datos a personas por suposición.");
   }
@@ -2923,7 +2947,6 @@ async function stageLocalVaultMigration(){
   if(profiles.some(profile=>!descriptors[profile.id]))throw new Error("Falta una clave independiente para uno o más perfiles. La migración se detuvo sin modificar datos.");
   try{
     await keyring.unlockAllForAdministrator();
-    const source=vaultRuntime.getStorage();
     const adapter={
       readAll:async store=>{
         if(store==="records")return source.allRecords();
