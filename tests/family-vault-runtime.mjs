@@ -886,9 +886,6 @@ await assert.rejects(()=>runtime.authenticateInboxRows([{...encryptedOutboxRows[
 const staleSessionAdapter=runtime.getInboxAdapter();
 await runtime.lock();
 await runtime.unlockProfile({familyVaultKey:family.key,profileId:"owner",pin:"135790"});
-// Lock/unlock clears owner routing. Re-authorize it before the remaining
-// owner-scoped causal and restore tests so fixture writes stay in that namespace.
-await runtime.enableOwnerScopedRouting({authenticatedUid:"firebase-owner-uid-001"});
 await assert.rejects(
   ()=>staleSessionAdapter.listInbox("owner",10),
   /sesión del perfil cambió/,
@@ -907,6 +904,9 @@ assert.equal((await metaAdapter.readMeta("familyVaultCutover")).status,"active")
 const marker=await metaAdapter.readMeta("familyVaultActive");
 assert.equal(marker.status,"active");
 assert.equal(marker.namespace,"profileVault");
+// The legacy migration assertions above intentionally run on the legacy route.
+// Re-enable the owner route explicitly before owner restore/rollback assertions.
+await runtime.enableOwnerScopedRouting({authenticatedUid:"firebase-owner-uid-001"});
 
 // Export and restore the complete family through encrypted staging, then
 // atomically promote the verified restore namespace over the active stores.
