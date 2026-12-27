@@ -3594,6 +3594,24 @@ async function mergeCloudData(user) {
   }
 }
 
+async function syncAuthenticatedData(user=currentUser){
+  if(!user||user!==currentUser)throw new Error("La cuenta autenticada cambió antes de sincronizar.");
+  if(activeRecipientStorageContext.isActive)return syncActiveRecipientProfile();
+  // A configured Family Vault must never fall through to the legacy plaintext
+  // records/preferences transport, even while the encrypted transport is gated.
+  if(vaultDescriptor){
+    if(!(vaultRuntime instanceof FamilyVaultRuntime)||vaultRuntime.state!=="ready"){
+      setCloudStatus("Bóveda familiar bloqueada o pendiente de desbloqueo · sincronización protegida.");
+      return {status:"vault-locked",uploaded:0,downloaded:0,applied:0,productionSyncActivated:false};
+    }
+    const result=await runFamilyVaultSyncOnce();
+    setCloudStatus(result.status==="disabled"
+      ?"Bóveda familiar desbloqueada · transporte cifrado aún desactivado."
+      :"Bóveda familiar · "+result.uploaded+" enviados, "+result.downloaded+" recibidos, "+result.applied+" aplicados.");
+    return result;
+  }
+  return mergeCloudData(user);
+}
 async function registerDevice(user) {
   const id = deviceId();
   const info = {
@@ -3638,8 +3656,7 @@ function bindConnectivity() {
   onlineHandler = () => {
     if (navigator.onLine && currentUser) {
       setCloudStatus("Conexión recuperada · sincronizando…");
-      (activeRecipientStorageContext.isActive ? syncActiveRecipientProfile() :
-        (cloudUnsub ? flushOutbox() : mergeCloudData(currentUser))).catch(e => {
+      syncAuthenticatedData(currentUser).catch(e => {
         console.warn(e);
         setCloudStatus("Conexión recuperada · quedan cambios pendientes");
       });
@@ -3650,10 +3667,10 @@ function bindConnectivity() {
   window.addEventListener("online", onlineHandler);
   window.addEventListener("offline", onlineHandler);
   if (visibilityHandler) document.removeEventListener("visibilitychange", visibilityHandler);
-  visibilityHandler = () => { if (document.visibilityState === "visible" && navigator.onLine && currentUser) (activeRecipientStorageContext.isActive ? syncActiveRecipientProfile() : flushOutbox()).catch(console.warn); };
+  visibilityHandler = () => { if (document.visibilityState === "visible" && navigator.onLine && currentUser) syncAuthenticatedData(currentUser).catch(console.warn); };
   document.addEventListener("visibilitychange", visibilityHandler);
   const syncButton = $("#syncNow");
-  if (syncButton) syncButton.onclick = () => { if(!authBound){localDataBlocked=true;authBooting=true;connectFirebase().catch(console.warn);return} if(!currentUser){toast("Inicia sesión para sincronizar tus dispositivos.");return} (activeRecipientStorageContext.isActive ? syncActiveRecipientProfile() : mergeCloudData(currentUser)).catch(error=>{console.warn(error);toast(error.message||"No se pudo sincronizar.");}); };
+  if (syncButton) syncButton.onclick = () => { if(!authBound){localDataBlocked=true;authBooting=true;connectFirebase().catch(console.warn);return} if(!currentUser){toast("Inicia sesión para sincronizar tus dispositivos.");return} syncAuthenticatedData(currentUser).catch(error=>{console.warn(error);toast(error.message||"No se pudo sincronizar.");}); };
   if (!navigator.onLine) setCloudStatus("Sin conexión · los cambios se guardan en este dispositivo");
 }
 function deviceId(){let id=localStorage.getItem("niumi_device_id");if(!id){id=crypto.randomUUID?crypto.randomUUID():"dev-"+Date.now();localStorage.setItem("niumi_device_id",id)}return id}
