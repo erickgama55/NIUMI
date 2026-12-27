@@ -16,6 +16,15 @@ assert.ok(firebaseRuntimeConfig.includes('niumioax.firebaseapp.com'), 'Productio
 assert.ok(firebaseRuntimeConfig.includes('niumioax-familyvault-test') && firebaseRuntimeConfig.includes('niumi-familyvault-test'), 'Preview Firebase config must target the dedicated test project');
 assert.ok(firebaseRuntimeConfig.includes('workers\\.dev') && firebaseRuntimeConfig.includes('niumi-app'), 'Only Cloudflare preview hostnames for the NIUMI app may use test Firebase');
 assert.ok(firebaseRuntimeConfig.includes('return PRODUCTION_CONFIG'), 'Non-preview hosts must preserve the existing production Firebase route');
+assert.ok(app.includes('const activeRecipientStorageContext=createFamilyVaultActiveStorageContext()'), 'App must maintain one explicit recipient storage context');
+assert.ok(app.includes('activeRecipientStorageContext.resolve(grant.profileId).saveRecord'), 'Shared-profile writes must route only through recipient-scoped encrypted storage');
+assert.ok(app.includes('activeRecipientStorageContext.resolve(grant.profileId).allRecords()'), 'Shared-profile reads must route only through recipient-scoped encrypted storage');
+assert.ok(app.includes('activeRecipientStorageContext.resolve(grant.profileId).getPreference'), 'Shared-profile preference reads must route only through recipient-scoped encrypted storage');
+assert.ok(app.includes('activeRecipientStorageContext.resolve(grant.profileId).setPreference'), 'Shared-profile preference writes must route only through recipient-scoped encrypted storage');
+assert.ok(app.includes('activeRecipientStorageContext.assertOwner("autorizar otro perfil")'), 'Owner grant issuance must be blocked while a recipient profile is open');
+assert.ok(app.includes('clearFamilyVaultRecipientContextAndRestoreLocalProfile({context:activeRecipientStorageContext'), 'Account changes and vault locks must clear the active recipient context');
+assert.ok(app.includes('const FAMILY_VAULT_SYNC_ENABLED=false'), 'Family Vault cloud synchronization must remain disabled in this staged rollout');
+
 
 for (const match of app.matchAll(/from\s+["'](\.\/[.\w-]+)["']/g)) {
   const relative = match[1];
