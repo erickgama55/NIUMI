@@ -994,7 +994,7 @@ const routedRestoredOwner=await runtime.enableOwnerScopedRouting({
 });
 assert.equal(routedRestoredOwner.enabled,true);
 assert.deepEqual((await runtime.getStorage().allRecords()).map(row=>row.id).sort(),
-  backupRecords.filter(row=>row.profileId==="owner").map(row=>row.id).sort(),
+  backupRecords.filter(row=>row.profileId==="owner").map(row=>row.logicalId).sort(),
   "runtime route must read the restored owner profile after atomic promotion");
 runtime.disableOwnerScopedRouting();
 const rolledBackOwnerRestore=await runtime.rollbackOwnerScopedRestore({
