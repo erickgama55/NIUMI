@@ -72,13 +72,17 @@ function decodeCursor(cursor) {
  * uid: authenticated Firebase UID. Firestore rules independently enforce
  * active verified membership and owner-only access.
  */
-export function createFirestoreFamilyVaultRemoteAdapter({ db, uid, sdk }) {
+export function createFirestoreFamilyVaultRemoteAdapter({ db, uid, ownerUid = uid, sdk }) {
   if (!db) throw new TypeError("Falta la instancia Firestore.");
   if (typeof uid !== "string" || !uid.trim()) throw new TypeError("Falta el UID autenticado.");
+  if (typeof ownerUid !== "string" || !ownerUid.trim()) throw new TypeError("Falta el UID propietario del namespace.");
   assertSdk(sdk);
+  // uid is always the Firebase-authenticated principal. ownerUid selects the
+  // data namespace, allowing an explicitly granted recipient to use the
+  // owner's immutable operation log without impersonating the owner.
   const operations = profileId => {
     assertProfileId(profileId);
-    return sdk.collection(db, "users", uid, "familyVaultProfiles", profileId, "operations");
+    return sdk.collection(db, "users", ownerUid, "familyVaultProfiles", profileId, "operations");
   };
 
   return Object.freeze({
