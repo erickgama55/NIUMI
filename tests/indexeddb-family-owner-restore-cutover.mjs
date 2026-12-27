@@ -32,4 +32,40 @@ const result=await page.evaluate(async()=>{
  return {ok:true,datasets:datasets.length,promotion:"atomic",rollback:"previous rows and marker restored",foreignOwner:"preserved"};
 });
 assert.equal(result.ok,true);console.log("indexeddb-family-owner-restore-cutover: OK (atomic seven-dataset promotion, durable rollback, foreign-owner isolation)");
+
+ const stagingResult=await page.evaluate(async()=>{
+  const {createIndexedDbFamilyOwnerRestoreStagingAdapter,stageFamilyOwnerScopedRestore}=await import("/indexeddb-family-owner-restore-staging.mjs");
+  const names=["records","preferences","outbox","inbox","clocks","cursors","tombstones"],title=n=>n[0].toUpperCase()+n.slice(1);
+  const uid="owner-resume-A",fingerprint="c".repeat(64),profiles=["owner","paty"],open=indexedDB.open("niumi-restore-stage-"+crypto.randomUUID(),1);
+  open.onupgradeneeded=()=>{const db=open.result;db.createObjectStore("vaultMeta",{keyPath:"id"});for(const n of names)db.createObjectStore("familyOwnerRestore"+title(n),{keyPath:"id"});};
+  const db=await new Promise((resolve,reject)=>{open.onsuccess=()=>resolve(open.result);open.onerror=()=>reject(open.error);});
+  const datasets=Object.fromEntries(names.map(n=>[n,n==="records"?[
+   {id:"records-1",ownerUid:uid,profileId:"owner",encrypted:true,familyEncrypted:true,envelope:{ciphertext:"one"}},
+   {id:"records-2",ownerUid:uid,profileId:"paty",encrypted:true,familyEncrypted:true,envelope:{ciphertext:"two"}}
+  ]:[{id:n+"-1",ownerUid:uid,profileId:"owner",encrypted:true,familyEncrypted:true,envelope:{ciphertext:n}}]]));
+  const counts=Object.fromEntries(names.map(n=>[n,datasets[n].length]));
+  const plan={version:1,status:"verified-not-activated",writesNothing:true,activatesNothing:true,ownerUid:uid,profileIds:profiles,sourceFingerprint:fingerprint,datasets,counts};
+  const adapter=createIndexedDbFamilyOwnerRestoreStagingAdapter(db,{ownerUid:uid});
+  await adapter.begin({profileIds:profiles,sourceFingerprint:fingerprint,counts});
+  await adapter.commitBatch("records",[datasets.records[0]],{expectedCursor:0});
+  let stale=false;try{await adapter.commitBatch("records",[datasets.records[0]],{expectedCursor:0});}catch{stale=true;}
+  if(!stale)throw new Error("Stale restore cursor was accepted.");
+  let failedReadback=false;try{await stageFamilyOwnerScopedRestore({adapter,plan,batchSize:1,verifyRows:async()=>0});}catch{failedReadback=true;}
+  if(!failedReadback)throw new Error("Failed restore readback was accepted.");
+  const partial=await adapter.readManifest();
+  if(partial.status!=="staging"||partial.cursors.records!==1)throw new Error("Failed readback changed durable staging.");
+  let calls=0;const verifyRows=async(_n,rows,owner)=>{calls++;return rows.every(row=>row.ownerUid===owner&&row.envelope?.ciphertext)?rows.length:0;};
+  const verified=await stageFamilyOwnerScopedRestore({adapter,plan,batchSize:1,verifyRows});
+  if(verified.status!=="verified-not-activated"||names.some(n=>verified.cursors[n]!==counts[n]))throw new Error("Restore did not resume and finalize all datasets.");
+  if(calls!==names.length)throw new Error("Readback did not cover all seven datasets.");
+  for(const n of names)if((await adapter.readDataset(n)).length!==counts[n])throw new Error("Resume duplicated/lost rows in "+n);
+  const repeated=await stageFamilyOwnerScopedRestore({adapter,plan,batchSize:1,verifyRows:async(_n,rows)=>rows.length});
+  if(repeated.status!=="verified-not-activated")throw new Error("Verified retry was not idempotent.");
+  let changed=false;try{await stageFamilyOwnerScopedRestore({adapter,plan:{...plan,sourceFingerprint:"d".repeat(64)},batchSize:1,verifyRows});}catch{changed=true;}
+  if(!changed)throw new Error("A different source snapshot replaced durable staging.");
+  return {ok:true,datasets:names.length,resumedFromCursor:1,activation:"not performed"};
+ });
+ assert.equal(stagingResult.ok,true);
+ console.log("indexeddb-family-owner-restore-staging: OK (durable resume, stale cursor rejection, authenticated finalization)");
+
 }finally{if(browser)await browser.close();await new Promise(r=>server.close(r));}
