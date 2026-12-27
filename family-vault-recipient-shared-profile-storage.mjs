@@ -155,7 +155,8 @@ export function createFamilyVaultRecipientSharedProfileStorage({
     },
     activeProfileId:() => { assertReady(); return profileId; }
   });
-  return Object.freeze({ownerUid,recipientUid,profileId,adapter,\n    authenticateInboxRows:rows=>{assertReady();return authenticateFamilyVaultInboxRows({profileId,rows,profileKey:assertReady()});},
+  return Object.freeze({ownerUid,recipientUid,profileId,adapter,
+    authenticateInboxRows:rows=>{assertReady();return authenticateFamilyVaultInboxRows({profileId,rows,profileKey:assertReady()});},
     getRecord:id=>adapter.get("records",id),
     allRecords:()=>adapter.list("records"),
     saveRecord:record=>{
