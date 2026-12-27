@@ -1869,7 +1869,7 @@ export class FamilyVaultRuntime {
         }
       }
       for(const item of datasets.preferences) {
-        const packet=item.value?.value?.__niumiFamilyEncryptedV1?.packet;
+        const packet=item.value?.value?.packet;
         if(!packet) throw new Error("Envoltura interna de preferencia restaurada inválida.");
         await decryptFamilyProfileValue(item.profileId,"preferences",item.id,packet,this.keyring.getKey(item.profileId));
         assertCurrent();
