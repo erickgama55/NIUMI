@@ -366,10 +366,10 @@ function legacyMigrationPanel(){
 async function bindLocalFamilyAccess(){
   const host=$("#localFamilyProfiles"),create=$("#createLocalFamilyProfile"),reset=$("#resetLocalFamilyPin"),manage=$("#manageLocalFamilyProfile"),rotate=$("#rotateLocalMasterPin"),rotateProfileKey=$("#rotateLocalProfileDataKey");
   if(!host)return;
-  const vaultReady=!!(vaultDescriptor&&vaultRuntime&&vaultSessionKey);
+  const vaultReady=!!(vaultDescriptor&&vaultSessionKey);
   const familyRuntime=vaultRuntime instanceof FamilyVaultRuntime;
   let state=null;
-  if(vaultDescriptor&&!vaultRuntime){host.innerHTML='<div class="notice warn">La bóveda está bloqueada o pendiente de verificación. Desbloquéala antes de administrar credenciales familiares.</div>';return;}
+  if(vaultDescriptor&&!vaultSessionKey){host.innerHTML='<div class="notice warn">Desbloquea la credencial propietaria antes de configurar el acceso familiar.</div>';return;}
   if(familyRuntime){
     const safeProfiles=vaultRuntime.listProfiles();
     const switchDialog=$("#familyProfileSwitchDialog"),switchForm=$("#familyProfileSwitchForm");
@@ -428,7 +428,7 @@ async function bindLocalFamilyAccess(){
       return;
     }
   }
-  state=await getPref("_familyAccessState");
+  state=vaultRuntime?await getPref("_familyAccessState"):await createLegacyLocalMigrationSource().getPreference("_familyAccessState");
   const render=()=>{
     const profiles=state?.profiles||[];
     const visibleProfiles=familyRuntime?[{id:"owner",name:"Perfil principal"},...profiles.map(p=>({id:p.id,name:p.name}))]:profiles;
@@ -470,7 +470,7 @@ async function bindLocalFamilyAccess(){
       if(!/^\d{6}$/.test(master)){setFeedback("El PIN maestro debe contener exactamente seis dígitos.");return;}
       create.dataset.busy="1";submit.disabled=true;create.setAttribute("aria-busy","true");setFeedback("Guardando perfil…","pending");
       try{
-        if(!vaultReady)throw new Error("Activa primero la bóveda cifrada. No guardaremos credenciales PIN en almacenamiento sin cifrar.");
+        if(!vaultReady)throw new Error("Desbloquea primero la credencial propietaria. No guardaremos credenciales PIN sin cifrar.");
         if(vaultRuntime instanceof FamilyVaultRuntime){
           const added=await vaultRuntime.addProfile({name,pin,masterPin:master});
           state=await vaultRuntime.base.getPreference("_familyAccessState");
@@ -486,14 +486,14 @@ async function bindLocalFamilyAccess(){
         }else{
           const authResult=await authenticateFamilyAdmin(state,master);
           state=authResult.state;
-          await setPref("_familyAccessState",state);
+          if(vaultRuntime)await setPref("_familyAccessState",state);else await createLegacyLocalMigrationSource().setPreference("_familyAccessState",state);
           if(!authResult.authenticated)throw new Error(authResult.reason==="locked"?"Administrador bloqueado temporalmente.": "PIN maestro incorrecto.");
           keyring=new FamilyProfileKeyring({familyVaultKey:vaultSessionKey,descriptors:familyProfileDescriptorsFromState(state)});
           state=await ensureFamilyProfileDataKeys(state,keyring);
         }
         state=await addFamilyProfileWithDataKey(state,{name,pin},keyring);
-        await setPref("_familyAccessState",state);
-        create.reset();render();setFeedback("Perfil creado con clave de datos independiente. Activa y verifica la bóveda familiar para habilitar su acceso.","success");
+        if(vaultRuntime)await setPref("_familyAccessState",state);else await createLegacyLocalMigrationSource().setPreference("_familyAccessState",state);
+        create.reset();render();setFeedback("Perfil creado con clave independiente. Los datos originales siguen intactos; continúa con la migración cifrada.","success");
       }catch(error){setFeedback(error.message);create.querySelectorAll('input[type="password"]').forEach(input=>{input.value=""});}
       finally{delete create.dataset.busy;create.removeAttribute("aria-busy");submit.disabled=!vaultReady;}
     };
@@ -2931,8 +2931,8 @@ async function stageLocalVaultMigration(){
   const masterPin=await askSecret("Confirma el PIN maestro para preparar y activar la migración cifrada por perfil.",{numeric:true});
   if(masterPin===null)return;
   const admin=await authenticateFamilyAdmin(familyState,masterPin);
-  await vaultRuntime.getStorage().setPreference("_familyAccessState",admin.state);
   if(!admin.authenticated)throw new Error(admin.reason==="locked"?"Administrador bloqueado temporalmente.":"PIN maestro incorrecto.");
+  await source.setPreference("_familyAccessState",admin.state);
   // Upgrade older family manifests by creating only missing random data-key
   // descriptors after administrator authentication. No records are moved here.
   const existingDescriptors=familyProfileDescriptorsFromState(admin.state);
@@ -2941,7 +2941,7 @@ async function stageLocalVaultMigration(){
     descriptors:Object.fromEntries(Object.entries(existingDescriptors).filter(([,descriptor])=>!!descriptor))
   });
   familyState=await ensureFamilyProfileDataKeys(admin.state,keyring);
-  await vaultRuntime.getStorage().setPreference("_familyAccessState",familyState);
+  await source.setPreference("_familyAccessState",familyState);
   const profiles=[{id:"owner",name:"Perfil principal"},...familyState.profiles.map(profile=>({id:profile.id,name:profile.name}))];
   const descriptors=familyProfileDescriptorsFromState(familyState);
   if(profiles.some(profile=>!descriptors[profile.id]))throw new Error("Falta una clave independiente para uno o más perfiles. La migración se detuvo sin modificar datos.");
