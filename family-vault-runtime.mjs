@@ -1541,43 +1541,10 @@ export class FamilyVaultRuntime {
         if(!key) throw new Error("No se pudo desbloquear la clave del perfil para verificar staging.");
         const value=await decryptFamilySharedProfileValue(authenticatedUid,keyProfile,dataset,logicalId,row.envelope,key);
         assertCurrent();
-        if(dataset==="records"){
-          if(value?.id!==logicalId||value?.profileId!==row.profileId||value?.kind!=="family-encrypted-v1"||
-             value?.familyEncrypted!==true||typeof value?.logicalId!=="string"||!value.data?.__niumiFamilyEncryptedV1) {
-            throw new Error("Envoltura interna de registro owner-scoped inválida.");
-          }
-          const record=await decryptFamilyProfileValue(row.profileId,"records",value.logicalId,
-            value.data.__niumiFamilyEncryptedV1,key);
-          assertCurrent();
-          if(record?.id!==value.logicalId||record?.profileId!==row.profileId) {
-            throw new Error("Identidad de registro interno no coincide con la clave de destino.");
-          }
-        }
-        if(dataset==="preferences"){
-          if(row.key!==logicalId||value?.key!==logicalId||!value.value?.__niumiFamilyEncryptedV1?.packet) {
-            throw new Error("Envoltura interna de preferencia owner-scoped inválida.");
-          }
-          await decryptFamilyProfileValue(row.profileId,"preferences",logicalId,
-            value.value.__niumiFamilyEncryptedV1.packet,key);
-          assertCurrent();
-        }
-        if(dataset==="outbox"){
-          if(value?.opId!==logicalId||value?.profileId!==row.profileId||value?.kind!=="family-outbox-v1"||
-             value?.familyEncrypted!==true||!value.packet) {
-            throw new Error("Envoltura interna de outbox owner-scoped inválida.");
-          }
-          const operation=await decryptFamilyProfileValue(row.profileId,"outbox",logicalId,value.packet,key);
-          assertCurrent();
-          if(operation?.profileId!==row.profileId) throw new Error("Identidad de outbox interno no coincide con la clave de destino.");
-        }
-        if(dataset==="inbox"){
-          if(value?.opId!==logicalId||value?.profileId!==row.profileId||!value.packet) {
-            throw new Error("Envoltura interna de inbox owner-scoped inválida.");
-          }
-          const operation=await decryptFamilyProfileValue(row.profileId,"outbox",logicalId,value.packet,key);
-          assertCurrent();
-          if(stable(operation)!==stable(value.operation)) throw new Error("Operación de inbox interna no coincide con su paquete cifrado.");
-        }
+        if(dataset==="records"&&value?.id!==logicalId) throw new Error("Identidad lógica de registro no coincide.");
+        if(dataset==="preferences"&&row.key!==logicalId) throw new Error("Identidad lógica de preferencia no coincide.");
+        if(dataset==="outbox"&&value?.opId!==logicalId) throw new Error("Identidad lógica de outbox no coincide.");
+        if(dataset==="inbox"&&value?.opId!==logicalId) throw new Error("Identidad lógica de inbox no coincide.");
         if(dataset==="clocks"&&value?.id!==logicalId) throw new Error("Identidad lógica de reloj no coincide.");
         if(dataset==="cursors"&&value?.profileId!==row.profileId) throw new Error("Identidad lógica de cursor no coincide.");
         if(dataset==="tombstones"&&(value?.profileId!==logicalId.replace(/^familyVaultProfileTombstone:/,""))) throw new Error("Identidad lógica de tombstone no coincide.");
@@ -1888,6 +1855,37 @@ export class FamilyVaultRuntime {
         resolveDestinationProfileKey:id=>this.keyring.getKey(id)
       });
       assertCurrent();
+      // Authenticate the inner per-profile envelopes with the live destination
+      // keys before durable staging; outer owner encryption alone is insufficient.
+      for(const item of datasets.records) {
+        const stored=item.value;
+        if(stored?.kind!=="family-encrypted-v1"||stored.profileId!==item.profileId||
+           !stored.data?.__niumiFamilyEncryptedV1) throw new Error("Envoltura interna de registro restaurado inválida.");
+        const record=await decryptFamilyProfileValue(item.profileId,"records",stored.logicalId,
+          stored.data.__niumiFamilyEncryptedV1,this.keyring.getKey(item.profileId));
+        assertCurrent();
+        if(record?.id!==stored.logicalId||record?.profileId!==item.profileId) {
+          throw new Error("El registro restaurado no autentica con la clave de destino del perfil.");
+        }
+      }
+      for(const item of datasets.preferences) {
+        const packet=item.value?.value?.__niumiFamilyEncryptedV1?.packet;
+        if(!packet) throw new Error("Envoltura interna de preferencia restaurada inválida.");
+        await decryptFamilyProfileValue(item.profileId,"preferences",item.id,packet,this.keyring.getKey(item.profileId));
+        assertCurrent();
+      }
+      for(const item of datasets.outbox) {
+        const operation=await decryptFamilyProfileValue(item.profileId,"outbox",item.id,item.value.packet,
+          this.keyring.getKey(item.profileId));
+        assertCurrent();
+        if(operation?.profileId!==item.profileId) throw new Error("El outbox restaurado no autentica con la clave de destino del perfil.");
+      }
+      for(const item of datasets.inbox) {
+        const operation=await decryptFamilyProfileValue(item.profileId,"outbox",item.id,item.value.packet,
+          this.keyring.getKey(item.profileId));
+        assertCurrent();
+        if(stable(operation)!==stable(item.value.operation)) throw new Error("El inbox restaurado no coincide con su paquete cifrado de destino.");
+      }
       // The backup keyring is source-only: it authenticates and decrypts the
       // portable backup above. Staging must be re-encrypted with the currently
       // unlocked destination keyring, otherwise destroying restoreKeyring below
