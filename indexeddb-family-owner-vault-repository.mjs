@@ -91,10 +91,19 @@ export function createIndexedDbFamilyOwnerVaultRepository(db,{ownerUid}={}){
     const row=owned.find(item=>item.id===id);
     return row;
   }
-  async function applyBatch({puts=[],deletes=[]}={}){
+  async function applyBatch({puts=[],deletes=[],expects=[]}={}){
+    if(!Array.isArray(expects))throw new TypeError("Precondiciones owner-scoped inválidas.");
     if(!Array.isArray(puts)||!Array.isArray(deletes))throw new TypeError("Lote owner-scoped inválido.");
     const normalizedPuts=puts.map(entry=>{
       const store=storeFor(entry?.dataset);assertRow(entry.row,ownerUid);return {store,row:entry.row};
+    });
+    const normalizedExpects=expects.map(entry=>{
+      const store=storeFor(entry?.dataset);
+      if(typeof entry.id!=="string"||!entry.id||!(entry.expected===null||entry.expected===undefined||
+         (entry.expected&&typeof entry.expected==="object"&&!Array.isArray(entry.expected))))
+        throw new Error("Precondición de fila owner-scoped inválida.");
+      if(entry.expected!==null&&entry.expected!==undefined)assertRow(entry.expected,ownerUid);
+      return {store,id:entry.id,expected:entry.expected??null};
     });
     const normalizedDeletes=deletes.map(entry=>{
       const store=storeFor(entry?.dataset);
@@ -105,13 +114,20 @@ export function createIndexedDbFamilyOwnerVaultRepository(db,{ownerUid}={}){
     if(new Set(putKeys).size!==putKeys.length)throw new Error("El lote contiene IDs físicos duplicados.");
     const deleteKeys=normalizedDeletes.map(({store,id})=>`${store}\u0000${id}`);
     if(new Set(deleteKeys).size!==deleteKeys.length||deleteKeys.some(key=>putKeys.includes(key)))throw new Error("El lote contiene operaciones contradictorias sobre una misma fila.");
-    const names=[...new Set([...normalizedPuts.map(x=>x.store),...normalizedDeletes.map(x=>x.store),"vaultMeta"])];
+    const expectationKeys=normalizedExpects.map(({store,id})=>`${store}\\u0000${id}`);
+    if(new Set(expectationKeys).size!==expectationKeys.length)throw new Error("Precondiciones duplicadas en lote owner-scoped.");
+    const names=[...new Set([...normalizedPuts.map(x=>x.store),...normalizedDeletes.map(x=>x.store),
+      ...normalizedExpects.map(x=>x.store),"vaultMeta"])];
     if(!names.length)return;
     const tx=db.transaction(names,"readwrite"),done=transactionDone(tx),meta=tx.objectStore("vaultMeta");
     try{
       const marker=(await requestResult(meta.get(ownerMetaId)))?.value;
       if(marker?.status!=="active"||marker.ownerUid!==ownerUid||marker.namespace!=="familyOwnerVault"||
          !Array.isArray(marker.profileIds)||!marker.profileIds.includes("owner"))throw new Error("Escritura rechazada: namespace owner-scoped no activo.");
+      for(const {store,id,expected} of normalizedExpects){
+        const current=(await requestResult(tx.objectStore(store).get(id)))??null;
+        if(stable(current)!==stable(expected))throw new Error("Conflicto owner-scoped: la fila cambió desde su lectura; reintenta la mutación.");
+      }
       for(const {store,row} of normalizedPuts){
         if(!marker.profileIds.includes(row.profileId))throw new Error("La fila pertenece a un perfil fuera del manifiesto activo.");
         const target=tx.objectStore(store),existing=await requestResult(target.get(row.id));

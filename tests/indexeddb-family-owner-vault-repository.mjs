@@ -45,6 +45,18 @@ try{
     const snapshot=await repo.snapshot();
     if(snapshot.counts.records!==1||snapshot.counts.preferences!==1||snapshot.counts.inbox!==1)throw new Error("Atomic batch counts were not reflected in marker.");
     if((await repo.getAll("records")).length!==1)throw new Error("Owner-scoped read failed.");
+    const stale=await repo.get("records","r1");
+    const changed=row("records","r1");
+    changed.envelope={version:1,ciphertext:"newer-version"};
+    await repo.put("records",changed);
+    let staleCasRejected=false;
+    try{await repo.applyBatch({expects:[{dataset:"records",id:"r1",expected:stale}],
+      puts:[{dataset:"records",row:{...row("records","r1"),envelope:{version:1,ciphertext:"stale-write"}}}]});}
+    catch(error){staleCasRejected=/cambió desde su lectura/.test(error.message);}
+    if(!staleCasRejected)throw new Error("Stale owner-scoped compare-and-swap write was accepted.");
+    if((await repo.get("records","r1")).envelope.ciphertext!=="newer-version")
+      throw new Error("Rejected stale CAS changed the newer row.");
+
     if(await repo.get("records","foreign-row")!==undefined)throw new Error("Foreign row became visible.");
     let foreignWriteRejected=false;
     try{await repo.put("records",row("records","bad","unknown-profile"));}catch{foreignWriteRejected=true;}
