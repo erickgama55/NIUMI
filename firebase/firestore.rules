@@ -514,7 +514,7 @@ service cloud.firestore {
             && data.schemaVersion == 1
             && data.profileId == profileId
             && data.operationId is string
-            && data.operationId.matches('^op_[0-9a-f]{64}
+            && data.operationId.matches('^outbox:[0-9a-f]{64}$')
             && data.epoch is int
             && anchor.data.status == 'active'
             && data.epoch == anchor.data.epoch
@@ -540,7 +540,7 @@ service cloud.firestore {
           && ((request.auth.uid == uid && activeMember('niumioax-main'))
             || activeVaultGrant(uid, profileId, request.auth.uid))
           && profileId.matches('^[A-Za-z0-9_-]{1,128}$')
-          && operationId.matches('^outbox:[0-9a-f]{64}$')
+          && operationId.matches('^op_[0-9a-f]{64}$')
           && exists(vaultAnchorPath())
           && validOpaqueOperation();
         allow update, delete: if false;
