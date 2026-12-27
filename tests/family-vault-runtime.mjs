@@ -249,6 +249,29 @@ assert.equal((await ownerScopedStorage.allRecords()).length,1);
 assert.equal((await ownerScopedStorage.allOutbox()).length,2,
   "owner-scoped facade must expose its encrypted record and preference outbox entries");
 
+// Exercise the live runtime routing seam, not only a detached storage facade.
+// Unlocking another profile clears the previous route; explicit revalidation
+// must bind the new profile key before any owner-scoped read or write.
+const ownerRoute=await runtime.enableOwnerScopedRouting({authenticatedUid:"firebase-owner-uid-001"});
+assert.deepEqual(ownerRoute,{enabled:true,profileId:"owner",namespace:"familyOwnerVault"});
+assert.equal(runtime.getStorage(),runtime.ownerScopedStorage);
+assert.deepEqual((await runtime.getStorage().getRecord("owner-runtime-profile-record")).data,{calories:365});
+await runtime.unlockProfile({familyVaultKey:family.key,profileId:added.id,pin:"112233",authenticatedUid:"firebase-owner-uid-001"});
+assert.equal(runtime.ownerScopedStorage,null,"profile unlock must clear the previous owner's live storage route");
+assert.deepEqual(await runtime.getStorage().allRecords(),[],"unrouted child session must not inherit owner-scoped records");
+const childRoute=await runtime.enableOwnerScopedRouting({authenticatedUid:"firebase-owner-uid-001"});
+assert.equal(childRoute.profileId,added.id);
+assert.equal(await runtime.getStorage().getRecord("owner-runtime-profile-record"),null,
+  "child profile must not read the owner's encrypted record through the live runtime route");
+await runtime.getStorage().saveRecord({id:"child-runtime-profile-record",kind:"nutrition",profileId:added.id,data:{calories:222}});
+assert.deepEqual((await runtime.getStorage().getRecord("child-runtime-profile-record")).data,{calories:222});
+await runtime.unlockProfile({familyVaultKey:family.key,profileId:"owner",pin:"135790",authenticatedUid:"firebase-owner-uid-001"});
+assert.equal(runtime.ownerScopedStorage,null,"switching back must also clear the child route");
+await runtime.enableOwnerScopedRouting({authenticatedUid:"firebase-owner-uid-001"});
+assert.deepEqual((await runtime.getStorage().getRecord("owner-runtime-profile-record")).data,{calories:365});
+assert.equal(await runtime.getStorage().getRecord("child-runtime-profile-record"),null,
+  "owner profile must not read the child's encrypted record through the live runtime route");
+
 // Owner-scoped restore runtime: inject a failure after the records dataset has
 // committed, then recreate the encrypted plan and resume from durable cursors.
 const ownerRestoreProfileIds=runtime.listProfiles().map(profile=>profile.id).sort();
