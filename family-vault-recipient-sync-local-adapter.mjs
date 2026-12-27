@@ -14,7 +14,10 @@ export function createFamilyVaultRecipientSyncLocalAdapter({storage}={}){
    const rows=await adapter.list("outbox");return rows.filter(r=>r?.profileId===profileId&&r.kind==="family-outbox-v1"&&r.familyEncrypted===true&&r.packet).slice(0,limit);},
   async markUploaded(profileId,opId,documentId){assertProfile(profileId);if(!OP.test(opId||"")||!DOC.test(documentId||""))throw new Error("Confirmación de subida inválida.");
    const rows=await adapter.list("outbox"),row=rows.find(r=>r?.opId===opId&&r.profileId===profileId);
-   if(row)await adapter.remove("outbox",opId);},
+   if(!row)throw new Error("La operación local desapareció antes de confirmar su subida; se conserva el estado y se requiere reintentar.");
+   if(row.kind!=="family-outbox-v1"||row.familyEncrypted!==true||!row.packet||row.packet.recordId!==opId)
+    throw new Error("La operación local cambió o dejó de ser un sobre cifrado válido; no se confirma su eliminación.");
+   await adapter.remove("outbox",opId);},
   async getCursor(profileId){assertProfile(profileId);const row=await adapter.get("cursors","familyVaultInboxCursor:"+profileId);return row?.value??null;},
   async acceptInboxAndCursor(profileId,rows,cursor,expectedCursor){assertProfile(profileId);return adapter.acceptInboxPage(rows,cursor,expectedCursor);},
   async applyPending(profileId,limit=50){
