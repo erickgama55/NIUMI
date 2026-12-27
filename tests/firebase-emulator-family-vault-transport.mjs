@@ -159,6 +159,25 @@ try {
     packet: { ...operation.packet, recordId: recipientOperationId },
     createdAt: "2026-12-24T12:02:00.000Z" };
   await assertSucceeds(setDoc(doc(stranger, profilePath + "/operations/op_" + "f".repeat(64)), recipientOperation));
+  // Exercise the real transport with recipient authentication and the owner's
+  // namespace. Security Rules must authorize the grant, not a recipient-owned
+  // shadow collection.
+  const recipientRemote = createFirestoreFamilyVaultRemoteAdapter({
+    db: stranger, uid: strangerUid, ownerUid, sdk
+  });
+  assert.deepEqual(await recipientRemote.readEpochAnchor(profileId), {
+    epoch: 2, status: "active",
+    manifestHash: "2222222222222222222222222222222222222222222222222222222222222222",
+    prevManifestHash: "1111111111111111111111111111111111111111111111111111111111111111"
+  });
+  const recipientRemotePage = await recipientRemote.listPage(profileId, null, 10, 2);
+  assert.equal(recipientRemotePage.documents.some(row => row.documentId === "op_" + "f".repeat(64)), true,
+    "A granted recipient must read the owner's operation log through the shared transport.");
+  const recipientRemoteRetry = await recipientRemote.createIfAbsent(
+    profileId, "op_" + "f".repeat(64), recipientOperation
+  );
+  assert.deepEqual(recipientRemoteRetry, recipientOperation,
+    "A granted recipient must retry an immutable owner-scoped operation idempotently.");
   // Epoch rotation invalidates the old envelope automatically; a stale grant
   // cannot continue reading or writing with the previous profile DEK.
   await assertSucceeds(updateDoc(anchorRef, { status: "migrating" }));
