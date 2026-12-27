@@ -66,3 +66,7 @@ Las reglas de usuario se limitan intencionalmente a `records`, `preferences` y `
 | Cualquier usuario | Publicar email, UID, nombre real o campos extra en alias público | Denegado por esquema estricto |
 
 El documento público `rankAliases/{aliasKey}` no contiene UID, correo ni identificador de perfil. La relación de propiedad queda en `users/{uid}/rankProfiles/{profileId}`, accesible solo al UID autenticado. La reserva, publicación y cambio de alias deben ejecutarse como una única transacción Firestore. La puntuación competitiva todavía no se escribe en esta colección ni se confía al cliente.
+
+
+- La creación de época 1 exige `prevEpoch == 0` en el manifiesto enlazado al ancla.
+- Cada avance exige que `prevEpoch` del manifiesto sucesor coincida con la época del ancla anterior; los batches con predecesor incorrecto deben fallar.
