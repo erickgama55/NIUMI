@@ -44,21 +44,24 @@ service cloud.firestore {
     // resource and its matching manifest instead.
     function activeVaultGrantForAnchor(ownerUid, profileId, recipientUid, anchorEpoch, anchorStatus) {
       let grantPath = /databases/$(database)/documents/users/$(ownerUid)/familyVaultProfiles/$(profileId)/recipientGrants/$(recipientUid);
+      let grant = get(grantPath);
+      let recipientMember = get(memberPath('niumioax-main', recipientUid));
+      let ownerMember = get(memberPath('niumioax-main', ownerUid));
       return signedIn()
         && request.auth.uid == recipientUid
-        && activeGroupMember('niumioax-main', recipientUid)
-        && activeGroupMember('niumioax-main', ownerUid)
+        && request.auth.token.email_verified == true
+        && recipientMember.data.status == 'active'
+        && recipientMember.data.role in ['admin', 'member']
+        && ownerMember.data.status == 'active'
+        && ownerMember.data.role in ['admin', 'member']
         && anchorStatus == 'active'
-        && exists(grantPath)
-        && get(grantPath).data.status == 'active'
-        && get(grantPath).data.ownerUid == ownerUid
-        && get(grantPath).data.recipientUid == recipientUid
-        && get(grantPath).data.profileId == profileId
-        && get(grantPath).data.inviteId == get(memberPath("niumioax-main", recipientUid)).data.inviteId
-        // The grant's epoch is bound to the immutable manifest when the owner
-        // creates it. Re-reading that manifest from the anchor rule is
-        // redundant and can exhaust/cycle rule document-access evaluation.
-        && get(grantPath).data.epoch == anchorEpoch;
+        && grant.data.status == 'active'
+        && grant.data.ownerUid == ownerUid
+        && grant.data.recipientUid == recipientUid
+        && grant.data.profileId == profileId
+        && grant.data.inviteId == recipientMember.data.inviteId
+        // The grant epoch is bound to the immutable manifest at issuance.
+        && grant.data.epoch == anchorEpoch;
     }
 
     function groupAdmin(groupId) {
