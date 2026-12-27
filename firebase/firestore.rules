@@ -443,9 +443,22 @@ service cloud.firestore {
 
       // Manifiestos de época: inmutables una vez publicados.
       match /epochManifests/{epochId} {
+        // Avoid re-entering activeVaultGrant() while the anchor rule is
+        // validating the matching manifest for a recipient.
         allow get: if signedIn()
           && ((request.auth.uid == uid && activeMember('niumioax-main'))
-            || (activeVaultGrant(uid, profileId, request.auth.uid) && epochId == string(get(vaultAnchorPath()).data.epoch)));
+            || (request.auth.uid != uid
+              && activeMember('niumioax-main')
+              && activeGroupMember('niumioax-main', uid)
+              && epochId == string(resource.data.epoch)
+              && exists(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/recipientGrants/$(request.auth.uid))
+              && get(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/recipientGrants/$(request.auth.uid)).data.status == 'active'
+              && get(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/recipientGrants/$(request.auth.uid)).data.ownerUid == uid
+              && get(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/recipientGrants/$(request.auth.uid)).data.recipientUid == request.auth.uid
+              && get(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/recipientGrants/$(request.auth.uid)).data.profileId == profileId
+              && get(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/recipientGrants/$(request.auth.uid)).data.inviteId == get(memberPath('niumioax-main', request.auth.uid)).data.inviteId
+              && get(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/recipientGrants/$(request.auth.uid)).data.epoch == resource.data.epoch
+              && get(/databases/$(database)/documents/users/$(uid)/familyVaultProfiles/$(profileId)/recipientGrants/$(request.auth.uid)).data.keyVersion == resource.data.keyVersion));
         allow list: if signedIn() && ((request.auth.uid == uid && activeMember('niumioax-main')) || activeVaultGrant(uid, profileId, request.auth.uid));
         allow create: if signedIn()
           && request.auth.uid == uid
