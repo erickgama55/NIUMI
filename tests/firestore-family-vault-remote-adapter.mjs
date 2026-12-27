@@ -145,9 +145,10 @@ await assert.rejects(
   /protocolo E2EE/
 );
 const page = await adapter.listPage(profileId, null, 10, 3);
-assert.equal(page.documents.length, 1, "old-epoch operations must not block the active-epoch scan");
-assert.equal(page.documents[0].data.epoch, 3);
-assert.equal(page.documents[0].documentId, documentId);
+assert.equal(page.documents.length, 2, "old-epoch operations must not block the active-epoch scan");
+assert.ok(page.documents.every(item => item.data.epoch === 3), "Only active-epoch operations are returned");
+assert.deepEqual(new Set(page.documents.map(item => item.documentId)), new Set([documentId, recipientDocumentId]),
+  "Owner and recipient operations in the active epoch are both returned");
 assert.equal(typeof page.nextCursor, "string",
   "A short non-empty final page must advance the durable cursor.");
 const exhausted = await adapter.listPage(profileId, page.nextCursor, 10, 3);
