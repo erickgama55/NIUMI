@@ -70,3 +70,4 @@ El documento público `rankAliases/{aliasKey}` no contiene UID, correo ni identi
 
 - La creación de época 1 exige `prevEpoch == 0` en el manifiesto enlazado al ancla.
 - Cada avance exige que `prevEpoch` del manifiesto sucesor coincida con la época del ancla anterior; los batches con predecesor incorrecto deben fallar.
+- El transporte remoto debe rechazar sobres con época distinta de `expectedEpoch` y no debe crear sobres con época cero.
