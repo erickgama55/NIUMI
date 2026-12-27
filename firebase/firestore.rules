@@ -410,7 +410,7 @@ service cloud.firestore {
         allow get: if signedIn()
           && ((request.auth.uid == uid && activeMember('niumioax-main'))
             || (activeVaultGrant(uid, profileId, request.auth.uid) && epochId == string(get(vaultAnchorPath()).data.epoch)));
-        allow list: if signedIn() && request.auth.uid == uid && activeMember('niumioax-main');
+        allow list: if signedIn() && ((request.auth.uid == uid && activeMember('niumioax-main')) || activeVaultGrant(uid, profileId, request.auth.uid));
         allow create: if signedIn()
           && request.auth.uid == uid
           && activeMember('niumioax-main')
