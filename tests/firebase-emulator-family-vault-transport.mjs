@@ -51,6 +51,8 @@ try {
   const outsider = env.authenticatedContext(outsiderUid,
     { email: "outsider@example.test", email_verified: true }).firestore();
   const anonymous = env.unauthenticatedContext().firestore();
+  const sdk = { collection, doc, getDoc, getDocs, runTransaction, query, where,
+    orderBy, startAfter, limit, documentId: firestoreDocumentId };
   const profilePath = "users/" + ownerUid + "/familyVaultProfiles/" + profileId;
   const anchorRef = doc(owner, profilePath + "/epochAnchor/current");
   const createWithoutManifest = "users/" + ownerUid + "/familyVaultProfiles/no-manifest";
@@ -229,8 +231,7 @@ try {
       prevManifestHash: "genesis", updatedAt: "2026-12-24T12:00:00.000Z"
     });
   });
-  const sdk = { collection, doc, getDoc, getDocs, runTransaction, query, where,
-    orderBy, startAfter, limit, documentId: firestoreDocumentId };
+
   const deviceA = createFirestoreFamilyVaultRemoteAdapter({ db: owner, uid: ownerUid, sdk });
   const deviceB = createFirestoreFamilyVaultRemoteAdapter({ db: env.authenticatedContext(ownerUid,
     { email: "owner@example.test", email_verified: true }).firestore(), uid: ownerUid, sdk });
