@@ -999,6 +999,16 @@ for(const stored of postActivationOwnerRows){
   assert.equal(decoded.id,stored.logicalId,
     "promoted owner record must retain a valid destination-key envelope");
 }
+// Re-read through the same adapter, then through a fresh storage facade. This
+// distinguishes repository/keyring instability from facade construction.
+const repeatedOwnerRows=await postActivationAdapter.list("records");
+assert.deepEqual(repeatedOwnerRows,postActivationOwnerRows,
+  "owner-scoped adapter reads must be repeatable without mutating encrypted rows");
+const preflightOwnerStorage=await runtime.createOwnerScopedEncryptedStorage({
+  authenticatedUid:"firebase-owner-uid-001"
+});
+assert.equal((await preflightOwnerStorage.allRecords()).length,postActivationOwnerRows.length,
+  "a fresh owner-scoped storage facade must authenticate the same promoted rows");
 const routedRestoredOwner=await runtime.enableOwnerScopedRouting({
   authenticatedUid:"firebase-owner-uid-001"
 });
