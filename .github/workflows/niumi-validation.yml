@@ -10,6 +10,7 @@ on:
       - feat/family-vault-owner-scoped-cutover-2026-12-26
       - feat/family-vault-owner-runtime-restore-2026-12-26
       - fix/family-vault-owner-clock-reservation-2026-12-26
+      - release/family-vault-production-2026-12-27
   pull_request:
     branches:
       - main
