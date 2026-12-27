@@ -1366,9 +1366,20 @@ for(const dataset of ownerRotationDatasets) {
     "Previous profile DEK must not decrypt owner-scoped "+dataset+".");
 }
 await runtime.unlockProfile({familyVaultKey:rotatedFamily.key,profileId:rotatingProfileId,pin:"246810"});
+const {decryptFamilyProfileValue:decryptOwnerRotationRecord}=await import("../family-profile-crypto.mjs");
 for(const dataset of ownerRotationDatasets) {
-  assert.deepEqual(await ownerScopedRuntimeAdapter.get(dataset,"rotation-probe:"+dataset),ownerRotationFixtures[dataset],
-    "New profile DEK must decrypt owner-scoped "+dataset+".");
+  const actual=await ownerScopedRuntimeAdapter.get(dataset,"rotation-probe:"+dataset);
+  if(dataset==="records") {
+    assert.deepEqual(
+      await decryptOwnerRotationRecord(rotatingProfileId,"records","rotation-probe:records",
+        actual.data.__niumiFamilyEncryptedV1,newRotatingProfileKey),
+      {id:"rotation-probe:records",profileId:rotatingProfileId,kind:"measurement",data:{weight:73}},
+      "New profile DEK must decrypt the actual owner-scoped record payload."
+    );
+  } else {
+    assert.deepEqual(actual,ownerRotationFixtures[dataset],
+      "New profile DEK must decrypt owner-scoped "+dataset+".");
+  }
 }
 await runtime.unlockProfile({familyVaultKey:rotatedFamily.key,profileId:"owner",pin:"135790"});
 assert.deepEqual([...db.stores.get("profileVaultClocks").entries()],beforeProfileRotation.clocks,
