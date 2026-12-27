@@ -83,6 +83,23 @@ try{
     const restoreMarkerTx=db.transaction("vaultMeta","readwrite");
     restoreMarkerTx.objectStore("vaultMeta").put({...markerRow,value:{...markerRow.value,counts:{...markerRow.value.counts,records:0}}});
     await new Promise((resolve,reject)=>{restoreMarkerTx.oncomplete=resolve;restoreMarkerTx.onerror=()=>reject(restoreMarkerTx.error);restoreMarkerTx.onabort=()=>reject(restoreMarkerTx.error);});
+    // A snapshot must reject malformed owner rows, even when the marker count
+    // is internally consistent. Point reads and getAll already enforce this.
+    const malformedTx=db.transaction([stores.records,"vaultMeta"],"readwrite");
+    malformedTx.objectStore(stores.records).put({id:"malformed-owner-row",ownerUid,profileId:"owner",encrypted:false,familyEncrypted:false});
+    const malformedMarker=await new Promise((resolve,reject)=>{const request=malformedTx.objectStore("vaultMeta").get(metaId);request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});
+    malformedTx.objectStore("vaultMeta").put({...malformedMarker,value:{...malformedMarker.value,counts:{...malformedMarker.value.counts,records:1}}});
+    await new Promise((resolve,reject)=>{malformedTx.oncomplete=resolve;malformedTx.onerror=()=>reject(malformedTx.error);malformedTx.onabort=()=>reject(malformedTx.error);});
+    let malformedSnapshotRejected=false;
+    try{await repo.snapshot();}catch{malformedSnapshotRejected=true;}
+    if(!malformedSnapshotRejected)throw new Error("Snapshot accepted an unencrypted owner row.");
+    // Remove the deliberate corruption so the final healthy snapshot assertion
+    // below validates the restored fixture rather than the negative test data.
+    const cleanupTx=db.transaction([stores.records,"vaultMeta"],"readwrite");
+    cleanupTx.objectStore(stores.records).delete("malformed-owner-row");
+    const cleanupMarker=await new Promise((resolve,reject)=>{const request=cleanupTx.objectStore("vaultMeta").get(metaId);request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});
+    cleanupTx.objectStore("vaultMeta").put({...cleanupMarker,value:{...cleanupMarker.value,counts:{...cleanupMarker.value.counts,records:0}}});
+    await new Promise((resolve,reject)=>{cleanupTx.oncomplete=resolve;cleanupTx.onerror=()=>reject(cleanupTx.error);cleanupTx.onabort=()=>reject(cleanupTx.error);});
     const other=createIndexedDbFamilyOwnerVaultRepository(db,{ownerUid:"other-owner"});
     let inactiveRejected=false;
     try{await other.getAll("records");}catch{inactiveRejected=true;}
