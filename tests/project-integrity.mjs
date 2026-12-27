@@ -13,7 +13,7 @@ const rules = JSON.parse(fs.readFileSync(path.join(root, 'firebase.json'), 'utf8
 const firebaseRuntimeConfig = fs.readFileSync(path.join(root, 'firebase-runtime-config.mjs'), 'utf8');
 assert.ok(app.includes('resolveFirebaseRuntimeConfig(location.hostname)'), 'Firebase config must be selected through the hostname safety gate');
 assert.ok(firebaseRuntimeConfig.includes('niumioax.firebaseapp.com'), 'Production Firebase config must remain explicitly isolated');
-assert.ok(firebaseRuntimeConfig.includes('niumioax-familyvault-test') && firebaseRuntimeConfig.includes('niumi-familyvault-test'), 'Preview Firebase config must target the dedicated test project');
+assert.ok(firebaseRuntimeConfig.includes('projectId: \"niumi-familyvault-test\"'), 'Preview Firebase config must target the dedicated test project');
 assert.ok(firebaseRuntimeConfig.includes('workers\\.dev') && firebaseRuntimeConfig.includes('niumi-app'), 'Only Cloudflare preview hostnames for the NIUMI app may use test Firebase');
 assert.ok(firebaseRuntimeConfig.includes('return PRODUCTION_CONFIG'), 'Non-preview hosts must preserve the existing production Firebase route');
 assert.ok(app.includes('const activeRecipientStorageContext=createFamilyVaultActiveStorageContext()'), 'App must maintain one explicit recipient storage context');
