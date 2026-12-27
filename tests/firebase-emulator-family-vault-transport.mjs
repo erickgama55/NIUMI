@@ -72,6 +72,12 @@ try {
   validCreateBatch.set(doc(owner, createWithoutManifest + "/epochAnchor/current"),
     { epoch: 1, status: "active", manifestHash: "6666666666666666666666666666666666666666666666666666666666666666", prevManifestHash: "genesis", updatedAt: "2026-12-24T12:00:00.000Z" });
   await assertSucceeds(validCreateBatch.commit());
+  const badGenesisBatch = writeBatch(owner);
+  badGenesisBatch.set(doc(owner, "users/" + ownerUid + "/familyVaultProfiles/bad-genesis/epochManifests/1"),
+    { version: 1, epoch: 1, prevEpoch: 7, manifestHash: "7777777777777777777777777777777777777777777777777777777777777777", prevManifestHash: "genesis", keyVersion: 1, createdAt: "2026-12-24T12:00:00.000Z" });
+  badGenesisBatch.set(doc(owner, "users/" + ownerUid + "/familyVaultProfiles/bad-genesis/epochAnchor/current"),
+    { epoch: 1, status: "active", manifestHash: "7777777777777777777777777777777777777777777777777777777777777777", prevManifestHash: "genesis", updatedAt: "2026-12-24T12:00:00.000Z" });
+  await assertFails(badGenesisBatch.commit());
 
   await assertFails(updateDoc(anchorRef, { epoch: 3, status: "active", manifestHash: "3333333333333333333333333333333333333333333333333333333333333333", prevManifestHash: epoch2Manifest.manifestHash, updatedAt: "2026-12-24T12:00:00.000Z" }));
   await assertFails(updateDoc(anchorRef, { epoch: 2, status: "active", manifestHash: epoch2Manifest.manifestHash, prevManifestHash: epoch1Manifest.manifestHash, updatedAt: "2026-12-24T12:00:00.000Z" }));
@@ -87,6 +93,10 @@ try {
   };
   await assertFails(prepareEpoch2Batch().commit());
   await assertSucceeds(updateDoc(anchorRef, { status: "migrating" }));
+  const badSuccessorBatch = writeBatch(owner);
+  badSuccessorBatch.set(doc(owner, profilePath + "/epochManifests/2"), { ...epoch2Manifest, prevEpoch: 0 });
+  badSuccessorBatch.update(anchorRef, { epoch: 2, status: "active", manifestHash: epoch2Manifest.manifestHash, prevManifestHash: epoch1Manifest.manifestHash, updatedAt: "2026-12-24T12:00:00.000Z" });
+  await assertFails(badSuccessorBatch.commit());
   // The migration window must reject operation writes until the new epoch
   // manifest and active anchor are committed together.
   await assertFails(setDoc(doc(owner, profilePath + "/operations/" + documentId), operation));
