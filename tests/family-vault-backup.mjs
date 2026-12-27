@@ -151,7 +151,7 @@ const convertedOwnerRecord=ownerScopedDatasets.records.find(row=>row.profileId==
 const convertedPatyRecord=ownerScopedDatasets.records.find(row=>row.profileId===patyId).value;
 assert.equal((await decryptFamilyProfileValue("owner","records","r1",
   convertedOwnerRecord.data.__niumiFamilyEncryptedV1,restoredOwnerKey)).data.food,"private-owner-secret");
-assert.equal((await decryptFamilyProfileValue(patyId,"records","r2",
+assert.equal((await decryptFamilyProfileValue(patyId,"records","r1",
   convertedPatyRecord.data.__niumiFamilyEncryptedV1,restoredPatyKey)).data.food,"private-paty-secret");
 assert.equal(ownerScopedDatasets.inbox[0].value.operation.id,"r3");
 assert.equal(ownerScopedDatasets.outbox[0].id,ownerScopedDatasets.outbox[0].value.opId,
