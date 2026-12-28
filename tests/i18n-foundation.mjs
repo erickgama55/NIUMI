@@ -21,6 +21,14 @@ assert.match(i18n,/new Map\(pairs\.map\(\(\[en,es\]\)=>\[en,es\]\)\)/,"English-t
 assert.match(i18n,/niumi:rendered/,"newly rendered views must be translated without a global observer");
 assert.match(i18n,/\["My progress","Mi evolución"\]/,"dashboard labels must have Spanish equivalents");
 assert.match(i18n,/\["Season","Temporada"\]/,"RANK seasonal labels must be translated");
+assert.match(i18n,/\["Today","Hoy"\]/,"Spanish navigation hub labels must translate to English");
+assert.match(i18n,/\["Food","Comida"\]/,"food hub label must translate in both directions");
+assert.match(i18n,/\["Activity","Actividad"\]/,"activity hub label must translate in both directions");
+assert.match(i18n,/\["Health","Salud"\]/,"health hub label must translate in both directions");
+assert.match(i18n,/\["More","Más"\]/,"more hub label must translate in both directions");
+assert.match(i18n,/\["Reports","Reportes"\]/,"reports navigation label must translate in both directions");
+assert.match(i18n,/\["Settings","Ajustes"\]/,"settings navigation label must translate in both directions");
+assert.match(i18n,/\["Calories remaining","Calorías restantes"\]/,"dashboard metrics must translate");
 assert.doesNotMatch(i18n,/\["RANK","/,"RANK is a proper product name and must remain unchanged");
 assert.doesNotMatch(i18n,/\["Fito","/,"Fito is a proper product name and must remain unchanged");
 console.log("NIÚMI language foundation checks passed.");
