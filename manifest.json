@@ -11,15 +11,15 @@
   "theme_color": "#0b0a20",
   "icons": [
     {
-      "src": "/assets/niumi-emblem-premium.svg",
+      "src": "/assets/niumi-icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"
     },
     {
-      "src": "/assets/niumi-apple-touch-icon.png?v=minimal-emblem-1",
+      "src": "/assets/niumi-icon.svg?v=minimal-emblem-1",
       "sizes": "180x180",
-      "type": "image/png",
+      "type": "image/svg+xml",
       "purpose": "any"
     }
   ]
