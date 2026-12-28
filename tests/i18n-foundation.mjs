@@ -40,6 +40,12 @@ assert.match(i18n,/\["Why · ","Por qué · "\]/,"composite scientific summary p
 assert.match(i18n,/\["There is no sleep record from last night, meal logged today, or hydration record today yet\./,"dynamic home context must have an English translation");
 assert.match(i18n,/\["Recommendations come from your actual records and sourced rules;/,"dynamic home guidance must have an English translation");
 assert.match(i18n,/const fragments=\[\.\.\.map\.entries\(\)\]/,"composite text nodes must translate known phrases, not only exact whole-node matches");
+assert.match(i18n,/\["No habits defined yet","Sin hábitos definidos todavía"\]/,"home habit empty state must translate to English");
+assert.match(i18n,/\["Define my habits","Definir mis hábitos"\]/,"home habit action must translate to English");
+assert.match(i18n,/\["No meals logged today","Sin comidas registradas hoy"\]/,"home meal dashboard must translate to English");
+assert.match(i18n,/\["Weekly target not configured","Objetivo semanal sin configurar"\]/,"home activity target must translate to English");
+assert.match(i18n,/\["Available context: ","Contexto disponible: "\]/,"dynamic home context prefix must translate to English");
+assert.match(i18n,/\["My focus areas","Mis áreas de enfoque"\]/,"home focus section must translate to English");
 assert.match(i18n,/\["Generate weekly menu","Generar menú semanal"\]/,"weekly planning module must be translated");
 assert.match(i18n,/\["Routine builder","Constructor de rutina"\]/,"training tools must be translated");
 assert.match(i18n,/\["What should you eat today\?","¿Qué te conviene comer hoy\?"\]/,"nutrition guidance must be translated");
