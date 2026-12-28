@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 const i18n=await readFile(new URL("../i18n.mjs",import.meta.url),"utf8");
 const polish=await readFile(new URL("../ui-polish.mjs",import.meta.url),"utf8");
 const css=await readFile(new URL("../ui-polish.css",import.meta.url),"utf8");
+const sw=await readFile(new URL("../sw.js",import.meta.url),"utf8");
 assert.match(i18n,/niumi-ui-language/,"language preference must have a stable local key");
 assert.match(i18n,/es-MX/,"Spanish (Mexico) must be supported");
 assert.match(i18n,/en-US/,"American English must be supported");
