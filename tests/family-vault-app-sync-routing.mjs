@@ -69,7 +69,7 @@ assert.ok(migrationControls.includes("await migration.stageAndVerify()"), "the p
 assert.ok(migrationControls.includes('result.status!=="verified"'), "the app must reject an incomplete migration result");
 assert.ok(migrationControls.includes("runtime.activateOwnerScopedCutover("), "activation must use the runtime's authenticated atomic cutover");
 assert.ok(migrationControls.includes("runtime.enableOwnerScopedRouting("), "successful activation must validate and enable owner-scoped local routing");
-assert.ok(migrationControls.indexOf('if(result.status!=="verified"') < migrationControls.indexOf("activate.disabled=false"), "activation must remain unavailable until staging is verified");
+assert.ok(migrationControls.indexOf('if(result.status!=="verified"') < migrationControls.indexOf("if(activate)activate.disabled=false;"), "activation must remain unavailable until staging is verified");
 assert.ok(migrationControls.includes('currentMembership?.role!=="admin"'), "both preparation and activation must require an active administrator membership");
 
 console.log("NIÚMI Family Vault app owner/recipient guarded sync routing: PASS");
