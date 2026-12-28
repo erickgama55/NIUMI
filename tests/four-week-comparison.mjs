@@ -154,7 +154,7 @@ assert.equal(units.waist.current, 89, "35 in = 88.9 cm; median with 89 cm rounds
 // Markup accesible: tarjetas con valores, n, dirección en texto y estado de
 // datos insuficientes; vive en Mi evolución, sin sección nueva.
 const markup = fourWeekComparisonMarkup(full, esc);
-assert.match(markup, /Últimas 4 semanas contra las 4 anteriores/);
+assert.match(markup, /Periodo actual: 26\/11\/2026 al 23\/12\/2026\./, "muestra el rango real del periodo actual");
 assert.match(markup, /aria-label="Comparativa/);
 assert.match(markup, /62,5 kg × 6/);
 assert.match(markup, /n=8 \/ n=6 series/);
