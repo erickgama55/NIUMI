@@ -706,3 +706,78 @@ body{
  .account-card{max-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 16px)!important}
  .account-card .eyebrow{margin-top:0!important}
 }
+
+
+/* NIÚMI · refresh legacy privacy and family overlays to the current premium identity */
+:root[data-theme="dark"] .vault-privacy-shield{
+ background:
+  radial-gradient(ellipse at 50% 42%,rgba(119,70,190,.17),transparent 48%),
+  radial-gradient(ellipse at 12% 85%,rgba(25,163,185,.09),transparent 42%),
+  rgba(5,9,22,.94)!important;
+ backdrop-filter:blur(18px) saturate(125%)!important;
+ -webkit-backdrop-filter:blur(18px) saturate(125%)!important;
+ padding:max(20px,env(safe-area-inset-top)) 18px max(20px,env(safe-area-inset-bottom))!important;
+}
+:root[data-theme="dark"] .vault-shield-card{
+ width:min(100%,460px)!important;padding:clamp(26px,5vw,38px) clamp(22px,5vw,34px)!important;
+ border:1px solid rgba(151,112,235,.46)!important;border-radius:26px!important;
+ background:
+  radial-gradient(ellipse at 50% 0%,rgba(137,82,218,.16),transparent 58%),
+  linear-gradient(150deg,#121b31 0%,#10182a 56%,#0c1c29 100%)!important;
+ color:#f3f5ff!important;text-align:center!important;
+ box-shadow:0 28px 90px rgba(0,0,0,.58),0 0 30px rgba(137,82,218,.13),inset 0 1px rgba(255,255,255,.06)!important;
+}
+:root[data-theme="dark"] .vault-shield-mark{
+ width:72px!important;height:72px!important;margin:0 auto 20px!important;
+ border-radius:20px!important;background:#101d2e!important;
+ border:1px solid rgba(106,218,225,.28)!important;
+ box-shadow:0 0 24px rgba(87,205,224,.12)!important;
+}
+:root[data-theme="dark"] .vault-shield-card .eyebrow{
+ color:#b9a5f5!important;font-size:11px!important;font-weight:800!important;letter-spacing:.2em!important;
+}
+:root[data-theme="dark"] .vault-shield-card h2{
+ color:#f7f5ff!important;font-family:inherit!important;font-size:clamp(25px,5.6vw,32px)!important;
+ font-weight:760!important;line-height:1.18!important;letter-spacing:-.025em!important;
+}
+:root[data-theme="dark"] .vault-shield-card p:not(.eyebrow){
+ color:#c6d0e5!important;font-size:15px!important;line-height:1.65!important;margin:16px 0 26px!important;
+}
+:root[data-theme="dark"] .vault-shield-card .primary-btn{
+ min-height:48px!important;padding:0 24px!important;border-radius:14px!important;
+ border:1px solid rgba(211,197,255,.5)!important;
+ background:linear-gradient(105deg,#a58aff 0%,#6bc9ed 100%)!important;
+ color:#11172a!important;font-size:14px!important;font-weight:800!important;
+ box-shadow:0 8px 25px rgba(131,102,229,.22)!important;
+}
+:root[data-theme="dark"] .vault-shield-card .primary-btn:focus-visible{
+ outline:3px solid rgba(121,211,255,.75)!important;outline-offset:3px!important;
+}
+:root[data-theme="dark"] .family-gate{
+ background:rgba(5,9,22,.94)!important;backdrop-filter:blur(18px) saturate(125%)!important;
+ -webkit-backdrop-filter:blur(18px) saturate(125%)!important;
+}
+:root[data-theme="dark"] .family-gate-card{
+ background:linear-gradient(150deg,#121b31,#0d1728 65%,#10212d)!important;
+ border:1px solid rgba(151,112,235,.38)!important;color:#f1f4ff!important;
+ box-shadow:0 26px 85px rgba(0,0,0,.55),0 0 28px rgba(126,90,213,.10)!important;
+}
+:root[data-theme="dark"] .family-gate-card h2{color:#f7f5ff!important;font-family:inherit!important;font-weight:760!important}
+:root[data-theme="dark"] .family-gate-card p,
+:root[data-theme="dark"] .family-gate-card small{color:#c5d0e5!important}
+:root[data-theme="dark"] .family-profile{
+ background:#141e32!important;border:1px solid #35435f!important;color:#edf2ff!important;
+}
+:root[data-theme="dark"] .family-profile.selected{
+ background:linear-gradient(110deg,rgba(145,92,225,.22),rgba(64,181,218,.10))!important;
+ border-color:#a17ce7!important;box-shadow:0 0 18px rgba(145,92,225,.12)!important;
+}
+:root[data-theme="dark"] .family-mark{
+ background:linear-gradient(140deg,#172a3a,#202347)!important;color:#f2d28a!important;
+ border:1px solid rgba(122,205,222,.3)!important;
+}
+@media(max-width:520px){
+ :root[data-theme="dark"] .vault-privacy-shield{padding:18px!important}
+ :root[data-theme="dark"] .vault-shield-card{width:100%!important}
+ :root[data-theme="dark"] .vault-shield-card h2{font-size:clamp(24px,7vw,30px)!important}
+}
