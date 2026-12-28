@@ -8,7 +8,7 @@
   "scope": "/",
   "display": "standalone",
   "background_color": "#080d18",
-  "theme_color": "#10142b",
+  "theme_color": "#0b0a20",
   "icons": [
     {
       "src": "/assets/niumi-emblem-premium.svg",
@@ -17,7 +17,7 @@
       "purpose": "any maskable"
     },
     {
-      "src": "/assets/niumi-apple-touch-icon.png?v=brand-premium-1",
+      "src": "/assets/niumi-apple-touch-icon.png?v=minimal-emblem-1",
       "sizes": "180x180",
       "type": "image/png",
       "purpose": "any"
