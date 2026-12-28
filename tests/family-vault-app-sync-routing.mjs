@@ -50,7 +50,7 @@ assert.match(recipientOpen, /await syncAuthenticatedData\(currentUser\)/, "openi
 assert.match(source, /enabled:FAMILY_VAULT_SYNC_ENABLED/, "recipient transport must inherit the global fail-closed production gate");
 
 const recipientSyncStart = source.indexOf("async function syncActiveRecipientProfile()");
-const recipientSyncEnd = source.indexOf("\\nfunction bindConnectivity", recipientSyncStart);
+const recipientSyncEnd = source.indexOf("\nfunction bindConnectivity", recipientSyncStart);
 assert.ok(recipientSyncStart >= 0 && recipientSyncEnd > recipientSyncStart, "recipient sync function must exist");
 const recipientSync = source.slice(recipientSyncStart, recipientSyncEnd);
 const recipientDisabledGate = recipientSync.indexOf("if(!FAMILY_VAULT_SYNC_ENABLED)");
