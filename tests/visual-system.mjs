@@ -56,8 +56,9 @@ assert.ok(habitsEmpty.includes("Definir mis hábitos"));
 
 const comparison = buildFourWeekComparison([], { now: new Date(2026, 11, 23, 12), profileId: "owner" });
 const comparisonHtml = fourWeekComparisonMarkup(comparison, esc);
-assert.ok(comparisonHtml.includes('data-open="ejercicio"'), "comparativa vacía lleva a entrenamiento");
-assert.ok(comparisonHtml.includes("data-focus-form"), "peso/cintura vacíos llevan al formulario de medición");
+assert.ok(comparisonHtml.includes("Aún no hay suficientes registros para comparar estos periodos."), "comparativa vacía explica qué dato falta sin duplicar acciones de registro");
+assert.ok(comparisonHtml.includes("Peso") && comparisonHtml.includes("Cintura"), "comparativa mantiene las mediciones principales");
+assert.ok(!comparisonHtml.includes("data-focus-form") && !comparisonHtml.includes('data-open="ejercicio"'), "comparativa no duplica accesos de registro");
 assert.ok(!comparisonHtml.includes(">0 kg<") && !comparisonHtml.includes(">0 cm<"), "sin ceros engañosos");
 
 // Historial genérico vacío por pantalla clave + handler de foco.

@@ -781,3 +781,52 @@ body{
  :root[data-theme="dark"] .vault-shield-card{width:100%!important}
  :root[data-theme="dark"] .vault-shield-card h2{font-size:clamp(24px,7vw,30px)!important}
 }
+
+
+/* NIÚMI · simple, family-friendly evolution screen */
+:root[data-theme="dark"] .progress-page-intro{margin:0 0 14px!important}
+:root[data-theme="dark"] .progress-page-intro p{color:#c4cde0!important;font-size:15px!important;line-height:1.6!important;margin:0!important}
+:root[data-theme="dark"] .progress-summary-card,
+:root[data-theme="dark"] .progress-section{
+ background:linear-gradient(145deg,#17223a 0%,#121b30 100%)!important;
+ border:1px solid #344665!important;border-radius:22px!important;
+ box-shadow:0 12px 34px rgba(0,0,0,.16)!important;
+}
+:root[data-theme="dark"] .progress-summary-card h2{color:#f4f5ff!important;font-size:20px!important;margin:0 0 6px!important}
+:root[data-theme="dark"] .progress-metrics{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:10px!important;margin-top:14px!important}
+:root[data-theme="dark"] .progress-metrics .tile{
+ min-width:0!important;padding:14px!important;border-radius:15px!important;
+ background:#101a2d!important;border:1px solid #354766!important;
+}
+:root[data-theme="dark"] .progress-metrics .tile span{color:#b8c6dd!important;font-size:12px!important}
+:root[data-theme="dark"] .progress-metrics .tile b{color:#f5f6ff!important;font-size:20px!important}
+:root[data-theme="dark"] .progress-section{margin-top:12px!important;padding:17px!important}
+:root[data-theme="dark"] .progress-section>summary{
+ color:#f4f5ff!important;font-size:17px!important;font-weight:750!important;
+ cursor:pointer;list-style:none;display:flex;align-items:center;justify-content:space-between;gap:12px;
+}
+:root[data-theme="dark"] .progress-section>summary::-webkit-details-marker{display:none}
+:root[data-theme="dark"] .progress-section>summary:after{content:"＋";color:#b99aff;font-size:20px}
+:root[data-theme="dark"] .progress-section[open]>summary:after{content:"−"}
+:root[data-theme="dark"] .progress-section>p{color:#b9c5da!important;font-size:13px!important;line-height:1.55!important}
+:root[data-theme="dark"] .progress-comparison h3{color:#f3f5ff!important;font-size:19px!important}
+:root[data-theme="dark"] .progress-compare-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px}
+:root[data-theme="dark"] .progress-compare-card{
+ min-width:0;padding:14px;border:1px solid #3b4e70;border-radius:16px;
+ background:linear-gradient(145deg,#121e34,#11192b);color:#edf2ff;
+}
+:root[data-theme="dark"] .progress-compare-card h4{font-size:14px;color:#e9eaff;margin:0 0 10px}
+:root[data-theme="dark"] .progress-compare-card p{font-size:12px;line-height:1.5;color:#c5cee0;margin:7px 0}
+:root[data-theme="dark"] .progress-compare-card.is-pending{border-color:#35445e;background:#121b2c}
+:root[data-theme="dark"] .progress-compare-card.is-pending p{color:#c0cadd}
+:root[data-theme="dark"] .progress-compare-values{display:flex;flex-direction:column;gap:1px}
+:root[data-theme="dark"] .progress-compare-values strong{font-size:16px;color:#fff}
+:root[data-theme="dark"] .progress-compare-values span{font-size:10px;color:#9eacc5}
+:root[data-theme="dark"] .progress-compare-change strong{color:#a9d9ff}
+:root[data-theme="dark"] .advanced-detail{display:none}
+@media(min-width:701px){:root[data-theme="dark"] .progress-compare-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:520px){
+ :root[data-theme="dark"] .progress-metrics{gap:8px!important}
+ :root[data-theme="dark"] .progress-metrics .tile{padding:12px!important}
+ :root[data-theme="dark"] .progress-compare-grid{grid-template-columns:1fr}
+}

@@ -6,7 +6,7 @@ const css=fs.readFileSync(new URL('../ui-polish.css',import.meta.url),'utf8');
 // Ningún módulo visible huérfano: todo label tiene ruta en un hub (incl.
 // archivo secundario), salvo los ocultos de la navegación por decisión
 // 2026-12-23, que conservan pantalla, código y datos sin exponerse.
-const HIDDEN_MODULES=['profesionales','recuperacion','deportivo','lesiones'];
+const HIDDEN_MODULES=['profesionales','recuperacion','deportivo','lesiones','agenda','objetivos'];
 const labels=[...app.match(/const labels=\{([\s\S]*?)\};/)[1].matchAll(/(\w+):"/g)].map(m=>m[1]);
 const nav=[...html.matchAll(/<button class="nav-item" data-page="([^"]+)"/g)].map(m=>m[1]);
 assert.deepEqual([...new Set(nav)].sort(),labels.filter(page=>!HIDDEN_MODULES.includes(page)).sort(),'cada módulo visible debe seguir alcanzable vía hub o buscador');
@@ -16,7 +16,7 @@ for(const page of HIDDEN_MODULES){
   assert.ok(labels.includes(page),page+' conserva su etiqueta/pantalla');
   assert.match(app,new RegExp('\\n\\s*'+page+':\\{icon:'),page+' conserva su configuración y formulario');
 }
-assert.match(app,/const HIDDEN_MODULES=\["profesionales","recuperacion","deportivo","lesiones"\]/);
+assert.match(app,/const HIDDEN_MODULES=\["profesionales","recuperacion","deportivo","lesiones","agenda","objetivos"\]/);
 assert.ok(!app.includes(':"recuperacion"'),'ningún destino visible apunta a Recuperación oculta');
 const dailyReview=fs.readFileSync(new URL('../daily-review.mjs',import.meta.url),'utf8');
 const homeExperience=fs.readFileSync(new URL('../home-experience.mjs',import.meta.url),'utf8');
@@ -41,13 +41,13 @@ assert.match(app,/hub\.classList\.toggle\("has-active",on\);if\(on\)hub\.open=tr
 assert.match(html,/data-page="hidratacion"><svg class="mobile-icon"[\s\S]*?Salud<\/button>/);
 assert.match(app,/\["inicio","nutricion","ejercicio","hidratacion"\]/);
 // Inicio: exactamente 3 bloques, sin duplicados retirados
-assert.deepEqual([...html.matchAll(/data-home-block="([^"]+)"/g)].map(m=>m[1]),['siguiente-accion','hoy','registrar']);
+assert.deepEqual([...html.matchAll(/data-home-block="([^"]+)"/g)].map(m=>m[1]),['siguiente-accion','hoy','habitos-hoy']);
 for(const gone of ['homeHealthCategories','homeWellbeingTrends','homeAllHealthList','weeklyMealsHome','dailyReviewHome','dashGamification','recentList','stat-grid'])
   assert.ok(!html.includes(gone),gone+' ya no se duplica en Inicio');
 for(const kept of ['dailyNextAction','nextMealRecommendation','dashCaloriesRemaining','dashProteinRemaining','dashWaterProgress','dashSleepStatus','dashExercise','homeFocusMetrics','editHomeFocus'])
   assert.ok(html.includes('id="'+kept+'"'),kept+' sigue en Inicio');
 // Enlaces a donde vive lo retirado
-for(const dest of ['progreso','reportes','plansemanal','objetivos','checkin'])
+for(const dest of ['progreso','reportes'])
   assert.match(html,new RegExp('data-open="'+dest+'"'),dest+' enlazado desde Inicio');
 // Ajustes honesto: sin promesas no aplicadas
 assert.doesNotMatch(app,/ajustes:\{[^}]*"Idioma"/);

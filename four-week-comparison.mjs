@@ -381,60 +381,45 @@ function metricCard({ title, metric, unit, detail, action }) {
 export function fourWeekComparisonMarkup(comparison, esc) {
   const { windows, training, strength, weight, waist } = comparison;
   const cards = [];
-  if (training.status === "comparable") {
-    cards.push(metricCard({
-      title: "Volumen de entrenamiento · series efectivas",
-      metric: { status: "comparable", ...training.sets },
-      unit: "series",
-      detail: `Sesiones registradas: ${training.sessions.current} ahora · ${training.sessions.previous} antes (cambio ${signed(training.sessions.delta)}). ${training.method}`,
-    }));
-  } else {
-    cards.push(metricCard({
-      title: "Volumen de entrenamiento · series efectivas",
-      metric: { status: "sin_datos_suficientes", currentN: training.sets.currentN, previousN: training.sets.previousN },
-      unit: "series",
-      detail: training.method,
-      action: `<button class="btn btn-gold" type="button" data-open="ejercicio">Registrar entrenamiento</button>`,
-    }));
-  }
+  const dateLabel = (value) => {
+    const [year, month, day] = String(value || "").split("-");
+    return year && month && day ? `${day}/${month}/${year}` : String(value || "");
+  };
+  const friendlyMetric = (title, metric, unit, detail) => {
+    if (metric.status !== "comparable") {
+      return `<article class="progress-compare-card is-pending">
+        <h4>${title}</h4>
+        <p>Aún no hay suficientes registros para comparar estos periodos.</p>
+        <small class="advanced-detail" data-advanced-only>${detail || ""}</small>
+      </article>`;
+    }
+    const percent = metric.percent === null ? "" : ` (${signed(metric.percent)} %)`;
+    return `<article class="progress-compare-card">
+      <h4>${title}</h4>
+      <p class="progress-compare-values"><strong>${fmt(metric.current)} ${unit}</strong><span>Ahora</span></p>
+      <p class="progress-compare-values"><strong>${fmt(metric.previous)} ${unit}</strong><span>Periodo anterior</span></p>
+      <p class="progress-compare-change">Cambio: <strong>${signed(metric.delta)} ${unit}${percent}</strong></p>
+      <small class="advanced-detail" data-advanced-only>${detail || ""}</small>
+    </article>`;
+  };
+  cards.push(friendlyMetric("Entrenamiento", {status:training.status, current:training.sets.current, previous:training.sets.previous, delta:training.sets.delta, percent:training.sets.percent, currentN:training.sets.currentN, previousN:training.sets.previousN}, "series", training.method));
   if (!strength.length) {
-    cards.push(`<li class="four-week-card four-week-empty">
-      <h4>Fuerza en ejercicios principales</h4>
-      <p><b>Sin datos suficientes</b>: aún no hay series con carga y repeticiones en ejercicios principales compuestos.</p>
-      <p class="muted">Solo se compara el mismo ejercicio con historial en ambas ventanas; la referencia es la serie de mayor carga y, en empate, la de más repeticiones. No se estima 1RM.</p>
-      <button class="btn btn-gold" type="button" data-open="ejercicio">Registrar series con carga</button>
-    </li>`);
+    cards.push(`<article class="progress-compare-card is-pending"><h4>Fuerza</h4><p>Aún no hay suficientes entrenamientos con peso y repeticiones para mostrar cambios.</p><small class="advanced-detail" data-advanced-only>Se comparan únicamente ejercicios iguales con registros en ambos periodos.</small></article>`);
   } else {
     for (const item of strength) {
-      if (item.status !== "comparable") {
-        cards.push(`<li class="four-week-card four-week-empty">
-          <h4>Fuerza · ${esc(item.name)}</h4>
-          <p><b>Sin datos suficientes</b> en ambas ventanas: n=${item.currentN} series ahora y n=${item.previousN} antes.</p>
-          <p class="muted">No se compara contra cero ni contra otra variante.</p>
-        </li>`);
-      } else {
-        const percent = item.load.percent === null ? "" : ` (${signed(item.load.percent)} %)`;
-        cards.push(`<li class="four-week-card">
-          <h4>Fuerza · ${esc(item.name)}</h4>
-          <p class="four-week-values"><b>${fmt(item.current.loadKg)} kg × ${item.current.reps}</b> ahora · ${fmt(item.previous.loadKg)} kg × ${item.previous.reps} antes</p>
-          <p>Cambio de carga: <b>${signed(item.load.delta)} kg${percent}</b> · ${directionLabel[item.load.direction]} · repeticiones ${signed(item.repsDelta)} · n=${item.currentN} / n=${item.previousN} series</p>
-          <p class="muted">Serie de mayor carga de cada ventana (empate: más repeticiones). No es un 1RM estimado.</p>
-        </li>`);
-      }
+      cards.push(item.status === "comparable"
+        ? `<article class="progress-compare-card"><h4>Fuerza · ${esc(item.name)}</h4><p class="progress-compare-values"><strong>${fmt(item.current.loadKg)} kg × ${item.current.reps}</strong><span>Ahora</span></p><p class="progress-compare-values"><strong>${fmt(item.previous.loadKg)} kg × ${item.previous.reps}</strong><span>Periodo anterior</span></p><p class="progress-compare-change">Cambio de carga: <strong>${signed(item.load.delta)} kg</strong></p><small class="advanced-detail" data-advanced-only>Se compara la serie de mayor carga; no se estima un máximo de repetición.</small></article>`
+        : `<article class="progress-compare-card is-pending"><h4>Fuerza · ${esc(item.name)}</h4><p>Aún faltan registros comparables de este ejercicio.</p></article>`);
     }
   }
-  cards.push(metricCard({
-    title: "Peso corporal · mediana", metric: weight, unit: "kg", detail: weight.method, action: `<button class="btn btn-gold" type="button" data-focus-form>Registrar peso</button>`,
-  }));
-  cards.push(metricCard({
-    title: "Cintura · mediana", metric: waist, unit: "cm", detail: waist.method, action: `<button class="btn btn-gold" type="button" data-focus-form>Registrar cintura</button>`,
-  }));
-
-  return `<section class="four-week" aria-labelledby="fourWeekTitle">
-    <h3 id="fourWeekTitle">Últimas 4 semanas contra las 4 anteriores</h3>
-    <p class="muted">${esc(windows.current.from)} a ${esc(windows.current.to)} contra ${esc(windows.previous.from)} a ${esc(windows.previous.to)}. ${esc(windows.note)}</p>
+  cards.push(friendlyMetric("Peso", weight, "kg", weight.method));
+  cards.push(friendlyMetric("Cintura", waist, "cm", waist.method));
+  return `<section class="four-week progress-comparison" aria-labelledby="fourWeekTitle">
+    <h3 id="fourWeekTitle">Tu progreso reciente</h3>
+    <p class="muted">Periodo actual: ${esc(dateLabel(windows.current.from))} al ${esc(dateLabel(windows.current.to))}.</p>
+    <p class="muted">Comparado con las cuatro semanas anteriores.</p>
     <p class="four-week-reading" role="status">${esc(comparison.reading)}</p>
-    <ul class="four-week-list" aria-label="Comparativa de las últimas 4 semanas contra las 4 anteriores">${cards.join("")}</ul>
-    <p class="muted">${esc(comparison.note)}</p>
+    <div class="progress-compare-grid" aria-label="Comparación de peso, medidas y entrenamiento">${cards.join("")}</div>
+    <p class="advanced-detail" data-advanced-only>${esc(comparison.note)} ${esc(windows.note)}</p>
   </section>`;
 }
