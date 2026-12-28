@@ -41,7 +41,7 @@ assert.match(app,/hub\.classList\.toggle\("has-active",on\);if\(on\)hub\.open=tr
 assert.match(html,/data-page="hidratacion"><svg class="mobile-icon"[\s\S]*?Salud<\/button>/);
 assert.match(app,/\["inicio","nutricion","ejercicio","hidratacion"\]/);
 // Inicio: exactamente 3 bloques, sin duplicados retirados
-assert.deepEqual([...html.matchAll(/data-home-block="([^"]+)"/g)].map(m=>m[1]),['siguiente-accion','hoy','registrar']);
+assert.deepEqual([...html.matchAll(/data-home-block="([^"]+)"/g)].map(m=>m[1]),['siguiente-accion','hoy','habitos-hoy']);
 for(const gone of ['homeHealthCategories','homeWellbeingTrends','homeAllHealthList','weeklyMealsHome','dailyReviewHome','dashGamification','recentList','stat-grid'])
   assert.ok(!html.includes(gone),gone+' ya no se duplica en Inicio');
 for(const kept of ['dailyNextAction','nextMealRecommendation','dashCaloriesRemaining','dashProteinRemaining','dashWaterProgress','dashSleepStatus','dashExercise','homeFocusMetrics','editHomeFocus'])
