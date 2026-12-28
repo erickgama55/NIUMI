@@ -1,24 +1,22 @@
 const STORAGE_KEY="niumi-ui-language";
 const DEFAULT_LANGUAGE="es-MX";
 const SUPPORTED_LANGUAGES=new Set(["es-MX","en-US"]);
-const translations={
-  "es-MX":{
-    "XP HISTORY":"HISTORIAL DE XP",
-    "ACHIEVEMENTS":"LOGROS",
-    "Rookie":"Principiante",
-    "Updated:":"Actualizado:",
-    "Updated":"Actualizado",
-    "Last updated score":"Última actualización de puntuación"
-  },
-  "en-US":{
-    "XP HISTORY":"XP HISTORY",
-    "ACHIEVEMENTS":"ACHIEVEMENTS",
-    "Rookie":"Rookie",
-    "Updated:":"Updated:",
-    "Updated":"Updated",
-    "Last updated score":"Last updated score"
-  }
-};
+const pairs=[
+ ["XP HISTORY","HISTORIAL DE XP"],["ACHIEVEMENTS","LOGROS"],["Logros desbloqueables","Unlockable achievements"],
+ ["Últimos movimientos","Recent activity"],["Rookie","Principiante"],["Actualizado:","Updated:"],
+ ["Última actualización de puntuación","Last score update"],["Buscar módulo","Search modules"],
+ ["Cerrar menú","Close menu"],["Abrir menú","Open menu"],["Cuenta","Account"],["Inicio","Home"],
+ ["Ajustes","Settings"],["Mi evolución","My progress"],["Ejercicio y rutinas","Exercise & routines"],
+ ["Nutrición y comidas","Nutrition & meals"],["Hidratación","Hydration"],["Sueño y recuperación","Sleep & recovery"],
+ ["Preferencias de experiencia","Experience preferences"],["Modo de uso","Experience mode"],
+ ["Sencillo","Simple"],["Avanzado","Advanced"],["Guardar modo","Save mode"],
+ ["Preferencias y mantenimiento","Preferences & maintenance"],["Exportar respaldo JSON","Export JSON backup"],
+ ["Restaurar respaldo JSON","Restore JSON backup"],["Borrar todos los registros locales","Delete all local records"],
+ ["Guardar","Save"],["Cancelar","Cancel"],["Cerrar","Close"],["Editar","Edit"],["Buscar","Search"],
+ ["Fecha","Date"],["Nombre","Name"],["Sin datos","No data"],["Sin fecha","No date"]
+];
+const esToEn=new Map(pairs.map(([es,en])=>[es,en]));
+const enToEs=new Map(pairs.map(([es,en])=>[en,es]));
 let currentLanguage=DEFAULT_LANGUAGE;
 let observer=null;
 let scheduled=false;
@@ -29,11 +27,11 @@ function safeStorageWrite(value){
   try{localStorage.setItem(STORAGE_KEY,value)}catch{}
 }
 function translateText(value,language){
-  const table=translations[language]||{};
-  const trimmed=value.trim();
-  if(!trimmed)return value;
-  const translated=table[trimmed];
-  return translated===undefined?value:value.replace(trimmed,translated);
+ const map=language==="en-US"?esToEn:enToEs;
+ const trimmed=value.trim();
+ if(!trimmed)return value;
+ const translated=map.get(trimmed);
+ return translated===undefined?value:value.replace(trimmed,translated);
 }
 function translateTree(root=document.body,language=currentLanguage){
   if(!root)return;
