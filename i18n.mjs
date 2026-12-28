@@ -137,7 +137,20 @@ export function initNiumiLanguage(){
     else topActions.prepend(button);
   }
   applyLanguage(currentLanguage);
-  // Traducir cada vista nueva explícitamente, sin observar cada mutación del DOM.
+  // Las vistas asíncronas actualizan regiones concretas después del render inicial.
+  // Observar solo el contenedor de contenido y traducir nodos añadidos evita un observer global.
+  const contentRoot=document.getElementById("content");
+  if(contentRoot&&!contentRoot.dataset.languageObserver){
+    const observer=new MutationObserver(records=>{
+      for(const record of records){
+        for(const node of record.addedNodes){
+          if(node.nodeType===Node.ELEMENT_NODE||node.nodeType===Node.TEXT_NODE)translateTree(node,currentLanguage);
+        }
+      }
+    });
+    observer.observe(contentRoot,{childList:true,subtree:true});
+    contentRoot.dataset.languageObserver="active";
+  }
   window.addEventListener("niumi:rendered",()=>translateTree(document.body,currentLanguage));
   window.addEventListener("niumi:languagechange",()=>translateTree(document.body,currentLanguage));
   return {getLanguage:()=>currentLanguage,setLanguage:applyLanguage,refresh:()=>translateTree(document.body,currentLanguage)};
