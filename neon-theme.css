@@ -19,7 +19,7 @@
  --card-border:#dce8e1;
 }
 :root[data-theme="dark"]{color-scheme:dark}
-html{background:var(--ui-bg)}
+@scope (:root[data-theme="dark"]) {\nhtml{background:var(--ui-bg)}
 body{
  background:
   radial-gradient(ellipse at 8% 0%,rgba(0,229,255,.075),transparent 34rem),
@@ -170,3 +170,4 @@ body{
 .theme-toggle{background:#10271f;border-color:#315744;color:var(--neon-lime);box-shadow:0 0 16px rgba(182,255,57,.08)}
 @media(hover:hover){.nav-item:hover,.quick-action-tile:hover{transform:translateX(2px)}}
 @media(prefers-reduced-motion:reduce){.nav-item,.btn,.stat-card,.tile{transition:none!important}}
+}\n
