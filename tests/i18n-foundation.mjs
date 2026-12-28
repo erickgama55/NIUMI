@@ -54,6 +54,12 @@ assert.match(i18n,/\["Generate weekly menu","Generar menú semanal"\]/,"weekly m
 assert.match(i18n,/\["Secure RANK Worker connection","Conexión segura del Worker RANK"\]/,"RANK settings must translate");
 assert.match(i18n,/\["The assessment does not replace professional evaluation.","La evaluación no sustituye una valoración profesional."\]/,"assessment disclaimer must translate");
 assert.match(i18n,/\["Daily review","Revisión diaria"\]/,"daily review label must translate");
+assert.match(i18n,/\["Sleep duration","Duración del sueño"\]/,"scientific sleep rule title must translate");
+assert.match(i18n,/\["Sleep at least 7 hours per night regularly; for most adults, 7–9 hours is a practical range\.","Duerme al menos 7 horas por noche de forma regular; para la mayoría, 7–9 horas es el rango práctico\."\]/,"scientific recommendation body must translate");
+assert.match(i18n,/\["The exact range is a safe practical heuristic, not a proven threshold;/,"scientific cautions must translate");
+assert.match(i18n,/\["There are repeated unfavorable signals in the last 7 days\./,"recovery insight must translate");
+assert.match(i18n,/\["Session","Sesión"\]/,"training session UI must translate");
+assert.match(i18n,/\["Descriptive guidance based only on records from the active profile\./,"wellbeing trend guidance must translate");
 assert.match(i18n,/\["Generate weekly menu","Generar menú semanal"\]/,"weekly planning module must be translated");
 assert.match(i18n,/\["Routine builder","Constructor de rutina"\]/,"training tools must be translated");
 assert.match(i18n,/\["What should you eat today\?","¿Qué te conviene comer hoy\?"\]/,"nutrition guidance must be translated");
