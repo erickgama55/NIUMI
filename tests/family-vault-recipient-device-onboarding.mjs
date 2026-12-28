@@ -58,6 +58,15 @@ assert.equal((await onboarding.unlockSharedProfile({ ownerUid, profileId })).key
 const shared = await onboarding.openSharedProfileStorage({ ownerUid, profileId });
 await shared.storage.saveRecord({ id: "recipient-shared-record", kind: "note", data: { text: "private shared value" } });
 assert.equal((await shared.storage.getRecord("recipient-shared-record")).data.text, "private shared value");
+const disabledSync = onboarding.createSharedProfileSync({
+  storage: shared.storage, ownerUid, enabled: false
+});
+assert.equal(disabledSync.enabled, false);
+assert.deepEqual(await disabledSync.syncOnce(), {
+  status: "disabled", uploaded: 0, downloaded: 0, applied: 0,
+  productionSyncActivated: false
+});
+
 onboarding.lock();
 await assert.rejects(() => shared.storage.getRecord("recipient-shared-record"), /sesión destinataria está bloqueada/);
 await assert.rejects(() => onboarding.listInstalledGrants(), /Desbloquea/);
