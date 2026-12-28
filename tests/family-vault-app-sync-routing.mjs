@@ -49,4 +49,15 @@ assert.match(recipientOpen, /activeRecipientStorageContext\.activate/, "recipien
 assert.match(recipientOpen, /await syncAuthenticatedData\(currentUser\)/, "opening an accepted recipient profile must enter the guarded sync route");
 assert.match(source, /enabled:FAMILY_VAULT_SYNC_ENABLED/, "recipient transport must inherit the global fail-closed production gate");
 
+const recipientSyncStart = source.indexOf("async function syncActiveRecipientProfile()");
+const recipientSyncEnd = source.indexOf("\\nfunction bindConnectivity", recipientSyncStart);
+assert.ok(recipientSyncStart >= 0 && recipientSyncEnd > recipientSyncStart, "recipient sync function must exist");
+const recipientSync = source.slice(recipientSyncStart, recipientSyncEnd);
+const recipientDisabledGate = recipientSync.indexOf("if(!FAMILY_VAULT_SYNC_ENABLED)");
+const recipientDisabledReturn = recipientSync.indexOf('return {status:"disabled",uploaded:0,downloaded:0,applied:0,productionSyncActivated:false};');
+const recipientFirebaseInit = recipientSync.indexOf("await initializeFirebase()");
+assert.ok(recipientDisabledGate >= 0 && recipientDisabledReturn > recipientDisabledGate, "disabled recipient transport must return an explicit fail-closed result");
+assert.ok(recipientFirebaseInit < 0 || recipientDisabledReturn < recipientFirebaseInit, "disabled recipient sync must stop before Firebase initialization");
+
+
 console.log("NIÚMI Family Vault app owner/recipient guarded sync routing: PASS");
