@@ -298,3 +298,97 @@ body{
   outline-offset:3px;
   box-shadow:0 0 0 5px rgba(69,243,255,.12),0 0 18px rgba(69,243,255,.3);
 }
+
+
+/* NIÚMI · NEON CHROMATIC 2.0
+   Contraste primero; el neón funciona como acento, no como superficie luminosa. */
+:root[data-theme="dark"]{
+  --neon-bg:#080d18;
+  --neon-surface:#10182a;
+  --neon-card:#141e33;
+  --neon-raised:#1b2942;
+  --neon-line:#34425d;
+  --neon-text:#f2f5ff;
+  --neon-muted:#c0c9dc;
+  --neon-lime:#b8e36b;
+  --neon-cyan:#66c9e8;
+  --neon-violet:#b69aff;
+  --neon-gold:#ffb477;
+  --ui-bg:#080d18;--ui-card:#141e33;--ui-text:#f2f5ff;--ui-muted:#c0c9dc;
+  --ui-line:#34425d;--ui-accent:#b69aff;--ui-accent-ink:#101326;
+  --ui-sidebar:#090f1d;--ui-field:#10182a;
+  --paper:#080d18;--ink:#f2f5ff;--line:#34425d;--gold:#b69aff;--gold2:#ffb477;
+  --card-border:#34425d;
+}
+/* Superficies calmadas y texto legible */
+:root[data-theme="dark"] body{
+ background:
+  radial-gradient(ellipse at 12% 0%,rgba(102,201,232,.075),transparent 34rem),
+  radial-gradient(ellipse at 92% 12%,rgba(182,154,255,.075),transparent 32rem),
+  #080d18 !important;
+ color:#f2f5ff;
+}
+:root[data-theme="dark"] :is(.hero-copy,.page-head p:not(.eyebrow),.stat-top,.stat-card p,.metric-caption,.muted,.list-item small,.tile small,.field-hint,.insight-foot,.recent-row small,.empty-inline,.local-status,.crumb,.trend-point,.trend-foot,.report-bar-col small){
+ color:#c0c9dc !important;
+}
+:root[data-theme="dark"] :is(.stat-card,.panel-card,.module-card,.settings-card,.tile,.trend-panel,.release-panel,.list-item,.four-week-card,.muscle-map,.rank-board-card){
+ background:linear-gradient(145deg,#172239,#111a2c) !important;
+ border:1px solid #3a4966 !important;
+ box-shadow:0 10px 28px rgba(0,0,0,.22) !important;
+}
+:root[data-theme="dark"] :is(.stat-card:hover,.panel-card:hover,.module-card:hover,.tile:hover){
+ border-color:var(--category-accent,#8d9bc0) !important;
+ box-shadow:0 12px 30px rgba(0,0,0,.28) !important;
+}
+:root[data-theme="dark"] :is(.hero h1,.section-head h2,.page-head h2,.panel-head h3,.module-card h3,.settings-card h3,.stat-card strong,.metric-big,.insight-value){
+ color:#f4f6ff !important;text-shadow:none !important;
+}
+:root[data-theme="dark"] .hero h1 em{color:#c7b2ff !important;text-shadow:none !important}
+:root[data-theme="dark"] .eyebrow{color:#aebce0 !important}
+:root[data-theme="dark"] :is(.btn-gold,.btn-primary-action,.quick-action-fab){
+ background:linear-gradient(110deg,var(--category-accent,#b69aff),var(--category-accent-soft,#ffb477)) !important;
+ color:#101426 !important;border:1px solid rgba(255,255,255,.2) !important;
+ box-shadow:0 5px 16px rgba(0,0,0,.24) !important;
+}
+:root[data-theme="dark"] :is(.btn-gold:hover,.btn-primary-action:hover,.quick-action-fab:hover){filter:brightness(1.08)}
+:root[data-theme="dark"] :is(.field input,.field select,.field textarea,.chat-input,.history-tools input,.account-card input,.one-tap-form input,.one-tap-form select){
+ background:#0c1425 !important;color:#f4f6ff !important;border-color:#465574 !important;
+}
+:root[data-theme="dark"] :is(.field input::placeholder,.field textarea::placeholder){color:#aeb9cf !important}
+:root[data-theme="dark"] :is(.btn-outline,.mini-btn,.quick-grid button,.quick-action-tile){
+ background:#111c30 !important;color:#eaf0ff !important;border-color:#455675 !important;box-shadow:none !important;
+}
+:root[data-theme="dark"] .quick-action-sheet{background:#121d32 !important;border-color:#465675 !important}
+:root[data-theme="dark"] .quick-action-tile small{color:#c0c9dc !important}
+:root[data-theme="dark"] .home-block[data-home-block="siguiente-accion"]{
+ background:linear-gradient(135deg,#18243a,#20213b) !important;border:1px solid #56617e !important;box-shadow:none !important;
+}
+:root[data-theme="dark"] .home-block[data-home-block="siguiente-accion"] .eyebrow{color:#d0baff !important}
+:root[data-theme="dark"] .home-block[data-home-block="siguiente-accion"] :is(p,h2,h3){color:#f4f6ff !important}
+:root[data-theme="dark"] .mobile-bar{background:rgba(8,13,24,.97) !important;border-top:1px solid #34425d !important;box-shadow:0 -8px 24px rgba(0,0,0,.25) !important}
+:root[data-theme="dark"] .mobile-bar button.active{color:var(--category-accent,#c5b2ff) !important;text-shadow:none !important}
+:root[data-theme="dark"] .mobile-bar button.active .mobile-icon{filter:none !important}
+:root[data-theme="dark"] .topbar{background:rgba(8,13,24,.96) !important;border-bottom:1px solid #34425d !important}
+:root[data-theme="dark"] :is(.nav-item.active,.nav-hub.has-active>summary){
+ color:var(--category-accent,#c5b2ff) !important;
+ background:color-mix(in srgb,var(--category-accent,#c5b2ff) 13%,transparent) !important;
+ box-shadow:inset 3px 0 var(--category-accent,#c5b2ff) !important;text-shadow:none !important;
+}
+:root[data-theme="dark"] .nav-item.active .nav-icon{color:var(--category-accent,#c5b2ff) !important;filter:none !important}
+:root[data-theme="dark"] :is(.brand b,.brand-mark,.hero-seal,.rank-tier-line h3,.rank-xp-total){text-shadow:none !important;filter:none !important}
+:root[data-theme="dark"] :is(.rank-hero,.game-hero){
+ background:linear-gradient(125deg,#111b31,#20203b 62%,#30203c) !important;
+ border:1px solid #62517f !important;box-shadow:0 12px 30px rgba(0,0,0,.25) !important;
+}
+:root[data-theme="dark"] .rank-tier-line h3,:root[data-theme="dark"] .rank-xp-total{color:#d1baff !important}
+:root[data-theme="dark"] :is(.progress i,.mini-progress i){background:linear-gradient(90deg,var(--category-accent,#b69aff),var(--category-accent-soft,#ffb477)) !important;box-shadow:none !important}
+:root[data-theme="dark"] :where(button,a,input,select,textarea,[tabindex]):focus-visible{
+ outline:2px solid #9bdcf2 !important;outline-offset:3px;box-shadow:0 0 0 4px rgba(102,201,232,.16) !important;
+}
+/* Acentos por familia de navegación: azul-violeta para Hoy, naranja para comida,
+   azul eléctrico para actividad y coral/rosa para salud. Las superficies siguen neutras. */
+:root[data-theme="dark"]{--category-accent:#b69aff;--category-accent-soft:#66c9e8}
+:root[data-theme="dark"]:has(.nav-hub[data-hub="hoy"] .nav-item.active){--category-accent:#b69aff;--category-accent-soft:#66c9e8}
+:root[data-theme="dark"]:has(.nav-hub[data-hub="comida"] .nav-item.active){--category-accent:#ffb477;--category-accent-soft:#ffd18a}
+:root[data-theme="dark"]:has(.nav-hub[data-hub="actividad"] .nav-item.active){--category-accent:#63c9ff;--category-accent-soft:#a0a2ff}
+:root[data-theme="dark"]:has(.nav-hub[data-hub="salud"] .nav-item.active){--category-accent:#ff8fae;--category-accent-soft:#c5a0ff}
