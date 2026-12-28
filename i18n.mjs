@@ -150,7 +150,14 @@ export function initNiumiLanguage(){
     const observer=new MutationObserver(records=>{
       for(const record of records){
         for(const node of record.addedNodes){
-          if(node.nodeType===Node.ELEMENT_NODE||node.nodeType===Node.TEXT_NODE)translateTree(node,currentLanguage);
+          if(node.nodeType===Node.ELEMENT_NODE)translateTree(node,currentLanguage);
+          else if(node.nodeType===Node.TEXT_NODE){
+            const parent=node.parentElement;
+            if(parent&&!parent.closest("script,style,textarea,input,[contenteditable=true]")){
+              const nextValue=translateText(node.nodeValue,currentLanguage);
+              if(nextValue!==node.nodeValue)node.nodeValue=nextValue;
+            }
+          }
         }
       }
     });
