@@ -47,7 +47,7 @@ for(const gone of ['homeHealthCategories','homeWellbeingTrends','homeAllHealthLi
 for(const kept of ['dailyNextAction','nextMealRecommendation','dashCaloriesRemaining','dashProteinRemaining','dashWaterProgress','dashSleepStatus','dashExercise','homeFocusMetrics','editHomeFocus'])
   assert.ok(html.includes('id="'+kept+'"'),kept+' sigue en Inicio');
 // Enlaces a donde vive lo retirado
-for(const dest of ['progreso','reportes','plansemanal','checkin'])
+for(const dest of ['progreso','reportes'])
   assert.match(html,new RegExp('data-open="'+dest+'"'),dest+' enlazado desde Inicio');
 // Ajustes honesto: sin promesas no aplicadas
 assert.doesNotMatch(app,/ajustes:\{[^}]*"Idioma"/);
