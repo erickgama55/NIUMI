@@ -70,7 +70,7 @@ const familySetupStart=app.indexOf('function bindLocalFamilyAccess(){');
 const familySetupEnd=app.indexOf('\nfunction familyAdminPanel()',familySetupStart);
 assert.ok(familySetupStart>=0&&familySetupEnd>familySetupStart,'Local family setup handler must exist');
 const familySetup=app.slice(familySetupStart,familySetupEnd);
-assert.match(familySetup,/const vaultReady=!!\\(vaultDescriptor&&vaultSessionKey\\)/,'Family credentials may be prepared after unlocking the owner credential, before runtime activation');
+assert.match(familySetup,/const vaultReady=!!\(vaultDescriptor&&vaultSessionKey\)/,'Family credentials may be prepared after unlocking the owner credential, before runtime activation');
 assert.match(familySetup,/state=vaultRuntime\\?await getPref\\("_familyAccessState"\\):await createLegacyLocalMigrationSource\\(\\)\\.getPreference\\("_familyAccessState"\\)/,'Pre-migration family state must be read from the guarded legacy local store');
 assert.match(familySetup,/createLegacyLocalMigrationSource\\(\\)\\.setPreference\\("_familyAccessState",state\\)/,'Pre-migration family state must be persisted without requiring an active runtime');
 assert.ok(!familySetup.includes('if(vaultDescriptor&&!vaultRuntime){host.innerHTML='), 'A valid unlocked credential must not block family setup solely because migration is pending');
