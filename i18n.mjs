@@ -133,12 +133,34 @@ export function initNiumiLanguage(){
   }
   applyLanguage(currentLanguage);
   if(observer)observer.disconnect();
-  observer=new MutationObserver(()=>{
+  observer=new MutationObserver(records=>{
     if(scheduled)return;
     scheduled=true;
     queueMicrotask(()=>{
       scheduled=false;
-      translateTree(document.body,currentLanguage);
+      // Traducir solo los nodos añadidos o modificados. Recorrer todo el
+      // documento en cada render dinámico puede saturar Safari en iPhone.
+      for(const record of records){
+        if(record.type==="characterData"){
+          const parent=record.target.parentElement;
+          if(parent&&!parent.closest("script,style,textarea,input,[contenteditable=true]")){
+            const nextValue=translateText(record.target.nodeValue,currentLanguage);
+            if(nextValue!==record.target.nodeValue)record.target.nodeValue=nextValue;
+          }
+          continue;
+        }
+        for(const node of record.addedNodes){
+          if(node.nodeType===Node.TEXT_NODE){
+            const parent=node.parentElement;
+            if(parent&&!parent.closest("script,style,textarea,input,[contenteditable=true]")){
+              const nextValue=translateText(node.nodeValue,currentLanguage);
+              if(nextValue!==node.nodeValue)node.nodeValue=nextValue;
+            }
+          }else if(node.nodeType===Node.ELEMENT_NODE){
+            translateTree(node,currentLanguage);
+          }
+        }
+      }
     });
   });
   observer.observe(document.body,{childList:true,subtree:true,characterData:true});
