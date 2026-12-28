@@ -31,6 +31,11 @@ assert.match(i18n,/\["More","Más"\]/,"more hub label must translate in both dir
 assert.match(i18n,/\["Reports","Reportes"\]/,"reports navigation label must translate in both directions");
 assert.match(i18n,/\["Settings","Ajustes"\]/,"settings navigation label must translate in both directions");
 assert.match(i18n,/\["Calories remaining","Calorías restantes"\]/,"dashboard metrics must translate");
+assert.match(i18n,/\["Generate weekly menu","Generar menú semanal"\]/,"weekly planning module must be translated");
+assert.match(i18n,/\["Routine builder","Constructor de rutina"\]/,"training tools must be translated");
+assert.match(i18n,/\["What should you eat today\?","¿Qué te conviene comer hoy\?"\]/,"nutrition guidance must be translated");
+assert.match(i18n,/\["Your privacy, under your control","Tu privacidad, bajo tu control"\]/,"privacy settings must be translated");
+assert.match(i18n,/\["Body map · last 7 days","Mapa corporal · últimos 7 días"\]/,"training body map must be translated");
 assert.doesNotMatch(i18n,/\["RANK","/,"RANK is a proper product name and must remain unchanged");
 assert.doesNotMatch(i18n,/\["Fito","/,"Fito is a proper product name and must remain unchanged");
 console.log("NIÚMI language foundation checks passed.");
