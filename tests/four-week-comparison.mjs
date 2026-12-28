@@ -114,7 +114,7 @@ assert.equal(units.weight.status, "sin_datos_suficientes");
 assert.equal(units.waist.current, 89);
 
 const markup = fourWeekComparisonMarkup(full, esc);
-assert.match(markup, /Periodo actual: 26\\/11\\/2026 al 23\\/12\\/2026\\./);
+assert.ok(markup.includes("Periodo actual: 26/11/2026 al 23/12/2026."));
 assert.match(markup, /aria-labelledby="fourWeekTitle"/);
 assert.match(markup, /62,5 kg × 6/);
 assert.match(markup, /8 series/);
@@ -126,9 +126,9 @@ assert.match(sparseMarkup, /Sin datos suficientes/);
 assert.match(sparseMarkup, /no se compara contra cero/i);
 const app = readFileSync(new URL("../app.js", import.meta.url), "utf8");
 assert.match(app, /progressFourWeek/);
-assert.match(app, /buildFourWeekComparison\\(\\{records:all,profileId,goal\\}\\)/);
+assert.ok(app.includes("buildFourWeekComparison({records:all,profileId,goal})"));
 assert.match(app, /profileId!==activeProfileId/);
 const sw = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-assert.match(sw, /four-week-comparison\\.mjs/);
+assert.ok(sw.includes("four-week-comparison.mjs"));
 
 console.log("PASS: comparativa 4 semanas — ventanas 28/28, volumen, fuerza comparable, medianas con n, sin datos suficientes, duplicados/futuros, aislamiento y markup accesible.");
