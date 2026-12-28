@@ -23,6 +23,19 @@ const legacyFallback = entry.indexOf("return mergeCloudData(user)", vaultGuard);
 assert.ok(vaultGuard >= 0 && vaultTransport > vaultGuard, "configured vault must use encrypted transport");
 assert.ok(legacyFallback > vaultTransport, "legacy merge is only a fallback for non-vault accounts");
 
+
+const transportStart = source.indexOf("async function runFamilyVaultSyncOnce()");
+const transportEnd = source.indexOf("\nasync function restoreOwnerScopedRoutingIfActive", transportStart);
+assert.ok(transportStart >= 0 && transportEnd > transportStart, "owner transport function must exist");
+const transport = source.slice(transportStart, transportEnd);
+const disabledGate = transport.indexOf("if(!FAMILY_VAULT_SYNC_ENABLED)");
+const disabledReturn = transport.indexOf('return {status:"disabled",uploaded:0,downloaded:0,applied:0,productionSyncActivated:false};');
+const firstSideEffect = transport.indexOf("await vaultRuntime.assertOwnerIdentity");
+assert.ok(disabledGate >= 0 && disabledReturn > disabledGate, "disabled owner transport must return an explicit fail-closed result");
+assert.ok(firstSideEffect < 0 || disabledReturn < firstSideEffect, "disabled owner transport must stop before identity checks, Firebase initialization, or network access");
+assert.ok(!transport.includes("mergeCloudData"), "disabled Family Vault transport must never fall back to plaintext cloud merge");
+assert.ok(entry.includes('setCloudStatus(result.status==="disabled"'), "the UI must disclose that encrypted transport remains disabled");
+
 const retry = source.includes('queueMicrotask(() => syncAuthenticatedData(user).catch');
 assert.equal(retry, true, "queued sync retries must preserve the guarded entrypoint");
 assert.match(source, /const FAMILY_VAULT_SYNC_ENABLED=false;/, "production sync remains gated pending real-device validation");
