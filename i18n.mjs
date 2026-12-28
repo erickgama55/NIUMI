@@ -41,11 +41,16 @@ function translateTree(root=document.body,language=currentLanguage){
   for(const node of nodes){
     const parent=node.parentElement;
     if(!parent||parent.closest("script,style,textarea,input,[contenteditable=true]"))continue;
-    node.nodeValue=translateText(node.nodeValue,language);
+    const nextValue=translateText(node.nodeValue,language);
+    if(nextValue!==node.nodeValue)node.nodeValue=nextValue;
   }
   root.querySelectorAll("[placeholder],[title],[aria-label]").forEach(element=>{
     for(const attribute of ["placeholder","title","aria-label"]){
-      if(element.hasAttribute(attribute))element.setAttribute(attribute,translateText(element.getAttribute(attribute),language));
+      if(element.hasAttribute(attribute)){
+        const currentValue=element.getAttribute(attribute);
+        const nextValue=translateText(currentValue,language);
+        if(nextValue!==currentValue)element.setAttribute(attribute,nextValue);
+      }
     }
   });
 }
