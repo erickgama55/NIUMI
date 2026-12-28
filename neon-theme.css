@@ -551,3 +551,77 @@ body{
  :root[data-theme="dark"] .nav-hub>button.nav-item{min-height:35px!important;padding:6px 10px!important;margin:2px 6px!important;width:calc(100% - 12px)!important;font-size:11px!important}
  :root[data-theme="dark"] .sidebar-foot{padding-top:8px!important;font-size:9px!important}
 }
+
+
+/* Final mobile drawer polish: flat module rows, compact rhythm, anchored footer */
+:root[data-theme="dark"] .sidebar{
+ display:flex!important;flex-direction:column!important;min-height:100dvh!important;
+ padding-bottom:max(12px,env(safe-area-inset-bottom))!important;
+}
+:root[data-theme="dark"] .sidebar>.side-scroll{
+ flex:1 1 auto!important;min-height:0!important;overflow-y:auto!important;overflow-x:hidden!important;
+ overscroll-behavior:contain;scrollbar-width:thin;
+}
+:root[data-theme="dark"] .sidebar>.sidebar-foot{
+ flex:0 0 auto!important;margin-top:auto!important;padding:10px 7px 0!important;
+ background:linear-gradient(180deg,rgba(10,15,31,0),#0b1022 22%)!important;
+}
+:root[data-theme="dark"] #hubNav .nav-hub{
+ margin:5px 0 7px!important;padding:0!important;
+}
+:root[data-theme="dark"] #hubNav .nav-hub>summary.nav-hub-summary{
+ min-height:37px!important;padding:7px 12px!important;border-radius:13px!important;
+ filter:saturate(.88) brightness(.94);box-shadow:0 3px 10px rgba(0,0,0,.14)!important;
+}
+:root[data-theme="dark"] #hubNav .nav-hub>button.nav-item{
+ display:flex!important;align-items:center!important;gap:12px!important;
+ width:100%!important;min-height:34px!important;margin:1px 0!important;
+ padding:6px 12px!important;border:1px solid transparent!important;border-radius:9px!important;
+ background:transparent!important;box-shadow:none!important;color:#d6deef!important;
+ font-size:11px!important;line-height:1.25!important;
+ transition:background .16s ease,border-color .16s ease,color .16s ease!important;
+}
+:root[data-theme="dark"] #hubNav .nav-hub>button.nav-item .nav-icon{
+ color:#aebbd5!important;flex:0 0 17px!important;
+}
+:root[data-theme="dark"] #hubNav .nav-hub>button.nav-item:hover{
+ background:rgba(175,190,226,.055)!important;border-color:rgba(175,190,226,.10)!important;
+}
+:root[data-theme="dark"] #hubNav .nav-hub[data-hub="hoy"]>button.nav-item.active{
+ background:rgba(171,105,235,.13)!important;border-color:rgba(191,139,255,.34)!important;
+ box-shadow:inset 3px 0 #c78aff!important;color:#fff!important;
+}
+:root[data-theme="dark"] #hubNav .nav-hub[data-hub="comida"]>button.nav-item.active{
+ background:rgba(240,139,65,.12)!important;border-color:rgba(255,174,98,.30)!important;
+ box-shadow:inset 3px 0 #ffad55!important;color:#fff!important;
+}
+:root[data-theme="dark"] #hubNav .nav-hub[data-hub="actividad"]>button.nav-item.active{
+ background:rgba(58,174,231,.12)!important;border-color:rgba(85,208,245,.30)!important;
+ box-shadow:inset 3px 0 #55d7f5!important;color:#fff!important;
+}
+:root[data-theme="dark"] #hubNav .nav-hub[data-hub="salud"]>button.nav-item.active{
+ background:rgba(231,91,163,.12)!important;border-color:rgba(255,131,194,.30)!important;
+ box-shadow:inset 3px 0 #ff83c2!important;color:#fff!important;
+}
+:root[data-theme="dark"] #hubNav .nav-hub[data-hub="mas"]>button.nav-item.active{
+ background:rgba(58,203,185,.12)!important;border-color:rgba(81,229,208,.30)!important;
+ box-shadow:inset 3px 0 #51e5d0!important;color:#fff!important;
+}
+:root[data-theme="dark"] #hubNav .nav-hub>button.nav-item[data-page="gamificacion"]{
+ background:transparent!important;border-color:transparent!important;color:#f4e2b9!important;
+}
+:root[data-theme="dark"] #hubNav .nav-hub>button.nav-item[data-page="gamificacion"] .nav-icon{color:#ffd16b!important}
+:root[data-theme="dark"] #hubNav .nav-hub>button.nav-item[data-page="fito"] .nav-icon{color:#72cfff!important}
+:root[data-theme="dark"] #hubNav .nav-hub>button.nav-item[data-page="fito"].active{
+ background:rgba(61,169,225,.10)!important;border-color:rgba(91,194,244,.30)!important;
+ box-shadow:inset 3px 0 #68caff!important;color:#fff!important;
+}
+@media(max-width:700px){
+ :root[data-theme="dark"] .sidebar{width:min(290px,84vw)!important;padding:14px 12px max(10px,env(safe-area-inset-bottom))!important}
+ :root[data-theme="dark"] .sidebar>.side-scroll{padding-right:2px!important}
+ :root[data-theme="dark"] #hubNav .nav-hub>summary.nav-hub-summary{min-height:35px!important;padding:6px 11px!important}
+ :root[data-theme="dark"] #hubNav .nav-hub>button.nav-item{min-height:32px!important;padding:5px 10px!important;font-size:10.5px!important}
+ :root[data-theme="dark"] .sidebar>.sidebar-foot{font-size:9px!important;padding-top:8px!important}
+}
+:root[data-theme="light"] .sidebar>.side-scroll{flex:1 1 auto;min-height:0;overflow-y:auto}
+:root[data-theme="light"] .sidebar>.sidebar-foot{margin-top:auto;flex:0 0 auto}
