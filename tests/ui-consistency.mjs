@@ -26,7 +26,9 @@ for (const [, page, markup] of navItems) {
 assert.equal((html.match(/class="nav-icon"/g) || []).length, navItems.length + 5, 'Each sidebar item and hub summary must have exactly one SVG icon');
 assert.equal((html.match(/class="mobile-icon"/g) || []).length, 5, 'Mobile navigation must use five consistent SVG icons');
 assert.equal((html.match(/class="stat-icon"/g) || []).length, 0, 'Inicio podado ya no duplica tarjetas de métricas');
-assert.equal((html.match(/class="quick-svg"/g) || []).length, 6, 'Quick actions must use consistent SVG icons');
+assert.equal((html.match(/class="quick-svg"/g) || []).length, 0, 'Inicio must not duplicate the universal floating registration action');
+assert.match(html, /data-home-block="habitos-hoy"[\s\S]*?id="oneTapToday"/, 'Inicio must retain daily habits and supplements');
+assert.doesNotMatch(html, /data-page="agenda"|data-page="objetivos"/, 'Agenda and Objectives are not standalone family navigation destinations');
 
 assert.match(css, /\.nav-item \.nav-icon\{[^}]*width:19px[^}]*height:19px/s, 'Sidebar SVG icons must share dimensions');
 assert.match(css, /@media\(max-width:700px\)/, 'Mobile layout rules must remain present');
