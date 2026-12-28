@@ -1,0 +1,29 @@
+name: NIÚMI language preview
+
+on:
+  push:
+    branches:
+      - "feat/niumi-language-switcher-i18n-*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: niumi-language-preview
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    name: Deploy isolated language preview
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Deploy isolated preview Worker
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: "4"
+          command: deploy --config wrangler.jsonc --name niumi-language-preview
