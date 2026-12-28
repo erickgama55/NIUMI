@@ -8,6 +8,8 @@ assert.match(i18n,/niumi-ui-language/,"language preference must have a stable lo
 assert.match(i18n,/es-MX/,"Spanish (Mexico) must be supported");
 assert.match(i18n,/en-US/,"American English must be supported");
 assert.match(i18n,/MutationObserver/,"dynamic UI updates must be observed");
+assert.match(i18n,/for\(const node of record\.addedNodes\)/,"dynamic translation must process only added nodes");
+assert.doesNotMatch(i18n,/queueMicrotask\(\(\)=>\{\s*scheduled=false;\s*translateTree\(document\.body/,"dynamic updates must not rescan the entire document on every mutation");
 assert.match(i18n,/if\(nextValue!==node\.nodeValue\)node\.nodeValue=nextValue/,"text nodes must only be written when translation changes to prevent observer loops");
 assert.match(i18n,/if\(nextValue!==currentValue\)element\.setAttribute/,"attributes must only be written when translation changes to prevent observer loops");
 assert.match(i18n,/document\.documentElement\.lang=currentLanguage/,"document language must follow the preference");
