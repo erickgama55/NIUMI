@@ -2,18 +2,19 @@ const STORAGE_KEY="niumi-ui-language";
 const DEFAULT_LANGUAGE="es-MX";
 const SUPPORTED_LANGUAGES=new Set(["es-MX","en-US"]);
 const pairs=[
- ["XP HISTORY","HISTORIAL DE XP"],["ACHIEVEMENTS","LOGROS"],["Logros desbloqueables","Unlockable achievements"],
- ["Últimos movimientos","Recent activity"],["Rookie","Principiante"],["Actualizado:","Updated:"],
- ["Última actualización de puntuación","Last score update"],["Buscar módulo","Search modules"],
- ["Cerrar menú","Close menu"],["Abrir menú","Open menu"],["Cuenta","Account"],["Inicio","Home"],
- ["Ajustes","Settings"],["Mi evolución","My progress"],["Ejercicio y rutinas","Exercise & routines"],
- ["Nutrición y comidas","Nutrition & meals"],["Hidratación","Hydration"],["Sueño y recuperación","Sleep & recovery"],
- ["Preferencias de experiencia","Experience preferences"],["Modo de uso","Experience mode"],
- ["Sencillo","Simple"],["Avanzado","Advanced"],["Guardar modo","Save mode"],
- ["Preferencias y mantenimiento","Preferences & maintenance"],["Exportar respaldo JSON","Export JSON backup"],
- ["Restaurar respaldo JSON","Restore JSON backup"],["Borrar todos los registros locales","Delete all local records"],
- ["Guardar","Save"],["Cancelar","Cancel"],["Cerrar","Close"],["Editar","Edit"],["Buscar","Search"],
- ["Fecha","Date"],["Nombre","Name"],["Sin datos","No data"],["Sin fecha","No date"],
+ // Todas las entradas usan una sola convención: inglés, español.
+ ["XP HISTORY","HISTORIAL DE XP"],["ACHIEVEMENTS","LOGROS"],["Unlockable achievements","Logros desbloqueables"],
+ ["Recent activity","Últimos movimientos"],["Rookie","Principiante"],["Updated:","Actualizado:"],
+ ["Last score update","Última actualización de puntuación"],["Search modules","Buscar módulo"],
+ ["Close menu","Cerrar menú"],["Open menu","Abrir menú"],["Account","Cuenta"],["Home","Inicio"],
+ ["Settings","Ajustes"],["My progress","Mi evolución"],["Exercise & routines","Ejercicio y rutinas"],
+ ["Nutrition & meals","Nutrición y comidas"],["Hydration","Hidratación"],["Sleep & recovery","Sueño y recuperación"],
+ ["Experience preferences","Preferencias de experiencia"],["Experience mode","Modo de uso"],
+ ["Simple","Sencillo"],["Advanced","Avanzado"],["Save mode","Guardar modo"],
+ ["Preferences & maintenance","Preferencias y mantenimiento"],["Export JSON backup","Exportar respaldo JSON"],
+ ["Restore JSON backup","Restaurar respaldo JSON"],["Delete all local records","Borrar todos los registros locales"],
+ ["Save","Guardar"],["Cancel","Cancelar"],["Close","Cerrar"],["Edit","Editar"],["Search","Buscar"],
+ ["Date","Fecha"],["Name","Nombre"],["No data","Sin datos"],["No date","Sin fecha"],
  // Navegación, panel principal y RANK. Los nombres propios se conservan.
  ["Home","Inicio"],["My progress","Mi evolución"],["Daily review","Revisión diaria"],
  ["Season","Temporada"],["7 days remaining","7 días restantes"],["Unlocked","Desbloqueados"],
@@ -62,12 +63,12 @@ const pairs=[
  ["Goal","Meta"],["Goals","Metas"],["Status","Estado"],
  ["Name","Nombre"],["Date","Fecha"],["Time","Hora"],
  ["Notes","Notas"],["Description","Descripción"],["Details","Detalles"]
+ ,
+ ...[["My profile & assessment","Mi perfil y evaluación"],["My profile","Mi perfil"],["Food database","Base de alimentos"],["Recipes & menus","Recetas y menús"],["Exercise & routines","Ejercicio y rutinas"],["Sleep & recovery","Sueño y recuperación"],["Habits & wellbeing","Hábitos y bienestar"],["Digestive health","Salud digestiva"],["Supplements","Suplementos"],["Medications","Medicamentos"],["Laboratory tests","Laboratorios"],["Cardiovascular health","Salud cardiovascular"],["Emotional wellbeing","Bienestar emocional"],["Sports performance","Rendimiento deportivo"],["Injuries & mobility","Lesiones y movilidad"],["Alcohol & substances","Alcohol y sustancias"],["Shopping & inventory","Compras e inventario"],["Wellbeing budget","Presupuesto bienestar"],["Family group","Grupo familiar"],["Professionals","Profesionales"],["Devices","Dispositivos"],["Scientific library","Biblioteca científica"],["Privacy & security","Privacidad y seguridad"],["Weekly planner","Planificador semanal"],["Routine library","Biblioteca de rutinas"],["Goals & targets","Objetivos y metas"],["Recovery & fatigue","Recuperación y fatiga"],["Shopping list","Lista de compras"],["Personal budget","Presupuesto personal"],["Wellbeing agenda","Agenda de bienestar"],["Daily check-in","Revisión diaria"],["Fito journal","Bitácora de Fito"],["Scientific sources","Fuentes científicas"],["Pantry inventory","Inventario de despensa"],["Nutrition and meals","Nutrición y comidas"],["Profile and assessment","Perfil y evaluación"],["Current weight","Peso actual"],["Target weight","Peso objetivo"],["Height","Estatura"],["Age","Edad"],["Main goal","Objetivo principal"],["Biological sex (optional)","Sexo biológico (opcional)"],["Activity level","Nivel de actividad"],["Save changes","Guardar cambios"],["Add record","Agregar registro"],["No records yet","Aún no hay registros"],["Something went wrong","Ocurrió un error"],["Try again","Intentar de nuevo"],["Are you sure?","¿Estás seguro?"],["Confirm","Confirmar"],["Delete","Eliminar"],["Yes","Sí"],["No","No"],["Today","Hoy"],["Yesterday","Ayer"],["This week","Esta semana"],["This month","Este mes"],["Water","Agua"],["Protein","Proteína"],["Calories","Calorías"],["Carbohydrates","Carbohidratos"],["Fat","Grasas"],["Fiber","Fibra"],["Weight","Peso"],["Training","Entrenamiento"],["Duration","Duración"],["Intensity","Intensidad"],["Rest","Descanso"],["Notes","Notas"],["Description","Descripción"],["Required field","Campo obligatorio"],["Invalid value","Valor no válido"],["Please wait…","Espera…"],["Connection failed","No se pudo conectar"],["Saved locally","Guardado localmente"],["Changes saved","Cambios guardados"],["No results found","No se encontraron resultados"],["Search","Buscar"],["Filter","Filtrar"],["Clear","Limpiar"],["Apply","Aplicar"]]
 ];
-const esToEn=new Map(pairs.map(([es,en])=>[es,en]));
-const enToEs=new Map(pairs.map(([es,en])=>[en,es]));
+const esToEn=new Map(pairs.map(([en,es])=>[es,en]));
+const enToEs=new Map(pairs.map(([en,es])=>[en,es]));
 let currentLanguage=DEFAULT_LANGUAGE;
-let observer=null;
-let scheduled=false;
 function safeStorageRead(){
   try{return localStorage.getItem(STORAGE_KEY)}catch{return null}
 }
@@ -132,10 +133,8 @@ export function initNiumiLanguage(){
     else topActions.prepend(button);
   }
   applyLanguage(currentLanguage);
-  if(observer){observer.disconnect();observer=null;}
-  // No instalar un MutationObserver global: NIÚMI reemplaza paneles grandes
-  // durante navegación y registro; observar cada mutación puede bloquear Safari.
-  // La pantalla existente se traduce al cambiar idioma. La traducción de nuevas
-  // vistas se conectará explícitamente desde la navegación.
-  return {getLanguage:()=>currentLanguage,setLanguage:applyLanguage};
+  // Traducir cada vista nueva explícitamente, sin observar cada mutación del DOM.
+  window.addEventListener("niumi:rendered",()=>translateTree(document.body,currentLanguage));
+  window.addEventListener("niumi:languagechange",()=>translateTree(document.body,currentLanguage));
+  return {getLanguage:()=>currentLanguage,setLanguage:applyLanguage,refresh:()=>translateTree(document.body,currentLanguage)};
 }
