@@ -60,4 +60,17 @@ assert.ok(recipientDisabledGate >= 0 && recipientDisabledReturn > recipientDisab
 assert.ok(recipientFirebaseInit < 0 || recipientDisabledReturn < recipientFirebaseInit, "disabled recipient sync must stop before Firebase initialization");
 
 
+
+const migrationControlsStart = source.indexOf('button=$("#stageFamilyOwnerMigration")');
+const migrationControlsEnd = source.indexOf("\\nfunction legacyMigrationPanel()", migrationControlsStart);
+assert.ok(migrationControlsStart >= 0 && migrationControlsEnd > migrationControlsStart, "owner-scoped migration controls must exist");
+const migrationControls = source.slice(migrationControlsStart, migrationControlsEnd);
+assert.match(migrationControls, /createFamilyVaultOwnerScopedMigration\\(/, "the app must use the authenticated runtime migration coordinator");
+assert.match(migrationControls, /await migration\\.stageAndVerify\\(\\)/, "the preparation action must stage and verify the seven datasets");
+assert.match(migrationControls, /result\\.status!=="verified"/, "the app must reject an incomplete migration result");
+assert.match(migrationControls, /runtime\\.activateOwnerScopedCutover\\(/, "activation must use the runtime's authenticated atomic cutover");
+assert.match(migrationControls, /runtime\\.enableOwnerScopedRouting\\(/, "successful activation must validate and enable owner-scoped local routing");
+assert.ok(migrationControls.indexOf("if(result.status!==\\"verified\\") < migrationControls.indexOf("activate.disabled=false"), "activation must remain unavailable until staging is verified");
+assert.match(migrationControls, /currentMembership\\?\\.role!=="admin"/, "both preparation and activation must require an active administrator membership");
+
 console.log("NIÚMI Family Vault app owner/recipient guarded sync routing: PASS");
