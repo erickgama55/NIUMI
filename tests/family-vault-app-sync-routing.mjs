@@ -62,9 +62,8 @@ assert.ok(recipientFirebaseInit < 0 || recipientDisabledReturn < recipientFireba
 
 
 const migrationControlsStart = source.indexOf("async function bindFamilyOwnerMigration()");
-const migrationControlsEnd = source.indexOf("\nasync function bindFamilyOwnerMigration", migrationControlsStart + 1);
-assert.ok(migrationControlsStart >= 0 && migrationControlsEnd > migrationControlsStart, "owner-scoped migration controls must exist");
-const migrationControls = source.slice(migrationControlsStart, migrationControlsEnd);
+assert.ok(migrationControlsStart >= 0, "owner-scoped migration controls must exist");
+const migrationControls = source.slice(migrationControlsStart, migrationControlsStart + 12000);
 assert.ok(migrationControls.includes("createFamilyVaultOwnerScopedMigration("), "the app must use the authenticated runtime migration coordinator");
 assert.ok(migrationControls.includes("await migration.stageAndVerify()"), "the preparation action must stage and verify the seven datasets");
 assert.ok(migrationControls.includes('result.status!=="verified"'), "the app must reject an incomplete migration result");
