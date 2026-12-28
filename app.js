@@ -3654,6 +3654,10 @@ async function syncActiveRecipientProfile(){
   if(!currentUser||!currentUser.emailVerified||currentUser.uid!==shared.recipientUid)
     throw new Error("La cuenta autenticada ya no coincide con el destinatario de la concesión.");
   if(!navigator.onLine)throw new Error("Sin conexión. Los cambios permanecen cifrados en este dispositivo.");
+  if(!FAMILY_VAULT_SYNC_ENABLED){
+    setCloudStatus("Perfil compartido abierto · sincronización protegida por la bandera de seguridad.");
+    return {status:"disabled",uploaded:0,downloaded:0,applied:0,productionSyncActivated:false};
+  }
   if(recipientSyncBusy)throw new Error("Ya hay una sincronización destinataria en curso.");
   if(!shared.onboarding||typeof shared.onboarding.createSharedProfileSync!=="function")
     throw new Error("No está disponible el onboarding autenticado del perfil compartido.");
