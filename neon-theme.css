@@ -19,7 +19,8 @@
  --card-border:#dce8e1;
 }
 :root[data-theme="dark"]{color-scheme:dark}
-@scope (:root[data-theme="dark"]) {\nhtml{background:var(--ui-bg)}
+@scope (:root[data-theme="dark"]) {
+html{background:var(--ui-bg)}
 body{
  background:
   radial-gradient(ellipse at 8% 0%,rgba(0,229,255,.075),transparent 34rem),
