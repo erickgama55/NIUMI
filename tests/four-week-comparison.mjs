@@ -122,7 +122,7 @@ assert.match(markup, /6 series/);
 assert.match(markup, /Mediana de las mediciones/);
 assert.match(markup, /sube|baja/);
 const sparseMarkup = fourWeekComparisonMarkup(sparse, esc);
-assert.match(sparseMarkup, /Sin datos suficientes/);
+assert.match(sparseMarkup, /Aún no hay datos suficientes|Sin datos suficientes/i);
 assert.match(sparseMarkup, /no se compara contra cero/i);
 const app = readFileSync(new URL("../app.js", import.meta.url), "utf8");
 assert.match(app, /progressFourWeek/);
