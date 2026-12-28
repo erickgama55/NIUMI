@@ -46,6 +46,14 @@ assert.match(i18n,/\["No meals logged today","Sin comidas registradas hoy"\]/,"h
 assert.match(i18n,/\["Weekly target not configured","Objetivo semanal sin configurar"\]/,"home activity target must translate to English");
 assert.match(i18n,/\["Available context: ","Contexto disponible: "\]/,"dynamic home context prefix must translate to English");
 assert.match(i18n,/\["My focus areas","Mis áreas de enfoque"\]/,"home focus section must translate to English");
+assert.match(i18n,/\["My profile and assessment","Mi perfil y evaluación"\]/,"profile and assessment module must translate");
+assert.match(i18n,/\["Food preparation","Preparación de alimentos"\]/,"food preparation field must translate");
+assert.match(i18n,/\["No liquids logged.","No hay líquidos registrados."\]/,"daily review empty state must translate");
+assert.match(i18n,/\["Muscle map · last 7 days","Mapa muscular · últimos 7 días"\]/,"muscle map heading must translate");
+assert.match(i18n,/\["Generate weekly menu","Generar menú semanal"\]/,"weekly menu action must translate");
+assert.match(i18n,/\["Secure RANK Worker connection","Conexión segura del Worker RANK"\]/,"RANK settings must translate");
+assert.match(i18n,/\["The assessment does not replace professional evaluation.","La evaluación no sustituye una valoración profesional."\]/,"assessment disclaimer must translate");
+assert.match(i18n,/\["Daily review","Revisión diaria"\]/,"daily review label must translate");
 assert.match(i18n,/\["Generate weekly menu","Generar menú semanal"\]/,"weekly planning module must be translated");
 assert.match(i18n,/\["Routine builder","Constructor de rutina"\]/,"training tools must be translated");
 assert.match(i18n,/\["What should you eat today\?","¿Qué te conviene comer hoy\?"\]/,"nutrition guidance must be translated");
