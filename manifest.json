@@ -8,19 +8,19 @@
   "scope": "/",
   "display": "standalone",
   "background_color": "#080d18",
-  "theme_color": "#10142b",
+  "theme_color": "#0b0a20",
   "icons": [
     {
-      "src": "/assets/niumi-emblem-premium.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
-    },
-    {
-      "src": "/assets/niumi-apple-touch-icon.png?v=brand-premium-1",
+      "src": "/assets/niumi-apple-touch-icon.png?v=minimal-n-20261228",
       "sizes": "180x180",
       "type": "image/png",
       "purpose": "any"
+    },
+    {
+      "src": "/assets/niumi-icon.svg?v=minimal-n-20261228",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
     }
   ]
 }
