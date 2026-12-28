@@ -33,11 +33,11 @@ jobs:
           set -euo pipefail
           base="https://niumi-language-preview.erickgm55.workers.dev"
           html="$(curl --fail --silent --show-error "$base/")"
-          printf '%s' "$html" | grep -q 'NIÚMI'
-          printf '%s' "$html" | grep -q 'id="content"'
+          grep -q 'NIÚMI' <<< "$html"
+          grep -q 'id="content"' <<< "$html"
           i18n="$(curl --fail --silent --show-error "$base/i18n.mjs")"
-          printf '%s' "$i18n" | grep -q 'niumi:rendered'
-          printf '%s' "$i18n" | grep -q 'en-US'
+          grep -q 'niumi:rendered' <<< "$i18n"
+          grep -q 'en-US' <<< "$i18n"
           app="$(curl --fail --silent --show-error "$base/app.js")"
-          printf '%s' "$app" | grep -q 'niumi:rendered'
+          grep -q 'niumi:rendered' <<< "$app"
           echo "Preview HTTP smoke test passed: HTML, i18n module, and app navigation hook are reachable."
