@@ -27,3 +27,17 @@ jobs:
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           wranglerVersion: "4"
           command: deploy --config wrangler.jsonc --name niumi-language-preview
+      - name: Smoke test deployed preview
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="https://niumi-language-preview.erickgm55.workers.dev"
+          html="$(curl --fail --silent --show-error "$base/")"
+          printf '%s' "$html" | grep -q 'NIÚMI'
+          printf '%s' "$html" | grep -q 'id="content"'
+          i18n="$(curl --fail --silent --show-error "$base/i18n.mjs")"
+          printf '%s' "$i18n" | grep -q 'niumi:rendered'
+          printf '%s' "$i18n" | grep -q 'en-US'
+          app="$(curl --fail --silent --show-error "$base/app.js")"
+          printf '%s' "$app" | grep -q 'niumi:rendered'
+          echo "Preview HTTP smoke test passed: HTML, i18n module, and app navigation hook are reachable."
