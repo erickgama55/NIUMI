@@ -1,0 +1,15 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+const i18n=await readFile(new URL("../i18n.mjs",import.meta.url),"utf8");
+const polish=await readFile(new URL("../ui-polish.mjs",import.meta.url),"utf8");
+const css=await readFile(new URL("../ui-polish.css",import.meta.url),"utf8");
+assert.match(i18n,/niumi-ui-language/,"language preference must have a stable local key");
+assert.match(i18n,/es-MX/,"Spanish (Mexico) must be supported");
+assert.match(i18n,/en-US/,"American English must be supported");
+assert.match(i18n,/MutationObserver/,"dynamic UI updates must be observed");
+assert.match(i18n,/document\.documentElement\.lang=currentLanguage/,"document language must follow the preference");
+assert.match(i18n,/languageToggle/,"language control must be created");
+assert.match(i18n,/theme\.nextSibling/,"language control must be placed next to theme control");
+assert.match(polish,/initNiumiLanguage/,"language initialization must be mounted");
+assert.match(css,/\.language-toggle/,"language control must have styling");
+console.log("NIÚMI language foundation checks passed.");
