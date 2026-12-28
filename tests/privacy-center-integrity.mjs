@@ -72,7 +72,7 @@ assert.ok(familySetupStart>=0&&familySetupEnd>familySetupStart,'Local family set
 const familySetup=app.slice(familySetupStart,familySetupEnd);
 assert.match(familySetup,/const vaultReady=!!\(vaultDescriptor&&vaultSessionKey\)/,'Family credentials may be prepared after unlocking the owner credential, before runtime activation');
 assert.ok(familySetup.includes('state=vaultRuntime?await getPref("_familyAccessState"):await createLegacyLocalMigrationSource().getPreference("_familyAccessState")'),'Pre-migration family state must be read from the guarded legacy local store');
-assert.match(familySetup,/createLegacyLocalMigrationSource\\(\\)\\.setPreference\\("_familyAccessState",state\\)/,'Pre-migration family state must be persisted without requiring an active runtime');
+assert.ok(familySetup.includes('createLegacyLocalMigrationSource().setPreference("_familyAccessState",state)'),'Pre-migration family state must be persisted without requiring an active runtime');
 assert.ok(!familySetup.includes('if(vaultDescriptor&&!vaultRuntime){host.innerHTML='), 'A valid unlocked credential must not block family setup solely because migration is pending');
 assert.ok(stage.includes('await source.setPreference("_familyAccessState",admin.state)'), 'Migration must persist administrator state through the legacy source adapter');
 assert.ok(!stage.includes('vaultRuntime.getStorage()'), 'Migration must not access a runtime that does not yet exist');
