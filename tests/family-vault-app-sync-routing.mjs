@@ -61,8 +61,8 @@ assert.ok(recipientFirebaseInit < 0 || recipientDisabledReturn < recipientFireba
 
 
 
-const migrationControlsStart = source.indexOf('button=$("#stageFamilyOwnerMigration")');
-const migrationControlsEnd = source.indexOf("\\nfunction legacyMigrationPanel()", migrationControlsStart);
+const migrationControlsStart = source.indexOf("async function bindFamilyOwnerMigration()");
+const migrationControlsEnd = source.indexOf("\nasync function bindFamilyOwnerMigration", migrationControlsStart + 1);
 assert.ok(migrationControlsStart >= 0 && migrationControlsEnd > migrationControlsStart, "owner-scoped migration controls must exist");
 const migrationControls = source.slice(migrationControlsStart, migrationControlsEnd);
 assert.ok(migrationControls.includes("createFamilyVaultOwnerScopedMigration("), "the app must use the authenticated runtime migration coordinator");
