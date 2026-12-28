@@ -32,10 +32,10 @@ assert.match(i18n,/\["More","Más"\]/,"more hub label must translate in both dir
 assert.match(i18n,/\["Reports","Reportes"\]/,"reports navigation label must translate in both directions");
 assert.match(i18n,/\["Settings","Ajustes"\]/,"settings navigation label must translate in both directions");
 assert.match(i18n,/\["Calories remaining","Calorías restantes"\]/,"dashboard metrics must translate");
-assert.match(i18n,/\["Duración del sueño","Sleep duration"\]/,"scientific sleep titles must translate in English mode");
-assert.match(i18n,/\["Duerme al menos 7 horas por noche de forma regular; para la mayoría, 7–9 horas es el rango práctico\."/,"scientific recommendations must translate in English mode");
-assert.match(i18n,/\["Evidencia alta","High evidence"\]/,"scientific evidence levels must translate");
-assert.match(i18n,/\["Población:","Population:"\]/,"scientific source metadata labels must translate");
+assert.match(i18n,/\["Sleep duration","Duración del sueño"\]/,"scientific sleep titles must translate in English mode");
+assert.match(i18n,/\["Sleep at least 7 hours per night regularly; for most adults, 7–9 hours is a practical range\."/,"scientific recommendations must translate in English mode");
+assert.match(i18n,/\["High evidence","Evidencia alta"\]/,"scientific evidence levels must translate");
+assert.match(i18n,/\["Population:","Población:"\]/,"scientific source metadata labels must translate");
 assert.match(i18n,/\["Generate weekly menu","Generar menú semanal"\]/,"weekly planning module must be translated");
 assert.match(i18n,/\["Routine builder","Constructor de rutina"\]/,"training tools must be translated");
 assert.match(i18n,/\["What should you eat today\?","¿Qué te conviene comer hoy\?"\]/,"nutrition guidance must be translated");
