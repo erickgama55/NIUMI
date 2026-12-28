@@ -461,3 +461,93 @@ body{
 :root[data-theme="dark"] .sidebar-foot{border-color:rgba(145,165,214,.22)!important;color:#dce5f7!important}
 :root[data-theme="dark"] .live-dot{background:#b8f56a!important;box-shadow:0 0 12px #b8f56a!important}
 :root[data-theme="dark"] .module-search input{background:#101b30!important;border:1px solid #394665!important;color:#f5f3ff!important}
+
+
+/* NIÚMI · Sidebar polish pass — compact, calm and premium */
+:root[data-theme="dark"] .sidebar{
+ padding:18px 14px 14px!important;
+ background:
+  radial-gradient(ellipse at 10% 0%,rgba(105,91,184,.10),transparent 42%),
+  linear-gradient(160deg,#090d20 0%,#0d1428 54%,#10152c 100%)!important;
+}
+:root[data-theme="dark"] .brand{padding:3px 8px 17px!important;gap:10px}
+:root[data-theme="dark"] .brand-mark{width:38px;height:38px;border-radius:12px}
+:root[data-theme="dark"] .brand b{font-size:16px;letter-spacing:.2em}
+:root[data-theme="dark"] .brand small{font-size:9px;color:#b9c3dc!important}
+:root[data-theme="dark"] .module-search input{
+ min-height:40px!important;border-radius:13px!important;background:#111a2d!important;
+ border:1px solid #394665!important;color:#f5f3ff!important;
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.035)!important;
+}
+:root[data-theme="dark"] .nav-hub{margin:6px 0 9px!important}
+:root[data-theme="dark"] .nav-hub>summary.nav-hub-summary{
+ min-height:39px!important;padding:8px 13px!important;border-radius:14px!important;
+ box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 3px 10px rgba(0,0,0,.16)!important;
+}
+:root[data-theme="dark"] .nav-hub>summary.nav-hub-summary:hover{filter:brightness(1.04);transform:translateY(-1px)}
+:root[data-theme="dark"] .nav-hub>button.nav-item{
+ min-height:38px!important;padding:7px 12px!important;margin:3px 7px!important;
+ width:calc(100% - 14px)!important;border-radius:10px!important;
+ background:transparent!important;border:1px solid transparent!important;
+ color:#d7deef!important;box-shadow:none!important;
+ transition:background .18s ease,border-color .18s ease,color .18s ease,transform .18s ease!important;
+}
+:root[data-theme="dark"] .nav-hub>button.nav-item .nav-icon{color:#aab8d5!important;transition:color .18s ease}
+:root[data-theme="dark"] .nav-hub>button.nav-item:hover{
+ background:rgba(255,255,255,.045)!important;border-color:rgba(170,188,225,.10)!important;
+ transform:translateX(2px);
+}
+:root[data-theme="dark"] .nav-hub[data-hub="hoy"]>button.nav-item.active{
+ background:linear-gradient(90deg,rgba(145,77,220,.19),rgba(205,89,233,.07))!important;
+ border-color:rgba(185,125,244,.55)!important;box-shadow:inset 3px 0 #c78aff!important;color:#fff!important;
+}
+:root[data-theme="dark"] .nav-hub[data-hub="hoy"]>button.nav-item.active .nav-icon{color:#d7aaff!important}
+:root[data-theme="dark"] .nav-hub[data-hub="comida"]>button.nav-item.active{
+ background:linear-gradient(90deg,rgba(226,111,47,.17),rgba(255,175,65,.06))!important;
+ border-color:rgba(239,151,74,.45)!important;box-shadow:inset 3px 0 #ffad55!important;color:#fff!important;
+}
+:root[data-theme="dark"] .nav-hub[data-hub="comida"]>button.nav-item.active .nav-icon{color:#ffb77b!important}
+:root[data-theme="dark"] .nav-hub[data-hub="actividad"]>button.nav-item.active{
+ background:linear-gradient(90deg,rgba(38,145,222,.18),rgba(43,208,242,.06))!important;
+ border-color:rgba(76,183,231,.45)!important;box-shadow:inset 3px 0 #55d7f5!important;color:#fff!important;
+}
+:root[data-theme="dark"] .nav-hub[data-hub="actividad"]>button.nav-item.active .nav-icon{color:#79dfff!important}
+:root[data-theme="dark"] .nav-hub[data-hub="salud"]>button.nav-item.active{
+ background:linear-gradient(90deg,rgba(203,65,133,.17),rgba(247,95,177,.06))!important;
+ border-color:rgba(231,102,164,.45)!important;box-shadow:inset 3px 0 #ff83c2!important;color:#fff!important;
+}
+:root[data-theme="dark"] .nav-hub[data-hub="salud"]>button.nav-item.active .nav-icon{color:#ff9bcf!important}
+:root[data-theme="dark"] .nav-hub[data-hub="mas"]>button.nav-item.active{
+ background:linear-gradient(90deg,rgba(27,160,157,.17),rgba(47,215,192,.06))!important;
+ border-color:rgba(68,202,187,.45)!important;box-shadow:inset 3px 0 #4cddc9!important;color:#fff!important;
+}
+:root[data-theme="dark"] .nav-hub[data-hub="mas"]>button.nav-item.active .nav-icon{color:#6ce9d7!important}
+/* RANK and Fito keep individual identities without looking like full category cards. */
+:root[data-theme="dark"] .nav-hub>button.nav-item[data-page="gamificacion"]{
+ background:linear-gradient(90deg,rgba(174,120,32,.13),transparent 78%)!important;
+ border-color:rgba(255,190,74,.20)!important;color:#f4e2b9!important;
+}
+:root[data-theme="dark"] .nav-hub>button.nav-item[data-page="gamificacion"] .nav-icon{color:#ffd16b!important}
+:root[data-theme="dark"] .nav-hub>button.nav-item[data-page="fito"] .nav-icon{color:#72cfff!important}
+:root[data-theme="dark"] .nav-hub>button.nav-item[data-page="fito"].active{
+ background:rgba(61,169,225,.10)!important;border-color:rgba(91,194,244,.35)!important;
+ box-shadow:inset 3px 0 #68caff!important;color:#fff!important;
+}
+:root[data-theme="dark"] .nav-hub>summary.nav-hub-summary .nav-icon{filter:none!important}
+:root[data-theme="dark"] .sidebar-foot{
+ margin-top:9px!important;padding:10px 7px 0!important;border-color:rgba(145,165,214,.18)!important;
+ color:#dce5f7!important;flex-shrink:0;
+}
+:root[data-theme="dark"] .sidebar-foot small{color:#aebbd4!important}
+:root[data-theme="dark"] .side-scroll{min-height:0;overscroll-behavior:contain}
+:root[data-theme="dark"] .nav-secondary>summary{background:transparent!important;border:0!important;box-shadow:none!important}
+:root[data-theme="light"] .nav-hub>button.nav-item{min-height:38px;padding:7px 12px;margin:3px 7px;border-radius:10px}
+:root[data-theme="light"] .nav-hub>button.nav-item.active{background:rgba(128,96,189,.10);border:1px solid rgba(128,96,189,.32);box-shadow:inset 3px 0 #8060bd}
+@media(max-width:700px){
+ :root[data-theme="dark"] .sidebar{width:min(290px,84vw)!important;padding:16px 12px 12px!important}
+ :root[data-theme="dark"] .brand{padding-bottom:13px!important}
+ :root[data-theme="dark"] .nav-hub{margin:5px 0 7px!important}
+ :root[data-theme="dark"] .nav-hub>summary.nav-hub-summary{min-height:37px!important;padding:7px 12px!important;border-radius:13px!important}
+ :root[data-theme="dark"] .nav-hub>button.nav-item{min-height:35px!important;padding:6px 10px!important;margin:2px 6px!important;width:calc(100% - 12px)!important;font-size:11px!important}
+ :root[data-theme="dark"] .sidebar-foot{padding-top:8px!important;font-size:9px!important}
+}
