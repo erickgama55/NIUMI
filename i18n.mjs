@@ -1043,6 +1043,15 @@ export function initNiumiLanguage(){
   if(contentRoot&&!contentRoot.dataset.languageObserver){
     const observer=new MutationObserver(records=>{
       for(const record of records){
+        if(record.type==="attributes"){
+          const element=record.target,attribute=record.attributeName;
+          if(element instanceof Element&&attribute){
+            const currentValue=element.getAttribute(attribute);
+            const nextValue=translateText(currentValue||"",currentLanguage);
+            if(nextValue!==currentValue)element.setAttribute(attribute,nextValue);
+          }
+          continue;
+        }
         for(const node of record.addedNodes){
           if(node.nodeType===Node.ELEMENT_NODE)translateTree(node,currentLanguage);
           else if(node.nodeType===Node.TEXT_NODE){
@@ -1055,7 +1064,7 @@ export function initNiumiLanguage(){
         }
       }
     });
-    observer.observe(contentRoot,{childList:true,subtree:true});
+    observer.observe(contentRoot,{childList:true,attributes:true,attributeFilter:["placeholder","title","aria-label"],subtree:true});
     contentRoot.dataset.languageObserver="active";
   }
   window.addEventListener("niumi:rendered",()=>translateTree(document.body,currentLanguage));
