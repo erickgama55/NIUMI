@@ -3818,6 +3818,7 @@ async function init(){
   // La navegación y los controles globales deben quedar activos antes de iniciar
   // cualquier tarea de almacenamiento, bóveda o autenticación.
   bindGlobal();
+  window.dispatchEvent(new Event("niumi:app-bound"));
   const date=new Date();
   const todayLabel=$("#todayLabel"),fullDate=$("#fullDate");
   if(todayLabel)todayLabel.textContent=new Intl.DateTimeFormat("es-MX",{weekday:"long",day:"numeric",month:"long"}).format(date).toUpperCase();
