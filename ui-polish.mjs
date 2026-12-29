@@ -1,4 +1,3 @@
-import { initNiumiLanguage } from "./i18n.mjs";
 const root=document.documentElement;
 const topActions=document.querySelector(".top-actions");
 const themeKey="niumi-ui-theme";
@@ -9,7 +8,6 @@ let savedTheme="dark";try{savedTheme=localStorage.getItem(themeKey)==="light"?"l
 const themeButton=document.createElement("button");themeButton.type="button";themeButton.id="themeToggle";themeButton.className="theme-toggle";themeButton.addEventListener("click",()=>{const next=root.dataset.theme==="dark"?"light":"dark";applyTheme(next);try{localStorage.setItem(themeKey,next)}catch{}});
 if(topActions)topActions.insertBefore(themeButton,topActions.firstChild);
 applyTheme(savedTheme);
-initNiumiLanguage();
 
 
 // Preview-only bisect marker: i18n bootstrap intentionally disabled for touch isolation.
