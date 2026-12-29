@@ -3823,6 +3823,7 @@ async function init(){
   const todayLabel=$("#todayLabel"),fullDate=$("#fullDate");
   if(todayLabel)todayLabel.textContent=new Intl.DateTimeFormat("es-MX",{weekday:"long",day:"numeric",month:"long"}).format(date).toUpperCase();
   if(fullDate)fullDate.textContent=new Intl.DateTimeFormat("es-MX",{day:"numeric",month:"long",year:"numeric"}).format(date);
+  window.dispatchEvent(new Event("niumi:app-ready"));
   addExpandedNavigation();
   try{await initQuickActions()}catch(error){console.error("NIÚMI quick actions:",error)}
   try{
