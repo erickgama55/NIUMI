@@ -24,6 +24,13 @@ assert.match(i18n,/new Map\(pairs\.map\(\(\[en,es\]\)=>\[en,es\]\)\)/,"English-t
 assert.match(i18n,/niumi:rendered/,"newly rendered views must be translated without a global observer");
 assert.match(i18n,/\["My progress","Mi evolución"\]/,"dashboard labels must have Spanish equivalents");
 assert.match(i18n,/\["Season","Temporada"\]/,"RANK seasonal labels must be translated");
+assert.match(i18n,/\["YOUR CURRENT RANK","TU RANGO ACTUAL"\]/,"RANK hero heading must translate");
+assert.match(i18n,/\["LEADERBOARDS","CLASIFICACIONES"\]/,"RANK leaderboard heading must translate");
+assert.match(i18n,/\["COMMUNITY GOALS","METAS DE LA COMUNIDAD"\]/,"RANK community goals heading must translate");
+assert.match(i18n,/\["YOUR COMPETITIVE IDENTITY","TU IDENTIDAD COMPETITIVA"\]/,"RANK identity heading must translate");
+assert.match(i18n,/\["DAILY MISSIONS","MISIONES DIARIAS"\]/,"RANK daily missions heading must translate");
+assert.match(i18n,/\["Rookie","Principiante"\]/,"RANK rookie tier must translate");
+assert.match(i18n,/\["Grandmaster","Gran maestro"\]/,"RANK grandmaster tier must translate");
 assert.match(i18n,/\["Today","Hoy"\]/,"Spanish navigation hub labels must translate to English");
 assert.match(i18n,/\["Food","Comida"\]/,"food hub label must translate in both directions");
 assert.match(i18n,/\["Activity","Actividad"\]/,"activity hub label must translate in both directions");
