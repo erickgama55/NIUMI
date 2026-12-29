@@ -55,7 +55,7 @@ assert.deepEqual(uncoveredConfigLabels,[],"every configured module field label m
 const translatedSelectOptions=[...configSource.matchAll(/\["[^"]+","select","[^"]+",\[([^\]]*)\]\]/g)].flatMap(match=>[...match[1].matchAll(/"([^"]+)"/g)].map(option=>option[1]));
 const untranslatedSelectOptions=[...new Set(translatedSelectOptions)].filter(option=>!/^(\d+|g|kg|ml|L|CSV|JSON)$/.test(option)&&!spanishPairs.includes(option)&&!spanishAliases.includes(option));
 assert.deepEqual(untranslatedSelectOptions,[],"every configured select option must have an English translation or alias");
-const uiModuleFiles=["assessment-ui.mjs","dashboard-control.mjs","daily-guidance.mjs","daily-review.mjs","daily-thread.mjs","weekly-training-agenda.mjs","home-experience.mjs","training-ui.mjs","training-live.mjs","training-recovery-insights.mjs","muscle-map.mjs","scientific-ui.mjs","scientific-library.mjs","natural-food-parser.mjs","food-flow-engine.mjs","hydration-summary.mjs"];
+const uiModuleFiles=["app.js","assessment-ui.mjs","dashboard-control.mjs","daily-guidance.mjs","daily-review.mjs","daily-thread.mjs","weekly-training-agenda.mjs","home-experience.mjs","training-ui.mjs","training-live.mjs","training-catalog.mjs","training-progress.mjs","training-recovery-insights.mjs","muscle-map.mjs","scientific-ui.mjs","scientific-library.mjs","natural-food-parser.mjs","food-flow-engine.mjs","food-catalog-quality.mjs","mexican-food-catalog.mjs","personalization-engine.mjs","wellbeing-trends.mjs","hydration-summary.mjs"];
 const uiModuleSources=await Promise.all(uiModuleFiles.map(path=>readFile(new URL("../"+path,import.meta.url),"utf8")));
 const uiStringPattern=/"((?:\\.|[^"\\]){5,220})"|'((?:\\.|[^'\\]){5,220})'/g;
 const untranslatedUiCopy=new Set();
