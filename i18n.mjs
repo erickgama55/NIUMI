@@ -679,6 +679,27 @@ const pairs=[
 ];
 const esToEn=new Map(pairs.map(([en,es])=>[es,en]));
 const enToEs=new Map(pairs.map(([en,es])=>[en,es]));
+// Variantes españolas aceptadas como alias de entrada; la salida usa una única traducción canónica.
+const esAliases=[
+ ["Próxima acción","Next action"],
+ ["Ver detalles","View details"],
+ ["Recetas y menús","Recipes & menus"],
+ ["Revisión diaria","Daily review"],
+ ["Nutrición y comidas","Nutrition & meals"],
+ ["Perfil y evaluación","Profile & assessment"],
+ ["Buscar módulo","Search modules"],
+ ["Log what’s missing to connect your day","Log what's missing to connect your day"],
+ ["Preparación","Preparation"],
+ ["Revisión de ingredientes","Ingredient review"],
+ ["Menú de emergencia","Emergency menu"],
+ ["Mi perfil y evaluación","My profile & assessment"],
+ ["Sueño y recuperación","Sleep & recovery"],
+ ["Hábitos y bienestar","Habits & wellbeing"],
+ ["Recuperación y fatiga","Recovery & fatigue"],
+ ["Cantidad / porción","Serving size"],
+ ["Fuente de información","Source / reference"]
+];
+for(const [spanish,english] of esAliases)esToEn.set(spanish,english);
 let currentLanguage=DEFAULT_LANGUAGE;
 function safeStorageRead(){
   try{return localStorage.getItem(STORAGE_KEY)}catch{return null}
