@@ -29,7 +29,7 @@ assert.match(polish,/english\?"Enable light mode"/,"theme accessibility labels m
 assert.match(i18n,/themeButton\.setAttribute\("aria-label",currentLanguage==="en-US"/,"saved language preference must initialize the theme control accessibility label");
 assert.match(i18n,/languageToggle/,"language control must be created");
 assert.doesNotMatch(app,/initNiumiLanguage/,"the app entry point must not initialize the language layer a second time");
-assert.doesNotMatch(polish,/initNiumiLanguage/,"the touch-isolation preview must not initialize the language layer");
+assert.match(polish,/initNiumiLanguage\(\)/,"the full language preview must initialize the language layer");
 assert.match(i18n,/const translationFragments=\{/,"translation fragments must be precomputed once per language");
 assert.doesNotMatch(i18n,/const fragmentEntries=\[\.\.\.map\.entries\(\)/,"translation fragments must not be rebuilt for every text node");
 assert.match(i18n,/document\.querySelector\("\.top-actions"\)/,"language control must attach to the visible top bar");
