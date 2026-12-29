@@ -126,7 +126,7 @@ assert.match(i18n,/\["No meal logged today","Sin comidas registradas hoy"\]/,"ho
 assert.match(i18n,/\["Weekly target not configured","Objetivo semanal sin configurar"\]/,"home activity target must translate to English");
 assert.match(i18n,/\["Available context: ","Contexto disponible: "\]/,"dynamic home context prefix must translate to English");
 assert.match(i18n,/\["My focus areas","Mis áreas de enfoque"\]/,"home focus section must translate to English");
-assert.match(i18n,/\["Mi perfil y evaluación","My profile and assessment"\]/,"profile and assessment module alias must translate");
+assert.match(i18n,/\["Mi perfil y evaluación","My profile & assessment"\]/,"profile and assessment module alias must translate");
 assert.match(i18n,/\["Food preparation","Preparación de alimentos"\]/,"food preparation field must translate");
 assert.match(i18n,/\["No liquids logged.","No hay líquidos registrados."\]/,"daily review empty state must translate");
 assert.match(i18n,/\["Muscle map · last 7 days","Mapa muscular · últimos 7 días"\]/,"muscle map heading must translate");
