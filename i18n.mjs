@@ -1170,7 +1170,7 @@ const esAliases=[
  ["La siguiente comida puede aportar 20–40 g de proteína para acercarte a tu meta sin forzar el resto del día.","Your next meal can provide 20–40 g of protein to help you approach your target without forcing the rest of the day."],
  ["La distribución en comidas ayuda a llegar al total diario; el total manda sobre el horario exacto.","Spreading protein across meals can help you reach your daily total; the total matters more than exact timing."]
 ];
-for(const [spanish,english] of esAliases)esToEn.set(spanish,english);
+for(const alias of Array.isArray(esAliases)?esAliases:[]){if(!Array.isArray(alias)||alias.length!==2)continue;const [spanish,english]=alias;if(typeof spanish==="string"&&typeof english==="string")esToEn.set(spanish,english);}
 let currentLanguage=DEFAULT_LANGUAGE;
 function safeStorageRead(){
   try{return localStorage.getItem(STORAGE_KEY)}catch{return null}
