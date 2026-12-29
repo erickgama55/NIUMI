@@ -698,7 +698,10 @@ const esAliases=[
  ["Hábitos y bienestar","Habits & wellbeing"],
  ["Recuperación y fatiga","Recovery & fatigue"],
  ["Cantidad / porción","Serving size"],
- ["Fuente de información","Source / reference"]
+ ["Fuente de información","Source / reference"],
+ ["Alimentación","Food"],
+ ["Glúteo","Glute"],
+ ["Series efectivas de los últimos 7 días: directo cuenta 1 e indirecto 0.5. El rango por objetivo y nivel escala el piso de la regla citada como heurística práctica, no es un óptimo demostrado.","Effective sets over the last 7 days: direct work counts as 1 and indirect work as 0.5. The range by goal and level scales the rule's baseline as a practical heuristic, not a proven optimum."]
 ];
 for(const [spanish,english] of esAliases)esToEn.set(spanish,english);
 let currentLanguage=DEFAULT_LANGUAGE;
