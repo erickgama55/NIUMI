@@ -35,7 +35,7 @@ assert.match(i18n,/\["Latest activity","Últimos movimientos"\]/,"RANK XP histor
 assert.match(i18n,/\["Your data is saved on this device","Tus datos están guardados en este dispositivo"\]/,"account and local data status must translate");
 assert.match(i18n,/\["Only preferences currently applied by the app are shown\./,"settings explanation must translate");
 assert.match(i18n,/\["The score is calculated by the Worker from records belonging to the authenticated profile\./,"dynamic RANK worker explanation must translate");
-assert.match(i18n,/\["There are no penalties for rest, breaks, or days without records\./,"RANK wellbeing policy must translate");
+assert.match(i18n,/\["No penalties for rest, breaks, or days without records\. The score recognizes healthy habits/,"RANK wellbeing policy must translate");
 assert.match(i18n,/\["Describe what you ate in your own words\./,"food logging guidance must translate");
 assert.match(i18n,/\["Session closed\. The vault remains encrypted and locked\.","Sesión cerrada\. La bóveda permanece cifrada y bloqueada\."\]/,"vault status must translate");
 assert.match(i18n,/\["Save this recovery key in a safe place\./i,"recovery warning must translate");
