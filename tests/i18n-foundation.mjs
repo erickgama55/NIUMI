@@ -132,7 +132,7 @@ assert.match(i18n,/\["No liquids logged.","No hay líquidos registrados."\]/,"da
 assert.match(i18n,/\["Muscle map · last 7 days","Mapa muscular · últimos 7 días"\]/,"muscle map heading must translate");
 assert.match(i18n,/\["Generate weekly menu","Generar menú semanal"\]/,"weekly menu action must translate");
 assert.match(i18n,/\["Secure RANK Worker connection","Conexión segura del Worker RANK"\]/,"RANK settings must translate");
-assert.match(i18n,/\["The assessment does not replace professional evaluation.","La evaluación no sustituye una valoración profesional."\]/,"assessment disclaimer must translate");
+assert.match(i18n,/\["The assessment does not replace a professional evaluation\.","La evaluación no sustituye una valoración profesional\."\]/,"assessment disclaimer must translate");
 assert.match(i18n,/\["Daily review","Revisión diaria"\]/,"daily review label must translate");
 assert.match(i18n,/\["Compare my progress","Comparar mi progreso"\]/,"progress comparison title must translate");
 assert.match(i18n,/\["Compare the last four weeks with the previous four weeks\.","Compara las últimas cuatro semanas con las cuatro anteriores\."\]/,"four-week comparison intro must translate");
