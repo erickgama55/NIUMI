@@ -1184,6 +1184,10 @@ const esAliases=[
 ];
 for(const alias of Array.isArray(esAliases)?esAliases:[]){if(!Array.isArray(alias)||alias.length!==2)continue;const [spanish,english]=alias;if(typeof spanish==="string"&&typeof english==="string")esToEn.set(spanish,english);}
 const enAliasesToEs=new Map((Array.isArray(esAliases)?esAliases:[]).filter(alias=>Array.isArray(alias)&&alias.length===2).map(([spanish,english])=>[english,spanish]));
+const translationFragments={
+  "en-US":[...esToEn.entries()].filter(([source])=>source.length>=5).sort((a,b)=>b[0].length-a[0].length),
+  "es-MX":[...enToEs.entries(),...enAliasesToEs.entries()].filter(([source])=>source.length>=5).sort((a,b)=>b[0].length-a[0].length)
+};
 let currentLanguage=DEFAULT_LANGUAGE;
 function safeStorageRead(){
   try{return localStorage.getItem(STORAGE_KEY)}catch{return null}
@@ -1203,8 +1207,7 @@ function translateText(value,language){
  }
  // Translate known phrases inside composite/dynamic text nodes (e.g. scientific summaries).
  let result=value;
- const fragmentEntries=[...map.entries(),...(language==="es-MX"?[...enAliasesToEs.entries()]:[])];
- const fragments=fragmentEntries.filter(([source])=>source.length>=5).sort((a,b)=>b[0].length-a[0].length);
+ const fragments=translationFragments[language]||[];
  for(const [source,target] of fragments){
    if(result.includes(source))result=result.split(source).join(target);
  }
