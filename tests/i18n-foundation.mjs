@@ -47,6 +47,10 @@ assert.match(i18n,/\["The PIN must contain exactly six digits\.","El PIN debe co
 assert.match(i18n,/\["Invalid vault key\.","Clave de bóveda inválida\."/,"vault validation messages must translate");
 assert.match(i18n,/\["Incorrect password or damaged file\.","Contraseña incorrecta o archivo dañado\."/,"encrypted backup errors must translate");
 assert.match(i18n,/\["Recent activity has been logged, but there are not enough sleep or recovery records/,"recovery insights must translate");
+assert.match(i18n,/\["Adjust today's session; don't skip it out of obligation\.","Hoy ajusta la sesión, no la abandones por obligación"\]/,"daily personalized guidance must translate");
+assert.match(i18n,/\["Sweetened drink without a confirmed nutrition estimate/,"sweetened drink status must translate");
+assert.match(i18n,/\["A negative amount was specified; confirm the actual amount\.","Se indicó una cantidad negativa; confirma cuánto fue en realidad\."/,"food parser validation must translate");
+assert.match(i18n,/\["Machine","Máquina"\]/,"exercise equipment must translate");
 assert.match(i18n,/\["LEADERBOARDS","CLASIFICACIONES"\]/,"RANK leaderboard heading must translate");
 assert.match(i18n,/\["COMMUNITY GOALS","METAS DE LA COMUNIDAD"\]/,"RANK community goals heading must translate");
 assert.match(i18n,/\["YOUR COMPETITIVE IDENTITY","TU IDENTIDAD COMPETITIVA"\]/,"RANK identity heading must translate");
