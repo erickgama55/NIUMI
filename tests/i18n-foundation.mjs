@@ -55,6 +55,19 @@ assert.deepEqual(uncoveredConfigLabels,[],"every configured module field label m
 const translatedSelectOptions=[...configSource.matchAll(/\["[^"]+","select","[^"]+",\[([^\]]*)\]\]/g)].flatMap(match=>[...match[1].matchAll(/"([^"]+)"/g)].map(option=>option[1]));
 const untranslatedSelectOptions=[...new Set(translatedSelectOptions)].filter(option=>!/^(\d+|g|kg|ml|L|CSV|JSON)$/.test(option)&&!spanishPairs.includes(option)&&!spanishAliases.includes(option));
 assert.deepEqual(untranslatedSelectOptions,[],"every configured select option must have an English translation or alias");
+const uiModuleFiles=["assessment-ui.mjs","dashboard-control.mjs","daily-guidance.mjs","daily-review.mjs","daily-thread.mjs","weekly-training-agenda.mjs","home-experience.mjs","training-ui.mjs","training-live.mjs","training-recovery-insights.mjs","muscle-map.mjs","scientific-ui.mjs","scientific-library.mjs","natural-food-parser.mjs","food-flow-engine.mjs","hydration-summary.mjs"];
+const uiModuleSources=await Promise.all(uiModuleFiles.map(path=>readFile(new URL("../"+path,import.meta.url),"utf8")));
+const uiStringPattern=/"((?:\\.|[^"\\]){5,220})"|'((?:\\.|[^'\\]){5,220})'/g;
+const untranslatedUiCopy=new Set();
+for(const source of uiModuleSources){
+  for(const match of source.matchAll(uiStringPattern)){
+    const value=match[1]??match[2];
+    if(/[áéíóúñ¿¡]/i.test(value)&&/^[A-ZÁÉÍÓÚ¿¡]/.test(value)&&!value.includes("NIÚMI")&&!value.includes("RANK")&&!value.endsWith(":")){
+      if(!spanishPairs.includes(value)&&!spanishAliases.includes(value))untranslatedUiCopy.add(value);
+    }
+  }
+}
+assert.deepEqual([...untranslatedUiCopy],[],"all section-level UI messages in audited modules must have English translations or aliases");
 assert.match(i18n,/\["Resistance band","Banda elástica"\]/,"exercise equipment labels must translate");
 assert.match(i18n,/\["Keep your shoulder blades supported and stable","Omóplatos apoyados y estables"\]/,"exercise technique cues must translate");
 assert.match(i18n,/\["The PIN must contain exactly six digits\.","El PIN debe contener exactamente seis dígitos\."/,"family profile validation messages must translate");
