@@ -31,7 +31,7 @@ assert.match(i18n,/\["Update leaderboards","Actualizar clasificaciones"\]/,"RANK
 assert.match(i18n,/\["Save alias","Guardar alias"\]/,"RANK alias action must translate");
 assert.match(i18n,/\["Today's missions","Misiones de hoy"\]/,"RANK mission section must translate");
 assert.match(i18n,/\["First step","Primer paso"\]/,"RANK achievement names must translate");
-assert.match(i18n,/\["Latest activity","Actividad reciente"\]/,"RANK XP history label must translate");
+assert.match(i18n,/\["Latest activity","Últimos movimientos"\]/,"RANK XP history label must translate");
 assert.match(i18n,/\["Your data is saved on this device","Tus datos están guardados en este dispositivo"\]/,"account and local data status must translate");
 assert.match(i18n,/\["Only preferences currently applied by the app are shown\./,"settings explanation must translate");
 assert.match(i18n,/\["The score is calculated by the Worker from records belonging to the authenticated profile\./,"dynamic RANK worker explanation must translate");
