@@ -997,7 +997,11 @@ function translateTree(root=document.body,language=currentLanguage){
     const nextValue=translateText(node.nodeValue,language);
     if(nextValue!==node.nodeValue)node.nodeValue=nextValue;
   }
-  root.querySelectorAll("[placeholder],[title],[aria-label]").forEach(element=>{
+  const attributeSelector="[placeholder],[title],[aria-label]";
+  const attributeElements=[];
+  if(root instanceof Element&&root.matches(attributeSelector))attributeElements.push(root);
+  attributeElements.push(...root.querySelectorAll(attributeSelector));
+  attributeElements.forEach(element=>{
     for(const attribute of ["placeholder","title","aria-label"]){
       if(element.hasAttribute(attribute)){
         const currentValue=element.getAttribute(attribute);
