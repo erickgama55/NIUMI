@@ -21,6 +21,10 @@ assert.doesNotMatch(i18n,/observer\.observe\(document\.body/,"the full document 
 assert.match(i18n,/if\(nextValue!==node\.nodeValue\)node\.nodeValue=nextValue/,"text nodes must only be written when translation changes to prevent observer loops");
 assert.match(i18n,/if\(nextValue!==currentValue\)element\.setAttribute/,"attributes must only be written when translation changes to prevent observer loops");
 assert.match(i18n,/document\.documentElement\.lang=currentLanguage/,"document language must follow the preference");
+assert.match(i18n,/document\.title=translateText\(document\.title,currentLanguage\)/,"browser tab title must follow the selected language");
+assert.match(i18n,/const enAliasesToEs=new Map/,"English aliases must reverse correctly when switching back to Spanish");
+assert.match(i18n,/const refreshTranslatedDocument=/,"page navigation must retranslate the browser tab title");
+assert.match(polish,/english\?"Enable light mode"/,"theme accessibility labels must use English when selected");
 assert.match(i18n,/languageToggle/,"language control must be created");
 assert.match(app,/import \{ initNiumiLanguage \} from "\.\/i18n\.mjs"/,"the app entry point must import the language initializer");
 assert.match(app,/initNiumiLanguage\(\)/,"the language selector must initialize when the app starts");
