@@ -1208,12 +1208,12 @@ function translateTree(root=document.body,language=currentLanguage){
     const nextValue=translateText(node.nodeValue,language);
     if(nextValue!==node.nodeValue)node.nodeValue=nextValue;
   }
-  const attributeSelector="[placeholder],[title],[aria-label]";
+  const attributeSelector="[placeholder],[title],[aria-label],[alt]";
   const attributeElements=[];
   if(root instanceof Element&&root.matches(attributeSelector))attributeElements.push(root);
   attributeElements.push(...root.querySelectorAll(attributeSelector));
   attributeElements.forEach(element=>{
-    for(const attribute of ["placeholder","title","aria-label"]){
+    for(const attribute of ["placeholder","title","aria-label","alt"]){
       if(element.hasAttribute(attribute)){
         const currentValue=element.getAttribute(attribute);
         const nextValue=translateText(currentValue,language);
@@ -1282,7 +1282,7 @@ export function initNiumiLanguage(){
         }
       }
     });
-    observer.observe(contentRoot,{childList:true,attributes:true,attributeFilter:["placeholder","title","aria-label"],subtree:true});
+    observer.observe(contentRoot,{childList:true,attributes:true,attributeFilter:["placeholder","title","aria-label","alt"],subtree:true});
     contentRoot.dataset.languageObserver="active";
   }
   const refreshTranslatedDocument=()=>{translateTree(document.body,currentLanguage);document.title=translateText(document.title,currentLanguage)};
