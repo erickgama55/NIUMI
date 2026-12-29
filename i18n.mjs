@@ -1220,28 +1220,38 @@ function translateText(value,language){
 }
 function translateTree(root=document.body,language=currentLanguage){
   if(!root)return;
+  // Process a small batch per frame so initial language selection never monopolizes
+  // Safari's main thread or makes the interface feel untappable.
   const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
   const nodes=[];
   while(walker.nextNode())nodes.push(walker.currentNode);
-  for(const node of nodes){
-    const parent=node.parentElement;
-    if(!parent||parent.closest("script,style,textarea,input,[contenteditable=true]"))continue;
-    const nextValue=translateText(node.nodeValue,language);
-    if(nextValue!==node.nodeValue)node.nodeValue=nextValue;
-  }
   const attributeSelector="[placeholder],[title],[aria-label],[alt]";
   const attributeElements=[];
   if(root instanceof Element&&root.matches(attributeSelector))attributeElements.push(root);
   attributeElements.push(...root.querySelectorAll(attributeSelector));
-  attributeElements.forEach(element=>{
-    for(const attribute of ["placeholder","title","aria-label","alt"]){
-      if(element.hasAttribute(attribute)){
-        const currentValue=element.getAttribute(attribute);
-        const nextValue=translateText(currentValue,language);
-        if(nextValue!==currentValue)element.setAttribute(attribute,nextValue);
+  let index=0;
+  const processBatch=()=>{
+    const limit=Math.min(index+80,nodes.length);
+    for(;index<limit;index++){
+      const node=nodes[index],parent=node.parentElement;
+      if(!parent||parent.closest("script,style,textarea,input,[contenteditable=true]"))continue;
+      const nextValue=translateText(node.nodeValue,language);
+      if(nextValue!==node.nodeValue)node.nodeValue=nextValue;
+    }
+    if(index<nodes.length){requestAnimationFrame(processBatch);return;}
+    const attributes=attributeElements;
+    for(let i=0;i<attributes.length;i++){
+      const element=attributes[i];
+      for(const attribute of ["placeholder","title","aria-label","alt"]){
+        if(element.hasAttribute(attribute)){
+          const currentValue=element.getAttribute(attribute);
+          const nextValue=translateText(currentValue,language);
+          if(nextValue!==currentValue)element.setAttribute(attribute,nextValue);
+        }
       }
     }
-  });
+  };
+  processBatch();
 }
 function applyLanguage(language){
   currentLanguage=SUPPORTED_LANGUAGES.has(language)?language:DEFAULT_LANGUAGE;
