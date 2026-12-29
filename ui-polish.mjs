@@ -9,3 +9,5 @@ const themeButton=document.createElement("button");themeButton.type="button";the
 if(topActions)topActions.insertBefore(themeButton,topActions.firstChild);
 applyTheme(savedTheme);
 
+
+// Preview-only bisect marker: i18n bootstrap intentionally disabled for touch isolation.
