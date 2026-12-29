@@ -1,4 +1,3 @@
-import { initNiumiLanguage } from "./i18n.mjs";
 const root=document.documentElement;
 const topActions=document.querySelector(".top-actions");
 const themeKey="niumi-ui-theme";
@@ -10,4 +9,3 @@ const themeButton=document.createElement("button");themeButton.type="button";the
 if(topActions)topActions.insertBefore(themeButton,topActions.firstChild);
 applyTheme(savedTheme);
 
-initNiumiLanguage();
