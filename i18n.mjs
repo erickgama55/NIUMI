@@ -946,6 +946,11 @@ const esAliases=[
  ["Prioridad","Priority"],
  ["Tienda","Store"],
  ["Tema","Topic"],
+ ["No se registró este nutriente","This nutrient was not logged"],
+ ["Aún no hay registros en este módulo.","There are no records in this module yet."],
+ ["Según tu evaluación confirmada, conviene comenzar de forma gradual y de bajo impacto:\\n","Based on your confirmed assessment, it is advisable to start gradually with low-impact activity:\\n"],
+ ["Esta acción es irreversible. Elimina registros, preferencias, copias cifradas, credenciales y bóveda de este navegador. NO elimina tu cuenta ni los datos de Firebase.\\n\\nPara continuar, escribe exactamente: ","This action is irreversible. It deletes records, preferences, encrypted copies, credentials, and the vault from this browser. It does NOT delete your account or Firebase data.\\n\\nTo continue, type exactly: "],
+ ["NUEVA CLAVE DE RECUPERACIÓN FAMILIAR. Guárdala ahora; sustituye la anterior para abrir la bóveda después de la rotación.\\n\\n","NEW FAMILY RECOVERY KEY. Save it now; it replaces the previous key for opening the vault after rotation.\\n\\n"]
  ["Entrenaste pierna y la proteína del día aún no llega a tu meta. Importa el total diario y repartirlo; no hay ventana mágica de minutos.","You trained legs and your daily protein is still below your target. The daily total and distribution matter; there is no magic minute window."],
  ["Entrenaste pierna y la proteína del día aún no llega a tu meta. Importa el total diario y repartirlo; no hay ventana mágica de minutos.","You trained legs and your daily protein is still below your target. The daily total and distribution matter; there is no magic minute window."]
  ["Alimentación","Food"],
