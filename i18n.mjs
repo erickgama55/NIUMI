@@ -947,7 +947,7 @@ const esAliases=[
  ["Tienda","Store"],
  ["Tema","Topic"],
  ["Distribución orientativa: proteína por factor de objetivo y peso de referencia ajustado; grasa al 30% de energía; carbohidratos por diferencia. No son valores medidos ni fueron calculados directamente por la evaluación.","Guidance-based distribution: protein by goal factor and adjusted reference weight; fat at 30% of energy; carbohydrates by difference. These are not measured values and were not calculated directly by the assessment."],
- ["Energía estimada por la evaluación confirmada; macronutrientes derivados mediante reglas orientativas, no mediciones","Energy estimated by the confirmed assessment; macronutrients derived using guidance-based rules, not measurements"]
+ ["Energía estimada por la evaluación confirmada; macronutrientes derivados mediante reglas orientativas, no mediciones","Energy estimated by the confirmed assessment; macronutrients derived using guidance-based rules, not measurements"],
  ["Hay señales recientes de recuperación y también una sesión registrada en las últimas 36 horas. La coincidencia temporal no demuestra causalidad; valora molestias, fatiga y descanso antes de decidir otra sesión.","There are recent recovery signals and a session logged within the last 36 hours. The timing overlap does not establish causation; consider discomfort, fatigue, and rest before deciding on another session."],
  ["Mencionado como excluido («sin…»); no se incluyó.","Mentioned as excluded (without…); it was not included."],
  ["Solo se dijo «agua»: confirma si es natural, mineral o de sabor y si está endulzada.","Only water was mentioned: confirm whether it is plain, mineral, or flavored, and whether it is sweetened."],
@@ -960,7 +960,7 @@ const esAliases=[
  ["Entrenaste pierna y la proteína del día aún no llega a tu meta. Importa el total diario y repartirlo; no hay ventana mágica de minutos.","You trained legs and your daily protein is still below your target. The daily total and distribution matter; there is no magic minute window."],
  ["Alimentación","Food"],
  ["Glúteo","Glute"],
- ["Series efectivas de los últimos 7 días: directo cuenta 1 e indirecto 0.5. El rango por objetivo y nivel escala el piso de la regla citada como heurística práctica, no es un óptimo demostrado.","Effective sets over the last 7 days: direct work counts as 1 and indirect work as 0.5. The range by goal and level scales the rule's baseline as a practical heuristic, not a proven optimum."]
+ ["Series efectivas de los últimos 7 días: directo cuenta 1 e indirecto 0.5. El rango por objetivo y nivel escala el piso de la regla citada como heurística práctica, no es un óptimo demostrado.","Effective sets over the last 7 days: direct work counts as 1 and indirect work as 0.5. The range by goal and level scales the rule's baseline as a practical heuristic, not a proven optimum."],
  ["Registro de presión arterial, frecuencia cardiaca y observaciones.","Log blood pressure, heart rate, and observations."],
  ["Una lectura aislada no establece un diagnóstico. Ante dolor torácico, dificultad respiratoria intensa o desmayo, busca atención urgente.","A single reading does not establish a diagnosis. Seek urgent care for chest pain, severe shortness of breath, or fainting."],
  ["Diario de síntomas digestivos, alimentos relacionados y observaciones. No genera diagnósticos.","Track digestive symptoms, related foods, and observations. No diagnoses are generated."],
