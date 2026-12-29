@@ -1227,6 +1227,8 @@ function applyLanguage(language){
   document.documentElement.lang=currentLanguage;
   document.documentElement.dataset.language=currentLanguage;
   safeStorageWrite(currentLanguage);
+  const themeButton=document.getElementById("themeToggle");
+  if(themeButton){const dark=document.documentElement.dataset.theme==="dark";themeButton.setAttribute("aria-label",currentLanguage==="en-US"?(dark?"Enable light mode":"Enable dark mode"):(dark?"Activar modo claro":"Activar modo oscuro"));themeButton.setAttribute("title",currentLanguage==="en-US"?(dark?"Light mode":"Dark mode"):(dark?"Modo claro":"Modo oscuro"));}
   const button=document.getElementById("languageToggle");
   if(button){
     button.textContent=currentLanguage==="es-MX"?"EN":"ES";
