@@ -682,6 +682,7 @@ const enToEs=new Map(pairs.map(([en,es])=>[en,es]));
 // Variantes españolas aceptadas como alias de entrada; la salida usa una única traducción canónica.
 const esAliases=[
  ["Próxima acción","Next action"],
+ ["Desbloqueada · migración pendiente","Unlocked · migration pending"],
  ["Registra lo que falta para conectar tu día","Log what's missing to connect your day"],
  ["Ver detalles","View details"],
  ["Recetas y menús","Recipes & menus"],
