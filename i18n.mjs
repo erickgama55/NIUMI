@@ -115,6 +115,10 @@ function translateText(value,language){
  if(!trimmed)return value;
  const translated=map.get(trimmed);
  if(translated!==undefined)return value.replace(trimmed,translated);
+ // Preserve generated suffixes for known translated prefixes (e.g. profile names and counts).
+ for(const [source,target] of map.entries()){
+   if(source.endsWith(" ")&&trimmed.startsWith(source))return value.replace(source,target);
+ }
  // Translate known phrases inside composite/dynamic text nodes (e.g. scientific summaries).
  let result=value;
  const fragments=[...map.entries()].filter(([source])=>source.length>=5).sort((a,b)=>b[0].length-a[0].length);
