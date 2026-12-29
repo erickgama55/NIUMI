@@ -7,6 +7,7 @@ on:
   pull_request:
     branches:
       - main
+      - "feat/niumi-language-switcher-i18n-touch-bisect-2026-12-29"
 
 permissions:
   contents: read
