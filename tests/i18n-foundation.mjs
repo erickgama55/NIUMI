@@ -29,13 +29,13 @@ assert.match(polish,/english\?"Enable light mode"/,"theme accessibility labels m
 assert.match(i18n,/themeButton\.setAttribute\("aria-label",currentLanguage==="en-US"/,"saved language preference must initialize the theme control accessibility label");
 assert.match(i18n,/languageToggle/,"language control must be created");
 assert.doesNotMatch(app,/initNiumiLanguage/,"the app entry point must not initialize the language layer a second time");
-assert.doesNotMatch(polish,/initNiumiLanguage\(\)/,"the touch-bisect variant must keep the language bootstrap disabled");
+assert.match(polish,/initNiumiLanguage\(\)/,"the UI shell must initialize the language layer exactly once");
 assert.match(i18n,/const translationFragments=\{/,"translation fragments must be precomputed once per language");
 assert.doesNotMatch(i18n,/const fragmentEntries=\[\.\.\.map\.entries\(\)/,"translation fragments must not be rebuilt for every text node");
 assert.match(i18n,/document\.querySelector\("\.top-actions"\)/,"language control must attach to the visible top bar");
 assert.match(css,/\.language-toggle\{/,"language control must have visible styling");
 assert.match(i18n,/theme\.nextSibling/,"language control must be placed next to theme control");
-assert.doesNotMatch(polish,/initNiumiLanguage/,"the touch-bisect variant must keep language initialization disabled");
+assert.match(polish,/import \{ initNiumiLanguage \} from "\.\/i18n\.mjs"/,"the UI shell must load the language module");
 assert.match(css,/\.language-toggle/,"language control must have styling");
 assert.match(i18n,/\["Home","Inicio"\]/,"translation pairs must use English-to-Spanish ordering");
 assert.match(i18n,/new Map\(pairs\.map\(\(\[en,es\]\)=>\[es,en\]\)\)/,"Spanish-to-English lookup must reverse normalized pairs");
