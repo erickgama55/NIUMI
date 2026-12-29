@@ -52,6 +52,9 @@ const spanishAliases=[...aliasesSource.matchAll(/\["([^"]+)","([^"]+)"\]/g)].map
 const translatedConfigLabels=[...configSource.matchAll(/\["([^"]+)","(?:text|number|select|textarea|date|time|datetime-local)"/g)].map(match=>match[1]);
 const uncoveredConfigLabels=[...new Set(translatedConfigLabels)].filter(label=>!spanishPairs.includes(label)&&!spanishAliases.includes(label));
 assert.deepEqual(uncoveredConfigLabels,[],"every configured module field label must have an English translation or alias");
+const translatedSelectOptions=[...configSource.matchAll(/\["[^"]+","select","[^"]+",\[([^\]]*)\]\]/g)].flatMap(match=>[...match[1].matchAll(/"([^"]+)"/g)].map(option=>option[1]));
+const untranslatedSelectOptions=[...new Set(translatedSelectOptions)].filter(option=>!/^(\d+|g|kg|ml|L|CSV|JSON)$/.test(option)&&!spanishPairs.includes(option)&&!spanishAliases.includes(option));
+assert.deepEqual(untranslatedSelectOptions,[],"every configured select option must have an English translation or alias");
 assert.match(i18n,/\["Resistance band","Banda elástica"\]/,"exercise equipment labels must translate");
 assert.match(i18n,/\["Keep your shoulder blades supported and stable","Omóplatos apoyados y estables"\]/,"exercise technique cues must translate");
 assert.match(i18n,/\["The PIN must contain exactly six digits\.","El PIN debe contener exactamente seis dígitos\."/,"family profile validation messages must translate");
