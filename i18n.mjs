@@ -1168,6 +1168,11 @@ const esAliases=[
  ["Te faltan ${Math.round(proteinRemaining)} g de proteína","You have ${Math.round(proteinRemaining)} g of protein left"],
  ["La siguiente comida puede aportar 20–40 g de proteína para acercarte a tu meta sin forzar el resto del día.","Your next meal can provide 20–40 g of protein to help you approach your target without forcing the rest of the day."],
  ["La distribución en comidas ayuda a llegar al total diario; el total manda sobre el horario exacto.","Spreading protein across meals can help you reach your daily total; the total matters more than exact timing."]
+ ["Estado general","Overall status"],["registrados","logged"],["pendientes","pending"],["sin dato","no data"],["Sin dato","No data"],
+ ["No hay comidas registradas.","No meals logged."],["No hay líquidos registrados.","No fluids logged."],
+ ["Semana activa","Active week"],["activa","active"],["Constancia creciente","Growing consistency"],["Volviste a empezar","You started again"],["Primer registro guardado","First record saved"],
+ ["Por descubrir","To be discovered"],["Logro disponible","Achievement available"],["Actividad en 3 días de 7","Activity on 3 of 7 days"],["Actividad en 5 días de 7","Activity on 5 of 7 days"],["Cada regreso cuenta","Every comeback counts"],
+ ["XP semanal","Weekly XP"],["Clasificaciones","Leaderboards"],["Los registros son autodeclarados: el servidor evita inyectar XP directamente, pero no puede comprobar que una actividad autodeclarada ocurrió físicamente. La tabla se actualiza cuando cada participante solicita recalcular su puntuación.","Records are self-reported: the server prevents XP from being injected directly, but it cannot verify that a self-reported activity physically took place. The leaderboard updates when each participant requests a score recalculation."],
 ];
 for(const alias of Array.isArray(esAliases)?esAliases:[]){if(!Array.isArray(alias)||alias.length!==2)continue;const [spanish,english]=alias;if(typeof spanish==="string"&&typeof english==="string")esToEn.set(spanish,english);}
 const enAliasesToEs=new Map((Array.isArray(esAliases)?esAliases:[]).filter(alias=>Array.isArray(alias)&&alias.length===2).map(([spanish,english])=>[english,spanish]));
