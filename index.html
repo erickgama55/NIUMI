@@ -164,7 +164,7 @@
     const panel=document.createElement("div");
     panel.id="niumiStartupDiagnostic";
     panel.setAttribute("role","alert");
-    panel.style.cssText="position:fixed;z-index:2147483647;left:12px;right:12px;top:12px;padding:14px 16px;border:1px solid #d49b55;border-radius:12px;background:#211b16;color:#fff;font:600 13px/1.45 system-ui;box-shadow:0 8px 30px #0008";
+    panel.style.cssText="position:fixed;z-index:2147483647;left:12px;right:12px;top:12px;pointer-events:none;max-height:35vh;overflow:auto;padding:14px 16px;border:1px solid #d49b55;border-radius:12px;background:#211b16;color:#fff;font:600 13px/1.45 system-ui;box-shadow:0 8px 30px #0008";
     panel.textContent="NIÚMI no pudo activar sus controles. Diagnóstico: "+String(message).slice(0,220);
     document.body.appendChild(panel);
   };
