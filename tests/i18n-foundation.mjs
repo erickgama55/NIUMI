@@ -140,7 +140,9 @@ assert.match(i18n,/\["Population:","Población:"\]/,"scientific source metadata 
 assert.match(i18n,/\["Why · ","Por qué · "\]/,"composite scientific summary prefixes must translate");
 assert.match(i18n,/\["There is no sleep record from last night, meal logged today, or hydration record today yet\./,"dynamic home context must have an English translation");
 assert.match(i18n,/\["Recommendations come from your actual records and sourced rules;/,"dynamic home guidance must have an English translation");
-assert.match(i18n,/for\(const \[source,target\] of fragments\)/,"composite text nodes must iterate the cached translation fragments, not only exact whole-node matches");
+assert.match(i18n,/const translationPatterns=Object\.fromEntries\(/,"composite phrase matchers must be compiled once per language");
+assert.match(i18n,/value\.replace\(pattern,source=>map\.get\(source\)/,"composite text nodes must use one precompiled matcher instead of scanning every phrase for every node");
+assert.doesNotMatch(i18n,/for\(const \[source,target\] of fragments\)/,"text translation must not perform a full dictionary scan for every DOM text node");
 assert.match(i18n,/\["No habits defined yet","Sin hábitos definidos todavía"\]/,"home habit empty state must translate to English");
 assert.match(i18n,/\["Define my habits","Definir mis hábitos"\]/,"home habit action must translate to English");
 assert.match(i18n,/\["No meal logged today","Sin comidas registradas hoy"\]/,"home meal dashboard must translate to English");
