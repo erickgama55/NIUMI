@@ -1188,6 +1188,15 @@ const translationFragments={
   "en-US":[...esToEn.entries()].filter(([source])=>source.length>=5).sort((a,b)=>b[0].length-a[0].length),
   "es-MX":[...enToEs.entries(),...enAliasesToEs.entries()].filter(([source])=>source.length>=5).sort((a,b)=>b[0].length-a[0].length)
 };
+// Compile each language's literal phrase matcher once. The previous implementation
+// scanned all ~2,600 phrases for every text node, blocking the main thread on startup.
+const translationPatterns=Object.fromEntries(Object.entries(translationFragments).map(([language,fragments])=>[
+  language,
+  new RegExp(fragments.map(([source])=>source.replace(/[.*+?^${}()|[\]\\]/g,"\\const translationFragments={
+  "en-US":[...esToEn.entries()].filter(([source])=>source.length>=5).sort((a,b)=>b[0].length-a[0].length),
+  "es-MX":[...enToEs.entries(),...enAliasesToEs.entries()].filter(([source])=>source.length>=5).sort((a,b)=>b[0].length-a[0].length)
+};")).join("|"),"g")
+]));
 let currentLanguage=DEFAULT_LANGUAGE;
 function safeStorageRead(){
   try{return localStorage.getItem(STORAGE_KEY)}catch{return null}
@@ -1205,13 +1214,11 @@ function translateText(value,language){
  for(const [source,target] of map.entries()){
    if(source.endsWith(" ")&&trimmed.startsWith(source))return value.replace(source,target);
  }
- // Translate known phrases inside composite/dynamic text nodes (e.g. scientific summaries).
- let result=value;
- const fragments=translationFragments[language]||[];
- for(const [source,target] of fragments){
-   if(result.includes(source))result=result.split(source).join(target);
- }
- return result;
+ // Translate known phrases inside composite/dynamic text nodes with one precompiled matcher.
+ const pattern=translationPatterns[language];
+ if(!pattern)return value;
+ pattern.lastIndex=0;
+ return value.replace(pattern,source=>map.get(source)??(language==="es-MX"?enAliasesToEs.get(source):undefined)??source);
 }
 function translateTree(root=document.body,language=currentLanguage){
   if(!root)return;
