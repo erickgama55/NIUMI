@@ -946,6 +946,7 @@ const esAliases=[
  ["Prioridad","Priority"],
  ["Tienda","Store"],
  ["Tema","Topic"],
+ ["Entrenaste pierna y la proteína del día aún no llega a tu meta. Importa el total diario y repartirlo; no hay ventana mágica de minutos.","You trained legs and your daily protein is still below your target. The daily total and distribution matter; there is no magic minute window."],
  ["Entrenaste pierna y la proteína del día aún no llega a tu meta. Importa el total diario y repartirlo; no hay ventana mágica de minutos.","You trained legs and your daily protein is still below your target. The daily total and distribution matter; there is no magic minute window."]
  ["Alimentación","Food"],
  ["Glúteo","Glute"],
