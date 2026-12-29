@@ -1,4 +1,8 @@
+import { initNiumiLanguage } from "./i18n.mjs";
 import { summarizeHydrationRecords } from "./hydration-summary.mjs";
+
+// Language selector and translation are initialized with the app entry point.
+initNiumiLanguage();
 import { resolveFirebaseRuntimeConfig } from "./firebase-runtime-config.mjs";
 import { scientificWhyMarkup, curatedLibraryMarkup } from "./scientific-ui.mjs";
 import { trainingTodayMarkup, bindTrainingToday } from "./training-ui.mjs";
