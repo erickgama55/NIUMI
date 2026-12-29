@@ -1,4 +1,4 @@
-name: NIÚMI language preview
+name: NIÚMI full language preview
 
 on:
   push:
@@ -26,19 +26,19 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           wranglerVersion: "4"
-          command: deploy --config wrangler.jsonc --name niumi-language-preview
+          command: deploy --config wrangler.jsonc --name niumi-language-full-preview
       - name: Smoke test deployed preview
         shell: bash
         run: |
           set -euo pipefail
-          base="https://niumi-language-preview.erickgm55.workers.dev"
+          base="https://niumi-language-full-preview.erickgm55.workers.dev"
           html="$(curl --fail --silent --show-error "$base/")"
           grep -q 'NIÚMI' <<< "$html"
           grep -q 'id="content"' <<< "$html"
           polish="$(curl --fail --silent --show-error "$base/ui-polish.mjs")"
-          ! grep -q 'initNiumiLanguage' <<< "$polish"
+          grep -q 'initNiumiLanguage' <<< "$polish"
           i18n="$(curl --fail --silent --show-error "$base/i18n.mjs")"
           grep -q 'initNiumiLanguage' <<< "$i18n"
           app="$(curl --fail --silent --show-error "$base/app.js")"
           grep -q 'niumi:rendered' <<< "$app"
-          echo "Preview HTTP smoke test passed: HTML and app navigation hook are reachable; i18n bootstrap is disabled for touch isolation."
+          echo "Preview HTTP smoke test passed: HTML and app navigation hook are reachable; i18n bootstrap is active; translation control and module are reachable."
