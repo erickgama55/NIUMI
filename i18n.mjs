@@ -946,6 +946,10 @@ const esAliases=[
  ["Prioridad","Priority"],
  ["Tienda","Store"],
  ["Tema","Topic"],
+ ["Hay señales recientes de recuperación y también una sesión registrada en las últimas 36 horas. La coincidencia temporal no demuestra causalidad; valora molestias, fatiga y descanso antes de decidir otra sesión.","There are recent recovery signals and a session logged within the last 36 hours. The timing overlap does not establish causation; consider discomfort, fatigue, and rest before deciding on another session."],
+ ["Mencionado como excluido («sin…»); no se incluyó.","Mentioned as excluded ("without…"); it was not included."],
+ ["Solo se dijo «agua»: confirma si es natural, mineral o de sabor y si está endulzada.","Only "water" was mentioned: confirm whether it is plain, mineral, or flavored, and whether it is sweetened."],
+ ["La descripción dice «sin azúcar/sin endulzar» pero también menciona un endulzante; confirma cuál manda.","The description says "no sugar/unsweetened" but also mentions a sweetener; confirm which one takes precedence."]
  ["No se registró este nutriente","This nutrient was not logged"],
  ["Aún no hay registros en este módulo.","There are no records in this module yet."],
  ["Según tu evaluación confirmada, conviene comenzar de forma gradual y de bajo impacto:\\n","Based on your confirmed assessment, it is advisable to start gradually with low-impact activity:\\n"],
