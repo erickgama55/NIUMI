@@ -41,6 +41,12 @@ assert.match(i18n,/\["The vault remains encrypted and locked\./,"vault status mu
 assert.match(i18n,/\["Save this recovery key in a safe place\./i,"recovery warning must translate");
 assert.match(i18n,/\["You were active on 5 different days\.","Tuviste actividad en 5 días distintos\."/,"RANK achievement details must translate");
 assert.match(i18n,/\["Alimentación","Food"\]/,"food category labels must translate");
+assert.match(i18n,/\["Resistance band","Banda elástica"\]/,"exercise equipment labels must translate");
+assert.match(i18n,/\["Keep your shoulder blades supported and stable","Omóplatos apoyados y estables"\]/,"exercise technique cues must translate");
+assert.match(i18n,/\["The PIN must contain exactly six digits\.","El PIN debe contener exactamente seis dígitos\."/,"family profile validation messages must translate");
+assert.match(i18n,/\["Invalid vault key\.","Clave de bóveda inválida\."/,"vault validation messages must translate");
+assert.match(i18n,/\["Incorrect password or damaged file\.","Contraseña incorrecta o archivo dañado\."/,"encrypted backup errors must translate");
+assert.match(i18n,/\["Recent activity has been logged, but there are not enough sleep or recovery records/,"recovery insights must translate");
 assert.match(i18n,/\["LEADERBOARDS","CLASIFICACIONES"\]/,"RANK leaderboard heading must translate");
 assert.match(i18n,/\["COMMUNITY GOALS","METAS DE LA COMUNIDAD"\]/,"RANK community goals heading must translate");
 assert.match(i18n,/\["YOUR COMPETITIVE IDENTITY","TU IDENTIDAD COMPETITIVA"\]/,"RANK identity heading must translate");
