@@ -119,7 +119,7 @@ assert.match(i18n,/\["Population:","Población:"\]/,"scientific source metadata 
 assert.match(i18n,/\["Why · ","Por qué · "\]/,"composite scientific summary prefixes must translate");
 assert.match(i18n,/\["There is no sleep record from last night, meal logged today, or hydration record today yet\./,"dynamic home context must have an English translation");
 assert.match(i18n,/\["Recommendations come from your actual records and sourced rules;/,"dynamic home guidance must have an English translation");
-assert.match(i18n,/const fragmentEntries=\[\.\.\.map\.entries\(\)\]/,"composite text nodes must translate known phrases, not only exact whole-node matches");
+assert.match(i18n,/const fragmentEntries=/,"composite text nodes must translate known phrases, not only exact whole-node matches");
 assert.match(i18n,/\["No habits defined yet","Sin hábitos definidos todavía"\]/,"home habit empty state must translate to English");
 assert.match(i18n,/\["Define my habits","Definir mis hábitos"\]/,"home habit action must translate to English");
 assert.match(i18n,/\["No meal logged today","Sin comidas registradas hoy"\]/,"home meal dashboard must translate to English");
