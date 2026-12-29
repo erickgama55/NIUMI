@@ -682,13 +682,13 @@ const enToEs=new Map(pairs.map(([en,es])=>[en,es]));
 // Variantes españolas aceptadas como alias de entrada; la salida usa una única traducción canónica.
 const esAliases=[
  ["Próxima acción","Next action"],
+ ["Registra lo que falta para conectar tu día","Log what's missing to connect your day"],
  ["Ver detalles","View details"],
  ["Recetas y menús","Recipes & menus"],
  ["Revisión diaria","Daily review"],
  ["Nutrición y comidas","Nutrition & meals"],
  ["Perfil y evaluación","Profile & assessment"],
  ["Buscar módulo","Search modules"],
- ["Log what’s missing to connect your day","Log what's missing to connect your day"],
  ["Preparación","Preparation"],
  ["Revisión de ingredientes","Ingredient review"],
  ["Menú de emergencia","Emergency menu"],
