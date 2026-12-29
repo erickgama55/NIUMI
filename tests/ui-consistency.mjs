@@ -91,7 +91,7 @@ assert.doesNotMatch(css,/@starting-style|allow-discrete/,'Drawer animation must 
 assert.ok(app.includes('const path=typeof e.composedPath==="function"?e.composedPath():[];const nav=path.find(node=>node instanceof Element&&node.matches("#sidebar [data-page]"))'),'Sidebar navigation must resolve tapped SVG and nested elements through the composed event path');
 assert.match(html,/aria-expanded="false"/,'Mobile navigation controls must expose their closed state');
 assert.ok(app.includes('function setSidebarOpen(open)'), 'Sidebar state must be managed through one consistent function');
-assert.match(app,/function navigate\(key,\{historyMode="push",moveFocus=true\}=\{\}\)\{if\(authBooting\)\{[^}]*return\}if\(!labels\[key\]\)key="inicio";setSidebarOpen\(false\);/,'Navigation must close the drawer synchronously before rendering the selected section');
+assert.match(app,/function navigate\(key,\{historyMode="push",moveFocus=true\}=\{\}\)\{(?!if\(authBooting\))[^]*?if\(!labels\[key\]\)key="inicio";setSidebarOpen\(false\);/,'Navigation must remain available during account initialization and close the drawer synchronously before rendering the selected section');
 assert.ok(app.includes('function handleSidebarKeydown(event)')&&app.includes('event.key==="Escape"')&&app.includes('setSidebarOpen(false)'), 'Mobile navigation must support Escape dismissal through its keyboard controller');
 assert.ok(app.includes('sidebarOpener=active?.matches?.("#menuToggle,#mobileMenu")?active:$("#menuToggle")'), 'Opening the drawer must remember the invoking control for focus restoration');
 assert.ok(app.includes('(first||sidebar).focus({preventScroll:true})'), 'Opening the drawer must move focus into its navigation controls');
