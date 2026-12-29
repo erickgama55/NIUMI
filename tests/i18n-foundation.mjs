@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 const i18n=await readFile(new URL("../i18n.mjs",import.meta.url),"utf8");
+const app=await readFile(new URL("../app.js",import.meta.url),"utf8");
 const polish=await readFile(new URL("../ui-polish.mjs",import.meta.url),"utf8");
 const css=await readFile(new URL("../ui-polish.css",import.meta.url),"utf8");
 const sw=await readFile(new URL("../sw.js",import.meta.url),"utf8");
@@ -41,6 +42,16 @@ assert.match(i18n,/\["Session closed\. The vault remains encrypted and locked\."
 assert.match(i18n,/\["Save this recovery key in a safe place\./i,"recovery warning must translate");
 assert.match(i18n,/\["You were active on 5 different days\.","Tuviste actividad en 5 días distintos\."/,"RANK achievement details must translate");
 assert.match(i18n,/\["Food","Comida"\]/,"food category labels must use English-to-Spanish ordering");
+const configStart=app.indexOf("const configs={");
+const configEnd=app.indexOf("\\n};",configStart);
+assert.ok(configStart>=0&&configEnd>configStart,"all configured modules must be discoverable for translation coverage");
+const configSource=app.slice(configStart,configEnd);
+const spanishPairs=[...i18n.matchAll(/\\["((?:\\\\.|[^"\\\\])*)","((?:\\\\.|[^"\\\\])*)"\\]/g)].map(match=>JSON.parse(\x60"\x24{match[2]}"\x60));
+const aliasesSource=i18n.match(/const esAliases=\\[([\\s\\S]*?)\\];/)?.[1]||"";
+const spanishAliases=[...aliasesSource.matchAll(/\\["((?:\\\\.|[^"\\\\])*)","((?:\\\\.|[^"\\\\])*)"\\]/g)].map(match=>JSON.parse(\x60"\x24{match[1]}"\x60));
+const translatedConfigLabels=[...configSource.matchAll(/\\["([^"]+)","(?:text|number|select|textarea|date|time|datetime-local)"/g)].map(match=>match[1]);
+const uncoveredConfigLabels=[...new Set(translatedConfigLabels)].filter(label=>!spanishPairs.includes(label)&&!spanishAliases.includes(label));
+assert.deepEqual(uncoveredConfigLabels,[],"every configured module field label must have an English translation or alias");
 assert.match(i18n,/\["Resistance band","Banda elástica"\]/,"exercise equipment labels must translate");
 assert.match(i18n,/\["Keep your shoulder blades supported and stable","Omóplatos apoyados y estables"\]/,"exercise technique cues must translate");
 assert.match(i18n,/\["The PIN must contain exactly six digits\.","El PIN debe contener exactamente seis dígitos\."/,"family profile validation messages must translate");
