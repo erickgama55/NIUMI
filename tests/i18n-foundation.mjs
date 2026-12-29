@@ -52,6 +52,12 @@ assert.match(i18n,/\["Primer registro guardado","First record saved"\]/,"progres
 assert.match(i18n,/\["XP semanal","Weekly XP"\]/,"RANK weekly XP label must translate");
 assert.match(i18n,/\["Clasificaciones","Leaderboards"\]/,"RANK leaderboard title must translate");
 assert.match(i18n,/Records are self-reported: the server prevents XP from being injected directly/,"RANK self-reported activity notice must translate");
+assert.match(i18n,/\["Nothing was saved\.","No se guardó nada\."\]/,"training empty save feedback must translate");
+assert.match(i18n,/\["The recorded average sleep duration is ","El promedio de sueño registrado es "\]/,"dynamic sleep summary must translate");
+assert.match(i18n,/\["In the last 7 days, there are ","En los últimos 7 días aparecen "\]/,"dynamic weekly activity summary must translate");
+assert.match(i18n,/\["The assessment requires review before exercise recommendations\.","La evaluación requiere revisión antes de recomendar ejercicio\."\]/,"assessment safety notice must translate");
+assert.match(i18n,/\["Activity guidance remains general and depends on how you feel\.","La orientación de actividad sigue siendo general y depende de cómo te sientas\."\]/,"activity guidance notice must translate");
+assert.match(i18n,/\["Chart of ","Gráfica de "\]/,"recovery chart accessibility label prefix must translate");
 assert.match(i18n,/\["My progress","Mi evolución"\]/,"dashboard labels must have Spanish equivalents");
 assert.match(i18n,/\["Season","Temporada"\]/,"RANK seasonal labels must be translated");
 assert.match(i18n,/\["YOUR CURRENT RANK","TU RANGO ACTUAL"\]/,"RANK hero heading must translate");
