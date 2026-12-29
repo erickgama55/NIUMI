@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - "feat/niumi-language-preview-with-i18n-2026-12-29"
+  pull_request:
+    branches:
+      - main
 
 permissions:
   contents: read
