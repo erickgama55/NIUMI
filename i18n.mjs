@@ -1190,7 +1190,7 @@ const translationFragments={
 };
 // Compile each language's literal phrase matcher once. The previous implementation
 // scanned all ~2,600 phrases for every text node, blocking the main thread on startup.
-const escapePattern=value=>value.replace(/[-/\\^$*+?.()|[\]{}]/g,"\\$&");
+const escapePattern=value=>value.replace(/[.*+?^${}()|[\\]\\\\]/g,"\\\\$&").replace(/\\//g,"\\\\/");
 const translationPatterns=Object.fromEntries(Object.entries(translationFragments).map(([language,fragments])=>[
   language,
   new RegExp(fragments.map(([source])=>escapePattern(source)).join("|"),"g")
