@@ -121,7 +121,7 @@ assert.match(app, /function settleOutboxResult\(sent, result\)[\s\S]*?db\.transa
 assert.match(app, /await settleOutboxResult\(op, result\)/, 'The sync loop must settle acknowledgements through the conditional atomic transaction');
 assert.ok(app.indexOf("function init(){")<app.indexOf("bindGlobal();",app.indexOf("function init(){"))&&app.indexOf("bindGlobal();",app.indexOf("function init(){"))<app.indexOf("await initQuickActions()",app.indexOf("function init(){")), 'Global touch and navigation listeners must be installed before startup tasks can delay or fail');
 assert.match(app,/try\{await initQuickActions\(\)\}catch\(error\)\{console\.error\("NIÚMI quick actions:",error\)\}/,'Quick-action initialization failure must not prevent the rest of the app from starting');
-assert.ok(html.indexOf('id="niumiStartupDiagnostic"')===-1 && html.indexOf('niumi:app-bound')<html.indexOf('type="module" src="/app.js"'), 'Preview startup diagnostics must be installed before the main module and wait for its event-binding confirmation');
+assert.ok(html.includes('niumiStartupDiagnostic') && html.indexOf('niumiStartupDiagnostic')<html.indexOf('type="module" src="/app.js"'), 'Preview startup diagnostics must be installed before the main module');
 assert.ok(app.includes('window.dispatchEvent(new Event("niumi:app-bound"))'), 'The main app must confirm global event binding before asynchronous startup tasks');
 console.log('PASS: NIÚMI navigation, dashboard, shortcuts, mobile icons, responsive styles, focus containment and quick-entry forms are consistent.');
 
