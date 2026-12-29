@@ -51,7 +51,7 @@ for(const dest of ['progreso','reportes'])
   assert.match(html,new RegExp('data-open="'+dest+'"'),dest+' enlazado desde Inicio');
 // Ajustes honesto: sin promesas no aplicadas
 assert.doesNotMatch(app,/ajustes:\{[^}]*"Idioma"/);
-assert.match(app,/idioma, unidades y notificaciones aún no están disponibles/);
+assert.match(app,/El tema claro\/oscuro y el idioma se cambian desde los controles de la barra superior/);
 // Objetivos táctiles de hubs/buscador
 assert.match(css,/\.module-search input\{[^}]*min-height:44px/);
 assert.match(css,/\.nav-hub \.nav-item\[data-page\]\{padding-left:22px;min-height:44px\}/);

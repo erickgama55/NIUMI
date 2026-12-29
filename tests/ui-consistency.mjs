@@ -91,7 +91,7 @@ assert.doesNotMatch(css,/@starting-style|allow-discrete/,'Drawer animation must 
 assert.ok(app.includes('const path=typeof e.composedPath==="function"?e.composedPath():[];const nav=path.find(node=>node instanceof Element&&node.matches("#sidebar [data-page]"))'),'Sidebar navigation must resolve tapped SVG and nested elements through the composed event path');
 assert.match(html,/aria-expanded="false"/,'Mobile navigation controls must expose their closed state');
 assert.ok(app.includes('function setSidebarOpen(open)'), 'Sidebar state must be managed through one consistent function');
-assert.match(app,/function navigate\(key,\{historyMode="push",moveFocus=true\}=\{\}\)\{if\(authBooting\)\{[^}]*return\}if\(!labels\[key\]\)key="inicio";setSidebarOpen\(false\);/,'Navigation must close the drawer synchronously before rendering the selected section');
+assert.match(app,/function navigate\(key,\{historyMode="push",moveFocus=true\}=\{\}\)\{(?!if\(authBooting\))[^]*?if\(!labels\[key\]\)key="inicio";setSidebarOpen\(false\);/,'Navigation must remain available during account initialization and close the drawer synchronously before rendering the selected section');
 assert.ok(app.includes('function handleSidebarKeydown(event)')&&app.includes('event.key==="Escape"')&&app.includes('setSidebarOpen(false)'), 'Mobile navigation must support Escape dismissal through its keyboard controller');
 assert.ok(app.includes('sidebarOpener=active?.matches?.("#menuToggle,#mobileMenu")?active:$("#menuToggle")'), 'Opening the drawer must remember the invoking control for focus restoration');
 assert.ok(app.includes('(first||sidebar).focus({preventScroll:true})'), 'Opening the drawer must move focus into its navigation controls');
@@ -119,6 +119,10 @@ assert.match(app, /function sameOutboxOperation\(current, sent\)/, 'Outbox ackno
 assert.match(app, /current\.updatedAt === sent\.updatedAt[\s\S]*?JSON\.stringify\(current\.payload \?\? null\) === JSON\.stringify\(sent\.payload \?\? null\)/, 'Outbox identity must include the update timestamp and payload');
 assert.match(app, /function settleOutboxResult\(sent, result\)[\s\S]*?db\.transaction\(stores, "readwrite"\)[\s\S]*?outbox\.get\(sent\.opId\)[\s\S]*?if \(!sameOutboxOperation\(request\.result, sent\)\) return[\s\S]*?outbox\.delete\(sent\.opId\)/, 'Applying a remote result and deleting its outbox item must be atomic and conditional');
 assert.match(app, /await settleOutboxResult\(op, result\)/, 'The sync loop must settle acknowledgements through the conditional atomic transaction');
+assert.ok(app.indexOf("function init(){")<app.indexOf("bindGlobal();",app.indexOf("function init(){"))&&app.indexOf("bindGlobal();",app.indexOf("function init(){"))<app.indexOf("await initQuickActions()",app.indexOf("function init(){")), 'Global touch and navigation listeners must be installed before startup tasks can delay or fail');
+assert.match(app,/try\{await initQuickActions\(\)\}catch\(error\)\{console\.error\("NIÚMI quick actions:",error\)\}/,'Quick-action initialization failure must not prevent the rest of the app from starting');
+assert.ok(html.includes('niumiStartupDiagnostic') && html.indexOf('niumiStartupDiagnostic')<html.indexOf('type="module" src="/app.js"'), 'Preview startup diagnostics must be installed before the main module');
+assert.ok(app.includes('window.dispatchEvent(new Event("niumi:app-bound"))'), 'The main app must confirm global event binding before asynchronous startup tasks');
 console.log('PASS: NIÚMI navigation, dashboard, shortcuts, mobile icons, responsive styles, focus containment and quick-entry forms are consistent.');
 
 // The drawer has exactly one owner: app.js. ui-polish must not create a competing backdrop,

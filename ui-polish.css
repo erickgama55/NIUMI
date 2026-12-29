@@ -293,3 +293,26 @@ input[type="number"],.data-table td{font-variant-numeric:tabular-nums}
   :root[data-theme="dark"] .mobile-bar button.active{color:#b9ef79}
   .content{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
 }
+
+
+/* Selector de idioma: acompaña al control de tema en la barra superior. */
+.language-toggle{
+  min-width:44px;
+  min-height:44px;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  border:1px solid var(--line,rgba(255,255,255,.16));
+  border-radius:14px;
+  background:var(--surface,rgba(255,255,255,.06));
+  color:var(--text,#f5f7f6);
+  font:700 .72rem/1 system-ui,sans-serif;
+  letter-spacing:.04em;
+  cursor:pointer;
+  transition:background .18s ease,border-color .18s ease,transform .18s ease;
+}
+.language-toggle:hover{transform:translateY(-1px);border-color:var(--accent,#b99a5b)}
+.language-toggle:focus-visible{outline:2px solid var(--accent,#b99a5b);outline-offset:3px}
+@media(max-width:700px){
+  .language-toggle{min-width:40px;min-height:40px;border-radius:12px}
+}
