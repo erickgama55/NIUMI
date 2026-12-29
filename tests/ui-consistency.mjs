@@ -119,6 +119,8 @@ assert.match(app, /function sameOutboxOperation\(current, sent\)/, 'Outbox ackno
 assert.match(app, /current\.updatedAt === sent\.updatedAt[\s\S]*?JSON\.stringify\(current\.payload \?\? null\) === JSON\.stringify\(sent\.payload \?\? null\)/, 'Outbox identity must include the update timestamp and payload');
 assert.match(app, /function settleOutboxResult\(sent, result\)[\s\S]*?db\.transaction\(stores, "readwrite"\)[\s\S]*?outbox\.get\(sent\.opId\)[\s\S]*?if \(!sameOutboxOperation\(request\.result, sent\)\) return[\s\S]*?outbox\.delete\(sent\.opId\)/, 'Applying a remote result and deleting its outbox item must be atomic and conditional');
 assert.match(app, /await settleOutboxResult\(op, result\)/, 'The sync loop must settle acknowledgements through the conditional atomic transaction');
+assert.ok(app.indexOf("function init(){")<app.indexOf("bindGlobal();",app.indexOf("function init(){"))&&app.indexOf("bindGlobal();",app.indexOf("function init(){"))<app.indexOf("await initQuickActions()",app.indexOf("function init(){")), 'Global touch and navigation listeners must be installed before startup tasks can delay or fail');
+assert.match(app,/try\{await initQuickActions\(\)\}catch\(error\)\{console\.error\("NIÚMI quick actions:",error\)\}/,'Quick-action initialization failure must not prevent the rest of the app from starting');
 console.log('PASS: NIÚMI navigation, dashboard, shortcuts, mobile icons, responsive styles, focus containment and quick-entry forms are consistent.');
 
 // The drawer has exactly one owner: app.js. ui-polish must not create a competing backdrop,
