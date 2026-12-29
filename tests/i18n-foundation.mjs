@@ -12,7 +12,8 @@ assert.match(i18n,/niumi-ui-language/,"language preference must have a stable lo
 assert.match(i18n,/es-MX/,"Spanish (Mexico) must be supported");
 assert.match(i18n,/en-US/,"American English must be supported");
 assert.match(i18n,/const contentRoot=document\.getElementById\("content"\)/,"asynchronous views must be observed only inside the app content region");
-assert.match(i18n,/observer\.observe\(contentRoot,\{childList:true,subtree:true\}\)/,"the scoped observer must translate inserted content without observing the full document");
+assert.match(i18n,/observer\.observe\(contentRoot,\{childList:true,attributes:true,attributeFilter:\["placeholder","title","aria-label"\],subtree:true\}\)/,"the scoped observer must translate inserted content and dynamically updated attributes");
+assert.match(i18n,/record\.type==="attributes"/,"dynamically updated placeholders and accessibility labels must be translated");
 assert.match(i18n,/else if\(node\.nodeType===Node\.TEXT_NODE\)/,"inserted text nodes must be translated without calling element-only APIs on them");
 assert.doesNotMatch(i18n,/observer\.observe\(document\.body/,"the full document must never be observed for mutations");
 assert.match(i18n,/if\(nextValue!==node\.nodeValue\)node\.nodeValue=nextValue/,"text nodes must only be written when translation changes to prevent observer loops");
