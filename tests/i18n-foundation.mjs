@@ -51,6 +51,10 @@ assert.match(i18n,/\["Adjust today's session; don't skip it out of obligation\."
 assert.match(i18n,/\["Sweetened drink without a confirmed nutrition estimate/,"sweetened drink status must translate");
 assert.match(i18n,/\["A negative amount was specified; confirm the actual amount\.","Se indicó una cantidad negativa; confirma cuánto fue en realidad\."/,"food parser validation must translate");
 assert.match(i18n,/\["Machine","Máquina"\]/,"exercise equipment must translate");
+assert.match(i18n,/\["Machine shoulder press","Press de hombro en máquina"\]/,"exercise names must translate");
+assert.match(i18n,/\["Sign in to sync your devices\.","Inicia sesión para sincronizar tus dispositivos\."/,"sync instructions must translate");
+assert.match(i18n,/\["Some of today's meals have no calories or protein logged/,"dashboard guidance must translate");
+assert.match(i18n,/\["Start with comfortable 5–10 minute walks/,"personalized activity safeguards must translate");
 assert.match(i18n,/\["LEADERBOARDS","CLASIFICACIONES"\]/,"RANK leaderboard heading must translate");
 assert.match(i18n,/\["COMMUNITY GOALS","METAS DE LA COMUNIDAD"\]/,"RANK community goals heading must translate");
 assert.match(i18n,/\["YOUR COMPETITIVE IDENTITY","TU IDENTIDAD COMPETITIVA"\]/,"RANK identity heading must translate");
