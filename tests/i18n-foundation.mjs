@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 const i18n=await readFile(new URL("../i18n.mjs",import.meta.url),"utf8");
 const app=await readFile(new URL("../app.js",import.meta.url),"utf8");
+const html=await readFile(new URL("../index.html",import.meta.url),"utf8");
 const polish=await readFile(new URL("../ui-polish.mjs",import.meta.url),"utf8");
 const css=await readFile(new URL("../ui-polish.css",import.meta.url),"utf8");
 const sw=await readFile(new URL("../sw.js",import.meta.url),"utf8");
@@ -16,6 +17,10 @@ assert.match(i18n,/if\(nextValue!==node\.nodeValue\)node\.nodeValue=nextValue/,"
 assert.match(i18n,/if\(nextValue!==currentValue\)element\.setAttribute/,"attributes must only be written when translation changes to prevent observer loops");
 assert.match(i18n,/document\.documentElement\.lang=currentLanguage/,"document language must follow the preference");
 assert.match(i18n,/languageToggle/,"language control must be created");
+assert.match(app,/import \{ initNiumiLanguage \} from "\.\/i18n\.mjs"/,"the app entry point must import the language initializer");
+assert.match(app,/initNiumiLanguage\(\)/,"the language selector must initialize when the app starts");
+assert.match(i18n,/document\.querySelector\("\.top-actions"\)/,"language control must attach to the visible top bar");
+assert.match(css,/\.language-toggle\{/,"language control must have visible styling");
 assert.match(i18n,/theme\.nextSibling/,"language control must be placed next to theme control");
 assert.match(polish,/initNiumiLanguage/,"language initialization must be mounted");
 assert.match(css,/\.language-toggle/,"language control must have styling");
