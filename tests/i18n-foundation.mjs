@@ -145,7 +145,7 @@ assert.match(i18n,/\["Body map · last 7 days","Mapa corporal · últimos 7 día
 assert.match(i18n,/\["Sleep duration \(hours\)","Horas dormidas"\]/,"sleep duration field must translate");
 assert.match(i18n,/\["Bedtime","Hora de dormir"\]/,"bedtime field must translate");
 assert.match(i18n,/\["Wake-up time","Hora de despertar"\]/,"wake time field must translate");
-assert.match(i18n,/\["Energy when waking \(1–10\)","Energía al despertar \(1–10\)"\]/,"wake energy field must translate");
+assert.match(i18n,/\["Energy on waking \(1–10\)","Energía al despertar \(1–10\)"\]/,"wake energy field must translate");
 assert.match(i18n,/\["Weekly target not configured","Objetivo semanal sin configurar"\]/,"weekly target translation must use English-to-Spanish ordering");
 assert.match(i18n,/\["Last session ","Última sesión hace "\]/,"dynamic last session prefix must translate");
 assert.match(i18n,/\["Complete hydration logs if you know the amounts\.","Completa los registros de hidratación si conoces las cantidades\."\]/,"hydration guidance must translate");
