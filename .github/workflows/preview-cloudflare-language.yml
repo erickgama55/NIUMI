@@ -3,7 +3,7 @@ name: NIÚMI full language preview
 on:
   push:
     branches:
-      - "feat/niumi-language-switcher-i18n-*"
+      - "feat/niumi-language-preview-with-i18n-2026-12-29"
 
 permissions:
   contents: read
