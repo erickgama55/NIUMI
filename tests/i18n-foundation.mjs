@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 const i18n=await readFile(new URL("../i18n.mjs",import.meta.url),"utf8");
+// Import the real module so malformed JavaScript fails this test immediately.
+await import("../i18n.mjs");
 const app=await readFile(new URL("../app.js",import.meta.url),"utf8");
 const html=await readFile(new URL("../index.html",import.meta.url),"utf8");
 const polish=await readFile(new URL("../ui-polish.mjs",import.meta.url),"utf8");
