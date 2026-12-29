@@ -32,6 +32,15 @@ assert.match(i18n,/\["Save alias","Guardar alias"\]/,"RANK alias action must tra
 assert.match(i18n,/\["Today's missions","Misiones de hoy"\]/,"RANK mission section must translate");
 assert.match(i18n,/\["First step","Primer paso"\]/,"RANK achievement names must translate");
 assert.match(i18n,/\["Latest activity","Actividad reciente"\]/,"RANK XP history label must translate");
+assert.match(i18n,/\["Your data is saved on this device","Tus datos están guardados en este dispositivo"\]/,"account and local data status must translate");
+assert.match(i18n,/\["Only preferences currently applied by the app are shown\./,"settings explanation must translate");
+assert.match(i18n,/\["The score is calculated by the Worker from records belonging to the authenticated profile\./,"dynamic RANK worker explanation must translate");
+assert.match(i18n,/\["No hay penalizaciones por descanso, pausas ni días sin registros\./,"RANK wellbeing policy must translate");
+assert.match(i18n,/\["Describe what you ate in your own words\./,"food logging guidance must translate");
+assert.match(i18n,/\["The vault remains encrypted and locked\./,"vault status must translate");
+assert.match(i18n,/\["Save this recovery key in a safe place\./i,"recovery warning must translate");
+assert.match(i18n,/\["You were active on 5 different days\.","Tuviste actividad en 5 días distintos\."/,"RANK achievement details must translate");
+assert.match(i18n,/\["Alimentación","Food"\]/,"food category labels must translate");
 assert.match(i18n,/\["LEADERBOARDS","CLASIFICACIONES"\]/,"RANK leaderboard heading must translate");
 assert.match(i18n,/\["COMMUNITY GOALS","METAS DE LA COMUNIDAD"\]/,"RANK community goals heading must translate");
 assert.match(i18n,/\["YOUR COMPETITIVE IDENTITY","TU IDENTIDAD COMPETITIVA"\]/,"RANK identity heading must translate");
