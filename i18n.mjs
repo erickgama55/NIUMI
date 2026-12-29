@@ -1134,7 +1134,7 @@ const esAliases=[
  ["Sin pendientes claros en sueño, comida e hidratación. Mantén el plan y registra lo que hagas.","No clear sleep, food, or hydration items are pending. Keep your plan and log what you do."],
  ["Con los datos de hoy no aparece un ajuste prioritario; la constancia semanal pesa más que un día perfecto.","Today's data does not indicate a priority adjustment; weekly consistency matters more than a perfect day."],
  ["Hacer revisión diaria","Complete daily review"],
- ["Sugerencias, no órdenes médicas: ninguna meta guardada se cambia en silencio.","Suggestions, not medical orders: no saved goal is changed silently."]
+ ["Sugerencias, no órdenes médicas: ninguna meta guardada se cambia en silencio.","Suggestions, not medical orders: no saved goal is changed silently."],
  ["Datos personales y medidas","Personal details and measurements"],
  ["Objetivos y prioridades","Goals and priorities"],
  ["Salud y seguridad","Health and safety"],
