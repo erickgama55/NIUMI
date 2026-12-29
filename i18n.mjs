@@ -1170,6 +1170,7 @@ const esAliases=[
  ["La distribución en comidas ayuda a llegar al total diario; el total manda sobre el horario exacto.","Spreading protein across meals can help you reach your daily total; the total matters more than exact timing."]
 ];
 for(const alias of Array.isArray(esAliases)?esAliases:[]){if(!Array.isArray(alias)||alias.length!==2)continue;const [spanish,english]=alias;if(typeof spanish==="string"&&typeof english==="string")esToEn.set(spanish,english);}
+const enAliasesToEs=new Map((Array.isArray(esAliases)?esAliases:[]).filter(alias=>Array.isArray(alias)&&alias.length===2).map(([spanish,english])=>[english,spanish]));
 let currentLanguage=DEFAULT_LANGUAGE;
 function safeStorageRead(){
   try{return localStorage.getItem(STORAGE_KEY)}catch{return null}
@@ -1181,7 +1182,7 @@ function translateText(value,language){
  const map=language==="en-US"?esToEn:enToEs;
  const trimmed=value.trim();
  if(!trimmed)return value;
- const translated=map.get(trimmed);
+ const translated=map.get(trimmed)??(language==="es-MX"?enAliasesToEs.get(trimmed):undefined);
  if(translated!==undefined)return value.replace(trimmed,translated);
  // Preserve generated suffixes for known translated prefixes (e.g. profile names and counts).
  for(const [source,target] of map.entries()){
@@ -1189,7 +1190,8 @@ function translateText(value,language){
  }
  // Translate known phrases inside composite/dynamic text nodes (e.g. scientific summaries).
  let result=value;
- const fragments=[...map.entries()].filter(([source])=>source.length>=5).sort((a,b)=>b[0].length-a[0].length);
+ const fragmentEntries=[...map.entries(),...(language==="es-MX"?[...enAliasesToEs.entries()]:[])];
+ const fragments=fragmentEntries.filter(([source])=>source.length>=5).sort((a,b)=>b[0].length-a[0].length);
  for(const [source,target] of fragments){
    if(result.includes(source))result=result.split(source).join(target);
  }
@@ -1233,6 +1235,7 @@ function applyLanguage(language){
     button.setAttribute("aria-pressed",String(currentLanguage==="en-US"));
   }
   translateTree(document.body,currentLanguage);
+  document.title=translateText(document.title,currentLanguage);
   window.dispatchEvent(new CustomEvent("niumi:languagechange",{detail:{language:currentLanguage}}));
 }
 export function initNiumiLanguage(){
@@ -1280,7 +1283,8 @@ export function initNiumiLanguage(){
     observer.observe(contentRoot,{childList:true,attributes:true,attributeFilter:["placeholder","title","aria-label"],subtree:true});
     contentRoot.dataset.languageObserver="active";
   }
-  window.addEventListener("niumi:rendered",()=>translateTree(document.body,currentLanguage));
-  window.addEventListener("niumi:languagechange",()=>translateTree(document.body,currentLanguage));
+  const refreshTranslatedDocument=()=>{translateTree(document.body,currentLanguage);document.title=translateText(document.title,currentLanguage)};
+  window.addEventListener("niumi:rendered",refreshTranslatedDocument);
+  window.addEventListener("niumi:languagechange",refreshTranslatedDocument);
   return {getLanguage:()=>currentLanguage,setLanguage:applyLanguage,refresh:()=>translateTree(document.body,currentLanguage)};
 }
