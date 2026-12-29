@@ -25,6 +25,13 @@ assert.match(i18n,/niumi:rendered/,"newly rendered views must be translated with
 assert.match(i18n,/\["My progress","Mi evolución"\]/,"dashboard labels must have Spanish equivalents");
 assert.match(i18n,/\["Season","Temporada"\]/,"RANK seasonal labels must be translated");
 assert.match(i18n,/\["YOUR CURRENT RANK","TU RANGO ACTUAL"\]/,"RANK hero heading must translate");
+assert.match(i18n,/\["Competitive wellness","Bienestar competitivo"\]/,"RANK description must translate");
+assert.match(i18n,/\["Secure RANK Worker connection","Conexión segura del Worker RANK"\]/,"RANK worker setup must translate");
+assert.match(i18n,/\["Update leaderboards","Actualizar clasificaciones"\]/,"RANK leaderboard action must translate");
+assert.match(i18n,/\["Save alias","Guardar alias"\]/,"RANK alias action must translate");
+assert.match(i18n,/\["Today's missions","Misiones de hoy"\]/,"RANK mission section must translate");
+assert.match(i18n,/\["First step","Primer paso"\]/,"RANK achievement names must translate");
+assert.match(i18n,/\["Latest activity","Actividad reciente"\]/,"RANK XP history label must translate");
 assert.match(i18n,/\["LEADERBOARDS","CLASIFICACIONES"\]/,"RANK leaderboard heading must translate");
 assert.match(i18n,/\["COMMUNITY GOALS","METAS DE LA COMUNIDAD"\]/,"RANK community goals heading must translate");
 assert.match(i18n,/\["YOUR COMPETITIVE IDENTITY","TU IDENTIDAD COMPETITIVA"\]/,"RANK identity heading must translate");
