@@ -564,7 +564,6 @@ const pairs=[
  ["A time-based match within 24 hours; this does not mean a session caused the perceived changes.","Coincidencia temporal dentro de 24 horas; no implica que una sesión haya causado los cambios percibidos."],
  ["Only records from the active profile and the last ","Solo se consideran registros del perfil activo y de los últimos "],
  ["Recent activity has been logged, but there are not enough sleep or recovery records to put it in context. Recovery status cannot be determined.","Hay actividad registrada recientemente, pero no hay registros suficientes de sueño o recuperación para contextualizarla. No se puede concluir si estás recuperado."],
- ["Food","Alimentación"],
  ["Position stand / critical review","Position stand / revisión crítica"],
  ["World Health Organization. WHO updates guidelines on fats and carbohydrates. 2023.","Organización Mundial de la Salud. WHO updates guidelines on fats and carbohydrates. 2023."],
  ["Adults and general population, as recommended","Adultos y población general según recomendación"],
