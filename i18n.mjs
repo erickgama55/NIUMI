@@ -946,6 +946,8 @@ const esAliases=[
  ["Prioridad","Priority"],
  ["Tienda","Store"],
  ["Tema","Topic"],
+ ["Distribución orientativa: proteína por factor de objetivo y peso de referencia ajustado; grasa al 30% de energía; carbohidratos por diferencia. No son valores medidos ni fueron calculados directamente por la evaluación.","Guidance-based distribution: protein by goal factor and adjusted reference weight; fat at 30% of energy; carbohydrates by difference. These are not measured values and were not calculated directly by the assessment."],
+ ["Energía estimada por la evaluación confirmada; macronutrientes derivados mediante reglas orientativas, no mediciones","Energy estimated by the confirmed assessment; macronutrients derived using guidance-based rules, not measurements"]
  ["Hay señales recientes de recuperación y también una sesión registrada en las últimas 36 horas. La coincidencia temporal no demuestra causalidad; valora molestias, fatiga y descanso antes de decidir otra sesión.","There are recent recovery signals and a session logged within the last 36 hours. The timing overlap does not establish causation; consider discomfort, fatigue, and rest before deciding on another session."],
  ["Mencionado como excluido («sin…»); no se incluyó.","Mentioned as excluded (without…); it was not included."],
  ["Solo se dijo «agua»: confirma si es natural, mineral o de sabor y si está endulzada.","Only water was mentioned: confirm whether it is plain, mineral, or flavored, and whether it is sweetened."],
