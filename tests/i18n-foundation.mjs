@@ -139,11 +139,11 @@ assert.match(i18n,/\["Compare the last four weeks with the previous four weeks\.
 assert.match(i18n,/\["Your recent progress","Tu progreso reciente"\]/,"four-week summary heading must translate");
 assert.match(i18n,/\["There isn't enough data in both periods to compare without making assumptions\./,"four-week empty state must translate");
 assert.match(i18n,/\["There aren't enough workouts with weights and repetitions to show changes yet\./,"strength empty state must translate");
-assert.match(i18n,/\["Progress summary","Resumen de tu evolución"\]/,"progress summary must translate");
+assert.match(i18n,/\["Your progress summary","Resumen de tu evolución"\]/,"progress summary must translate");
 assert.match(i18n,/\["Active days","Días activos"\]/,"progress metric labels must translate");
 assert.match(i18n,/\["Body map · last 7 days","Mapa corporal · últimos 7 días"\]/,"body map must translate");
-assert.match(i18n,/\["Hours slept","Horas dormidas"\]/,"sleep duration field must translate");
-assert.match(i18n,/\["Sleep time","Hora de dormir"\]/,"bedtime field must translate");
+assert.match(i18n,/\["Sleep duration \(hours\)","Horas dormidas"\]/,"sleep duration field must translate");
+assert.match(i18n,/\["Bedtime","Hora de dormir"\]/,"bedtime field must translate");
 assert.match(i18n,/\["Wake-up time","Hora de despertar"\]/,"wake time field must translate");
 assert.match(i18n,/\["Energy when waking \(1–10\)","Energía al despertar \(1–10\)"\]/,"wake energy field must translate");
 assert.match(i18n,/\["Weekly target not configured","Objetivo semanal sin configurar"\]/,"weekly target translation must use English-to-Spanish ordering");
@@ -151,7 +151,7 @@ assert.match(i18n,/\["Last session ","Última sesión hace "\]/,"dynamic last se
 assert.match(i18n,/\["Complete hydration logs if you know the amounts\.","Completa los registros de hidratación si conoces las cantidades\."\]/,"hydration guidance must translate");
 assert.match(i18n,/\["Sleep duration","Duración del sueño"\]/,"scientific sleep rule title must translate");
 assert.match(i18n,/\["Sleep at least 7 hours per night regularly; for most adults, 7–9 hours is a practical range\.","Duerme al menos 7 horas por noche de forma regular; para la mayoría, 7–9 horas es el rango práctico\."\]/,"scientific recommendation body must translate");
-assert.match(i18n,/\["The exact range is a safe practical heuristic, not a proven threshold;/,"scientific cautions must translate");
+assert.match(i18n,/\["The exact range is a practical heuristic, not a proven threshold;/,"scientific cautions must translate");
 assert.match(i18n,/\["There are repeated unfavorable signals in the last 7 days\./,"recovery insight must translate");
 assert.match(i18n,/\["Session","Sesión"\]/,"training session UI must translate");
 assert.match(i18n,/\["Descriptive guidance based only on records from the active profile\./,"wellbeing trend guidance must translate");
