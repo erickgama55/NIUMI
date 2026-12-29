@@ -3819,12 +3819,15 @@ async function connectFirebase(){
   catch(e){authBooting=false;localDataBlocked=true;await refreshDashboard().catch(()=>{});console.error("NIÚMI Firebase no disponible:",e);setCloudStatus("No se pudo verificar la identidad de la cuenta. Los datos locales permanecen protegidos hasta recuperar la conexión.")}
 }
 async function init(){
-  const date=new Date();
-  $("#todayLabel").textContent=new Intl.DateTimeFormat("es-MX",{weekday:"long",day:"numeric",month:"long"}).format(date).toUpperCase();
-  $("#fullDate").textContent=new Intl.DateTimeFormat("es-MX",{day:"numeric",month:"long",year:"numeric"}).format(date);
-  addExpandedNavigation();
-  await initQuickActions();
+  // La navegación y los controles globales deben quedar activos antes de iniciar
+  // cualquier tarea de almacenamiento, bóveda o autenticación.
   bindGlobal();
+  const date=new Date();
+  const todayLabel=$("#todayLabel"),fullDate=$("#fullDate");
+  if(todayLabel)todayLabel.textContent=new Intl.DateTimeFormat("es-MX",{weekday:"long",day:"numeric",month:"long"}).format(date).toUpperCase();
+  if(fullDate)fullDate.textContent=new Intl.DateTimeFormat("es-MX",{day:"numeric",month:"long",year:"numeric"}).format(date);
+  addExpandedNavigation();
+  try{await initQuickActions()}catch(error){console.error("NIÚMI quick actions:",error)}
   try{
     await openDB();
     vaultDescriptor=await vaultMetaGet();
