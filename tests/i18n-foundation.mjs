@@ -35,7 +35,7 @@ assert.doesNotMatch(i18n,/const fragmentEntries=\[\.\.\.map\.entries\(\)/,"trans
 assert.match(i18n,/document\.querySelector\("\.top-actions"\)/,"language control must attach to the visible top bar");
 assert.match(css,/\.language-toggle\{/,"language control must have visible styling");
 assert.match(i18n,/theme\.nextSibling/,"language control must be placed next to theme control");
-assert.match(polish,/initNiumiLanguage/,"language initialization must be mounted");
+assert.doesNotMatch(polish,/initNiumiLanguage/,"the touch-bisect variant must keep language initialization disabled");
 assert.match(css,/\.language-toggle/,"language control must have styling");
 assert.match(i18n,/\["Home","Inicio"\]/,"translation pairs must use English-to-Spanish ordering");
 assert.match(i18n,/new Map\(pairs\.map\(\(\[en,es\]\)=>\[es,en\]\)\)/,"Spanish-to-English lookup must reverse normalized pairs");
