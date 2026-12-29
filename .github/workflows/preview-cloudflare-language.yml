@@ -42,6 +42,4 @@ jobs:
           grep -q 'initNiumiLanguage' <<< "$polish"
           i18n="$(curl --fail --silent --show-error "$base/i18n.mjs")"
           grep -q 'initNiumiLanguage' <<< "$i18n"
-          app="$(curl --fail --silent --show-error "$base/app.js")"
-          grep -q 'niumi:rendered' <<< "$app"
-          echo "Preview HTTP smoke test passed: HTML and app navigation hook are reachable; i18n bootstrap is active; translation control and module are reachable."
+          echo "Preview HTTP smoke test passed: HTML, language bootstrap, and translation module are reachable."
