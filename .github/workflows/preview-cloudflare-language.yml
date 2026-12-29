@@ -47,4 +47,25 @@ jobs:
           grep -q 'initNiumiLanguage' <<< "$polish"
           i18n="$(curl --fail --silent --show-error "$base/i18n.mjs")"
           grep -q 'initNiumiLanguage' <<< "$i18n"
-          echo "Preview HTTP smoke test passed: HTML, app entry point, styles, language bootstrap, and translation module are reachable."
+          node --input-type=module <<'NODE'
+          const base = "https://niumi-language-full-preview.erickgm55.workers.dev";
+          const queue = ["/app.js", "/ui-polish.mjs", "/i18n.mjs"];
+          const visited = new Set();
+          const failures = [];
+          while (queue.length) {
+            const path = queue.shift();
+            if (visited.has(path)) continue;
+            visited.add(path);
+            const response = await fetch(base + path);
+            if (!response.ok) { failures.push(path + " -> HTTP " + response.status); continue; }
+            const source = await response.text();
+            const imports = source.matchAll(/(?:^|\\n)\\s*(?:import|export)\\s+(?:[\\s\\S]*?\\s+from\\s*)?["'](\\.{1,2}\\/[^"']+)["']/g);
+            for (const match of imports) {
+              const resolved = new URL(match[1], base + path);
+              queue.push(resolved.pathname);
+            }
+          }
+          if (failures.length) { console.error("Missing preview modules:", failures.join(", ")); process.exit(1); }
+          console.log("Preview module graph passed: " + visited.size + " modules reachable.");
+          NODE
+          echo "Preview HTTP smoke test passed: HTML, app entry point, styles, language bootstrap, and complete static module graph are reachable."
