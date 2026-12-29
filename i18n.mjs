@@ -1190,12 +1190,10 @@ const translationFragments={
 };
 // Compile each language's literal phrase matcher once. The previous implementation
 // scanned all ~2,600 phrases for every text node, blocking the main thread on startup.
+const escapePattern=value=>value.replace(/[-/\\^$*+?.()|[\]{}]/g,"\\$&");
 const translationPatterns=Object.fromEntries(Object.entries(translationFragments).map(([language,fragments])=>[
   language,
-  new RegExp(fragments.map(([source])=>source.replace(/[.*+?^${}()|[\]\\]/g,"\\const translationFragments={
-  "en-US":[...esToEn.entries()].filter(([source])=>source.length>=5).sort((a,b)=>b[0].length-a[0].length),
-  "es-MX":[...enToEs.entries(),...enAliasesToEs.entries()].filter(([source])=>source.length>=5).sort((a,b)=>b[0].length-a[0].length)
-};")).join("|"),"g")
+  new RegExp(fragments.map(([source])=>escapePattern(source)).join("|"),"g")
 ]));
 let currentLanguage=DEFAULT_LANGUAGE;
 function safeStorageRead(){
