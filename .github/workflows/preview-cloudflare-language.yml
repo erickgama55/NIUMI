@@ -36,10 +36,9 @@ jobs:
           grep -q 'NIÚMI' <<< "$html"
           grep -q 'id="content"' <<< "$html"
           polish="$(curl --fail --silent --show-error "$base/ui-polish.mjs")"
-          if grep -q 'initNiumiLanguage' <<< "$polish"; then
-            echo "Unexpected i18n bootstrap in touch-bisect preview" >&2
-            exit 1
-          fi
+          grep -q 'initNiumiLanguage' <<< "$polish"
+          i18n="$(curl --fail --silent --show-error "$base/i18n.mjs")"
+          grep -q 'initNiumiLanguage' <<< "$i18n"
           app="$(curl --fail --silent --show-error "$base/app.js")"
           grep -q 'niumi:rendered' <<< "$app"
-          echo "Preview HTTP smoke test passed: HTML, i18n module, and app navigation hook are reachable."
+          echo "Preview HTTP smoke test passed: HTML, active i18n bootstrap/module, and app navigation hook are reachable."
