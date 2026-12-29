@@ -783,7 +783,6 @@ const esAliases=[
  ["Zona / molestia","Area / discomfort"],
  ["Intensidad (0–10)","Intensity (0–10)"],
  ["Actividad relacionada","Related activity"],
- ["Registro voluntario y confidencial de consumo y contexto, sin juicios.","Voluntary, confidential log of use and context, without judgment."],
  ["Prefiero no especificar","Prefer not to specify"],
  ["Cantidad / unidad","Amount / unit"],
  ["Precio (MXN)","Price (MXN)"],
