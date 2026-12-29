@@ -54,6 +54,14 @@ assert.match(i18n,/\["Generate weekly menu","Generar menú semanal"\]/,"weekly m
 assert.match(i18n,/\["Secure RANK Worker connection","Conexión segura del Worker RANK"\]/,"RANK settings must translate");
 assert.match(i18n,/\["The assessment does not replace professional evaluation.","La evaluación no sustituye una valoración profesional."\]/,"assessment disclaimer must translate");
 assert.match(i18n,/\["Daily review","Revisión diaria"\]/,"daily review label must translate");
+assert.match(i18n,/\["Compare my progress","Comparar mi progreso"\]/,"progress comparison title must translate");
+assert.match(i18n,/\["Compare the last four weeks with the previous four weeks\.","Compara las últimas cuatro semanas con las cuatro anteriores\."\]/,"four-week comparison intro must translate");
+assert.match(i18n,/\["Your recent progress","Tu progreso reciente"\]/,"four-week summary heading must translate");
+assert.match(i18n,/\["There isn't enough data in both periods to compare without making assumptions\./,"four-week empty state must translate");
+assert.match(i18n,/\["There aren't enough workouts with weights and repetitions to show changes yet\./,"strength empty state must translate");
+assert.match(i18n,/\["Progress summary","Resumen de tu evolución"\]/,"progress summary must translate");
+assert.match(i18n,/\["Active days","Días activos"\]/,"progress metric labels must translate");
+assert.match(i18n,/\["Body map · last 7 days","Mapa corporal · últimos 7 días"\]/,"body map must translate");
 assert.match(i18n,/\["Sleep duration","Duración del sueño"\]/,"scientific sleep rule title must translate");
 assert.match(i18n,/\["Sleep at least 7 hours per night regularly; for most adults, 7–9 hours is a practical range\.","Duerme al menos 7 horas por noche de forma regular; para la mayoría, 7–9 horas es el rango práctico\."\]/,"scientific recommendation body must translate");
 assert.match(i18n,/\["The exact range is a safe practical heuristic, not a proven threshold;/,"scientific cautions must translate");
