@@ -699,6 +699,9 @@ const esAliases=[
  ["Recuperación y fatiga","Recovery & fatigue"],
  ["Cantidad / porción","Serving size"],
  ["Fuente de información","Source / reference"],
+ ["Estado de ánimo","Mood"],
+ ["Próxima acción","Next action"],
+ ["Año","Year"],
  ["Alimentación","Food"],
  ["Glúteo","Glute"],
  ["Series efectivas de los últimos 7 días: directo cuenta 1 e indirecto 0.5. El rango por objetivo y nivel escala el piso de la regla citada como heurística práctica, no es un óptimo demostrado.","Effective sets over the last 7 days: direct work counts as 1 and indirect work as 0.5. The range by goal and level scales the rule's baseline as a practical heuristic, not a proven optimum."]
