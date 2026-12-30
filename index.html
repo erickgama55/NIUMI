@@ -56,12 +56,7 @@
       <details class="nav-hub" data-hub="salud"><summary class="nav-item nav-hub-summary"><svg class="nav-icon" aria-hidden="true"><use href="#i-heart"/></svg>Salud</summary>
         <button class="nav-item" data-page="hidratacion" data-search="agua bebidas azucar"><svg class="nav-icon" aria-hidden="true"><use href="#i-drop"/></svg>Hidratación</button>
         <button class="nav-item" data-page="sueno" data-search="descanso dormir"><svg class="nav-icon" aria-hidden="true"><use href="#i-moon"/></svg>Sueño</button>
-        <button class="nav-item" data-page="habitos" data-search="animo estres"><svg class="nav-icon" aria-hidden="true"><use href="#i-smile"/></svg>Hábitos</button>
-        <button class="nav-item" data-page="digestiva" data-search="sintomas"><svg class="nav-icon" aria-hidden="true"><use href="#i-stomach"/></svg>Salud digestiva</button>
-        <button class="nav-item" data-page="cardiovascular" data-search="presion frecuencia"><svg class="nav-icon" aria-hidden="true"><use href="#i-heart"/></svg>Cardiovascular</button>
-        <button class="nav-item" data-page="medicamentos" data-search="dosis"><svg class="nav-icon" aria-hidden="true"><use href="#i-pill"/></svg>Medicamentos</button>
         <button class="nav-item" data-page="suplementos" data-search="vitaminas"><svg class="nav-icon" aria-hidden="true"><use href="#i-pill"/></svg>Suplementos</button>
-        <button class="nav-item" data-page="laboratorios" data-search="estudios resultados"><svg class="nav-icon" aria-hidden="true"><use href="#i-test"/></svg>Laboratorios</button>
         <button class="nav-item" data-page="mental" data-search="salud mental"><svg class="nav-icon" aria-hidden="true"><use href="#i-brain"/></svg>Bienestar emocional</button>
         <button class="nav-item" data-page="sustancias" data-search="consumo"><svg class="nav-icon" aria-hidden="true"><use href="#i-shield"/></svg>Alcohol y sustancias</button>
       </details>
@@ -129,10 +124,25 @@
           </details>
           <div class="daily-control-foot"><span id="dashConsistency">Tu constancia aparecerá aquí.</span><span class="home-block-links"><button class="link-btn" type="button" data-open="progreso">Mi evolución →</button><button class="link-btn" type="button" data-open="reportes">Reportes e historial →</button></span></div>
         </section>
-        <section class="panel-card home-block" data-home-block="habitos-hoy" aria-labelledby="homeHabitsTitle">
-          <p class="eyebrow">3 · CONSTANCIA DIARIA</p>
-          <h2 id="homeHabitsTitle">Tus hábitos y suplementos</h2>
-          <div id="oneTapToday" class="one-tap-today" aria-live="polite"></div>
+        <section class="panel-card home-block training-readiness-card" data-home-block="bienestar-emocional" aria-labelledby="trainingReadinessTitle">
+          <p class="eyebrow">3 · BIENESTAR EMOCIONAL</p>
+          <h2 id="trainingReadinessTitle">¿Cómo te sientes hoy para hacer ejercicio?</h2>
+          <p class="home-control-subtitle">Escucha cómo te sientes antes de decidir tu actividad. Tu respuesta se guarda en Bienestar emocional y no modifica automáticamente tu entrenamiento.</p>
+          <form id="trainingReadinessForm" class="training-readiness-form">
+            <label for="trainingReadinessChoice">Elige la opción que mejor te describa</label>
+            <select id="trainingReadinessChoice" name="trainingReadiness" required>
+              <option value="">Selecciona una respuesta</option>
+              <option value="Con mucha energía">Con mucha energía</option>
+              <option value="Con ganas">Con ganas</option>
+              <option value="Me siento neutral">Me siento neutral</option>
+              <option value="Con poco ánimo">Con poco ánimo</option>
+              <option value="Prefiero descansar">Prefiero descansar</option>
+            </select>
+            <label for="trainingReadinessNotes">¿Quieres agregar algo? (opcional)</label>
+            <textarea id="trainingReadinessNotes" name="trainingReadinessNotes" rows="2" maxlength="500" placeholder="Puedes escribir cómo te sientes o qué necesitas hoy."></textarea>
+            <div class="training-readiness-actions"><button class="btn btn-gold" type="submit">Guardar respuesta</button><span id="trainingReadinessStatus" role="status" aria-live="polite">Respuesta opcional; no cambia tu rutina ni tus objetivos.</span></div>
+          </form>
+          <p class="training-readiness-link">Tu registro también estará disponible en <button class="link-btn" type="button" data-open="mental">Bienestar emocional</button>.</p>
         </section>
         <p class="medical-note">NIÚMI es una herramienta de acompañamiento y organización del bienestar. No diagnostica ni sustituye la valoración o el tratamiento de profesionales de la salud.</p>
       </section>
