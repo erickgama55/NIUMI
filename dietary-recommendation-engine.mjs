@@ -24,7 +24,7 @@ export function buildDietaryRecommendations({assessment={},profileId,assessmentV
  }).sort((a,b)=>b.score-a.score||a.name.localeCompare(b.name));
  const strategies=NUTRITION_STRATEGIES.map(s=>{
   const goalMatch=overlap(s.goals,goals);
-  const approachMatch=(requestedApproach==="Sin contar calorías"&&s.id==="flexible-eating")||(requestedApproach==="Porciones visuales / método del plato"&&s.id==="plate-method")||(requestedApproach==="Control de energía y cantidades"&&s.id==="energy-adjustment");
+  const approachMatch=(["Sin contar calorías","Alimentación flexible"].includes(requestedApproach)&&s.id==="flexible-eating")||(requestedApproach==="Porciones visuales / método del plato"&&s.id==="plate-method")||(requestedApproach==="Control de energía y cantidades"&&s.id==="energy-adjustment");
   const score=(approachMatch?4:0)+(goalMatch?2:0);
   return {id:s.id,name:s.name,category:s.category,summary:s.summary,score,requested:approachMatch,reason:approachMatch?"Coincide con la forma de seguimiento que prefieres.":goalMatch?"Relacionada con uno de tus objetivos declarados.":"Puede considerarse si coincide con tus preferencias y contexto.",cautions:s.cautions};
  }).sort((a,b)=>b.score-a.score||a.name.localeCompare(b.name));
