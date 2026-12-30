@@ -1,0 +1,81 @@
+/* NIÚMI · Neon microinteractions foundation
+   Presentation-only layer. No data, calculation, storage or sync behavior. */
+:root{
+  --motion-fast:140ms;
+  --motion-base:220ms;
+  --motion-slow:340ms;
+  --motion-ease:cubic-bezier(.2,.75,.25,1);
+  --neon-focus:rgba(77,234,255,.34);
+  --neon-glow:rgba(177,138,255,.18);
+}
+/* Clear, tactile feedback without making the interface feel busy. */
+:where(button,.btn,.nav-item,.quick-action-tile,.one-tap-chip,.mobile-bar button,.theme-toggle){
+  -webkit-tap-highlight-color:transparent;
+  touch-action:manipulation;
+  transition:
+    transform var(--motion-fast) var(--motion-ease),
+    filter var(--motion-base) ease,
+    box-shadow var(--motion-base) ease,
+    border-color var(--motion-base) ease,
+    background-color var(--motion-base) ease,
+    color var(--motion-base) ease;
+}
+:where(button,.btn,.nav-item,.quick-action-tile,.one-tap-chip,.mobile-bar button):not(:disabled):active{
+  transform:scale(.975);
+  filter:brightness(1.12);
+}
+:where(button,.btn,.nav-item,.quick-action-tile,.one-tap-chip,.mobile-bar button):disabled{
+  cursor:not-allowed;
+  opacity:.58;
+  filter:saturate(.55);
+}
+:where(button,.btn,.nav-item,.quick-action-tile,.one-tap-chip,.mobile-bar button):focus-visible{
+  outline:2px solid var(--neon-cyan,#4deaff);
+  outline-offset:3px;
+  box-shadow:0 0 0 5px rgba(77,234,255,.10),0 0 20px var(--neon-focus);
+}
+/* Navigation feedback: short lift and luminous active edge. */
+.nav-item{position:relative;isolation:isolate}
+.nav-item:active{transform:translateX(2px) scale(.99)}
+.nav-item.active{transition:background var(--motion-base) ease,box-shadow var(--motion-base) ease,color var(--motion-base) ease}
+.nav-hub>summary{transition:color var(--motion-base) ease,background var(--motion-base) ease}
+.nav-hub>summary:active{transform:scale(.99)}
+.nav-hub>summary::marker{transition:color var(--motion-base) ease}
+.mobile-bar button{position:relative}
+.mobile-bar button.active::after{
+  content:"";position:absolute;top:2px;left:50%;width:20px;height:2px;
+  border-radius:99px;background:var(--neon-lime,#b6ff39);
+  box-shadow:0 0 10px rgba(182,255,57,.65);transform:translateX(-50%);
+}
+/* Cards respond to pointer devices only; touch layouts remain stable. */
+@media(hover:hover) and (pointer:fine){
+  :where(.stat-card,.panel-card,.module-card,.settings-card,.tile,.trend-panel,.list-item,.rank-board-card){
+    transition:transform var(--motion-base) var(--motion-ease),border-color var(--motion-base) ease,box-shadow var(--motion-base) ease;
+  }
+  :where(.stat-card,.module-card,.tile,.rank-board-card):hover{
+    transform:translateY(-2px);
+    border-color:rgba(77,234,255,.34);
+    box-shadow:0 14px 36px rgba(0,0,0,.24),0 0 18px rgba(77,234,255,.055);
+  }
+}
+/* Inputs get a precise focus halo and readable state change. */
+:where(input,select,textarea,.chat-input,.account-card input){
+  transition:border-color var(--motion-base) ease,box-shadow var(--motion-base) ease,background-color var(--motion-base) ease;
+}
+:where(input,select,textarea,.chat-input,.account-card input):focus{
+  border-color:var(--neon-cyan,#4deaff);
+  box-shadow:0 0 0 3px rgba(77,234,255,.10),0 0 18px rgba(77,234,255,.07);
+}
+/* Existing page-entry animation remains; overlays and dialogs enter gently. */
+:where(.quick-action-sheet,.account-card,.toast,.modal,.dialog){
+  animation:niumiSurfaceIn var(--motion-slow) var(--motion-ease) both;
+}
+@keyframes niumiSurfaceIn{
+  from{opacity:0;transform:translateY(8px) scale(.985)}
+  to{opacity:1;transform:translateY(0) scale(1)}
+}
+/* Avoid accidental horizontal motion and preserve system accessibility. */
+@media(prefers-reduced-motion:reduce){
+  :root{--motion-fast:1ms;--motion-base:1ms;--motion-slow:1ms}
+  :where(.quick-action-sheet,.account-card,.toast,.modal,.dialog){animation:none}
+}

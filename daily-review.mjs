@@ -51,7 +51,7 @@ export function buildDailyReview({records=[],profileId="owner",date=new Date(),n
  const estimatedEntries=meals.filter(estimatedNutrition).length;
  const waterMissing=water.filter(record=>nonNegative(record.data?.amount)===null).length;
  const sumKnown=(rows,field)=>rows.reduce((sum,record)=>sum+(nonNegative(record.data?.[field])??0),0);
- const review=scoped.filter(record=>record.kind==="checkin"&&record.data?.date===key).sort((a,b)=>timestamp(b)-timestamp(a))[0]||null;
+ const review=scoped.filter(record=>record.kind==="mental"&&String(record.data?.trainingReadinessDate||record.data?.date||"").slice(0,10)===key&&record.data?.trainingReadiness).sort((a,b)=>timestamp(b)-timestamp(a))[0]||null;
  const sleepKnown=Boolean(sleep&&validSleepHours(sleep.data?.hours)!==null);
  const recoveryKnown=Boolean(recovery&&["fatigue","soreness","stress","recovery"].some(field=>number(recovery.data?.[field])!==null));
  const areas=[
@@ -60,7 +60,7 @@ export function buildDailyReview({records=[],profileId="owner",date=new Date(),n
   {id:"movement",label:"Movimiento",status:status(exercise.length>0),detail:exercise.length?`${exercise.length} sesión(es) de ejercicio registradas.`:"No hay sesiones registradas; no significa que no hayas hecho actividad."},
   {id:"sleep",label:"Sueño",status:status(Boolean(sleep),sleepKnown),detail:sleep?(sleepSame?"Registro del día seleccionado.":"Último registro dentro de las últimas 36 horas."):"Sin registro disponible para esta revisión."},
   {id:"recovery",label:"Recuperación",status:status(Boolean(recovery),recoveryKnown),detail:recovery?(recoverySame?"Registro del día seleccionado.":"Último registro dentro de las últimas 36 horas."):"Sin registro disponible para esta revisión."},
-  {id:"wellbeing",label:"Estado general",status:status(Boolean(review)),detail:review?"Revisión personal guardada.":"Aún no has guardado tu percepción del día."}
+  {id:"wellbeing",label:"Disposición para entrenar",status:status(Boolean(review)),detail:review?String(review.data.trainingReadiness):"Aún no has respondido cómo te sientes para entrenar en Inicio."}
  ];
  const values=areas.reduce((out,area)=>{out[area.status]=(out[area.status]||0)+1;return out;},{});
  return {
@@ -70,7 +70,7 @@ export function buildDailyReview({records=[],profileId="owner",date=new Date(),n
   movement:{sessions:exercise.length},
   sleep:sleep?{hours:validSleepHours(sleep.data?.hours),recordedAt:sleep.createdAt,source:sleepSame?"same_day":"recent_36h"}:null,
   recovery:recovery?{fatigue:number(recovery.data?.fatigue),soreness:number(recovery.data?.soreness),stress:number(recovery.data?.stress),quality:number(recovery.data?.recovery),recordedAt:recovery.createdAt,source:recoverySame?"same_day":"recent_36h"}:null,
-  personal:review?{mood:review.data?.mood||"",energy:number(review.data?.energy),stress:number(review.data?.stress),notes:review.data?.notes||"",recordId:review.id}:null
+  personal:review?{trainingReadiness:review.data?.trainingReadiness||"",notes:review.data?.trainingReadinessNotes||"",recordId:review.id}:null
  };
 }
 
@@ -83,7 +83,7 @@ const HOME_ACTIONS={
  movement:{page:"ejercicio",action:"Si hiciste actividad, puedes registrarla. No se asume que hayas estado inactivo.",button:"Revisar actividad"},
  sleep:{page:"sueno",action:"Añade tu registro de sueño cuando tengas el dato.",button:"Registrar sueño"},
  recovery:{page:"sueno",action:"Registra tu descanso si deseas hacerlo; la recuperación se refleja en Hoy y en tu sesión.",button:"Registrar descanso"},
- wellbeing:{page:"checkin",action:"Guarda tu percepción personal y cierra la revisión del día.",button:"Cerrar revisión"}
+ wellbeing:{page:"inicio",action:"Puedes responder la pregunta breve de disposición para entrenar en Inicio.",button:"Ir a Inicio"}
 };
 /** Home checklist: only unresolved areas become optional shortcuts. */
 export function buildDailyReviewDashboard({records=[],profileId="owner",now=new Date()}={}){

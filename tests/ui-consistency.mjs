@@ -146,3 +146,83 @@ assert.match(polishCss,/\.account-card\{width:min\(100%,430px\);max-height:calc\
 assert.match(polishCss,/\.table-wrap\{max-width:100%;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch\}/,'Wide data tables must scroll within their own container on touch devices');
 assert.match(polishCss,/:where\(button,a,input,select,textarea,\[tabindex\]\):focus-visible/,'Interactive controls must retain a consistent visible keyboard focus');
 console.log('PASS: consolidated mobile layout hardening, iOS form sizing, dialogs, tables and focus styles.');
+
+
+// UI/UX phase 1: tactile controls, visible focus, reduced motion and neon color tokens.
+const micro = fs.readFileSync(path.join(root, 'ui-microinteractions.css'), 'utf8');
+const accents = fs.readFileSync(path.join(root, 'neon-color-accents.css'), 'utf8');
+assert.ok(html.includes('href="/ui-microinteractions.css"'), 'Microinteraction stylesheet must be linked by the app shell');
+assert.ok(html.includes('href="/neon-color-accents.css"'), 'Neon accent stylesheet must be linked by the app shell');
+assert.ok(sw.includes('"/ui-microinteractions.css"') && sw.includes('"/neon-color-accents.css"'), 'New UI styles must be included in the offline shell cache');
+assert.match(micro, /touch-action:manipulation/, 'Tap targets must use responsive touch behavior');
+assert.match(micro, /:focus-visible/, 'Microinteractions must preserve visible keyboard focus');
+assert.match(micro, /prefers-reduced-motion:reduce/, 'Motion must respect reduced-motion preferences');
+assert.match(accents, /--neon-magenta:/, 'The neon accent palette must include magenta');
+assert.match(accents, /--neon-orange:/, 'The neon accent palette must include orange');
+assert.match(accents, /--neon-blue:/, 'The neon accent palette must include blue');
+assert.match(accents, /--neon-teal:/, 'The neon accent palette must include teal');
+
+
+// Training visual: weekly map must use only real records for the active profile.
+const appSource = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
+assert.match(appSource, /function trainingMuscleMapMarkup\(records,profileId,now=new Date\(\)\)/, 'Training page must render its weekly muscle distribution from records');
+assert.match(appSource, /record\?\.kind!=="ejercicio"\|\|String\(record\.profileId\|\|"owner"\)!==String\(profileId\|\|"owner"\)/, 'Muscle map must exclude other profiles and non-exercise records');
+assert.match(appSource, /if\(match\)counts\.set\(match\[0\],\(counts\.get\(match\[0\]\)\|\|0\)\+1\);else unknown\.add\(name\)/, 'Unknown exercise names must remain unclassified instead of being guessed');
+assert.match(appSource, /trainingMuscleMapMarkup\(records,activeProfileId,new Date\(\)\)/, 'Weekly muscle map must be included in training insights');
+assert.match(accents, /\.muscle-map-neon/, 'Weekly muscle map must receive the visual treatment');
+
+
+// Screenshot audit: daily-review surfaces must remain legible in dark mode,
+// and the mobile quick action must clear the fixed navigation/safe area.
+assert.match(accents + fs.readFileSync(path.join(root, 'neon-theme.css'), 'utf8'), /daily-review-area[\s\S]*?background:linear-gradient\(145deg,#19243a,#121d31\)!important/, 'Daily review cards need dark-theme surfaces');
+assert.match(fs.readFileSync(path.join(root, 'neon-theme.css'), 'utf8'), /quick-action-fab[\s\S]*?bottom:calc\(94px \+ env\(safe-area-inset-bottom\)\)!important/, 'Floating register must clear the mobile navigation and safe area');
+assert.match(sw, /niumi-shell-v3\.3\.67-integral-training-hub-progressive-disclosure/, 'The offline cache must refresh for the screenshot audit fixes');
+
+
+// Empty toast messages must not leave a blank floating surface over mobile UI.
+const toastSource = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
+assert.match(toastSource, /if\(!text\)\{el\.textContent="";el\.classList\.remove\("show"\);return\}/, 'Empty toast messages must be hidden');
+assert.match(fs.readFileSync(path.join(root, 'styles.css'), 'utf8'), /\.toast:empty\{display:none!important\}/, 'Empty toast surfaces must not cover mobile controls');
+
+
+// Daily review must remain read-only and reuse the single Home readiness response.
+const dailyReviewSource = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
+assert.match(dailyReviewSource, /Tu disposición para entrenar se toma de la pregunta breve de Inicio/);
+assert.doesNotMatch(dailyReviewSource, /id="dailyReviewMood"|id="saveDailyReview"|Guardar revisión del día/);
+assert.match(fs.readFileSync(path.join(root, 'daily-review.mjs'), 'utf8'), /kind==="mental"&&String\(record\.data\?\.trainingReadinessDate/);
+assert.match(fs.readFileSync(path.join(root, 'index.html'), 'utf8'), /Tu respuesta aparece en Revisión diaria/);
+
+
+// The native date input must never exceed the daily-review card on narrow screens.
+const neonTheme = fs.readFileSync(path.join(root, 'neon-theme.css'), 'utf8');
+assert.match(neonTheme, /\.daily-review-toolbar \.field input\[type="date"\][\s\S]*?width:100%[\s\S]*?min-width:0[\s\S]*?max-width:100%[\s\S]*?box-sizing:border-box/, 'Daily review date input must fit its parent on mobile');
+assert.match(neonTheme, /\.daily-review-toolbar > \.field\{flex:1 1 240px;\}/, 'Date field must flex within the daily review toolbar');
+assert.match(sw, /niumi-shell-v3\.3\.67-integral-training-hub-progressive-disclosure/, 'Offline shell cache must refresh for the date layout fix');
+
+ 
+// Exercise page progressive disclosure keeps the main training flow visible
+// and groups secondary tools without removing their functional targets.
+const exerciseHub = appSource.slice(appSource.indexOf('function exerciseInsights(historyForm=""){'), appSource.indexOf('\nfunction bindHydrationSweeteningFields'));
+assert.match(exerciseHub,/training-hub-nav/);
+for (const id of ['trainingRoutineBuilder','trainingProgress','trainingRecovery','trainingHistory']) assert.ok(exerciseHub.includes('id="'+id+'"'),'Missing training hub section '+id);
+assert.match(exerciseHub,/trainingTodayMarkup\(esc\)/,'The existing live training workflow remains mounted');
+assert.match(exerciseHub,/id="exerciseSummary"/,'Progress target remains available to its renderer');
+assert.match(exerciseHub,/id="exerciseRecoveryInsights"/,'Recovery target remains available to its renderer');
+assert.match(exerciseHub,/id="trainingHistory"[\s\S]*?\$\{historyForm\}/,'Exercise logging form must live inside the History disclosure');
+assert.match(appSource,/key==="ejercicio"\?"":form/,'Exercise form must not render a duplicate outside History');
+assert.match(fs.readFileSync(path.join(root,'neon-theme.css'),'utf8'),/\.training-hub-section>summary/,'Training sections have compact disclosure styling');
+assert.match(sw,/niumi-shell-v3\.3\.67-integral-training-hub-progressive-disclosure/,'Offline cache refreshes for training layout');
+console.log('PASS: exercise hub progressive disclosure and retained render targets.');
+
+// Training section links must be handled before the generic [data-page] router.
+const globalClickSource = appSource.slice(appSource.indexOf('function bindGlobal()'), appSource.indexOf('\nfunction setCloudStatus'));
+assert.ok(globalClickSource.indexOf('.training-hub-nav a[href^=') < globalClickSource.indexOf('const page=e.target.closest("[data-page]")'), 'Training anchors must be intercepted before generic page navigation');
+assert.match(globalClickSource, /sectionLink[\s\S]*?e\.stopImmediatePropagation\(\)[\s\S]*?target\.scrollIntoView/,'Training links must scroll within the current page without triggering the global router');
+console.log('PASS: training section links stay within Exercise.');
+
+// Today's training is collapsed by default to shorten the mobile page and can be opened from its summary.
+assert.match(exerciseHub, /<details class="module-card training-hub-section training-hub-primary" id="trainingTodayDisclosure">/);
+assert.match(exerciseHub, /<summary>[\s\S]*?<b>Sesión de hoy<\/b>[\s\S]*?training-hub-chevron/);
+assert.match(exerciseHub, /<section id="trainingToday" class="training-hub-primary-content">[\s\S]*?trainingTodayMarkup\(esc\)/);
+assert.doesNotMatch(exerciseHub.match(/<details class="module-card training-hub-section training-hub-primary"[\s\S]*?<\/details>/)?.[0]||"", /<details[^>]*\bopen\b/, "Session starts collapsed");
+console.log("PASS: today\'s training section is collapsible and starts compact.");
