@@ -1191,12 +1191,18 @@ const translationFragments={
 // Compile bounded phrase groups once. Translation is applied in small idle batches.
 const regexSpecialCharacters=new Set([46,42,43,63,94,36,40,41,124,91,93,92,47]);
 const escapePattern=value=>[...value].map(character=>regexSpecialCharacters.has(character.charCodeAt(0))?"\\"+character:character).join("");
-const translationPatterns=Object.fromEntries(Object.entries(translationFragments).map(([language,fragments])=>[
- language,Array.from({length:Math.ceil(fragments.length/80)},(_,index)=>{
-  const chunk=fragments.slice(index*80,(index+1)*80);
+// Compile only the active language on first use. Importing this module must stay cheap
+// so the browser can finish parsing and keep navigation responsive.
+const translationPatterns=Object.create(null);
+function patternsForLanguage(language){
+ if(translationPatterns[language])return translationPatterns[language];
+ const fragments=translationFragments[language]||[];
+ translationPatterns[language]=Array.from({length:Math.ceil(fragments.length/160)},(_,index)=>{
+  const chunk=fragments.slice(index*160,(index+1)*160);
   return {regex:new RegExp(chunk.map(([source])=>escapePattern(source)).join("|"),"g"),translations:new Map(chunk)};
- })
-]));
+ });
+ return translationPatterns[language];
+}
 let currentLanguage=DEFAULT_LANGUAGE;
 function safeStorageRead(){
   try{return localStorage.getItem(STORAGE_KEY)}catch{return null}
@@ -1211,7 +1217,7 @@ function translateText(value,language){
  const translated=map.get(trimmed)??(language==="es-MX"?enAliasesToEs.get(trimmed):undefined);
  if(translated!==undefined)return value.replace(trimmed,translated);
  let result=value;
- for(const {regex,translations} of translationPatterns[language]||[]){
+ for(const {regex,translations} of patternsForLanguage(language)){
   regex.lastIndex=0;
   if(!regex.test(result))continue;
   regex.lastIndex=0;
@@ -1221,36 +1227,37 @@ function translateText(value,language){
 }
 function translateTree(root=document.body,language=currentLanguage){
   if(!root)return;
-  // Process a small batch per frame so initial language selection never monopolizes
-  // Safari's main thread or makes the interface feel untappable.
+  // Walk and translate incrementally. Do not build a full-document node array or
+  // translate every attribute in one long task on mobile Safari/Chromium.
   const walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);
-  const nodes=[];
-  while(walker.nextNode())nodes.push(walker.currentNode);
   const attributeSelector="[placeholder],[title],[aria-label],[alt]";
   const attributeElements=[];
   if(root instanceof Element&&root.matches(attributeSelector))attributeElements.push(root);
   attributeElements.push(...root.querySelectorAll(attributeSelector));
-  let index=0;
+  let textFinished=false,attributeIndex=0;
   const processBatch=()=>{
-    const limit=Math.min(index+8,nodes.length);
-    for(;index<limit;index++){
-      const node=nodes[index],parent=node.parentElement;
+    let processed=0;
+    while(!textFinished&&processed<24){
+      const node=walker.nextNode();
+      if(!node){textFinished=true;break;}
+      processed++;
+      const parent=node.parentElement;
       if(!parent||parent.closest("script,style,textarea,input,[contenteditable=true]"))continue;
       const nextValue=translateText(node.nodeValue,language);
       if(nextValue!==node.nodeValue)node.nodeValue=nextValue;
     }
-    if(index<nodes.length){setTimeout(processBatch,0);return;}
-    const attributes=attributeElements;
-    for(let i=0;i<attributes.length;i++){
-      const element=attributes[i];
+    let attributesProcessed=0;
+    while(textFinished&&attributeIndex<attributeElements.length&&attributesProcessed<24){
+      const element=attributeElements[attributeIndex++];
+      attributesProcessed++;
       for(const attribute of ["placeholder","title","aria-label","alt"]){
-        if(element.hasAttribute(attribute)){
-          const currentValue=element.getAttribute(attribute);
-          const nextValue=translateText(currentValue,language);
-          if(nextValue!==currentValue)element.setAttribute(attribute,nextValue);
-        }
+        if(!element.hasAttribute(attribute))continue;
+        const currentValue=element.getAttribute(attribute);
+        const nextValue=translateText(currentValue,language);
+        if(nextValue!==currentValue)element.setAttribute(attribute,nextValue);
       }
     }
+    if(!textFinished||attributeIndex<attributeElements.length)setTimeout(processBatch,0);
   };
   processBatch();
 }
