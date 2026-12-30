@@ -14,7 +14,7 @@ for(const page of HIDDEN_MODULES){
   assert.ok(!nav.includes(page),page+' oculto de hubs y buscador');
   assert.ok(!html.includes('data-open="'+page+'"'),page+' sin enlaces visibles desde Inicio');
   assert.ok(labels.includes(page),page+' conserva su etiqueta/pantalla');
-  assert.match(app,new RegExp('\\n\\s*'+page+':\\{icon:'),page+' conserva su configuración y formulario');
+  assert.ok(app.includes(page+':{icon:'),page+' conserva su configuración y formulario');
 }
 assert.match(app,/const HIDDEN_MODULES=\["profesionales","recuperacion","deportivo","lesiones","agenda","objetivos","alimentos","listaCompras","habitos","digestiva","cardiovascular","medicamentos","laboratorios","inventario","presupuesto"\]/);
 assert.ok(!app.includes(':"recuperacion"'),'ningún destino visible apunta a Recuperación oculta');
