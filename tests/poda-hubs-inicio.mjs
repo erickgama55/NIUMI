@@ -43,7 +43,8 @@ assert.match(app,/\["inicio","nutricion","ejercicio","hidratacion"\]/);
 // Inicio: exactamente 3 bloques, sin duplicados retirados
 assert.deepEqual([...html.matchAll(/data-home-block="([^"]+)"/g)].map(m=>m[1]),['siguiente-accion','hoy','bienestar-emocional']);
 assert.match(html,/id="trainingReadinessForm"/,'Inicio includes the daily training readiness question');
-assert.match(html,/data-open="mental"/,'the daily readiness question links to Emotional wellbeing');
+assert.match(html,/Tu respuesta también estará disponible en Revisión diaria\./,'the daily readiness response is surfaced in the daily review without a duplicate wellbeing route');
+assert.doesNotMatch(html,/class="training-readiness-link"[\s\S]*?data-open="mental"/,'the readiness prompt does not create a second navigation destination');
 assert.match(app,/function renderTrainingReadiness\(/,'the daily readiness response is rendered from profile records');
 assert.match(app,/trainingReadinessDate:date/,'the response is stored with its local date');
 assert.match(app,/kind:"mental"/,'the response is stored in Emotional wellbeing');
