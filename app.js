@@ -182,6 +182,7 @@ async function familyInit(){
 }
 async function saveMealHydrationRecordsAtomically(records,{deleteIds=[]}={}) {
  const profileId=activeProfileId;
+ if(localDataBlocked)throw new Error("Los datos locales pertenecen a otra cuenta. Inicia sesión con la cuenta propietaria antes de modificarlos.");
  if(!Array.isArray(records)||!Array.isArray(deleteIds)||records.length<1)throw new Error("Mutación de comida e hidratación inválida.");
  const ids=new Set();
  for(const record of records){
