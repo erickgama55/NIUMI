@@ -21,14 +21,19 @@ assert.deepEqual(calculation.totals, nutrition.totals);
 // diario y el desglose trazable viaja en el mismo registro.
 const data = attachMealNutritionCalculation({ food: description, meal: "Desayuno" }, calculation, { profileId: "perfil-a", description });
 assert.equal(data.calories, nutrition.totals.calories);
-assert.equal(data.protein, nutrition.totals.protein);\nassert.equal(data.fiber, nutrition.totals.fiber);\nassert.equal(data.sodium, nutrition.totals.sodium);\nassert.equal(data.nutritionCalculation.totals.fiber, nutrition.totals.fiber);
+assert.equal(data.protein, nutrition.totals.protein);
+assert.equal(data.fiber, nutrition.totals.fiber);
+assert.equal(data.sodium, nutrition.totals.sodium);
+assert.equal(data.nutritionCalculation.totals.fiber, nutrition.totals.fiber);
 assert.equal(data.nutritionCalculation.items[1].grams, 40);
 
 const now = new Date();
 const recordA = { id: "meal-a", kind: "nutricion", profileId: "perfil-a", createdAt: now.toISOString(), data };
 const summaryA = summarizeDailyNutrition([recordA], { profileId: "perfil-a", now });
 assert.equal(summaryA.totals.calories.value, nutrition.totals.calories);
-assert.equal(summaryA.totals.calories.complete, true);\nassert.equal(summaryA.totals.fiber.value, nutrition.totals.fiber);\nassert.equal(summaryA.totals.sodium.value, nutrition.totals.sodium);
+assert.equal(summaryA.totals.calories.complete, true);
+assert.equal(summaryA.totals.fiber.value, nutrition.totals.fiber);
+assert.equal(summaryA.totals.sodium.value, nutrition.totals.sodium);
 
 // Aislamiento: el cálculo del perfil A no se adjunta ni se suma en el B.
 const leaked = attachMealNutritionCalculation({ food: description }, calculation, { profileId: "perfil-b", description });
