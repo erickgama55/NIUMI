@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {assessmentPanelMarkup,saveAssessmentDraft} from "../assessment-ui.mjs";
+import {assessmentPanelMarkup,saveAssessmentDraft,isDietaryHealthScreeningComplete} from "../assessment-ui.mjs";
 const html=assessmentPanelMarkup();
 assert.match(html,/id="assessmentForm"/);
 assert.match(html,/Datos personales y medidas/);
@@ -28,3 +28,11 @@ assert.equal(prefs.get("personalizationConfig").confirmed,false,"Editing a confi
 assert.equal(prefs.get("nutritionTargets").status,"stale","Saving a changed draft must invalidate the active nutrition target.");
 assert.ok(prefs.get("nutritionTargets").invalidatedAt);
 assert.deepEqual(writes,["assessmentDraft","personalizationConfig","nutritionTargets"]);
+
+assert.equal(isDietaryHealthScreeningComplete({age:35,conditions:["Ninguna"],allergyStatus:"No tengo alergias conocidas",allergies:[]}),true);
+assert.equal(isDietaryHealthScreeningComplete({age:35,conditions:["No sé / prefiero no responder"],allergyStatus:"No tengo alergias conocidas",allergies:[]}),false);
+assert.equal(isDietaryHealthScreeningComplete({age:35,conditions:["Ninguna","Enfermedad renal"],allergyStatus:"No tengo alergias conocidas",allergies:[]}),false);
+assert.equal(isDietaryHealthScreeningComplete({age:35,conditions:["Cardiovascular"],allergyStatus:"No tengo alergias conocidas",allergies:[]}),true);
+assert.equal(isDietaryHealthScreeningComplete({age:35,conditions:["Ninguna"],allergyStatus:"Tengo alergias alimentarias",allergies:[]}),false);
+assert.equal(isDietaryHealthScreeningComplete({age:null,conditions:["Ninguna"],allergyStatus:"No tengo alergias conocidas",allergies:[]}),false);
+console.log("NIÚMI dietary health screening: OK");
