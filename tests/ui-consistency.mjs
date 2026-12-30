@@ -202,7 +202,7 @@ assert.match(sw, /niumi-shell-v3\.3\.67-integral-training-hub-progressive-disclo
  
 // Exercise page progressive disclosure keeps the main training flow visible
 // and groups secondary tools without removing their functional targets.
-const exerciseHub = appSource.slice(appSource.indexOf('function exerciseInsights(){'), appSource.indexOf('\nfunction bindHydrationSweeteningFields'));
+const exerciseHub = appSource.slice(appSource.indexOf('function exerciseInsights(historyForm=""){'), appSource.indexOf('\nfunction bindHydrationSweeteningFields'));
 assert.match(exerciseHub,/training-hub-nav/);
 for (const id of ['trainingRoutineBuilder','trainingProgress','trainingRecovery','trainingHistory']) assert.ok(exerciseHub.includes('id="'+id+'"'),'Missing training hub section '+id);
 assert.match(exerciseHub,/trainingTodayMarkup\(esc\)/,'The existing live training workflow remains mounted');
