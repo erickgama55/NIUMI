@@ -219,3 +219,10 @@ const globalClickSource = appSource.slice(appSource.indexOf('function bindGlobal
 assert.ok(globalClickSource.indexOf('.training-hub-nav a[href^=') < globalClickSource.indexOf('const page=e.target.closest("[data-page]")'), 'Training anchors must be intercepted before generic page navigation');
 assert.match(globalClickSource, /sectionLink[\s\S]*?e\.stopImmediatePropagation\(\)[\s\S]*?target\.scrollIntoView/,'Training links must scroll within the current page without triggering the global router');
 console.log('PASS: training section links stay within Exercise.');
+
+// Today's training is collapsed by default to shorten the mobile page and can be opened from its summary.
+assert.match(exerciseHub, /<details class="module-card training-hub-section training-hub-primary" id="trainingTodayDisclosure">/);
+assert.match(exerciseHub, /<summary>[\s\S]*?<b>Sesión de hoy<\/b>[\s\S]*?training-hub-chevron/);
+assert.match(exerciseHub, /<section id="trainingToday" class="training-hub-primary-content">[\s\S]*?trainingTodayMarkup\(esc\)/);
+assert.doesNotMatch(exerciseHub.match(/<details class="module-card training-hub-section training-hub-primary"[\s\S]*?<\/details>/)?.[0]||"", /<details[^>]*\bopen\b/, 'Today's training starts collapsed');
+console.log('PASS: today's training section is collapsible and starts compact.');
