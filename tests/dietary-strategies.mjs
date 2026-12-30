@@ -35,7 +35,7 @@ assert.equal(restricted.mode,"education_and_professional_review");
 assert.equal(restricted.patterns.length,0);
 assert.equal(restricted.strategies.length,7,"the first seven education-only strategies remain visible; none is prescribed");
 assert.equal(validateDietarySelection({profileId:"p2",patternId:"mediterranean",strategyIds:[],assessment:{conditions:["kidney_disease"]}}).code,"SAFETY_REVIEW_REQUIRED");
-assert.equal(validateDietarySelection({profileId:"p1",patternId:"mediterranean",strategyIds:["flexible-eating"],assessment:{conditions:[],healthScreeningComplete:true}}).status,"awaiting_user_confirmation");
+assert.equal(validateDietarySelection({profileId:"p1",patternId:"mediterranean",strategyIds:["flexible-eating"],assessment:{age:35,conditions:[],healthScreeningComplete:true}}).status,"awaiting_user_confirmation");
 assert.equal(validateDietarySelection({profileId:"p1",patternId:"unknown",assessment:{}}).code,"UNKNOWN_PATTERN");
 assert.throws(()=>buildDietaryRecommendations({assessment:{}}),/profileId/);
 console.log("NIÚMI dietary strategy foundation: PASS");
