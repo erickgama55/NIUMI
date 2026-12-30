@@ -12,14 +12,14 @@ assert.equal(byId.quesillo.quantity,null);
 assert.equal(byId.tomato.quantity,null);
 assert.equal(byId.oil,undefined);
 assert.equal(byId.butter,undefined);
-assert.equal(byId.beverage.details.volumeMl,null);
+assert.equal(byId.beverage.details.volumeMl,250);
 assert.equal(byId.beverage.details.sweetening,"sweetened");
 assert.equal(byId.beverage.details.sweetenerAmount,null);
 assert.equal(byId.beverage.details.nutrition.status,"needs_confirmation");
 assert.equal(result.nutrition.status,"not_calculated");
 assert.equal(result.safeguards.inventedQuantities,false);
 assert.ok(result.questions.some(question=>question.item==="Salchicha"&&question.field==="quantity"));
-assert.ok(result.questions.some(question=>question.field==="volume"));
+assert.ok(!result.questions.some(question=>question.field==="volume"));
 assert.ok(result.questions.some(question=>question.field==="sweetenerAmount"));
 
 const sweetenedWater = parseNaturalFoodDescription("Tomé 350 ml de agua de jamaica con 18 g de azúcar.");
@@ -74,6 +74,26 @@ assert.equal(freshHorchataDetails.name,"Agua de horchata");
 assert.equal(freshHorchataDetails.volumeMl,500);
 assert.equal(freshHorchataDetails.sweetenerAmount,20);
 assert.equal(freshHorchataDetails.nutrition.calories,80);
+// Descripción completa de desayuno: frijoles refritos y varios vasos de bebida se separan sin perder cantidad.
+const breakfast = parseNaturalFoodDescription("3 huevos revueltos, 2 salchichas, 3 cucharadas de frijoles refritos, dos vasos de agua de jamaica endulzada");
+const breakfastById = Object.fromEntries(breakfast.items.map(item => [item.id, item]));
+assert.equal(breakfastById.egg.quantity, 3);
+assert.equal(breakfastById.sausage.quantity, 2);
+assert.equal(breakfastById["refried-beans"].quantity, 3);
+assert.equal(breakfastById["refried-beans"].unit, "cucharada");
+assert.equal(breakfastById.beverage.details.name, "Agua de jamaica");
+assert.equal(breakfastById.beverage.details.glassCount, 2);
+assert.equal(breakfastById.beverage.details.volumeMl, 500);
+assert.equal(breakfastById.beverage.details.volumeEstimated, true);
+assert.equal(parseNaturalFoodDescription("Un vaso de agua natural").items.find(item=>item.id==="beverage").details.volumeMl, 250);
+assert.equal(parseNaturalFoodDescription("Un vaso de agua natural").items.find(item=>item.id==="beverage").details.volumeEstimated, true);
+assert.equal(parseNaturalFoodDescription("Dos vasos de agua natural").items.find(item=>item.id==="beverage").details.volumeMl, 500);
+
+assert.equal(breakfastById.beverage.details.sweetening, "sweetened");
+assert.equal(breakfastById.beverage.details.sweetenerAmount, null);
+assert.ok(breakfast.questions.some(question => question.field === "sweetenerAmount"));
+assert.equal(breakfast.hasUnrecognized, false);
+
 console.log("NIÚMI conservative natural food parser: PASS");
 
 const commaLiterWater = parseNaturalFoodDescription("Tomé 1,5 litros de agua de limón sin azúcar.");

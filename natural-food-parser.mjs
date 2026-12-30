@@ -22,6 +22,7 @@ const NUMBER_TOKEN = String.raw`(?:\d+(?:\.\d+)?|un|una|uno|dos|tres|cuatro|cinc
 const INGREDIENTS = Object.freeze([
   { id: "egg", name: "Huevo", patterns: ["huevos", "huevo"], unit: "pieza" },
   { id: "sausage", name: "Salchicha", patterns: ["salchichas", "salchicha"], unit: "pieza" },
+  { id: "refried-beans", name: "Frijoles refritos", patterns: ["frijoles refritos", "frijol refrito", "frijoles refritas", "frijol refrita"], unit: null },
   { id: "quesillo", name: "Quesillo", patterns: ["queso oaxaca", "quesillo"], unit: null },
   { id: "tomato", name: "Jitomate", patterns: ["tomate rojo", "jitomates", "jitomate"], unit: null },
   { id: "oil", name: "Aceite", patterns: ["aceites", "aceite"], unit: null },
@@ -255,8 +256,10 @@ function parseBeverage(text) {
   // volumen queda por confirmar en vez de asignar el del agua al refresco.
   const volumeMatches = [...text.matchAll(/\b(menos\s+)?(\d+(?:\.\d+)?)\s*(ml|mililitros|litros?|l)\b(\s+y\s+(?:medio|media))?/g)];
   const halfLitre = /\bmedio\s+litro\b/.test(text) && !volumeMatches.length;
+  const glassMatch = text.match(new RegExp(String.raw`\b(${NUMBER_TOKEN})\s+vasos?\s+de\s+(?:agua|jugo|refresco)\b`));
+  const glassCount = glassMatch ? tokenValue(glassMatch[1]) : null;
   const multipleBeverages = beverageKinds > 1 || beverageMentions > 1 || volumeMatches.length > 1;
-  let volumeMl = null, volumeInvalid = false;
+  let volumeMl = null, volumeInvalid = false, volumeEstimated = false;
   if (!multipleBeverages && volumeMatches.length === 1) {
     const [, negative, rawValue, unit, andHalf] = volumeMatches[0];
     const value = Number(rawValue);
@@ -265,6 +268,10 @@ function parseBeverage(text) {
     else volumeMl = ml;
   } else if (!multipleBeverages && halfLitre) {
     volumeMl = 500;
+  } else if (!multipleBeverages && glassCount !== null && glassCount > 0 && glassCount <= 20) {
+    // Equivalencia doméstica orientativa, siempre marcada como estimada y editable.
+    volumeMl = glassCount * 250;
+    volumeEstimated = true;
   }
 
   let type, name;
@@ -310,8 +317,9 @@ function parseBeverage(text) {
   }
 
   return {
-    type, name, volumeMl,
-    volumeStatus: volumeMl === null ? "unknown" : "explicit",
+    type, name, volumeMl, glassCount,
+    volumeEstimated,
+    volumeStatus: volumeMl === null ? "unknown" : volumeEstimated ? "estimated" : "explicit",
     sweetening, sweetenerType,
     sweetenerAmount,
     sweetenerAmountUnit: sweetenerAmount === null ? null : "g",

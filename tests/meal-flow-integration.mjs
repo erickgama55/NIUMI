@@ -15,6 +15,9 @@ assert.equal(egg.quantity, 2);
 assert.equal(egg.unit, "pieza");
 const beverage = parsed.items.find(item => item.id === "beverage");
 assert.equal(beverage.details.sweetenerAmount, 18);
+assert.equal(beverage.details.volumeMl, 250); // Un vaso se estima en 250 ml, editable antes de guardar.
+assert.equal(beverage.details.volumeEstimated, true);
+
 assert.equal(beverage.details.nutrition.calories, 72);
 
 // 2) Confirmar la ficha del catálogo y 3) calcular nutrientes.
@@ -69,5 +72,17 @@ const appSource = readFileSync(new URL("../app.js", import.meta.url), "utf8");
 assert.ok(appSource.includes('if(key==="hidratacion")bindHydrationSweeteningFields(form)'));
 assert.ok(appSource.includes("attachMealNutritionCalculation(data,pendingMealNutritionCalculation"));
 assert.ok(appSource.includes("¿Cómo está endulzada?"));
+assert.ok(appSource.includes("sourceMealRecordId:rec.id"));
+assert.ok(appSource.includes('source:"nutrition-description"'));
+assert.ok(appSource.includes("naturalFoodBeverageVolume"));
+assert.ok(appSource.includes("naturalFoodBeverageVolume"));
+assert.ok(appSource.includes("amount:String(hydrationVolume)"));
+assert.ok(appSource.includes("async function saveMealHydrationRecordsAtomically(records,{deleteIds=[]}={})"));
+assert.ok(appSource.includes("storage.adapter.applyAtomic"));
+assert.ok(appSource.includes("storage.applyProfileMutation"));
+assert.ok(appSource.includes('db.transaction(includeOutbox?[STORE,OUTBOX]:[STORE],"readwrite")'));
+assert.ok(appSource.includes("await saveMealHydrationRecordsAtomically(hydrationRecord?[rec,hydrationRecord]:[rec],{deleteIds:deleteHydrationIds})"));
+assert.ok(!appSource.includes("await deleteRecordSilently(previousHydrationRecordId)"));
+
 
 console.log("NIÚMI meal flow integration (#200 + #201): PASS");
