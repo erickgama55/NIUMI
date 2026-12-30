@@ -1203,6 +1203,11 @@ const translationPatterns=Object.fromEntries(Object.entries(translationFragments
     };
   })
 ]));
+// Prefix phrases are matched once, not by scanning the entire dictionary for every node.
+const translationPrefixes=Object.fromEntries(Object.entries({ "en-US":esToEn, "es-MX":enToEs }).map(([language,map])=>{
+  const entries=[...map.entries()].filter(([source])=>source.endsWith(" ")&&source.length>=5).sort((a,b)=>b[0].length-a[0].length);
+  return [language,{regex:entries.length?new RegExp("^(?:"+entries.map(([source])=>escapePattern(source)).join("|")+")"):/$a/,translations:new Map(entries)}];
+}));
 let currentLanguage=DEFAULT_LANGUAGE;
 function safeStorageRead(){
   try{return localStorage.getItem(STORAGE_KEY)}catch{return null}
@@ -1216,10 +1221,10 @@ function translateText(value,language){
  if(!trimmed)return value;
  const translated=map.get(trimmed)??(language==="es-MX"?enAliasesToEs.get(trimmed):undefined);
  if(translated!==undefined)return value.replace(trimmed,translated);
- // Preserve generated suffixes for known translated prefixes (e.g. profile names and counts).
- for(const [source,target] of map.entries()){
-   if(source.endsWith(" ")&&trimmed.startsWith(source))return value.replace(source,target);
- }
+ // Preserve generated suffixes with one bounded prefix matcher.
+ const prefix=translationPrefixes[language];
+ const prefixMatch=prefix?.regex.exec(trimmed);
+ if(prefixMatch){const target=prefix.translations.get(prefixMatch[0]);if(target!==undefined)return value.replace(prefixMatch[0],target);}
  // Translate known phrases inside composite/dynamic text nodes with one precompiled matcher.
  const patterns=translationPatterns[language];
  if(!patterns)return value;
