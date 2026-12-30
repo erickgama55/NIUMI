@@ -1173,3 +1173,31 @@ body.sidebar-open .quick-action-fab,body.account-open .quick-action-fab{display:
 @media(prefers-reduced-motion:reduce){
  .nav-hub>summary.nav-hub-summary,.nav-hub>summary.nav-hub-summary::after,.nav-hub>.nav-item{transition:none!important}
 }
+
+
+/* Sidebar compacto premium: conserva la paleta neón de NIÚMI y todos los destinos. */
+.brand-row{display:flex;align-items:center;gap:6px;min-width:0}
+.brand-row .brand{flex:1;min-width:0}
+.sidebar-collapse-toggle{flex:0 0 36px;width:36px;height:36px;display:grid;place-items:center;border:1px solid #6c4c91;border-radius:11px;background:linear-gradient(145deg,#211538,#10283a);color:#d9a7ff;box-shadow:0 0 14px #a855f733,inset 0 0 10px #21c8f522}
+.sidebar-collapse-toggle .ui-icon{width:18px;height:18px;stroke:currentColor;fill:none}
+.sidebar-collapse-toggle:hover{border-color:#32d9ff;color:#fff;box-shadow:0 0 18px #24cfff55}
+@media(min-width:701px){
+ body.sidebar-collapsed .sidebar{width:84px;padding-left:10px;padding-right:10px;transition:width .24s cubic-bezier(.2,.75,.25,1)}
+ body.sidebar-collapsed .main{margin-left:84px;transition:margin-left .24s cubic-bezier(.2,.75,.25,1)}
+ body.sidebar-collapsed .brand-row{flex-direction:column;gap:9px}
+ body.sidebar-collapsed .brand-row .brand{flex:none;padding:4px 0 8px;justify-content:center}
+ body.sidebar-collapsed .brand-copy,body.sidebar-collapsed .module-search,body.sidebar-collapsed .module-search-status,body.sidebar-collapsed .sidebar-foot>span:not(.live-dot){display:none!important}
+ body.sidebar-collapsed .sidebar-collapse-toggle{width:42px;height:36px;flex-basis:36px}
+ body.sidebar-collapsed .nav-hub{margin:7px 0}
+ body.sidebar-collapsed .nav-hub>summary.nav-hub-summary{justify-content:center;padding:9px 0;min-height:48px;font-size:0}
+ body.sidebar-collapsed .nav-hub>summary.nav-hub-summary .nav-icon{width:22px;height:22px;flex:0 0 22px}
+ body.sidebar-collapsed .nav-hub>summary.nav-hub-summary::after{display:none}
+ body.sidebar-collapsed .nav-hub>.nav-item{justify-content:center;gap:0;padding:9px 0;font-size:0;min-height:42px}
+ body.sidebar-collapsed .nav-hub>.nav-item .nav-icon{width:19px;height:19px;flex:0 0 19px}
+ body.sidebar-collapsed .nav-hub>.nav-item.active{box-shadow:inset 0 0 0 1px #c28bff,0 0 14px #b15cff44}
+ body.sidebar-collapsed .nav-hub>.nav-item.active::before{left:1px;top:9px;bottom:9px}
+ body.sidebar-collapsed .sidebar-foot{justify-content:center;padding:12px 0 0}
+ body.sidebar-collapsed .sidebar-foot .live-dot{width:9px;height:9px;box-shadow:0 0 12px #b9ef69aa}
+}
+@media(max-width:700px){.brand-row{padding-right:2px}.sidebar-collapse-toggle{display:none}}
+@media(prefers-reduced-motion:reduce){body.sidebar-collapsed .sidebar,body.sidebar-collapsed .main{transition:none!important}}
