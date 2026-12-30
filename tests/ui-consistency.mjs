@@ -196,7 +196,7 @@ assert.match(fs.readFileSync(path.join(root, 'index.html'), 'utf8'), /Tu respues
 const neonTheme = fs.readFileSync(path.join(root, 'neon-theme.css'), 'utf8');
 assert.match(neonTheme, /\.daily-review-toolbar \.field input\[type="date"\][\s\S]*?width:100%[\s\S]*?min-width:0[\s\S]*?max-width:100%[\s\S]*?box-sizing:border-box/, 'Daily review date input must fit its parent on mobile');
 assert.match(neonTheme, /\.daily-review-toolbar > \.field\{flex:1 1 240px;\}/, 'Date field must flex within the daily review toolbar');
-assert.match(sw, /niumi-shell-v3\\.3\\.68-integral-compact-sidebar-navigation/, 'Offline shell cache must refresh for the date layout fix');
+assert.match(sw, /niumi-shell-v3\.3\.68-integral-compact-sidebar-navigation/, 'Offline shell cache must refresh for the date layout fix');
 
  
 // Exercise page progressive disclosure keeps the main training flow visible
@@ -210,7 +210,7 @@ assert.match(exerciseHub,/id="exerciseRecoveryInsights"/,'Recovery target remain
 assert.match(exerciseHub,/id="trainingHistory"[\s\S]*?\$\{historyForm\}/,'Exercise logging form must live inside the History disclosure');
 assert.match(app,/key==="ejercicio"\?"":form/,'Exercise form must not render a duplicate outside History');
 assert.match(fs.readFileSync(path.join(root,'neon-theme.css'),'utf8'),/\.training-hub-section>summary/,'Training sections have compact disclosure styling');
-assert.match(sw,/niumi-shell-v3\\.3\\.68-integral-compact-sidebar-navigation/,'Offline cache refreshes for training layout');
+assert.match(sw,/niumi-shell-v3\.3\.68-integral-compact-sidebar-navigation/,'Offline cache refreshes for training layout');
 console.log('PASS: exercise hub progressive disclosure and retained render targets.');
 
 // Training section links must be handled before the generic [data-page] router.
@@ -241,5 +241,5 @@ assert.match(css, /\.sidebar\{width:min\(360px,80vw\);max-width:360px/);
 assert.match(css, /body\.sidebar-open \.mobile-bar\{visibility:hidden;opacity:0;pointer-events:none/);
 assert.match(css, /\.nav-hub>\.nav-item\.active\{position:relative;background:linear-gradient\(100deg,#34265d,#24213f\)/);
 assert.match(css, /\.nav-hub\[data-hub="actividad"\]>summary/);
-assert.match(sw, /niumi-shell-v3\\.3\\.68-integral-compact-sidebar-navigation/);
+assert.match(sw, /niumi-shell-v3\.3\.68-integral-compact-sidebar-navigation/);
 console.log("PASS: compact sidebar, search clear, selected state and mobile overlay.");
