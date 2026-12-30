@@ -305,3 +305,17 @@ input[type="number"],.data-table td{font-variant-numeric:tabular-nums}
 .training-readiness-actions [role="status"]{font-size:.84rem;color:var(--muted);flex:1 1 220px}
 .training-readiness-link{margin:0;color:var(--muted);font-size:.9rem}
 .training-readiness-link .link-btn{display:inline;padding:0}
+
+
+/* NIÚMI · Dietary strategy comparison in Profile & Assessment */
+.dietary-recommendations{margin-top:1.25rem;padding-top:1rem;border-top:1px solid var(--line,rgba(255,255,255,.14))}
+.dietary-option-list,.dietary-strategy-list{display:grid;gap:.75rem;margin:1rem 0}
+.dietary-option{padding:1rem;border:1px solid var(--line,rgba(255,255,255,.16));border-radius:1rem;background:var(--card-soft,rgba(255,255,255,.035))}
+.dietary-option h4{margin:.1rem 0 .5rem}
+.dietary-option small,.dietary-strategy small{display:block;opacity:.78;line-height:1.5;margin-top:.25rem}
+.dietary-option label,.dietary-strategy{display:flex;align-items:flex-start;gap:.6rem;margin-top:.8rem}
+.dietary-strategy{padding:.75rem;border:1px solid var(--line,rgba(255,255,255,.14));border-radius:.75rem}
+.dietary-option input,.dietary-strategy input{margin-top:.2rem;flex:0 0 auto}
+.dietary-option details{margin:.7rem 0}
+.dietary-option details summary{cursor:pointer;font-weight:600}
+.dietary-option ul{padding-left:1.25rem}
