@@ -13,6 +13,10 @@ assert.ok(DIETARY_SOURCES.every(x=>x.url.startsWith("https://")&&x.limitations))
 assert.ok(getDietarySources(["who-healthy-diet-2024","unknown"]).length===1);
 assert.equal(getDietaryPattern("mediterranean").id,"mediterranean");
 assert.equal(getDietaryPattern("missing"),null);
+const missingAge=evaluateDietarySafety({conditions:[],healthScreeningComplete:true});
+assert.equal(missingAge.flags.includes("minor"),false,"missing age must not be interpreted as under 18");
+const underage=evaluateDietarySafety({age:16,conditions:[],healthScreeningComplete:true});
+assert.equal(underage.flags.includes("minor"),true);
 const safe=evaluateDietarySafety({age:35,conditions:[],healthScreeningComplete:true});
 assert.equal(safe.reviewRequired,false);
 const kidney=evaluateDietarySafety({age:35,conditions:["kidney_disease"]});
