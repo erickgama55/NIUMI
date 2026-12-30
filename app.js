@@ -1838,9 +1838,14 @@ function exerciseInsights(historyForm=""){return `
   <nav class="training-hub-nav" aria-label="Apartados de ejercicio">
     <a href="#trainingToday">Entrenar</a><a href="#trainingRoutineBuilder">Rutinas</a><a href="#trainingProgress">Progreso</a><a href="#trainingRecovery">Recuperación</a><a href="#trainingHistory">Historial</a>
   </nav>
-  <section id="trainingToday" class="training-hub-section training-hub-primary">
-    ${trainingTodayMarkup(esc).replace('id="trainingToday"','id="trainingTodayCard"')}
-  </section>
+  <details class="module-card training-hub-section training-hub-primary" id="trainingTodayDisclosure">
+    <summary><span><b>Sesión de hoy</b><small>Abre para consultar y registrar tu entrenamiento de hoy.</small></span><span class="training-hub-chevron" aria-hidden="true">⌄</span></summary>
+    <div class="training-hub-content">
+      <section id="trainingToday" class="training-hub-primary-content">
+        ${trainingTodayMarkup(esc).replace('id="trainingToday"','id="trainingTodayCard"')}
+      </section>
+    </div>
+  </details>
   <details class="module-card training-hub-section" id="trainingRoutineBuilder">
     <summary><span><b>Rutinas</b><small>Genera una sesión según tu equipo, tiempo y objetivo.</small></span><span class="training-hub-chevron" aria-hidden="true">⌄</span></summary>
     <div class="training-hub-content">
