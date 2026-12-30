@@ -1189,7 +1189,8 @@ const translationFragments={
   "es-MX":[...enToEs.entries(),...enAliasesToEs.entries()].filter(([source])=>source.length>=5).sort((a,b)=>b[0].length-a[0].length)
 };
 // Compile bounded phrase groups once. Translation is applied in small idle batches.
-const escapePattern=value=>value.split("").map(character=>".*+?^4()|[]\\/".includes(character)?"\\"+character:character).join("");
+const regexSpecialCharacters=new Set([46,42,43,63,94,36,40,41,124,91,93,92,47]);
+const escapePattern=value=>[...value].map(character=>regexSpecialCharacters.has(character.charCodeAt(0))?"\\"+character:character).join("");
 const translationPatterns=Object.fromEntries(Object.entries(translationFragments).map(([language,fragments])=>[
  language,Array.from({length:Math.ceil(fragments.length/80)},(_,index)=>{
   const chunk=fragments.slice(index*80,(index+1)*80);
