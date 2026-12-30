@@ -15,8 +15,8 @@ assert.equal(egg.quantity, 2);
 assert.equal(egg.unit, "pieza");
 const beverage = parsed.items.find(item => item.id === "beverage");
 assert.equal(beverage.details.sweetenerAmount, 18);
-assert.equal(beverage.details.volumeMl, null); // Un solo vaso requiere confirmar su capacidad.
-assert.equal(beverage.details.volumeEstimated, false);
+assert.equal(beverage.details.volumeMl, 250); // Un vaso se estima en 250 ml, editable antes de guardar.
+assert.equal(beverage.details.volumeEstimated, true);
 
 assert.equal(beverage.details.nutrition.calories, 72);
 
@@ -75,6 +75,8 @@ assert.ok(appSource.includes("¿Cómo está endulzada?"));
 assert.ok(appSource.includes("sourceMealRecordId:rec.id"));
 assert.ok(appSource.includes('source:"nutrition-description"'));
 assert.ok(appSource.includes("Volumen estimado: 250 ml por vaso"));
+assert.ok(appSource.includes("naturalFoodBeverageVolume"));
+assert.ok(appSource.includes("amount:String(volumeValue)"));
 
 
 console.log("NIÚMI meal flow integration (#200 + #201): PASS");
