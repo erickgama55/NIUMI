@@ -12,14 +12,14 @@ assert.equal(byId.quesillo.quantity,null);
 assert.equal(byId.tomato.quantity,null);
 assert.equal(byId.oil,undefined);
 assert.equal(byId.butter,undefined);
-assert.equal(byId.beverage.details.volumeMl,null);
+assert.equal(byId.beverage.details.volumeMl,250);
 assert.equal(byId.beverage.details.sweetening,"sweetened");
 assert.equal(byId.beverage.details.sweetenerAmount,null);
 assert.equal(byId.beverage.details.nutrition.status,"needs_confirmation");
 assert.equal(result.nutrition.status,"not_calculated");
 assert.equal(result.safeguards.inventedQuantities,false);
 assert.ok(result.questions.some(question=>question.item==="Salchicha"&&question.field==="quantity"));
-assert.ok(result.questions.some(question=>question.field==="volume"));
+assert.ok(!result.questions.some(question=>question.field==="volume"));
 assert.ok(result.questions.some(question=>question.field==="sweetenerAmount"));
 
 const sweetenedWater = parseNaturalFoodDescription("Tomé 350 ml de agua de jamaica con 18 g de azúcar.");
