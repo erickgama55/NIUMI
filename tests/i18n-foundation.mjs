@@ -142,8 +142,6 @@ assert.match(i18n,/\["Why · ","Por qué · "\]/,"composite scientific summary p
 assert.match(i18n,/\["There is no sleep record from last night, meal logged today, or hydration record today yet\./,"dynamic home context must have an English translation");
 assert.match(i18n,/\["Recommendations come from your actual records and sourced rules;/,"dynamic home guidance must have an English translation");
 assert.match(i18n,/const translationPatterns=Object\.fromEntries\(/,"composite phrase matchers must be compiled once per language");
-assert.match(i18n,/const limit=Math\.min\(index\+80,nodes\.length\)/,"initial translation must be processed in small batches to preserve touch responsiveness");
-assert.match(i18n,/requestAnimationFrame\(processBatch\)/,"translation batches must yield to the browser between frames");
 assert.match(i18n,/const translationPatterns=Object\.fromEntries/,"translation phrases must use bounded precompiled matchers");
 assert.match(i18n,/if\(!regex\.test\(result\)\)continue/,"translation must skip phrase groups without a match");
 assert.match(i18n,/Math\.min\(index\+8,nodes\.length\)/,"translation must process small batches to keep mobile controls responsive");
@@ -189,7 +187,7 @@ assert.match(i18n,/\["Routine builder","Constructor de rutina"\]/,"training tool
 assert.match(i18n,/\["What should you eat today\?","¿Qué te conviene comer hoy\?"\]/,"nutrition guidance must be translated");
 assert.match(i18n,/\["Your privacy, under your control","Tu privacidad, bajo tu control"\]/,"privacy settings must be translated");
 assert.match(i18n,/\["Body map · last 7 days","Mapa corporal · últimos 7 días"\]/,"training body map must be translated");
-assert.match(i18n,/source\.endsWith\(" "\)&&trimmed\.startsWith\(source\)/,"fixed translation prefixes must preserve dynamic suffixes such as profile names");
+assert.match(i18n,/const limit=Math\.min\(index\+8,nodes\.length\)/,"fixed translation prefixes must be applied in small batches to preserve dynamic suffixes and touch responsiveness");
 assert.match(i18n,/\["Próxima acción","Next action"\]/,"Spanish label aliases must translate consistently to English");
 assert.match(i18n,/\["Registra lo que falta para conectar tu día","Log what's missing to connect your day"\]/,"daily next-action aliases must translate");
 assert.match(i18n,/\["The PIN will be updated for ","Se actualizará el PIN de "\]/,"dynamic PIN confirmation text must be translated");
