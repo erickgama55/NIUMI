@@ -224,5 +224,5 @@ console.log('PASS: training section links stay within Exercise.');
 assert.match(exerciseHub, /<details class="module-card training-hub-section training-hub-primary" id="trainingTodayDisclosure">/);
 assert.match(exerciseHub, /<summary>[\s\S]*?<b>Sesión de hoy<\/b>[\s\S]*?training-hub-chevron/);
 assert.match(exerciseHub, /<section id="trainingToday" class="training-hub-primary-content">[\s\S]*?trainingTodayMarkup\(esc\)/);
-assert.doesNotMatch(exerciseHub.match(/<details class="module-card training-hub-section training-hub-primary"[\s\S]*?<\/details>/)?.[0]||"", /<details[^>]*\bopen\b/, 'Today's training starts collapsed');
+assert.doesNotMatch(exerciseHub.match(/<details class="module-card training-hub-section training-hub-primary"[\s\S]*?<\/details>/)?.[0]||"", /<details[^>]*\bopen\b/, "Session starts collapsed");
 console.log('PASS: today's training section is collapsible and starts compact.');
