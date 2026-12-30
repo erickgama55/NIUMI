@@ -144,10 +144,10 @@ assert.match(i18n,/\["Recommendations come from your actual records and sourced 
 assert.match(i18n,/const translationPatterns=Object\.fromEntries\(/,"composite phrase matchers must be compiled once per language");
 assert.match(i18n,/const limit=Math\.min\(index\+80,nodes\.length\)/,"initial translation must be processed in small batches to preserve touch responsiveness");
 assert.match(i18n,/requestAnimationFrame\(processBatch\)/,"translation batches must yield to the browser between frames");
-assert.match(i18n,/function buildPhraseMatcher\(entries\)/,"translation phrases must compile into a shared linear-time matcher");
-assert.match(i18n,/function replaceKnownPhrases\(value,matcher\)/,"composite text nodes must be translated with one linear scan");
-assert.match(i18n,/const translationMatchers=Object\.fromEntries/,"translation matchers must be built once per language");
-assert.match(i18n,/const prefixMatchers=Object\.fromEntries/,"dynamic translated prefixes must use prebuilt phrase matchers");
+assert.match(i18n,/const translationPatterns=Object\.fromEntries/,"translation phrases must use bounded precompiled matchers");
+assert.match(i18n,/if\(!regex\.test\(result\)\)continue/,"translation must skip phrase groups without a match");
+assert.match(i18n,/Math\.min\(index\+8,nodes\.length\)/,"translation must process small batches to keep mobile controls responsive");
+assert.match(i18n,/setTimeout\(processBatch,0\)/,"translation batches must yield to the browser event loop");
 assert.doesNotMatch(i18n,/for\(const \[source,target\] of fragments\)/,"text translation must not perform a full dictionary scan for every DOM text node");
 assert.match(i18n,/\["No habits defined yet","Sin hábitos definidos todavía"\]/,"home habit empty state must translate to English");
 assert.match(i18n,/\["Define my habits","Definir mis hábitos"\]/,"home habit action must translate to English");
