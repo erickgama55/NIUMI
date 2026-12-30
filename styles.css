@@ -1136,3 +1136,7 @@ body.sidebar-open .quick-action-fab,body.account-open .quick-action-fab{display:
 .smart-shopping details{margin-top:10px}
 .smart-shopping summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:800}
 .smart-shopping details li{margin:6px 0;line-height:1.45}
+
+
+/* Never render an empty toast as a blank floating pill. */
+.toast:empty{display:none!important}
