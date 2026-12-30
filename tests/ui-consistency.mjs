@@ -198,3 +198,16 @@ const neonTheme = fs.readFileSync(path.join(root, 'neon-theme.css'), 'utf8');
 assert.match(neonTheme, /\.daily-review-toolbar \.field input\[type="date"\][\s\S]*?width:100%[\s\S]*?min-width:0[\s\S]*?max-width:100%[\s\S]*?box-sizing:border-box/, 'Daily review date input must fit its parent on mobile');
 assert.match(neonTheme, /\.daily-review-toolbar > \.field\{flex:1 1 240px;\}/, 'Date field must flex within the daily review toolbar');
 assert.match(sw, /niumi-shell-v3\.3\.66-integral-daily-review-date-fit/, 'Offline shell cache must refresh for the date layout fix');
+
+ 
+// Exercise page progressive disclosure keeps the main training flow visible
+// and groups secondary tools without removing their functional targets.
+const exerciseHub = appSource.slice(appSource.indexOf('function exerciseInsights(){'), appSource.indexOf('\\nfunction bindHydrationSweeteningFields'));
+assert.match(exerciseHub,/training-hub-nav/);
+for (const id of ['trainingRoutineBuilder','trainingProgress','trainingRecovery','trainingHistory']) assert.ok(exerciseHub.includes('id="'+id+'"'),'Missing training hub section '+id);
+assert.match(exerciseHub,/trainingTodayMarkup\(esc\)/,'The existing live training workflow remains mounted');
+assert.match(exerciseHub,/id="exerciseSummary"/,'Progress target remains available to its renderer');
+assert.match(exerciseHub,/id="exerciseRecoveryInsights"/,'Recovery target remains available to its renderer');
+assert.match(fs.readFileSync(path.join(root,'neon-theme.css'),'utf8'),/\.training-hub-section>summary/,'Training sections have compact disclosure styling');
+assert.match(sw,/niumi-shell-v3\.3\.67-training-hub-progressive-disclosure/,'Offline cache refreshes for training layout');
+console.log('PASS: exercise hub progressive disclosure and retained render targets.');
