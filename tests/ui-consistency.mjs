@@ -170,3 +170,10 @@ assert.match(appSource, /record\?\.kind!=="ejercicio"\|\|String\(record\.profile
 assert.match(appSource, /if\(match\)counts\.set\(match\[0\],\(counts\.get\(match\[0\]\)\|\|0\)\+1\);else unknown\.add\(name\)/, 'Unknown exercise names must remain unclassified instead of being guessed');
 assert.match(appSource, /trainingMuscleMapMarkup\(records,activeProfileId,new Date\(\)\)/, 'Weekly muscle map must be included in training insights');
 assert.match(accents, /\.muscle-map-neon/, 'Weekly muscle map must receive the visual treatment');
+
+
+// Screenshot audit: daily-review surfaces must remain legible in dark mode,
+// and the mobile quick action must clear the fixed navigation/safe area.
+assert.match(accents + fs.readFileSync(path.join(root, 'neon-theme.css'), 'utf8'), /daily-review-area[\s\S]*?background:linear-gradient\(145deg,#19243a,#121d31\)!important/, 'Daily review cards need dark-theme surfaces');
+assert.match(fs.readFileSync(path.join(root, 'neon-theme.css'), 'utf8'), /quick-action-fab[\s\S]*?bottom:calc\(94px \+ env\(safe-area-inset-bottom\)\)!important/, 'Floating register must clear the mobile navigation and safe area');
+assert.match(sw, /niumi-shell-v3\.3\.63-mobile-review-contrast/, 'The offline cache must refresh for the screenshot audit fixes');
