@@ -1,0 +1,107 @@
+/* NIÚMI · Neon color accents
+   Visual-only enrichment. Keeps the existing dark/neon identity and layouts. */
+:root{
+  --neon-magenta:#ff5bd6;
+  --neon-orange:#ff9b55;
+  --neon-blue:#638bff;
+  --neon-teal:#38e0c1;
+  --neon-pink-soft:rgba(255,91,214,.13);
+  --neon-orange-soft:rgba(255,155,85,.12);
+  --neon-blue-soft:rgba(99,139,255,.13);
+  --neon-teal-soft:rgba(56,224,193,.12);
+}
+/* Metric cards gain distinct color signatures without changing their content. */
+:root[data-theme="dark"] .stat-card:nth-of-type(4n+1){
+  border-color:rgba(77,234,255,.34);
+  box-shadow:inset 0 2px rgba(77,234,255,.65),0 12px 34px rgba(0,0,0,.2),0 0 22px rgba(77,234,255,.055);
+}
+:root[data-theme="dark"] .stat-card:nth-of-type(4n+2){
+  border-color:rgba(177,138,255,.38);
+  box-shadow:inset 0 2px rgba(177,138,255,.72),0 12px 34px rgba(0,0,0,.2),0 0 22px rgba(177,138,255,.06);
+}
+:root[data-theme="dark"] .stat-card:nth-of-type(4n+3){
+  border-color:rgba(255,91,214,.34);
+  box-shadow:inset 0 2px rgba(255,91,214,.7),0 12px 34px rgba(0,0,0,.2),0 0 22px rgba(255,91,214,.055);
+}
+:root[data-theme="dark"] .stat-card:nth-of-type(4n){
+  border-color:rgba(56,224,193,.34);
+  box-shadow:inset 0 2px rgba(56,224,193,.7),0 12px 34px rgba(0,0,0,.2),0 0 22px rgba(56,224,193,.055);
+}
+/* Data visualization: a richer palette while retaining labels and contrast. */
+:root[data-theme="dark"] .trend-point i,
+:root[data-theme="dark"] .report-bar-col i{
+  background:linear-gradient(180deg,var(--neon-cyan),var(--neon-violet) 58%,var(--neon-magenta));
+  box-shadow:0 0 12px rgba(177,138,255,.2);
+}
+:root[data-theme="dark"] .trend-panel{
+  background:radial-gradient(ellipse at 100% 0%,var(--neon-blue-soft),transparent 55%),linear-gradient(145deg,#10232c,#0b1725);
+  border-color:rgba(99,139,255,.32);
+}
+:root[data-theme="dark"] .insight-card{
+  background:linear-gradient(120deg,rgba(77,234,255,.10),rgba(177,138,255,.11) 52%,rgba(255,91,214,.075));
+  border-color:rgba(177,138,255,.3);
+}
+/* Training receives an energetic violet/cyan identity. */
+:root[data-theme="dark"] .training-exercise,
+:root[data-theme="dark"] .training-current,
+:root[data-theme="dark"] .training-rir-explainer{
+  background:radial-gradient(ellipse at 100% 0%,rgba(177,138,255,.16),transparent 58%),linear-gradient(145deg,#172039,#0c1d2a);
+  border-color:rgba(177,138,255,.42);
+  box-shadow:0 12px 32px rgba(0,0,0,.22),0 0 20px rgba(177,138,255,.06);
+}
+:root[data-theme="dark"] .training-live{
+  background:radial-gradient(ellipse at 100% 0%,rgba(77,234,255,.16),transparent 58%),linear-gradient(145deg,#102b35,#0c1d2a);
+  border-color:rgba(77,234,255,.42);
+}
+:root[data-theme="dark"] .training-live-ring-progress{
+  filter:drop-shadow(0 0 7px rgba(77,234,255,.5));
+}
+/* RANK gets a distinct magenta + violet signature, preserving lime for XP. */
+:root[data-theme="dark"] .rank-hero,
+:root[data-theme="dark"] .game-hero{
+  background:radial-gradient(circle at 88% 12%,rgba(255,91,214,.22),transparent 34%),radial-gradient(circle at 10% 100%,rgba(99,139,255,.18),transparent 42%),linear-gradient(125deg,#101329,#1b1734 60%,#102b32);
+  border-color:rgba(255,91,214,.38);
+  box-shadow:0 0 32px rgba(255,91,214,.075),0 16px 42px rgba(0,0,0,.25);
+}
+:root[data-theme="dark"] .rank-tier-mark,
+:root[data-theme="dark"] .game-emblem{
+  border-color:rgba(255,91,214,.58);
+  color:#ff9be7;
+  background:linear-gradient(145deg,rgba(255,91,214,.15),rgba(99,139,255,.13));
+  box-shadow:0 0 22px rgba(255,91,214,.14);
+}
+:root[data-theme="dark"] .rank-board-card,
+:root[data-theme="dark"] .rank-participant,
+:root[data-theme="dark"] .rank-community-panel{
+  background:linear-gradient(145deg,rgba(30,25,53,.96),rgba(12,26,42,.98));
+  border-color:rgba(177,138,255,.32);
+}
+:root[data-theme="dark"] .rank-participant-avatar{
+  background:linear-gradient(145deg,rgba(255,91,214,.2),rgba(99,139,255,.22));
+  color:#ffd0f4;
+}
+/* Small color accents for chips and status markers; text remains readable. */
+:root[data-theme="dark"] .pill{
+  background:linear-gradient(100deg,rgba(182,255,57,.13),rgba(56,224,193,.12));
+  border-color:rgba(56,224,193,.3);
+  color:#d9fff4;
+}
+:root[data-theme="dark"] .notice:not(.warn):not(.ok){
+  background:linear-gradient(100deg,rgba(77,234,255,.10),rgba(99,139,255,.09));
+  border-color:rgba(77,234,255,.26);
+}
+:root[data-theme="dark"] .module-icon{filter:drop-shadow(0 0 6px rgba(177,138,255,.22))}
+:root[data-theme="dark"] .quick-action-icon{color:var(--neon-cyan);filter:drop-shadow(0 0 6px rgba(77,234,255,.32))}
+/* Light theme keeps the same accents restrained and accessible. */
+:root[data-theme="light"] .trend-panel{border-color:rgba(99,139,255,.35)}
+:root[data-theme="light"] .training-exercise,
+:root[data-theme="light"] .training-current,
+:root[data-theme="light"] .training-rir-explainer{border-color:rgba(129,103,208,.35)}
+:root[data-theme="light"] .rank-hero,
+:root[data-theme="light"] .game-hero{border-color:rgba(190,83,164,.32)}
+@media(prefers-reduced-motion:reduce){
+  :root[data-theme="dark"] .stat-card,
+  :root[data-theme="dark"] .trend-panel,
+  :root[data-theme="dark"] .training-exercise,
+  :root[data-theme="dark"] .rank-hero{transition:none!important}
+}
