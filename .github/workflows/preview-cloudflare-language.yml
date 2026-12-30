@@ -69,3 +69,15 @@ jobs:
           console.log("Preview module graph passed: " + visited.size + " modules reachable.");
           NODE
           echo "Preview HTTP smoke test passed: HTML, app entry point, styles, language bootstrap, and complete static module graph are reachable."
+      - name: Install mobile browser test runtime
+        uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+      - name: Install Chromium for mobile interaction test
+        run: |
+          npm install --no-save --package-lock=false playwright@^1.58.0
+          npx playwright install --with-deps chromium
+      - name: Test real mobile browser interactions
+        env:
+          NIUMI_PREVIEW_URL: https://niumi-language-full-preview.erickgm55.workers.dev/
+        run: node tests/preview-browser-interaction.mjs
