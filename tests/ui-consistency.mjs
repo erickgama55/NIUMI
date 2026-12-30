@@ -213,3 +213,9 @@ assert.match(appSource,/key==="ejercicio"\?"":form/,'Exercise form must not rend
 assert.match(fs.readFileSync(path.join(root,'neon-theme.css'),'utf8'),/\.training-hub-section>summary/,'Training sections have compact disclosure styling');
 assert.match(sw,/niumi-shell-v3\.3\.67-integral-training-hub-progressive-disclosure/,'Offline cache refreshes for training layout');
 console.log('PASS: exercise hub progressive disclosure and retained render targets.');
+
+// Training section links must be handled before the generic [data-page] router.
+const globalClickSource = appSource.slice(appSource.indexOf('function bindGlobal()'), appSource.indexOf('\nfunction setCloudStatus'));
+assert.ok(globalClickSource.indexOf('.training-hub-nav a[href^=') < globalClickSource.indexOf('const page=e.target.closest("[data-page]")'), 'Training anchors must be intercepted before generic page navigation');
+assert.match(globalClickSource, /sectionLink[\s\S]*?e\.stopImmediatePropagation\(\)[\s\S]*?target\.scrollIntoView/,'Training links must scroll within the current page without triggering the global router');
+console.log('PASS: training section links stay within Exercise.');
