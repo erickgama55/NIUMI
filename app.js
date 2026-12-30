@@ -3975,6 +3975,8 @@ async function init(){
   // La navegación y los controles globales deben quedar activos antes de iniciar
   // cualquier tarea de almacenamiento, bóveda o autenticación.
   bindGlobal();
+  // Sincroniza el estado visual inicial de navegación con la página Inicio ya visible.
+  navigate("inicio",{historyMode:"none",moveFocus:false});
   window.dispatchEvent(new Event("niumi:app-bound"));
   const date=new Date();
   const todayLabel=$("#todayLabel"),fullDate=$("#fullDate");
