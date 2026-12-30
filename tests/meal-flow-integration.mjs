@@ -15,8 +15,8 @@ assert.equal(egg.quantity, 2);
 assert.equal(egg.unit, "pieza");
 const beverage = parsed.items.find(item => item.id === "beverage");
 assert.equal(beverage.details.sweetenerAmount, 18);
-assert.equal(beverage.details.volumeMl, 250);
-assert.equal(beverage.details.volumeEstimated, true);
+assert.equal(beverage.details.volumeMl, null); // Un solo vaso requiere confirmar su capacidad.
+assert.equal(beverage.details.volumeEstimated, false);
 
 assert.equal(beverage.details.nutrition.calories, 72);
 
