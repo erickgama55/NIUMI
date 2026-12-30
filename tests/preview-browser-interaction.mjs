@@ -11,8 +11,8 @@ try {
     process.exit(2);
   }, 90000);
 
-  // Fetch the document outside Chromium first. This separates a stalled HTTP document
-  // stream from a renderer/parser problem and gives the browser a finite HTML snapshot.
+  // Fetch once in Node, then fulfill the navigation in Chromium at the real preview
+  // origin. setContent() would use about:blank/null origin and block module scripts by CORS.
   const response = await fetch(url, { signal: AbortSignal.timeout(12000) });
   const htmlResponse = await response.text();
   console.log("Preview document fetched:", JSON.stringify({
@@ -39,10 +39,13 @@ try {
   page.on("requestfailed", request => failedResponses.push({ status: "requestfailed", url: request.url(), error: request.failure()?.errorText }));
   page.on("response", item => { if (item.status() >= 400) failedResponses.push({ status: item.status(), url: item.url() }); });
 
-  const base = new URL(url);
-  const withBase = htmlResponse.replace(/<head([^>]*)>/i, '<head$1><base href="' + base.origin + '/">');
-  console.log("Installing fetched HTML snapshot into mobile Chromium.");
-  await page.setContent(withBase, { waitUntil: "domcontentloaded", timeout: 12000 });
+  await page.route(url, route => route.fulfill({
+    status: response.status,
+    headers: { "content-type": response.headers.get("content-type") || "text/html; charset=utf-8" },
+    body: htmlResponse
+  }));
+  console.log("Loading fetched HTML at the real preview origin in mobile Chromium.");
+  await page.goto(url, { waitUntil: "commit", timeout: 12000 });
   await page.waitForSelector("#menuToggle", { state: "attached", timeout: 8000 });
   await page.waitForSelector("#languageToggle", { state: "attached", timeout: 8000 });
 
