@@ -57,6 +57,16 @@ function control(field, values={}) {
  if(type==="textarea")return `<div class="field full"><label for="assess-${name}">${esc(label)}</label><textarea id="assess-${name}" name="${name}" rows="3">${esc(value)}</textarea></div>`;
  return `<div class="field"><label for="assess-${name}">${esc(label)}</label><input id="assess-${name}" name="${name}" type="${type}" ${type==="number"?'min="0" step="any"':''} value="${esc(value)}"></div>`;
 }
+export function isDietaryHealthScreeningComplete({age,conditions=[],allergyStatus="",allergies=[]}={}) {
+ const answers=Array.isArray(conditions)?conditions:[];
+ const unknown=answers.includes("No sé / prefiero no responder");
+ const hasNone=answers.includes("Ninguna");
+ const substantive=answers.filter(x=>x!=="Ninguna"&&x!=="No sé / prefiero no responder");
+ const conditionsConsistent=!unknown&&!(hasNone&&substantive.length>0)&&(hasNone||substantive.length>0);
+ const ageKnown=age!==null&&age!==undefined&&age!==""&&Number.isFinite(Number(age))&&Number(age)>0;
+ const allergyKnown=allergyStatus==="No tengo alergias conocidas"||(allergyStatus==="Tengo alergias alimentarias"&&Array.isArray(allergies)&&allergies.length>0);
+ return ageKnown&&conditionsConsistent&&allergyKnown;
+}
 export function assessmentPanelMarkup(){
  return `<article class="module-card assessment-panel"><div class="assessment-top"><div><p class="eyebrow">EVALUACIÓN PERSONAL · NIÚMI</p><h3>Configura tu punto de partida</h3><p class="muted">Responde a tu ritmo. Puedes guardar y continuar después; las preguntas opcionales no bloquean el uso de la aplicación.</p></div><span class="pill" id="assessmentProgress">0 de 7 secciones</span></div>
  <div class="notice">Tus respuestas pertenecen al perfil activo. NIÚMI las utiliza para preparar propuestas, no para diagnosticar. Las alergias y restricciones se tratarán como límites estrictos.</div>
@@ -117,9 +127,7 @@ export async function bindAssessmentPanel({getPref,setPref,getProfileId=()=>"own
   await setPref("personalizationConfig",{status:evaluation.status,confirmed:false,evaluation,updatedAt:new Date().toISOString()});
   const host=document.querySelector("#assessmentResult");
   const conditionAnswer=(value.conditions||[]);
-  const healthKnown=conditionAnswer.includes("Ninguna")||conditionAnswer.some(x=>x!=="No sé / prefiero no responder");
-  const allergyKnown=value.allergyStatus==="No tengo alergias conocidas"||(value.allergyStatus==="Tengo alergias alimentarias"&&value.allergies.length>0);
-  const healthScreeningComplete=Number.isFinite(Number(value.age))&&value.age>0&&healthKnown&&allergyKnown;
+  const healthScreeningComplete=isDietaryHealthScreeningComplete({age:value.age,conditions:conditionAnswer,allergyStatus:value.allergyStatus,allergies:value.allergies});
   const dietaryAssessment={...value,healthScreeningComplete,allergies:value.allergyStatus==="No tengo alergias conocidas"?[]:value.allergies,goals:[value.primaryGoal],conditions:(value.conditions||[]).filter(x=>!["Ninguna","No sé / prefiero no responder"].includes(x))};
   const dietaryRecommendations=buildDietaryRecommendations({profileId:getProfileId(),assessmentVersion:new Date().toISOString(),assessment:dietaryAssessment});
   await setPref("dietaryRecommendationDraft",dietaryRecommendations);
