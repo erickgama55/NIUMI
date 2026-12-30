@@ -1833,7 +1833,45 @@ async function loadExerciseTrend(){
   comparison+'<h4>Historial de ejecución</h4><div class="list-stack">'+rows+'</div><small class="muted">'+esc(trend.note)+'</small>';
 }
 
-function exerciseInsights(){return trainingTodayMarkup(esc)+`<article class="module-card"><h3>Entrenador de rutinas</h3><p>Arma una sesión según el equipo y el tiempo disponible. La evaluación personal puede impedir recomendaciones automáticas.</p><div class="form-grid"><div class="field"><label for="routineEquipment">Equipo disponible</label><select id="routineEquipment"><option value="none">Sin equipo / casa</option><option value="bands">Bandas</option><option value="dumbbells">Mancuernas</option><option value="gym">Gimnasio</option></select></div><div class="field"><label for="routineMinutes">Tiempo</label><select id="routineMinutes"><option>10</option><option selected>20</option><option>30</option><option>45</option><option>60</option></select></div><div class="field"><label for="routineExperience">Experiencia</label><select id="routineExperience"><option value="beginner">Principiante</option><option value="intermediate">Intermedio</option><option value="advanced">Avanzado</option></select></div><div class="field"><label for="routineGoalDaily">Objetivo</label><select id="routineGoalDaily"><option value="general">Bienestar general</option><option value="strength">Fuerza</option><option value="mobility">Movilidad</option><option value="endurance">Resistencia</option></select></div></div><div class="btn-row"><button class="btn btn-gold" id="generateRoutineDraft" type="button">Crear rutina</button></div><div id="routineDraftOutput" class="notice">Elige tu equipo y el tiempo que tienes.</div></article><article class="module-card"><h3>Progreso real de entrenamiento</h3><p>Sesiones realizadas, series y volumen calculable. Los ejercicios planificados no cuentan como resultados.</p><div id="exerciseSummary" class="module-tiles"><div class="tile"><span>Sesiones</span><b>Calculando…</b></div></div><div id="exerciseRoutineAdherence" class="notice"></div><article class="module-card"><h3>Recuperación y carga</h3><p>Contextualiza sesiones reales con registros recientes de sueño y recuperación. Describe coincidencias temporales; no diagnostica ni aumenta cargas automáticamente.</p><div id="exerciseRecoveryInsights" class="notice">Calculando contexto de recuperación…</div></article><div class="field" style="margin-top:14px"><label for="exerciseTrendName">Ejercicio para revisar progresión de carga</label><input id="exerciseTrendName" placeholder="Ej. sentadilla, press, remo"></div><div class="btn-row"><button class="btn btn-outline" id="showExerciseTrend" type="button">Ver evolución</button></div><div id="exerciseTrend" class="trend-panel" data-advanced-only>Escribe el nombre de un ejercicio que hayas registrado y usa el mismo nombre en tus sesiones.</div><p class="medical-note">El resumen describe tus registros; no prescribe cargas ni sustituye una valoración profesional.</p></article>`}
+function exerciseInsights(){return `
+<section class="training-hub" aria-label="Centro de entrenamiento">
+  <nav class="training-hub-nav" aria-label="Apartados de ejercicio">
+    <a href="#trainingToday">Entrenar</a><a href="#trainingRoutineBuilder">Rutinas</a><a href="#trainingProgress">Progreso</a><a href="#trainingRecovery">Recuperación</a><a href="#trainingHistory">Historial</a>
+  </nav>
+  <section id="trainingToday" class="training-hub-section training-hub-primary">
+    ${trainingTodayMarkup(esc).replace('id="trainingToday"','id="trainingTodayCard"')}
+  </section>
+  <details class="module-card training-hub-section" id="trainingRoutineBuilder">
+    <summary><span><b>Rutinas</b><small>Genera una sesión según tu equipo, tiempo y objetivo.</small></span><span class="training-hub-chevron" aria-hidden="true">⌄</span></summary>
+    <div class="training-hub-content">
+      <div class="form-grid"><div class="field"><label for="routineEquipment">Equipo disponible</label><select id="routineEquipment"><option value="none">Sin equipo / casa</option><option value="bands">Bandas</option><option value="dumbbells">Mancuernas</option><option value="gym">Gimnasio</option></select></div>
+      <div class="field"><label for="routineMinutes">Tiempo</label><select id="routineMinutes"><option>10</option><option selected>20</option><option>30</option><option>45</option><option>60</option></select></div>
+      <div class="field"><label for="routineExperience">Experiencia</label><select id="routineExperience"><option value="beginner">Principiante</option><option value="intermediate">Intermedio</option><option value="advanced">Avanzado</option></select></div>
+      <div class="field"><label for="routineGoalDaily">Objetivo</label><select id="routineGoalDaily"><option value="general">Bienestar general</option><option value="strength">Fuerza</option><option value="mobility">Movilidad</option><option value="endurance">Resistencia</option></select></div></div>
+      <div class="btn-row"><button class="btn btn-gold" id="generateRoutineDraft" type="button">Crear rutina</button></div><div id="routineDraftOutput" class="notice">Elige tu equipo y el tiempo que tienes.</div>
+    </div>
+  </details>
+  <details class="module-card training-hub-section" id="trainingProgress">
+    <summary><span><b>Progreso</b><small>Sesiones, series, volumen, evolución de cargas y mapa muscular.</small></span><span class="training-hub-chevron" aria-hidden="true">⌄</span></summary>
+    <div class="training-hub-content">
+      <p>Solo se muestran resultados derivados de entrenamientos registrados.</p>
+      <div id="exerciseSummary" class="module-tiles"><div class="tile"><span>Sesiones</span><b>Calculando…</b></div></div>
+      <div id="exerciseRoutineAdherence" class="notice"></div>
+      <div class="field"><label for="exerciseTrendName">Ejercicio para revisar progresión de carga</label><input id="exerciseTrendName" placeholder="Ej. sentadilla, press, remo"></div>
+      <div class="btn-row"><button class="btn btn-outline" id="showExerciseTrend" type="button">Ver evolución</button></div>
+      <div id="exerciseTrend" class="trend-panel" data-advanced-only>Escribe el nombre de un ejercicio que hayas registrado y usa el mismo nombre en tus sesiones.</div>
+      <p class="medical-note">El resumen describe tus registros; no prescribe cargas ni sustituye una valoración profesional.</p>
+    </div>
+  </details>
+  <details class="module-card training-hub-section" id="trainingRecovery">
+    <summary><span><b>Recuperación</b><small>Contexto de sueño, fatiga y recuperación reciente.</small></span><span class="training-hub-chevron" aria-hidden="true">⌄</span></summary>
+    <div class="training-hub-content"><p>Describe coincidencias temporales; no diagnostica ni aumenta cargas automáticamente.</p><div id="exerciseRecoveryInsights" class="notice">Calculando contexto de recuperación…</div></div>
+  </details>
+  <details class="module-card training-hub-section" id="trainingHistory">
+    <summary><span><b>Historial y registros</b><small>Consulta y registra entrenamientos anteriores.</small></span><span class="training-hub-chevron" aria-hidden="true">⌄</span></summary>
+    <div class="training-hub-content"><p>Para registrar una actividad ya realizada, utiliza el formulario de registro de esta sección.</p></div>
+  </details>
+</section>`}
 function bindHydrationSweeteningFields(form){
  if(!form)return;
  const sweetening=form.elements.namedItem("sweetening"),amount=form.elements.namedItem("sweetenerGrams");
