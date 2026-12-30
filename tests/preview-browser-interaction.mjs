@@ -47,6 +47,22 @@ try {
   console.log("Loading fetched HTML at the real preview origin in mobile Chromium.");
   await page.goto(url, { waitUntil: "commit", timeout: 12000 });
   await page.waitForSelector("#menuToggle", { state: "attached", timeout: 8000 });
+  await page.waitForTimeout(2500);
+  const modulePreflight = await page.evaluate(() => ({
+    readyState: document.readyState,
+    topActionsExists: !!document.querySelector(".top-actions"),
+    topActionsChildren: [...(document.querySelector(".top-actions")?.children || [])].map(node => ({
+      tag: node.tagName, id: node.id, className: String(node.className), text: node.textContent?.trim().slice(0, 60)
+    })),
+    languageExists: !!document.querySelector("#languageToggle"),
+    scripts: [...document.scripts].map(script => ({
+      src: script.src, type: script.type, readyState: script.readyState || null
+    })),
+    moduleResources: performance.getEntriesByType("resource")
+      .filter(entry => /\\.(mjs|js)(?:\\?|$)/.test(entry.name))
+      .map(entry => ({ name: entry.name, duration: Math.round(entry.duration), transferSize: entry.transferSize }))
+  }));
+  console.log("Module initialization preflight:", JSON.stringify(modulePreflight));
   await page.waitForSelector("#languageToggle", { state: "attached", timeout: 8000 });
 
   const state = await page.evaluate(() => {
