@@ -16,7 +16,7 @@ for(const page of HIDDEN_MODULES){
   assert.ok(labels.includes(page),page+' conserva su etiqueta/pantalla');
   assert.match(app,new RegExp('\\n\\s*'+page+':\\{icon:'),page+' conserva su configuración y formulario');
 }
-assert.match(app,/const HIDDEN_MODULES=\["profesionales","recuperacion","deportivo","lesiones","agenda","objetivos","alimentos","listaCompras"\]/);
+assert.match(app,/const HIDDEN_MODULES=\["profesionales","recuperacion","deportivo","lesiones","agenda","objetivos","alimentos","listaCompras","habitos","digestiva","cardiovascular","medicamentos","laboratorios"\]/);
 assert.ok(!app.includes(':"recuperacion"'),'ningún destino visible apunta a Recuperación oculta');
 const dailyReview=fs.readFileSync(new URL('../daily-review.mjs',import.meta.url),'utf8');
 const homeExperience=fs.readFileSync(new URL('../home-experience.mjs',import.meta.url),'utf8');
