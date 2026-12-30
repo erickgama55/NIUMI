@@ -15,6 +15,8 @@ assert.equal(getDietaryPattern("mediterranean").id,"mediterranean");
 assert.equal(getDietaryPattern("missing"),null);
 const missingAge=evaluateDietarySafety({conditions:[],healthScreeningComplete:true});
 assert.equal(missingAge.flags.includes("minor"),false,"missing age must not be interpreted as under 18");
+assert.equal(missingAge.flags.includes("age_unknown"),true,"missing age must block individualized matching");
+assert.equal(missingAge.reviewRequired,true);
 const underage=evaluateDietarySafety({age:16,conditions:[],healthScreeningComplete:true});
 assert.equal(underage.flags.includes("minor"),true);
 const safe=evaluateDietarySafety({age:35,conditions:[],healthScreeningComplete:true});
