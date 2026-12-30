@@ -154,7 +154,7 @@ const beverage = result => result.items.find(item => item.id === "beverage")?.de
 // L. Bebida endulzada sin estimación = pendiente visible, día no completo.
 {
   const now = new Date("2026-12-22T18:00:00");
-  const meal = { id: "meal", kind: "nutricion", profileId: "owner", createdAt: "2026-12-22T08:00:00", data: { calories: 100, protein: 10, carbs: 10, fat: 5 } };
+  const meal = { id: "meal", kind: "nutricion", profileId: "owner", createdAt: "2026-12-22T08:00:00", data: { calories: 100, protein: 10, carbs: 10, fat: 5, fiber: 1, sodium: 100 } };
   for (const sweetening of ["Con azúcar", "Con miel", "Con edulcorante", "No sé / no recuerdo"]) {
     const drink = { id: "drink", kind: "hidratacion", profileId: "owner", createdAt: "2026-12-22T09:00:00", data: { drink: "Agua de sabor", amount: "350", sweetening } };
     const summary = summarizeDailyNutrition([meal, drink], { profileId: "owner", now });
