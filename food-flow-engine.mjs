@@ -107,7 +107,7 @@ export function isEstimatedNutritionRecord(record) {
 export function summarizeDailyNutrition(records = [], options = {}) {
   const meals = selectDailyNutritionRecords(records, options);
   const totals = {};
-  for (const key of ["calories", "protein", "carbs", "fat"]) {
+  for (const key of ["calories", "protein", "carbs", "fat", "fiber", "sodium"]) {
     const values = meals.map(record => nutrientOrNull(record.data?.[key]));
     const known = values.filter(value => value !== null);
     const estimated = meals.filter((record, index) => values[index] !== null && isEstimatedNutritionRecord(record)).length;
