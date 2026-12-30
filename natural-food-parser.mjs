@@ -256,7 +256,7 @@ function parseBeverage(text) {
   // volumen queda por confirmar en vez de asignar el del agua al refresco.
   const volumeMatches = [...text.matchAll(/\b(menos\s+)?(\d+(?:\.\d+)?)\s*(ml|mililitros|litros?|l)\b(\s+y\s+(?:medio|media))?/g)];
   const halfLitre = /\bmedio\s+litro\b/.test(text) && !volumeMatches.length;
-  const glassMatch = text.match(new RegExp(String.raw`\\b(${NUMBER_TOKEN})\\s+vasos?\\s+de\\s+(?:agua|jugo|refresco)\\b`));
+  const glassMatch = text.match(new RegExp(String.raw`\b(${NUMBER_TOKEN})\s+vasos?\s+de\s+(?:agua|jugo|refresco)\b`));
   const glassCount = glassMatch ? tokenValue(glassMatch[1]) : null;
   const multipleBeverages = beverageKinds > 1 || beverageMentions > 1 || volumeMatches.length > 1;
   let volumeMl = null, volumeInvalid = false, volumeEstimated = false;
