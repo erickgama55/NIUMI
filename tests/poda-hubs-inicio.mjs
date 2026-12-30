@@ -41,7 +41,17 @@ assert.match(app,/hub\.classList\.toggle\("has-active",on\);if\(on\)hub\.open=tr
 assert.match(html,/data-page="hidratacion"><svg class="mobile-icon"[\s\S]*?Salud<\/button>/);
 assert.match(app,/\["inicio","nutricion","ejercicio","hidratacion"\]/);
 // Inicio: exactamente 3 bloques, sin duplicados retirados
-assert.deepEqual([...html.matchAll(/data-home-block="([^"]+)"/g)].map(m=>m[1]),['siguiente-accion','hoy','habitos-hoy']);
+assert.deepEqual([...html.matchAll(/data-home-block="([^"]+)"/g)].map(m=>m[1]),['siguiente-accion','hoy','bienestar-emocional']);
+assert.match(html,/id="trainingReadinessForm"/,'Inicio includes the daily training readiness question');
+assert.match(html,/data-open="mental"/,'the daily readiness question links to Emotional wellbeing');
+assert.match(app,/function renderTrainingReadiness\(/,'the daily readiness response is rendered from profile records');
+assert.match(app,/trainingReadinessDate:date/,'the response is stored with its local date');
+assert.match(app,/kind:"mental"/,'the response is stored in Emotional wellbeing');
+assert.match(app,/trainingReadiness:selected/,'the selected readiness value is persisted');
+assert.match(app,/trainingReadinessNotes/,'the optional note is persisted');
+assert.doesNotMatch(html,/data-page="(?:habitos|digestiva|cardiovascular|medicamentos|laboratorios)"/,'simplified health modules are not exposed in navigation');
+assert.doesNotMatch(app,/\["habitos","Ánimo y hábitos"/,'habits quick action is removed');
+assert.doesNotMatch(app,/\["medicamentos","Medicamentos"/,'medications quick action is removed');
 for(const gone of ['homeHealthCategories','homeWellbeingTrends','homeAllHealthList','weeklyMealsHome','dailyReviewHome','dashGamification','recentList','stat-grid'])
   assert.ok(!html.includes(gone),gone+' ya no se duplica en Inicio');
 for(const kept of ['dailyNextAction','nextMealRecommendation','dashCaloriesRemaining','dashProteinRemaining','dashWaterProgress','dashSleepStatus','dashExercise','homeFocusMetrics','editHomeFocus'])
