@@ -2118,8 +2118,12 @@ async function fitoLocalReply(message){
   if(/conversaci[oó]n anterior|qué hablamos|que hablamos|última conversación|ultima conversacion|qué me dijiste|que me dijiste|retomar donde/.test(q)){
     const history=await fitoConversationHistory(5);
     if(!history.length)return "Todavía no hay conversaciones anteriores guardadas en este perfil."; 
-    const recent=history.slice(-6).map(item=>(item.role==="user"?"Tú: ":"Fito: ")+item.content).join("\\n");
-    return "Estas son las últimas partes de nuestra conversación guardada en este perfil:\\n"+recent+"\\n\\nPuedo continuar desde aquí. Si te refieres a otro tema, dime una palabra clave.";
+    const recent=history.slice(-6).map(item=>(item.role==="user"?"Tú: ":"Fito: ")+item.content).join("
+");
+    return "Estas son las últimas partes de nuestra conversación guardada en este perfil:
+"+recent+"
+
+Puedo continuar desde aquí. Si te refieres a otro tema, dime una palabra clave.";
   }
   if(/memoria|qué recuerdas|que recuerdas|qué sabes de mí|que sabes de mi|mi perfil/.test(q)){
     const memory=String(await getPref("fitoMemory")||"").trim(),profile=await getPref("profile")||{},config=await getPref("personalizationConfig")||{},responses=config.confirmed===true?(await getPref("assessmentResponses")||{}):{},assessment=config.confirmed===true?config.evaluation:null,parts=[];
