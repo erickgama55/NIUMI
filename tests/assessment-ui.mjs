@@ -6,7 +6,7 @@ assert.match(html,/Datos personales y medidas/);
 assert.match(html,/data-section-progress="health"/);
 assert.match(html,/0\/6/,"Each section should expose its completion counter.");
 assert.match(html,/Salud y seguridad/);
-assert.match(html,/Alergias alimentarias/);
+assert.match(html,/¿Cómo describirías tus alergias alimentarias\?/);
 assert.match(html,/¿Qué patrón te gustaría explorar/);
 assert.match(html,/¿Qué tipo de estrategia prefieres/);
 assert.match(html,/No tengo alergias conocidas/);
