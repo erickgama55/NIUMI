@@ -35,6 +35,8 @@ export function buildDietaryRecommendations({assessment={},profileId,assessmentV
 export function validateDietarySelection({patternId=null,strategyIds=[],assessment={},profileId}={}){
  if(!profileId)throw new Error("profileId es obligatorio.");
  const safety=evaluateDietarySafety(assessment);
+ const selectedStrategyIds=arr(strategyIds);
+ if(!patternId&&selectedStrategyIds.length===0)return {ok:false,code:"EMPTY_SELECTION"};
  const pattern=patternId?getDietaryPattern(patternId):null;
  if(patternId&&!pattern)return {ok:false,code:"UNKNOWN_PATTERN"};
  if(pattern&&(!isDietaryPatternAllowed(pattern.id,safety)||safety.reviewRequired))return {ok:false,code:"SAFETY_REVIEW_REQUIRED",safety};
