@@ -1226,6 +1226,8 @@ function translateText(value,language){
  let result=value;
  for(const {regex,translations} of patterns){
    regex.lastIndex=0;
+   if(!regex.test(result))continue;
+   regex.lastIndex=0;
    result=result.replace(regex,source=>translations.get(source)??map.get(source)??(language==="es-MX"?enAliasesToEs.get(source):undefined)??source);
  }
  return result;
