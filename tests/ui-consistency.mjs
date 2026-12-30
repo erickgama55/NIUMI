@@ -164,11 +164,11 @@ assert.match(accents, /--neon-teal:/, 'The neon accent palette must include teal
 
 
 // Training visual: weekly map must use only real records for the active profile.
-const appSource = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
-assert.match(appSource, /function trainingMuscleMapMarkup\(records,profileId,now=new Date\(\)\)/, 'Training page must render its weekly muscle distribution from records');
-assert.match(appSource, /record\?\.kind!=="ejercicio"\|\|String\(record\.profileId\|\|"owner"\)!==String\(profileId\|\|"owner"\)/, 'Muscle map must exclude other profiles and non-exercise records');
-assert.match(appSource, /if\(match\)counts\.set\(match\[0\],\(counts\.get\(match\[0\]\)\|\|0\)\+1\);else unknown\.add\(name\)/, 'Unknown exercise names must remain unclassified instead of being guessed');
-assert.match(appSource, /trainingMuscleMapMarkup\(records,activeProfileId,new Date\(\)\)/, 'Weekly muscle map must be included in training insights');
+const app = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
+assert.match(app, /function trainingMuscleMapMarkup\(records,profileId,now=new Date\(\)\)/, 'Training page must render its weekly muscle distribution from records');
+assert.match(app, /record\?\.kind!=="ejercicio"\|\|String\(record\.profileId\|\|"owner"\)!==String\(profileId\|\|"owner"\)/, 'Muscle map must exclude other profiles and non-exercise records');
+assert.match(app, /if\(match\)counts\.set\(match\[0\],\(counts\.get\(match\[0\]\)\|\|0\)\+1\);else unknown\.add\(name\)/, 'Unknown exercise names must remain unclassified instead of being guessed');
+assert.match(app, /trainingMuscleMapMarkup\(records,activeProfileId,new Date\(\)\)/, 'Weekly muscle map must be included in training insights');
 assert.match(accents, /\.muscle-map-neon/, 'Weekly muscle map must receive the visual treatment');
 
 
@@ -202,20 +202,20 @@ assert.match(sw, /niumi-shell-v3\.3\.67-integral-training-hub-progressive-disclo
  
 // Exercise page progressive disclosure keeps the main training flow visible
 // and groups secondary tools without removing their functional targets.
-const exerciseHub = appSource.slice(appSource.indexOf('function exerciseInsights(historyForm=""){'), appSource.indexOf('\nfunction bindHydrationSweeteningFields'));
+const exerciseHub = app.slice(app.indexOf('function exerciseInsights(historyForm=""){'), app.indexOf('\nfunction bindHydrationSweeteningFields'));
 assert.match(exerciseHub,/training-hub-nav/);
 for (const id of ['trainingRoutineBuilder','trainingProgress','trainingRecovery','trainingHistory']) assert.ok(exerciseHub.includes('id="'+id+'"'),'Missing training hub section '+id);
 assert.match(exerciseHub,/trainingTodayMarkup\(esc\)/,'The existing live training workflow remains mounted');
 assert.match(exerciseHub,/id="exerciseSummary"/,'Progress target remains available to its renderer');
 assert.match(exerciseHub,/id="exerciseRecoveryInsights"/,'Recovery target remains available to its renderer');
 assert.match(exerciseHub,/id="trainingHistory"[\s\S]*?\$\{historyForm\}/,'Exercise logging form must live inside the History disclosure');
-assert.match(appSource,/key==="ejercicio"\?"":form/,'Exercise form must not render a duplicate outside History');
+assert.match(app,/key==="ejercicio"\?"":form/,'Exercise form must not render a duplicate outside History');
 assert.match(fs.readFileSync(path.join(root,'neon-theme.css'),'utf8'),/\.training-hub-section>summary/,'Training sections have compact disclosure styling');
 assert.match(sw,/niumi-shell-v3\.3\.67-integral-training-hub-progressive-disclosure/,'Offline cache refreshes for training layout');
 console.log('PASS: exercise hub progressive disclosure and retained render targets.');
 
 // Training section links must be handled before the generic [data-page] router.
-const globalClickSource = appSource.slice(appSource.indexOf('function bindGlobal()'), appSource.indexOf('\nfunction setCloudStatus'));
+const globalClickSource = app.slice(app.indexOf('function bindGlobal()'), app.indexOf('\nfunction setCloudStatus'));
 assert.ok(globalClickSource.indexOf('.training-hub-nav a[href^=') < globalClickSource.indexOf('const page=e.target.closest("[data-page]")'), 'Training anchors must be intercepted before generic page navigation');
 assert.match(globalClickSource, /sectionLink[\s\S]*?e\.stopImmediatePropagation\(\)[\s\S]*?target\.scrollIntoView/,'Training links must scroll within the current page without triggering the global router');
 console.log('PASS: training section links stay within Exercise.');
@@ -229,18 +229,18 @@ console.log("PASS: today\'s training section is collapsible and starts compact."
 
 
 // The visible initial screen is Inicio, so its sidebar item must be activated on boot.
-const initSource = appSource.slice(appSource.indexOf('async function init(){'));
+const initSource = app.slice(app.indexOf('async function init(){'));
 assert.ok(initSource.indexOf('bindGlobal();') < initSource.indexOf('navigate("inicio",{historyMode:"none",moveFocus:false});'), 'Initial navigation state must be applied after global navigation handlers are bound');
 assert.match(initSource, /navigate\("inicio",\{historyMode:"none",moveFocus:false\}\)/, 'Inicio must be marked active on initial load without adding browser history or moving focus');
 console.log('PASS: Inicio active state is synchronized on initial app load.');
 
 
 // Sidebar refinement: compact drawer, clearable search, active module and no bottom-nav overlap.
-assert.match(htmlSource, /id="moduleSearchClear"[^>]*aria-label="Borrar búsqueda"/);
-assert.match(appSource, /clear\?\.addEventListener\("click"/);
-assert.match(cssSource, /\.sidebar\{width:min\(360px,80vw\);max-width:360px/);
-assert.match(cssSource, /body\.sidebar-open \.mobile-bar\{visibility:hidden;opacity:0;pointer-events:none/);
-assert.match(cssSource, /\.nav-hub>\.nav-item\.active\{position:relative;background:linear-gradient\(100deg,#34265d,#24213f\)/);
-assert.match(cssSource, /\.nav-hub\[data-hub="actividad"\]>summary/);
-assert.match(swSource, /niumi-shell-v3\.3\.68-compact-sidebar-navigation/);
+assert.match(html, /id="moduleSearchClear"[^>]*aria-label="Borrar búsqueda"/);
+assert.match(app, /clear\?\.addEventListener\("click"/);
+assert.match(css, /\.sidebar\{width:min\(360px,80vw\);max-width:360px/);
+assert.match(css, /body\.sidebar-open \.mobile-bar\{visibility:hidden;opacity:0;pointer-events:none/);
+assert.match(css, /\.nav-hub>\.nav-item\.active\{position:relative;background:linear-gradient\(100deg,#34265d,#24213f\)/);
+assert.match(css, /\.nav-hub\[data-hub="actividad"\]>summary/);
+assert.match(sw, /niumi-shell-v3\.3\.68-compact-sidebar-navigation/);
 console.log("PASS: compact sidebar, search clear, selected state and mobile overlay.");
