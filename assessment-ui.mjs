@@ -1,5 +1,6 @@
 import { evaluateAssessment } from "./personalization-engine.mjs";
 import { invalidateNutritionTarget } from "./nutrition-target-lifecycle.mjs";
+import { buildDietaryRecommendations, validateDietarySelection } from "./dietary-recommendation-engine.mjs";
 
 const GROUPS = [
  {id:"personal",title:"1. Datos personales y medidas",fields:[
@@ -13,9 +14,13 @@ const GROUPS = [
   ["conditions","¿Tienes alguna condición relevante? (selección múltiple)","checks",["Cardiovascular","Hipertensión no controlada","Diabetes no controlada","Enfermedad renal","Enfermedad hepática","Embarazo","Lactancia","Antecedentes de trastorno alimentario","Cirugía reciente","Otra condición compleja","Ninguna","No sé / prefiero no responder"]],
   ["exerciseSymptoms","¿Has presentado síntomas durante la actividad?","checks",["Dolor de pecho","Desmayo","Falta de aire intensa","Palpitaciones con síntomas","Ninguno","No sé / prefiero no responder"]],
   ["medications","Medicamentos relevantes (opcional)","textarea"],["professionalRestrictions","Restricciones o indicaciones profesionales (opcional)","textarea"],
-  ["allergies","Alergias alimentarias (separa con comas)","text"],["intolerances","Intolerancias alimentarias (separa con comas)","text"]]},
+  ["allergyStatus","¿Cómo describirías tus alergias alimentarias?","select",["","No tengo alergias conocidas","Tengo alergias alimentarias","No sé / prefiero no responder"]],
+  ["allergies","Si tienes alergias, ¿cuáles? (separa con comas)","text"],["intolerances","Intolerancias alimentarias (separa con comas)","text"]]},
  {id:"food",title:"4. Alimentación y preferencias",fields:[
-  ["foodPattern","Patrón alimentario","select",["","Omnívoro","Vegetariano","Vegano","Pescetariano","Otro"]],
+  ["foodPattern","¿Cómo es actualmente tu alimentación?","select",["","Omnívora","Vegetariana","Vegana","Pescetariana","Flexitariana","Otra","No tengo preferencia"]],
+  ["dietaryPatternInterest","¿Qué patrón te gustaría explorar? (opcional)","select",["","Mediterráneo","DASH","Mexicano saludable / milpa","Basado en plantas","Flexitariano","Bajo en carbohidratos","Cetogénico","Vegetariano","Vegano","Prefiero que NIÚMI compare opciones"]],
+  ["dietaryApproach","¿Qué tipo de estrategia prefieres?","select",["","Sin contar calorías","Porciones visuales / método del plato","Control de energía y cantidades","Alimentación flexible","Aún no lo sé"]],
+  ["foodAccess","¿Qué tan accesibles son para ti los alimentos frescos?","select",["","Fácilmente disponibles","Disponibilidad variable","Difíciles de conseguir","No estoy seguro/a"]],
   ["dislikes","Alimentos que no te gustan (separa con comas)","text"],["mealCount","¿Cuántas comidas sueles hacer al día?","select",["","1–2","3","4","5 o más","Varía mucho"]],
   ["cookingTime","Tiempo máximo habitual para cocinar (min)","number"],["budgetMXN","Presupuesto aproximado para comida (MXN por día)","number"],
   ["kitchenEquipment","Equipo disponible en cocina","text"],["refrigeration","¿Tienes refrigerador donde comes?","select",["","Sí","No","A veces"]],
@@ -75,7 +80,8 @@ function readForm(form){
  data.allergies=String(data.allergies||"").split(",").map(x=>x.trim()).filter(Boolean);
  data.intolerances=String(data.intolerances||"").split(",").map(x=>x.trim()).filter(Boolean);
  data.dislikes=String(data.dislikes||"").split(",").map(x=>x.trim()).filter(Boolean);
- data.foodPattern=({"Omnívoro":"omnivore","Vegetariano":"vegetarian","Vegano":"vegan","Pescetariano":"pescatarian"}[data.foodPattern]||data.foodPattern);
+ data.foodPattern=({"Omnívora":"omnivore","Vegetariana":"vegetarian","Vegana":"vegan","Pescetariana":"pescatarian","Flexitariana":"flexitarian","No tengo preferencia":"unknown"}[data.foodPattern]||data.foodPattern);
+ data.dietaryPatternInterest=({"Mediterráneo":"mediterranean","DASH":"dash","Mexicano saludable / milpa":"mexican-healthy","Basado en plantas":"plant-based","Flexitariano":"flexitarian","Bajo en carbohidratos":"low_carbohydrate","Cetogénico":"ketogenic","Vegetariano":"vegetarian","Vegano":"vegan"}[data.dietaryPatternInterest]||data.dietaryPatternInterest);
  return data;
 }
 function hydrate(form,data={}){
@@ -96,7 +102,7 @@ export async function saveAssessmentDraft(value,{getPref,setPref}) {
  if (invalidatedTarget) await setPref("nutritionTargets", invalidatedTarget);
  return value;
 }
-export async function bindAssessmentPanel({getPref,setPref,toast=()=>{}}){
+export async function bindAssessmentPanel({getPref,setPref,getProfileId=()=>"owner",toast=()=>{}}){
  const form=document.querySelector("#assessmentForm");if(!form||form.dataset.bound==="1")return;
  form.dataset.bound="1";
  const draft=await getPref("assessmentDraft")||{},responses=await getPref("assessmentResponses")||draft;
@@ -109,8 +115,15 @@ export async function bindAssessmentPanel({getPref,setPref,toast=()=>{}}){
   event.preventDefault();const value=await save();await setPref("assessmentResponses",value);const evaluation=evaluateAssessment(value);
   await setPref("personalizationConfig",{status:evaluation.status,confirmed:false,evaluation,updatedAt:new Date().toISOString()});
   const host=document.querySelector("#assessmentResult");
+  const conditionAnswer=(value.conditions||[]);
+  const healthKnown=conditionAnswer.includes("Ninguna")||conditionAnswer.some(x=>x!=="No sé / prefiero no responder");
+  const healthScreeningComplete=Number.isFinite(Number(value.age))&&value.age>0&&healthKnown&&!!value.allergyStatus&&value.allergyStatus!=="No sé / prefiero no responder";
+  const dietaryAssessment={...value,healthScreeningComplete,allergies:value.allergyStatus==="No tengo alergias conocidas"?[]:value.allergies,goals:[value.primaryGoal],conditions:(value.conditions||[]).filter(x=>!["Ninguna","No sé / prefiero no responder"].includes(x))};
+  const dietaryRecommendations=buildDietaryRecommendations({profileId:getProfileId(),assessmentVersion:new Date().toISOString(),assessment:dietaryAssessment});
+  await setPref("dietaryRecommendationDraft",dietaryRecommendations);
   const energy=evaluation.energy.value===null?"Pendiente":`${evaluation.energy.value.toLocaleString("es-MX")} kcal/día (estimación)`;
-  host.innerHTML=`<div class="notice ${evaluation.flags.length?"warn":""}"><h3>Resultado preliminar</h3><p><b>Estado:</b> ${esc(evaluation.status==="professional_review_required"?"Requiere revisión profesional":"Listo para revisar")}</p><p><b>Energía:</b> ${esc(energy)}</p><p><b>Proteína:</b> Pendiente de contexto suficiente.</p><p><b>Hidratación:</b> ${esc(evaluation.hydration.reason)}</p><p><b>Actividad:</b> ${esc(evaluation.exercise.level==="beginner"?"Enfoque inicial de bajo impacto":"Adaptar a la experiencia reportada")} · ${esc(evaluation.exercise.status)}</p>${evaluation.exercise.recommendations?.length?`<ul>${evaluation.exercise.recommendations.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`:""}${evaluation.flags.length?`<p><b>Precauciones:</b> ${esc(evaluation.flags.join(", "))}</p>`:""}<p>Esta propuesta no modifica metas de otros módulos hasta que la revises y confirmes.</p><button type="button" class="btn btn-gold" id="assessmentConfirm" ${evaluation.status==="professional_review_required"?"disabled":""}>Confirmar esta configuración</button></div>`;
+  host.innerHTML=`<div class="notice ${evaluation.flags.length?"warn":""}"><h3>Resultado preliminar</h3><p><b>Estado:</b> ${esc(evaluation.status==="professional_review_required"?"Requiere revisión profesional":"Listo para revisar")}</p><p><b>Energía:</b> ${esc(energy)}</p><p><b>Proteína:</b> Pendiente de contexto suficiente.</p><p><b>Hidratación:</b> ${esc(evaluation.hydration.reason)}</p><p><b>Actividad:</b> ${esc(evaluation.exercise.level==="beginner"?"Enfoque inicial de bajo impacto":"Adaptar a la experiencia reportada")} · ${esc(evaluation.exercise.status)}</p>${evaluation.exercise.recommendations?.length?`<ul>${evaluation.exercise.recommendations.map(x=>`<li>${esc(x)}</li>`).join("")}</ul>`:""}${evaluation.flags.length?`<p><b>Precauciones:</b> ${esc(evaluation.flags.join(", "))}</p>`:""}<section class="dietary-recommendations" aria-labelledby="dietaryRecommendationTitle"><h3 id="dietaryRecommendationTitle">Opciones de alimentación para explorar</h3><p>Patrones reconocidos y estrategias combinables. Son propuestas orientativas, no una prescripción.</p>${dietaryRecommendations.safety.reviewRequired?`<div class="notice warn">Por ahora solo se muestra información general. Completa edad, salud y alergias o solicita revisión profesional antes de generar opciones individualizadas. ${esc(dietaryRecommendations.safety.flags.join(", "))}</div>`:""}<div class="dietary-option-list">${dietaryRecommendations.patterns.map(p=>`<article class="dietary-option"><h4>${esc(p.name)}</h4><p>${esc(p.summary)}</p><small>Evidencia: ${esc(p.evidence)}</small><p>${esc(p.reason)}</p><details><summary>Limitaciones y nutrientes a revisar</summary><ul>${p.cautions.map(x=>`<li>${esc(x)}</li>`).join("")}</ul><p>${esc(p.nutrientsToReview.join(", ")||"Según composición individual")}</p><p>Fuentes: ${p.sources.map(x=>esc(x.citation)).join("; ")}</p></details><label><input type="radio" name="dietaryPatternChoice" value="${esc(p.id)}"> Explorar este patrón</label></article>`).join("")}</div><h4>Estrategias combinables</h4><div class="dietary-strategy-list">${dietaryRecommendations.strategies.map(s=>`<label class="dietary-strategy"><input type="checkbox" name="dietaryStrategyChoice" value="${esc(s.id)}" ${dietaryRecommendations.safety.reviewRequired?"disabled":""}><span><b>${esc(s.name)}</b><small>${esc(s.summary)}</small></span></label>`).join("")}</div><button type="button" class="btn btn-outline" id="saveDietaryChoice" ${dietaryRecommendations.safety.reviewRequired?"disabled":""}>Guardar mi selección para revisar</button><p id="dietaryChoiceStatus" class="field-hint" aria-live="polite"></p></section><p>Esta propuesta no modifica metas de otros módulos hasta que la revises y confirmes.</p><button type="button" class="btn btn-gold" id="assessmentConfirm" ${evaluation.status==="professional_review_required"?"disabled":""}>Confirmar esta configuración</button></div>`;
+  document.querySelector("#saveDietaryChoice")?.addEventListener("click",async()=>{const patternId=host.querySelector('input[name="dietaryPatternChoice"]:checked')?.value||null;const strategyIds=[...host.querySelectorAll('input[name="dietaryStrategyChoice"]:checked')].map(x=>x.value);const result=validateDietarySelection({profileId:getProfileId(),patternId,strategyIds,assessment:dietaryAssessment});const status=host.querySelector("#dietaryChoiceStatus");if(!result.ok){if(status)status.textContent="No se puede guardar esta selección: "+result.code;return;}await setPref("dietarySelectionDraft",{...result,assessmentVersion:value.updatedAt||null,savedAt:new Date().toISOString()});if(status)status.textContent="Selección guardada como borrador. Aún no activa un plan ni cambia tus objetivos.";});
   document.querySelector("#assessmentConfirm")?.addEventListener("click",async()=>{await setPref("personalizationConfig",{status:"confirmed",confirmed:true,evaluation,updatedAt:new Date().toISOString()});await setPref("assessmentDraft",value);toast("Configuración confirmada para este perfil.");host.insertAdjacentHTML("afterbegin",'<div class="notice">Configuración confirmada. Los módulos se integrarán progresivamente con estas preferencias.</div>');document.querySelector("#assessmentConfirm")?.remove();});
  });
 }
