@@ -72,5 +72,9 @@ const appSource = readFileSync(new URL("../app.js", import.meta.url), "utf8");
 assert.ok(appSource.includes('if(key==="hidratacion")bindHydrationSweeteningFields(form)'));
 assert.ok(appSource.includes("attachMealNutritionCalculation(data,pendingMealNutritionCalculation"));
 assert.ok(appSource.includes("¿Cómo está endulzada?"));
+assert.ok(appSource.includes("sourceMealRecordId:rec.id"));
+assert.ok(appSource.includes('source:"nutrition-description"'));
+assert.ok(appSource.includes("Volumen estimado: 250 ml por vaso"));
+
 
 console.log("NIÚMI meal flow integration (#200 + #201): PASS");
