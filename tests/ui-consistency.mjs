@@ -233,3 +233,14 @@ const initSource = appSource.slice(appSource.indexOf('async function init(){'));
 assert.ok(initSource.indexOf('bindGlobal();') < initSource.indexOf('navigate("inicio",{historyMode:"none",moveFocus:false});'), 'Initial navigation state must be applied after global navigation handlers are bound');
 assert.match(initSource, /navigate\("inicio",\{historyMode:"none",moveFocus:false\}\)/, 'Inicio must be marked active on initial load without adding browser history or moving focus');
 console.log('PASS: Inicio active state is synchronized on initial app load.');
+
+
+// Sidebar refinement: compact drawer, clearable search, active module and no bottom-nav overlap.
+assert.match(htmlSource, /id="moduleSearchClear"[^>]*aria-label="Borrar búsqueda"/);
+assert.match(appSource, /clear\?\.addEventListener\("click"/);
+assert.match(cssSource, /\.sidebar\{width:min\(360px,80vw\);max-width:360px/);
+assert.match(cssSource, /body\.sidebar-open \.mobile-bar\{visibility:hidden;opacity:0;pointer-events:none/);
+assert.match(cssSource, /\.nav-hub>\.nav-item\.active\{position:relative;background:linear-gradient\(100deg,#34265d,#24213f\)/);
+assert.match(cssSource, /\.nav-hub\[data-hub="actividad"\]>summary/);
+assert.match(swSource, /niumi-shell-v3\.3\.68-compact-sidebar-navigation/);
+console.log("PASS: compact sidebar, search clear, selected state and mobile overlay.");
