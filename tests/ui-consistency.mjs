@@ -226,3 +226,10 @@ assert.match(exerciseHub, /<summary>[\s\S]*?<b>Sesión de hoy<\/b>[\s\S]*?traini
 assert.match(exerciseHub, /<section id="trainingToday" class="training-hub-primary-content">[\s\S]*?trainingTodayMarkup\(esc\)/);
 assert.doesNotMatch(exerciseHub.match(/<details class="module-card training-hub-section training-hub-primary"[\s\S]*?<\/details>/)?.[0]||"", /<details[^>]*\bopen\b/, "Session starts collapsed");
 console.log("PASS: today\'s training section is collapsible and starts compact.");
+
+
+// The visible initial screen is Inicio, so its sidebar item must be activated on boot.
+const initSource = appSource.slice(appSource.indexOf('async function init(){'));
+assert.ok(initSource.indexOf('bindGlobal();') < initSource.indexOf('navigate("inicio",{historyMode:"none",moveFocus:false});'), 'Initial navigation state must be applied after global navigation handlers are bound');
+assert.match(initSource, /navigate\("inicio",\{historyMode:"none",moveFocus:false\}\)/, 'Inicio must be marked active on initial load without adding browser history or moving focus');
+console.log('PASS: Inicio active state is synchronized on initial app load.');
