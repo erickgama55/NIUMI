@@ -7,3 +7,6 @@
 !manifest.json
 !assets/
 !assets/**
+
+# The application entry point must always be published; without it no UI handlers run.
+!app.js

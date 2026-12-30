@@ -1,0 +1,83 @@
+name: NIÚMI full language preview
+
+on:
+  push:
+    branches:
+      - "feat/niumi-language-preview-with-i18n-2026-12-29"
+  pull_request:
+    branches:
+      - main
+      - "feat/niumi-language-switcher-i18n-touch-bisect-2026-12-29"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: niumi-language-preview
+  cancel-in-progress: true
+
+jobs:
+  preview:
+    name: Deploy isolated language preview
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+      - name: Deploy isolated preview Worker
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: "4"
+          command: deploy --config wrangler.jsonc --name niumi-language-full-preview
+      - name: Smoke test deployed preview
+        shell: bash
+        run: |
+          set -euo pipefail
+          base="https://niumi-language-full-preview.erickgm55.workers.dev"
+          html="$(curl --fail --silent --show-error "$base/")"
+          grep -q 'NIÚMI' <<< "$html"
+          grep -q 'id="content"' <<< "$html"
+          app="$(curl --fail --silent --show-error "$base/app.js")"
+          grep -q 'function bindGlobal' <<< "$app"
+          css="$(curl --fail --silent --show-error "$base/styles.css")"
+          grep -q '\.sidebar' <<< "$css"
+          polish="$(curl --fail --silent --show-error "$base/ui-polish.mjs")"
+          grep -q 'initNiumiLanguage' <<< "$polish"
+          i18n="$(curl --fail --silent --show-error "$base/i18n.mjs")"
+          grep -q 'initNiumiLanguage' <<< "$i18n"
+          node --input-type=module <<'NODE'
+          const base = "https://niumi-language-full-preview.erickgm55.workers.dev";
+          const queue = ["/app.js", "/ui-polish.mjs", "/i18n.mjs"];
+          const visited = new Set();
+          const failures = [];
+          while (queue.length) {
+            const path = queue.shift();
+            if (visited.has(path)) continue;
+            visited.add(path);
+            const response = await fetch(base + path);
+            if (!response.ok) { failures.push(path + " -> HTTP " + response.status); continue; }
+            const source = await response.text();
+            const imports = source.matchAll(/(?:^|\n)\s*(?:import|export)\s+(?:[\s\S]*?\s+from\s*)?["'](\.{1,2}\/[^"']+)["']/g);
+            for (const match of imports) {
+              const resolved = new URL(match[1], base + path);
+              queue.push(resolved.pathname);
+            }
+          }
+          if (failures.length) { console.error("Missing preview modules:", failures.join(", ")); process.exit(1); }
+          console.log("Preview module graph passed: " + visited.size + " modules reachable.");
+          NODE
+          echo "Preview HTTP smoke test passed: HTML, app entry point, styles, language bootstrap, and complete static module graph are reachable."
+      - name: Install mobile browser test runtime
+        uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+      - name: Install Chromium for mobile interaction test
+        run: |
+          npm install --no-save --package-lock=false playwright@^1.58.0
+          npx playwright install --with-deps chromium
+      - name: Test real mobile browser interactions
+        env:
+          NIUMI_PREVIEW_URL: https://niumi-language-full-preview.erickgm55.workers.dev/
+        run: node tests/preview-browser-interaction.mjs

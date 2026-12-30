@@ -148,7 +148,7 @@ ciencia:{icon:"⌘",desc:"Organiza preguntas y fuentes científicas para revisar
 progreso:{icon:"↗",desc:"Seguimiento longitudinal de medidas y evolución. Prioriza tendencias, no fluctuaciones aisladas.",fields:[["Tipo de medición","select","measure",["Peso (kg)","Estatura (cm)","Grasa corporal (%)","Cintura (cm)","Cadera (cm)","Frecuencia cardiaca reposo","Presión arterial","Fuerza / rendimiento","Otra"]],["Valor","text","value"],["Unidad","text","unit"],["Fecha","date","date"],["Contexto / método","textarea","notes"]]},
 reportes:{icon:"▤",desc:"Resumen de registros locales y exportación de datos.",fields:[]},
 privacidad:{icon:"⬡",desc:"Estado transparente de las protecciones disponibles en este prototipo.",fields:[]},
-ajustes:{icon:"⚙",desc:"Solo se muestran preferencias que la app aplica hoy. El tema claro/oscuro se cambia con el botón de la barra superior; idioma, unidades y notificaciones aún no están disponibles y no se fingen aquí.",fields:[["Nombre visible","text","displayName"]]}
+ajustes:{icon:"⚙",desc:"Solo se muestran preferencias que la app aplica hoy. El tema claro/oscuro y el idioma se cambian desde los controles de la barra superior. Las unidades y notificaciones todavía no están disponibles.",fields:[["Nombre visible","text","displayName"]]}
   ,plansemanal:{icon:"▦",desc:"Organiza tus comidas de la semana y registra ideas de preparación. Los valores nutricionales solo se calculan cuando los capturas.",fields:[["Día","select","day",["Lunes","Martes","Miércoles","Jueves","Viernes","Sábado","Domingo"]],["Tiempo de comida","select","meal",["Desayuno","Colación","Comida","Cena"]],["Platillo / idea","text","dish"],["Porciones","number","servings"],["Preparación anticipada","select","prep",["Sí","No","Parcial"]],["Notas","textarea","notes"]]},
   rutinas:{icon:"⌁",desc:"Construye una biblioteca personal de ejercicios y rutinas. Registra parámetros; no constituye una prescripción clínica.",fields:[["Nombre de rutina","text","name"],["Objetivo","select","goal",["Fuerza","Hipertrofia","Resistencia","Movilidad","Flexibilidad","Equilibrio","General"]],["Grupo / patrón","text","pattern"],["Ejercicios y orden","textarea","exercises"],["Series y repeticiones","text","setsReps"],["Descanso (segundos)","number","rest"],["Frecuencia semanal","number","frequency"],["Notas","textarea","notes"]]},
   objetivos:{icon:"◎",desc:"Define metas observables y revisa avances sin convertir el seguimiento en una obligación rígida.",fields:[["Objetivo","text","goal"],["Área","select","area",["Nutrición","Actividad","Fuerza","Movilidad","Sueño","Hidratación","Bienestar","Otra"]],["Indicador de avance","text","metric"],["Valor inicial","text","start"],["Meta","text","target"],["Fecha objetivo","date","due"],["Estado","select","status",["En curso","En pausa","Completado","Cancelado"]],["Próximo paso","textarea","nextStep"]]},
@@ -2041,7 +2041,7 @@ function handleSidebarKeydown(event){
   }
 }
 let currentPageKey="inicio";
-function navigate(key,{historyMode="push",moveFocus=true}={}){if(authBooting){toast("Preparando tu cuenta… inténtalo en un momento.");return}if(!labels[key])key="inicio";setSidebarOpen(false);try{const cleanUrl=location.pathname+location.search.replace(/([?&])invite=[^&]*&?/,(m,p)=>p==="?"?"?":"");if(historyMode==="push"&&key!==currentPageKey)history.pushState({niumiPage:key},"",cleanUrl);else if(historyMode==="replace")history.replaceState({niumiPage:key},"",cleanUrl)}catch{}currentPageKey=key;$("#pageTitle").textContent=labels[key];document.title=labels[key]+" · NIÚMI";document.querySelector(".hero")?.classList.toggle("hidden",key!=="inicio");$("#page-inicio").classList.toggle("hidden",key!=="inicio");$("#dynamicPage").classList.toggle("hidden",key==="inicio");if(key!=="inicio"){$("#dynamicPage").innerHTML=pageTemplate(key);bindPage(key);loadHistory(key);loadModuleInsights(key);if(key==="alimentos")loadFoodCatalogAudit()}$$("[data-page]").forEach(b=>{const on=b.dataset.page===key;b.classList.toggle("active",on);if(on)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});$$(".nav-hub").forEach(hub=>{const on=!!hub.querySelector('[data-page="'+key+'"]');hub.classList.toggle("has-active",on);if(on)hub.open=true});const more=$("#mobileMenu");if(more)more.classList.toggle("active",!["inicio","nutricion","ejercicio","hidratacion"].includes(key));window.scrollTo({top:0,behavior:scrollBehavior()});if(moveFocus)$("#content")?.focus({preventScroll:true});if(key==="inicio")refreshDashboard()}
+function navigate(key,{historyMode="push",moveFocus=true}={}){if(!labels[key])key="inicio";setSidebarOpen(false);try{const cleanUrl=location.pathname+location.search.replace(/([?&])invite=[^&]*&?/,(m,p)=>p==="?"?"?":"");if(historyMode==="push"&&key!==currentPageKey)history.pushState({niumiPage:key},"",cleanUrl);else if(historyMode==="replace")history.replaceState({niumiPage:key},"",cleanUrl)}catch{}currentPageKey=key;$("#pageTitle").textContent=labels[key];document.title=labels[key]+" · NIÚMI";document.querySelector(".hero")?.classList.toggle("hidden",key!=="inicio");$("#page-inicio").classList.toggle("hidden",key!=="inicio");$("#dynamicPage").classList.toggle("hidden",key==="inicio");if(key!=="inicio"){$("#dynamicPage").innerHTML=pageTemplate(key);bindPage(key);loadHistory(key);loadModuleInsights(key);if(key==="alimentos")loadFoodCatalogAudit()}window.dispatchEvent(new CustomEvent("niumi:rendered",{detail:{page:key}}));$$("[data-page]").forEach(b=>{const on=b.dataset.page===key;b.classList.toggle("active",on);if(on)b.setAttribute("aria-current","page");else b.removeAttribute("aria-current")});$$(".nav-hub").forEach(hub=>{const on=!!hub.querySelector('[data-page="'+key+'"]');hub.classList.toggle("has-active",on);if(on)hub.open=true});const more=$("#mobileMenu");if(more)more.classList.toggle("active",!["inicio","nutricion","ejercicio","hidratacion"].includes(key));window.scrollTo({top:0,behavior:scrollBehavior()});if(moveFocus)$("#content")?.focus({preventScroll:true});if(key==="inicio")refreshDashboard()}
 function refreshCurrentPage(){if(authBooting)return;const active=document.querySelector("[data-page].active");const key=active?.dataset.page;if(key&&key!=="inicio")navigate(key,{historyMode:"none",moveFocus:false})}
 async function fitoLocalReply(message){
  const q=message.toLowerCase(),records=await allRecords(),today=localDateKey(new Date()),since=Date.now()-7*86400000,week=records.filter(r=>Date.parse(r.createdAt)>=since),fmt=n=>Number(n).toLocaleString("es-MX",{maximumFractionDigits:1});
@@ -3815,12 +3815,17 @@ async function connectFirebase(){
   catch(e){authBooting=false;localDataBlocked=true;await refreshDashboard().catch(()=>{});console.error("NIÚMI Firebase no disponible:",e);setCloudStatus("No se pudo verificar la identidad de la cuenta. Los datos locales permanecen protegidos hasta recuperar la conexión.")}
 }
 async function init(){
-  const date=new Date();
-  $("#todayLabel").textContent=new Intl.DateTimeFormat("es-MX",{weekday:"long",day:"numeric",month:"long"}).format(date).toUpperCase();
-  $("#fullDate").textContent=new Intl.DateTimeFormat("es-MX",{day:"numeric",month:"long",year:"numeric"}).format(date);
-  addExpandedNavigation();
-  await initQuickActions();
+  // La navegación y los controles globales deben quedar activos antes de iniciar
+  // cualquier tarea de almacenamiento, bóveda o autenticación.
   bindGlobal();
+  window.dispatchEvent(new Event("niumi:app-bound"));
+  const date=new Date();
+  const todayLabel=$("#todayLabel"),fullDate=$("#fullDate");
+  if(todayLabel)todayLabel.textContent=new Intl.DateTimeFormat("es-MX",{weekday:"long",day:"numeric",month:"long"}).format(date).toUpperCase();
+  if(fullDate)fullDate.textContent=new Intl.DateTimeFormat("es-MX",{day:"numeric",month:"long",year:"numeric"}).format(date);
+  window.dispatchEvent(new Event("niumi:app-ready"));
+  addExpandedNavigation();
+  try{await initQuickActions()}catch(error){console.error("NIÚMI quick actions:",error)}
   try{
     await openDB();
     vaultDescriptor=await vaultMetaGet();
