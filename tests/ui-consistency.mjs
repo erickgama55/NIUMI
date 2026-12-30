@@ -254,5 +254,5 @@ assert.match(css, /body\.sidebar-collapsed \.sidebar\{width:84px/, "Collapsed si
 assert.match(css, /body\.sidebar-collapsed \.main\{margin-left:84px/, "Main content must reclaim space when sidebar is collapsed");
 assert.match(css, /body\.sidebar-collapsed \.nav-hub>\.nav-item\{justify-content:center/, "Collapsed navigation must keep destination icons centered");
 assert.match(css, /@media\(max-width:700px\)[\s\S]*?\.sidebar-collapse-toggle\{display:grid/, "Collapse control must remain available on mobile");
-assert.match(css, /body\.sidebar-collapsed \.sidebar \.nav-hub\[open\] >\.nav-item\{display:flex/, "Compact mobile groups must expose destinations when opened");
+assert.match(css, /body\.sidebar-collapsed \.sidebar \.nav-hub\[open\]>.nav-item\{display:flex/, "Compact mobile groups must expose destinations when opened");
 console.log("PASS: persistent neon compact sidebar mode and responsive layout.");
