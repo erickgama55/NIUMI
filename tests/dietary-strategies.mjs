@@ -29,7 +29,13 @@ const rec=buildDietaryRecommendations({profileId:"p1",assessmentVersion:"v1",ass
 assert.equal(rec.profileId,"p1");
 assert.equal(rec.patterns[0].id,"plant-based");
 assert.ok(rec.strategies.some(x=>x.id==="fiber-quality"));
-assert.equal(rec.requiresUserChoice,true);\nassert.equal(rec.constraints.budgetMXN,100);\nconst preferenceRanked=buildDietaryRecommendations({profileId:"p3",assessment:{age:31,conditions:[],healthScreeningComplete:true,foodPattern:"unknown",dietaryPatternInterest:"dash",dietaryApproach:"Porciones visuales / método del plato"}});\nassert.equal(preferenceRanked.patterns[0].id,"dash","explicit pattern interest must rank first");\nassert.equal(preferenceRanked.strategies[0].id,"plate-method","explicit strategy preference must rank first");\nconst noBudget=buildDietaryRecommendations({profileId:"p4",assessment:{age:31,conditions:[],healthScreeningComplete:true}});\nassert.equal(noBudget.constraints.budgetMXN,null,"unknown budget must not become zero");
+assert.equal(rec.requiresUserChoice,true);
+assert.equal(rec.constraints.budgetMXN,100);
+const preferenceRanked=buildDietaryRecommendations({profileId:"p3",assessment:{age:31,conditions:[],healthScreeningComplete:true,foodPattern:"unknown",dietaryPatternInterest:"dash",dietaryApproach:"Porciones visuales / método del plato"}});
+assert.equal(preferenceRanked.patterns[0].id,"dash","explicit pattern interest must rank first");
+assert.equal(preferenceRanked.strategies[0].id,"plate-method","explicit strategy preference must rank first");
+const noBudget=buildDietaryRecommendations({profileId:"p4",assessment:{age:31,conditions:[],healthScreeningComplete:true}});
+assert.equal(noBudget.constraints.budgetMXN,null,"unknown budget must not become zero");
 const restricted=buildDietaryRecommendations({profileId:"p2",assessment:{age:42,conditions:["kidney_disease"],foodPattern:"omnivore"}});
 assert.equal(restricted.mode,"education_and_professional_review");
 assert.equal(restricted.patterns.length,0);
