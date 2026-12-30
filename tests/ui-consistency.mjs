@@ -208,6 +208,8 @@ for (const id of ['trainingRoutineBuilder','trainingProgress','trainingRecovery'
 assert.match(exerciseHub,/trainingTodayMarkup\(esc\)/,'The existing live training workflow remains mounted');
 assert.match(exerciseHub,/id="exerciseSummary"/,'Progress target remains available to its renderer');
 assert.match(exerciseHub,/id="exerciseRecoveryInsights"/,'Recovery target remains available to its renderer');
+assert.match(exerciseHub,/id="trainingHistory"[\s\S]*?\$\{historyForm\}/,'Exercise logging form must live inside the History disclosure');
+assert.match(appSource,/key==="ejercicio"\?"":form/,'Exercise form must not render a duplicate outside History');
 assert.match(fs.readFileSync(path.join(root,'neon-theme.css'),'utf8'),/\.training-hub-section>summary/,'Training sections have compact disclosure styling');
 assert.match(sw,/niumi-shell-v3\.3\.67-integral-training-hub-progressive-disclosure/,'Offline cache refreshes for training layout');
 console.log('PASS: exercise hub progressive disclosure and retained render targets.');
