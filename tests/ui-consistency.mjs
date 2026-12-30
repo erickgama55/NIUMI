@@ -191,3 +191,10 @@ assert.match(dailyReviewSource, /Tu disposición para entrenar se toma de la pre
 assert.doesNotMatch(dailyReviewSource, /id="dailyReviewMood"|id="saveDailyReview"|Guardar revisión del día/);
 assert.match(fs.readFileSync(path.join(root, 'daily-review.mjs'), 'utf8'), /kind==="mental"&&String\(record\.data\?\.trainingReadinessDate/);
 assert.match(fs.readFileSync(path.join(root, 'index.html'), 'utf8'), /Tu respuesta aparece en Revisión diaria/);
+
+
+// The native date input must never exceed the daily-review card on narrow screens.
+const neonTheme = fs.readFileSync(path.join(root, 'neon-theme.css'), 'utf8');
+assert.match(neonTheme, /\.daily-review-toolbar \.field input\[type="date"\][\s\S]*?width:100%[\s\S]*?min-width:0[\s\S]*?max-width:100%[\s\S]*?box-sizing:border-box/, 'Daily review date input must fit its parent on mobile');
+assert.match(neonTheme, /\.daily-review-toolbar > \.field\{flex:1 1 240px;\}/, 'Date field must flex within the daily review toolbar');
+assert.match(neonTheme, /niumi-shell-v3\.3\.66-daily-review-date-fit/, 'Offline shell cache must refresh for the date layout fix');
