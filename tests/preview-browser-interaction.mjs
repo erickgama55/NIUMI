@@ -11,8 +11,6 @@ try {
     process.exit(2);
   }, 90000);
 
-  // Fetch once in Node, then fulfill the navigation in Chromium at the real preview
-  // origin. setContent() would use about:blank/null origin and block module scripts by CORS.
   const response = await fetch(url, { signal: AbortSignal.timeout(12000) });
   const htmlResponse = await response.text();
   console.log("Preview document fetched:", JSON.stringify({
@@ -26,12 +24,14 @@ try {
   if (!htmlResponse.includes('id="menuToggle"')) throw new Error("Fetched HTML is missing #menuToggle markup.");
 
   browser = await chromium.launch({ headless: true, timeout: 12000 });
-  const page = await browser.newPage({
+  const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
     deviceScaleFactor: 2,
     isMobile: true,
-    hasTouch: true
+    hasTouch: true,
+    serviceWorkers: "block"
   });
+  const page = await context.newPage();
   page.setDefaultTimeout(8000);
   page.setDefaultNavigationTimeout(12000);
   page.on("pageerror", error => pageErrors.push(error.message));
@@ -39,13 +39,24 @@ try {
   page.on("requestfailed", request => failedResponses.push({ status: "requestfailed", url: request.url(), error: request.failure()?.errorText }));
   page.on("response", item => { if (item.status() >= 400) failedResponses.push({ status: item.status(), url: item.url() }); });
 
-  await page.route(url, route => route.fulfill({
-    status: response.status,
-    headers: { "content-type": response.headers.get("content-type") || "text/html; charset=utf-8" },
-    body: htmlResponse
-  }));
+  await page.route("**/*", async route => {
+    const request = route.request();
+    if (request.isNavigationRequest() && new URL(request.url()).origin === new URL(url).origin) {
+      console.log("Fulfil preview navigation:", request.url());
+      await route.fulfill({
+        status: response.status,
+        headers: { "content-type": response.headers.get("content-type") || "text/html; charset=utf-8" },
+        body: htmlResponse
+      });
+      console.log("Preview navigation fulfilled.");
+      return;
+    }
+    await route.continue();
+  });
+
   console.log("Loading fetched HTML at the real preview origin in mobile Chromium.");
   await page.goto(url, { waitUntil: "commit", timeout: 12000 });
+  console.log("Navigation commit completed:", page.url());
   await page.waitForSelector("#menuToggle", { state: "attached", timeout: 8000 });
   await page.waitForTimeout(2500);
   const modulePreflight = await page.evaluate(() => ({
@@ -55,11 +66,9 @@ try {
       tag: node.tagName, id: node.id, className: String(node.className), text: node.textContent?.trim().slice(0, 60)
     })),
     languageExists: !!document.querySelector("#languageToggle"),
-    scripts: [...document.scripts].map(script => ({
-      src: script.src, type: script.type, readyState: script.readyState || null
-    })),
+    scripts: [...document.scripts].map(script => ({ src: script.src, type: script.type })),
     moduleResources: performance.getEntriesByType("resource")
-      .filter(entry => /\\.(mjs|js)(?:\\?|$)/.test(entry.name))
+      .filter(entry => /\.(mjs|js)(?:\?|$)/.test(entry.name))
       .map(entry => ({ name: entry.name, duration: Math.round(entry.duration), transferSize: entry.transferSize }))
   }));
   console.log("Module initialization preflight:", JSON.stringify(modulePreflight));
