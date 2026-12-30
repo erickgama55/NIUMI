@@ -13,6 +13,9 @@ const app = fs.readFileSync(path.join(root, "app.js"), "utf8");
 const byId = result => Object.fromEntries(result.items.map(item => [item.id, item]));
 const beverage = result => result.items.find(item => item.id === "beverage")?.details;
 
+// N. El resumen diario expone fibra y sodio sin convertir datos ausentes en cero.
+assert.match(app, /\[\["Energía","calories","kcal"\].*\["Fibra","fiber","g"\].*\["Sodio","sodium","mg"\]\]/);
+
 // A. Fracciones y medios: nunca el denominador, nunca truncar «y media».
 {
   const items = byId(parseNaturalFoodDescription("1/2 salchicha y 1 1/2 huevos"));
