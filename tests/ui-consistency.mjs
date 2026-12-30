@@ -27,7 +27,10 @@ assert.equal((html.match(/class="nav-icon"/g) || []).length, navItems.length + 5
 assert.equal((html.match(/class="mobile-icon"/g) || []).length, 5, 'Mobile navigation must use five consistent SVG icons');
 assert.equal((html.match(/class="stat-icon"/g) || []).length, 0, 'Inicio podado ya no duplica tarjetas de métricas');
 assert.equal((html.match(/class="quick-svg"/g) || []).length, 0, 'Inicio must not duplicate the universal floating registration action');
-assert.match(html, /data-home-block="habitos-hoy"[\s\S]*?id="oneTapToday"/, 'Inicio must retain daily habits and supplements');
+assert.match(html, /data-home-block="bienestar-emocional"[\s\S]*?id="trainingReadinessForm"/, 'Inicio must show the daily training-readiness check-in connected to emotional wellbeing');
+assert.doesNotMatch(html, /data-home-block="habitos-hoy"|id="oneTapToday"/, 'The retired habits quick-entry block must not remain on Inicio');
+assert.match(app, /function renderTrainingReadiness\(records,profileId,today\)/, 'Daily training-readiness check-in must be rendered from the active profile records');
+assert.match(app, /trainingReadinessDate/, 'Training readiness must be stored with its date');
 assert.doesNotMatch(html, /data-page="agenda"|data-page="objetivos"/, 'Agenda and Objectives are not standalone family navigation destinations');
 
 assert.match(css, /\.nav-item \.nav-icon\{[^}]*width:19px[^}]*height:19px/s, 'Sidebar SVG icons must share dimensions');
