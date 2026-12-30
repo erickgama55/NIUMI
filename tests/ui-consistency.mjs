@@ -176,7 +176,7 @@ assert.match(accents, /\.muscle-map-neon/, 'Weekly muscle map must receive the v
 // and the mobile quick action must clear the fixed navigation/safe area.
 assert.match(accents + fs.readFileSync(path.join(root, 'neon-theme.css'), 'utf8'), /daily-review-area[\s\S]*?background:linear-gradient\(145deg,#19243a,#121d31\)!important/, 'Daily review cards need dark-theme surfaces');
 assert.match(fs.readFileSync(path.join(root, 'neon-theme.css'), 'utf8'), /quick-action-fab[\s\S]*?bottom:calc\(94px \+ env\(safe-area-inset-bottom\)\)!important/, 'Floating register must clear the mobile navigation and safe area');
-assert.match(sw, /niumi-shell-v3\.3\.66-integral-daily-review-date-fit/, 'The offline cache must refresh for the screenshot audit fixes');
+assert.match(sw, /niumi-shell-v3\.3\.67-integral-training-hub-progressive-disclosure/, 'The offline cache must refresh for the screenshot audit fixes');
 
 
 // Empty toast messages must not leave a blank floating surface over mobile UI.
@@ -197,7 +197,7 @@ assert.match(fs.readFileSync(path.join(root, 'index.html'), 'utf8'), /Tu respues
 const neonTheme = fs.readFileSync(path.join(root, 'neon-theme.css'), 'utf8');
 assert.match(neonTheme, /\.daily-review-toolbar \.field input\[type="date"\][\s\S]*?width:100%[\s\S]*?min-width:0[\s\S]*?max-width:100%[\s\S]*?box-sizing:border-box/, 'Daily review date input must fit its parent on mobile');
 assert.match(neonTheme, /\.daily-review-toolbar > \.field\{flex:1 1 240px;\}/, 'Date field must flex within the daily review toolbar');
-assert.match(sw, /niumi-shell-v3\.3\.66-integral-daily-review-date-fit/, 'Offline shell cache must refresh for the date layout fix');
+assert.match(sw, /niumi-shell-v3\.3\.67-integral-training-hub-progressive-disclosure/, 'Offline shell cache must refresh for the date layout fix');
 
  
 // Exercise page progressive disclosure keeps the main training flow visible
@@ -209,5 +209,5 @@ assert.match(exerciseHub,/trainingTodayMarkup\(esc\)/,'The existing live trainin
 assert.match(exerciseHub,/id="exerciseSummary"/,'Progress target remains available to its renderer');
 assert.match(exerciseHub,/id="exerciseRecoveryInsights"/,'Recovery target remains available to its renderer');
 assert.match(fs.readFileSync(path.join(root,'neon-theme.css'),'utf8'),/\.training-hub-section>summary/,'Training sections have compact disclosure styling');
-assert.match(sw,/niumi-shell-v3\.3\.67-training-hub-progressive-disclosure/,'Offline cache refreshes for training layout');
+assert.match(sw,/niumi-shell-v3\.3\.67-integral-training-hub-progressive-disclosure/,'Offline cache refreshes for training layout');
 console.log('PASS: exercise hub progressive disclosure and retained render targets.');
