@@ -18,16 +18,16 @@ console.log("NIÚMI assessment UI markup: OK");
 
 const prefs=new Map([["personalizationConfig",{confirmed:true,status:"confirmed",evaluation:{safe:true}}],["assessmentResponses",{primaryGoal:"old-confirmed"}],["nutritionTargets",{profileId:"owner",calories:1800,status:"estimated"}]]);
 const writes=[];
-const getPref=async key=>prefs.get(key);
-const setPref=async (key,value)=>{writes.push(key);prefs.set(key,value);};
+const getPref=async (key,profileId)=>{writes.push(["read",key,profileId]);return prefs.get(key);};
+const setPref=async (key,value,profileId)=>{writes.push(["write",key,profileId]);prefs.set(key,value);};
 const draft={primaryGoal:"fat_loss",weightKg:90};
-await saveAssessmentDraft(draft,{getPref,setPref});
+await saveAssessmentDraft(draft,{getPref,setPref,profileId:"profile-a"});
 assert.deepEqual(prefs.get("assessmentDraft"),draft);
 assert.deepEqual(prefs.get("assessmentResponses"),{primaryGoal:"old-confirmed"},"Saving a draft must not replace submitted assessment responses.");
 assert.equal(prefs.get("personalizationConfig").confirmed,false,"Editing a confirmed assessment invalidates its confirmation.");
 assert.equal(prefs.get("nutritionTargets").status,"stale","Saving a changed draft must invalidate the active nutrition target.");
 assert.ok(prefs.get("nutritionTargets").invalidatedAt);
-assert.deepEqual(writes,["assessmentDraft","personalizationConfig","nutritionTargets"]);
+assert.deepEqual(writes,[["write","assessmentDraft","profile-a"],["read","personalizationConfig","profile-a"],["write","personalizationConfig","profile-a"],["read","nutritionTargets","profile-a"],["write","nutritionTargets","profile-a"]],"assessment reads and writes must stay scoped to the captured profile");
 
 assert.equal(isDietaryHealthScreeningComplete({age:35,conditions:["Ninguna"],allergyStatus:"No tengo alergias conocidas",allergies:[]}),true);
 assert.equal(isDietaryHealthScreeningComplete({age:35,conditions:["No sé / prefiero no responder"],allergyStatus:"No tengo alergias conocidas",allergies:[]}),false);
