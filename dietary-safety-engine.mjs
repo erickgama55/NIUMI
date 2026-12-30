@@ -6,6 +6,8 @@ export function evaluateDietarySafety(assessment={}){
  const flags=[];
  if(conditions.some(x=>REVIEW_CONDITIONS.has(x)))flags.push("professional_review");
  if(assessment.healthScreeningComplete!==true)flags.push("screening_incomplete");
+ const ageKnown=assessment.age!==null&&assessment.age!==undefined&&assessment.age!==""&&Number.isFinite(Number(assessment.age));
+ if(!ageKnown)flags.push("age_unknown");
  if(assessment.eatingDisorderHistory===true||conditions.includes("eating_disorder"))flags.push("eating_disorder_risk");
  if(assessment.pregnant===true||assessment.lactating===true||conditions.includes("pregnancy")||conditions.includes("lactation"))flags.push("special_population");
  if(assessment.under18===true||(assessment.age!==null&&assessment.age!==undefined&&assessment.age!==""&&Number.isFinite(Number(assessment.age))&&Number(assessment.age)<18))flags.push("minor");
