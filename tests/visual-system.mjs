@@ -72,7 +72,7 @@ console.log("visual-system ok");
 
 
 // En modo compacto, cada icono conserva una etiqueta emergente legible.
-const sidebarMarkup = fs.readFileSync(path.join(root, "index.html"), "utf8");
+const sidebarMarkup = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 assert.match(sidebarMarkup, /<summary class="nav-item nav-hub-summary" title="Hoy">/, "Los grupos del menú compacto deben tener tooltip");
 assert.match(sidebarMarkup, /data-page="inicio"[^>]*title="Inicio"/, "Los destinos del menú compacto deben tener tooltip");
 assert.match(sidebarMarkup, /data-page="privacidad"[^>]*title="Privacidad y seguridad"/, "Los destinos largos deben conservar su nombre completo en tooltip");
