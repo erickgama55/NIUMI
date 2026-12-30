@@ -12,7 +12,7 @@ const app = readFileSync(new URL('../app.js', import.meta.url), 'utf8');
 const index = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 
 // La plantilla inicial de Hoy trae los bloques vigentes y el placeholder.
-for (const block of ['siguiente-accion', 'hoy', 'habitos-hoy']) {
+for (const block of ['siguiente-accion', 'hoy', 'bienestar-emocional']) {
   assert.ok(index.includes(`data-home-block="${block}"`), `index.html conserva el bloque ${block}`);
 }
 assert.ok(index.includes('Preparando tu siguiente paso'), 'placeholder inicial presente');
