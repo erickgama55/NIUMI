@@ -1188,26 +1188,53 @@ const translationFragments={
   "en-US":[...esToEn.entries()].filter(([source])=>source.length>=5).sort((a,b)=>b[0].length-a[0].length),
   "es-MX":[...enToEs.entries(),...enAliasesToEs.entries()].filter(([source])=>source.length>=5).sort((a,b)=>b[0].length-a[0].length)
 };
-// Compile each language's literal phrase matcher once. The previous implementation
-// scanned all ~2,600 phrases for every text node, blocking the main thread on startup.
-const escapePattern=value=>value.split("").map(character=>".*+?^${}()|[]\\/".includes(character)?"\\"+character:character).join("");
-// Keep phrase matchers bounded: one giant alternation with thousands of
-// alternatives can stall Chromium/Safari while compiling the regular expression.
-const translationPatterns=Object.fromEntries(Object.entries(translationFragments).map(([language,fragments])=>[
-  language,
-  Array.from({length:Math.ceil(fragments.length/80)},(_,index)=>{
-    const chunk=fragments.slice(index*80,(index+1)*80);
-    return {
-      regex:new RegExp(chunk.map(([source])=>escapePattern(source)).join("|"),"g"),
-      translations:new Map(chunk)
-    };
-  })
+// Aho-Corasick matcher: one linear scan per text node instead of thousands of regex tests.
+function buildPhraseMatcher(entries){
+  const nodes=[{next:new Map(),fail:0,outputs:[]}];
+  for(const [phrase,target] of entries){
+    let state=0;
+    for(const character of phrase){
+      let next=nodes[state].next.get(character);
+      if(next===undefined){next=nodes.length;nodes[state].next.set(character,next);nodes.push({next:new Map(),fail:0,outputs:[]});}
+      state=next;
+    }
+    nodes[state].outputs.push({phrase,target});
+  }
+  const queue=[];
+  for(const next of nodes[0].next.values()){nodes[next].fail=0;queue.push(next);}
+  for(let cursor=0;cursor<queue.length;cursor++){
+    const state=queue[cursor];
+    for(const [character,next] of nodes[state].next){
+      queue.push(next);
+      let fallback=nodes[state].fail;
+      while(fallback&&!nodes[fallback].next.has(character))fallback=nodes[fallback].fail;
+      nodes[next].fail=nodes[fallback].next.get(character)??0;
+      nodes[next].outputs.push(...nodes[nodes[next].fail].outputs);
+    }
+  }
+  return nodes;
+}
+const translationMatchers=Object.fromEntries(Object.entries(translationFragments).map(([language,entries])=>[language,buildPhraseMatcher(entries)]));
+const prefixMatchers=Object.fromEntries(Object.entries({"en-US":esToEn,"es-MX":enToEs}).map(([language,map])=>[
+  language,buildPhraseMatcher([...map.entries()].filter(([source])=>source.endsWith(" ")&&source.length>=5).sort((a,b)=>b[0].length-a[0].length))
 ]));
-// Prefix phrases are matched once, not by scanning the entire dictionary for every node.
-const translationPrefixes=Object.fromEntries(Object.entries({ "en-US":esToEn, "es-MX":enToEs }).map(([language,map])=>{
-  const entries=[...map.entries()].filter(([source])=>source.endsWith(" ")&&source.length>=5).sort((a,b)=>b[0].length-a[0].length);
-  return [language,{regex:entries.length?new RegExp("^(?:"+entries.map(([source])=>escapePattern(source)).join("|")+")"):/$a/,translations:new Map(entries)}];
-}));
+function replaceKnownPhrases(value,matcher){
+  const matches=[];let state=0;
+  for(let index=0;index<value.length;index++){
+    const character=value[index];
+    while(state&&!matcher[state].next.has(character))state=matcher[state].fail;
+    state=matcher[state].next.get(character)??0;
+    for(const output of matcher[state].outputs)matches.push({start:index-output.phrase.length+1,end:index+1,...output});
+  }
+  if(!matches.length)return value;
+  matches.sort((a,b)=>a.start-b.start||b.phrase.length-a.phrase.length);
+  let result="",cursor=0;
+  for(const match of matches){
+    if(match.start<cursor)continue;
+    result+=value.slice(cursor,match.start)+match.target;cursor=match.end;
+  }
+  return result+value.slice(cursor);
+}
 let currentLanguage=DEFAULT_LANGUAGE;
 function safeStorageRead(){
   try{return localStorage.getItem(STORAGE_KEY)}catch{return null}
@@ -1221,21 +1248,20 @@ function translateText(value,language){
  if(!trimmed)return value;
  const translated=map.get(trimmed)??(language==="es-MX"?enAliasesToEs.get(trimmed):undefined);
  if(translated!==undefined)return value.replace(trimmed,translated);
- // Preserve generated suffixes with one bounded prefix matcher.
- const prefix=translationPrefixes[language];
- const prefixMatch=prefix?.regex.exec(trimmed);
- if(prefixMatch){const target=prefix.translations.get(prefixMatch[0]);if(target!==undefined)return value.replace(prefixMatch[0],target);}
- // Translate known phrases inside composite/dynamic text nodes with one precompiled matcher.
- const patterns=translationPatterns[language];
- if(!patterns)return value;
- let result=value;
- for(const {regex,translations} of patterns){
-   regex.lastIndex=0;
-   if(!regex.test(result))continue;
-   regex.lastIndex=0;
-   result=result.replace(regex,source=>translations.get(source)??map.get(source)??(language==="es-MX"?enAliasesToEs.get(source):undefined)??source);
+ const prefixMatcher=prefixMatchers[language];
+ let state=0,best=null;
+ for(let index=0;index<trimmed.length;index++){
+   const character=trimmed[index];
+   while(state&&!prefixMatcher[state].next.has(character))state=prefixMatcher[state].fail;
+   state=prefixMatcher[state].next.get(character)??0;
+   for(const output of prefixMatcher[state].outputs){
+     const start=index-output.phrase.length+1;
+     if(start===0&&(!best||output.phrase.length>best.phrase.length))best=output;
+   }
+   if(best&&index>=best.phrase.length)break;
  }
- return result;
+ if(best)return value.replace(best.phrase,best.target);
+ return replaceKnownPhrases(value,translationMatchers[language]);
 }
 function translateTree(root=document.body,language=currentLanguage){
   if(!root)return;
