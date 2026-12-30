@@ -268,7 +268,7 @@ function parseBeverage(text) {
     else volumeMl = ml;
   } else if (!multipleBeverages && halfLitre) {
     volumeMl = 500;
-  } else if (!multipleBeverages && glassCount !== null && glassCount >= 2 && glassCount <= 20) {
+  } else if (!multipleBeverages && glassCount !== null && glassCount > 0 && glassCount <= 20) {
     // Equivalencia doméstica orientativa, siempre marcada como estimada y editable.
     volumeMl = glassCount * 250;
     volumeEstimated = true;
