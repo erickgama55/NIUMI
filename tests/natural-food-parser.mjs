@@ -85,6 +85,10 @@ assert.equal(breakfastById.beverage.details.name, "Agua de jamaica");
 assert.equal(breakfastById.beverage.details.glassCount, 2);
 assert.equal(breakfastById.beverage.details.volumeMl, 500);
 assert.equal(breakfastById.beverage.details.volumeEstimated, true);
+assert.equal(parseNaturalFoodDescription("Un vaso de agua natural").items.find(item=>item.id==="beverage").details.volumeMl, 250);
+assert.equal(parseNaturalFoodDescription("Un vaso de agua natural").items.find(item=>item.id==="beverage").details.volumeEstimated, true);
+assert.equal(parseNaturalFoodDescription("Dos vasos de agua natural").items.find(item=>item.id==="beverage").details.volumeMl, 500);
+
 assert.equal(breakfastById.beverage.details.sweetening, "sweetened");
 assert.equal(breakfastById.beverage.details.sweetenerAmount, null);
 assert.ok(breakfast.questions.some(question => question.field === "sweetenerAmount"));
