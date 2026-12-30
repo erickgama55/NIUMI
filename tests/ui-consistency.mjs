@@ -161,3 +161,12 @@ assert.match(accents, /--neon-magenta:/, 'The neon accent palette must include m
 assert.match(accents, /--neon-orange:/, 'The neon accent palette must include orange');
 assert.match(accents, /--neon-blue:/, 'The neon accent palette must include blue');
 assert.match(accents, /--neon-teal:/, 'The neon accent palette must include teal');
+
+
+// Training visual: weekly map must use only real records for the active profile.
+const appSource = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
+assert.match(appSource, /function trainingMuscleMapMarkup\(records,profileId,now=new Date\(\)\)/, 'Training page must render its weekly muscle distribution from records');
+assert.match(appSource, /record\?\.kind!=="ejercicio"\|\|String\(record\.profileId\|\|"owner"\)!==String\(profileId\|\|"owner"\)/, 'Muscle map must exclude other profiles and non-exercise records');
+assert.match(appSource, /if\(match\)counts\.set\(match\[0\],\(counts\.get\(match\[0\]\)\|\|0\)\+1\);else unknown\.add\(name\)/, 'Unknown exercise names must remain unclassified instead of being guessed');
+assert.match(appSource, /trainingMuscleMapMarkup\(records,activeProfileId,new Date\(\)\)/, 'Weekly muscle map must be included in training insights');
+assert.match(accents, /\.muscle-map-neon/, 'Weekly muscle map must receive the visual treatment');
