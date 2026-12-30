@@ -954,3 +954,23 @@ body{
 @media(max-width:700px){
   .daily-review-toolbar > .field{flex:1 1 auto;width:100%;}
 }
+
+/* Training hub: progressive disclosure for the long exercise page. */
+.training-hub{display:grid;gap:12px;min-width:0}
+.training-hub-nav{display:flex;gap:8px;overflow-x:auto;overscroll-behavior-x:contain;padding:3px 1px 8px;scrollbar-width:thin}
+.training-hub-nav a{flex:0 0 auto;text-decoration:none;color:var(--text,#eef4ff);font-size:.78rem;font-weight:800;padding:9px 12px;border:1px solid rgba(111,151,220,.28);border-radius:999px;background:rgba(22,37,62,.78);white-space:nowrap}
+.training-hub-nav a:focus-visible{outline:2px solid var(--neon-cyan,#4deaff);outline-offset:2px}
+.training-hub-primary{scroll-margin-top:14px}
+.training-hub-section{scroll-margin-top:14px;min-width:0}
+.training-hub-section>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;cursor:pointer;list-style:none;min-height:58px;padding:4px 2px}
+.training-hub-section>summary::-webkit-details-marker{display:none}
+.training-hub-section>summary span:first-child{display:grid;gap:4px}
+.training-hub-section>summary b{font-size:1rem}
+.training-hub-section>summary small{color:var(--muted,#9aabc5);font-size:.78rem;line-height:1.4;font-weight:500}
+.training-hub-chevron{display:grid;place-items:center;flex:0 0 30px;width:30px;height:30px;border:1px solid rgba(111,151,220,.3);border-radius:50%;transition:transform .2s ease}
+.training-hub-section[open]>summary .training-hub-chevron{transform:rotate(180deg)}
+.training-hub-content{padding-top:12px;border-top:1px solid rgba(111,151,220,.16)}
+.training-hub-primary>.training-today{margin:0}
+.training-hub .training-exercise{margin-top:10px}
+@media(max-width:600px){.training-hub-nav{margin-inline:-2px}.training-hub-section>summary{min-height:64px}.training-hub-content{padding-top:10px}}
+@media(prefers-reduced-motion:reduce){.training-hub-chevron{transition:none}}
