@@ -144,7 +144,9 @@ assert.match(i18n,/\["Recommendations come from your actual records and sourced 
 assert.match(i18n,/const translationPatterns=Object\.fromEntries\(/,"composite phrase matchers must be compiled once per language");
 assert.match(i18n,/const limit=Math\.min\(index\+80,nodes\.length\)/,"initial translation must be processed in small batches to preserve touch responsiveness");
 assert.match(i18n,/requestAnimationFrame\(processBatch\)/,"translation batches must yield to the browser between frames");
-assert.match(i18n,/value\.replace\(pattern,source=>map\.get\(source\)/,"composite text nodes must use one precompiled matcher instead of scanning every phrase for every node");
+assert.match(i18n,/result=result\.replace\(regex,source=>translations\.get\(source\)/,"composite text nodes must use bounded precompiled phrase matchers");
+assert.match(i18n,/translationPrefixes=Object\.fromEntries/,"dynamic translated prefixes must be precompiled once instead of scanning the full dictionary for every node");
+assert.match(i18n,/prefix\?\.regex\.exec\(trimmed\)/,"dynamic text prefixes must use the bounded prefix matcher");
 assert.doesNotMatch(i18n,/for\(const \[source,target\] of fragments\)/,"text translation must not perform a full dictionary scan for every DOM text node");
 assert.match(i18n,/\["No habits defined yet","Sin hábitos definidos todavía"\]/,"home habit empty state must translate to English");
 assert.match(i18n,/\["Define my habits","Definir mis hábitos"\]/,"home habit action must translate to English");
