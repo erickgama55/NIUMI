@@ -6,10 +6,14 @@ const page = await browser.newPage({ viewport: { width: 390, height: 844 }, devi
 const pageErrors = [];
 const failedResponses = [];
 page.on("pageerror", error => pageErrors.push(error.message));
+page.on("console", message => { if (message.type() === "error") pageErrors.push("console: " + message.text()); });
+page.on("requestfailed", request => failedResponses.push({ status: "requestfailed", url: request.url(), error: request.failure()?.errorText }));
 page.on("response", response => { if (response.status() >= 400) failedResponses.push({ status: response.status(), url: response.url() }); });
 try {
-  await page.goto(url, { waitUntil: "load", timeout: 30000 });
-  await page.waitForTimeout(8000);
+  await page.goto(url, { waitUntil: "domcontentloaded", timeout: 60000 });
+  await page.waitForSelector("#menuToggle", { state: "attached", timeout: 30000 });
+  await page.waitForSelector("#languageToggle", { state: "attached", timeout: 30000 });
+  await page.waitForTimeout(5000);
   const state = await page.evaluate(() => ({
     readyState: document.readyState,
     appBound: !!window.__NIUMI_APP_BOUND__,
