@@ -12,8 +12,21 @@ page.on("response", response => { if (response.status() >= 400) failedResponses.
 try {
   await page.goto(url, { waitUntil: "commit", timeout: 60000 });
   await page.waitForLoadState("domcontentloaded", { timeout: 10000 }).catch(() => console.warn("DOMContentLoaded did not fire; continuing to test interactive controls."));
-  await page.waitForSelector("#menuToggle", { state: "attached", timeout: 30000 });
-  await page.waitForSelector("#languageToggle", { state: "attached", timeout: 30000 });
+  await page.waitForTimeout(3000);
+  const preflight = await page.evaluate(() => ({
+    readyState: document.readyState,
+    url: location.href,
+    htmlLength: document.documentElement?.outerHTML?.length || 0,
+    title: document.title,
+    bodyText: document.body?.innerText?.slice(0, 500) || "",
+    menuExists: !!document.querySelector("#menuToggle"),
+    languageExists: !!document.querySelector("#languageToggle"),
+    scripts: [...document.scripts].map(script => ({src:script.src,type:script.type,ready:script.readyState||null})),
+    resources: performance.getEntriesByType("resource").slice(-30).map(entry => entry.name)
+  })).catch(error => ({ evaluationError: error.message }));
+  console.log("Mobile navigation preflight:", JSON.stringify(preflight));
+  await page.waitForSelector("#menuToggle", { state: "attached", timeout: 10000 });
+  await page.waitForSelector("#languageToggle", { state: "attached", timeout: 10000 });
   await page.waitForTimeout(5000);
   const state = await page.evaluate(() => ({
     readyState: document.readyState,
