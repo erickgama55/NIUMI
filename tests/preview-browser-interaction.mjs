@@ -6,57 +6,55 @@ const failedResponses = [];
 let browser;
 let watchdog;
 try {
-  // A hard ceiling prevents a stalled navigation or browser process from consuming the whole CI job.
   watchdog = setTimeout(() => {
-    console.error("MOBILE INTERACTION TEST WATCHDOG: browser test exceeded 120 seconds.");
+    console.error("MOBILE INTERACTION TEST WATCHDOG: browser test exceeded 90 seconds.");
     process.exit(2);
-  }, 120000);
-  browser = await chromium.launch({ headless: true, timeout: 15000 });
+  }, 90000);
+
+  // Fetch the document outside Chromium first. This separates a stalled HTTP document
+  // stream from a renderer/parser problem and gives the browser a finite HTML snapshot.
+  const response = await fetch(url, { signal: AbortSignal.timeout(12000) });
+  const htmlResponse = await response.text();
+  console.log("Preview document fetched:", JSON.stringify({
+    status: response.status,
+    contentType: response.headers.get("content-type"),
+    bytes: Buffer.byteLength(htmlResponse),
+    hasMenuMarkup: htmlResponse.includes('id="menuToggle"'),
+    hasContentRoot: htmlResponse.includes('id="content"')
+  }));
+  if (!response.ok) throw new Error("Preview returned HTTP " + response.status);
+  if (!htmlResponse.includes('id="menuToggle"')) throw new Error("Fetched HTML is missing #menuToggle markup.");
+
+  browser = await chromium.launch({ headless: true, timeout: 12000 });
   const page = await browser.newPage({
     viewport: { width: 390, height: 844 },
     deviceScaleFactor: 2,
     isMobile: true,
     hasTouch: true
   });
-  page.setDefaultTimeout(10000);
-  page.setDefaultNavigationTimeout(15000);
+  page.setDefaultTimeout(8000);
+  page.setDefaultNavigationTimeout(12000);
   page.on("pageerror", error => pageErrors.push(error.message));
   page.on("console", message => { if (message.type() === "error") pageErrors.push("console: " + message.text()); });
   page.on("requestfailed", request => failedResponses.push({ status: "requestfailed", url: request.url(), error: request.failure()?.errorText }));
-  page.on("response", response => { if (response.status() >= 400) failedResponses.push({ status: response.status(), url: response.url() }); });
+  page.on("response", item => { if (item.status() >= 400) failedResponses.push({ status: item.status(), url: item.url() }); });
 
-  console.log("Mobile browser navigation starting:", url);
-  const response = await page.goto(url, { waitUntil: "commit", timeout: 15000 });
-  console.log("Navigation committed:", JSON.stringify({
-    status: response?.status() ?? null,
-    contentType: response?.headers()?.["content-type"] ?? null,
-    url: page.url()
-  }));
-
-  // Do not wait for load/DOMContentLoaded: a late or blocking resource must not hide the DOM diagnostics.
-  await page.waitForTimeout(1500);
-  const preflight = await page.evaluate(() => ({
-    readyState: document.readyState,
-    url: location.href,
-    htmlLength: document.documentElement?.outerHTML?.length || 0,
-    title: document.title,
-    bodyText: document.body?.innerText?.slice(0, 500) || "",
-    menuExists: !!document.querySelector("#menuToggle"),
-    languageExists: !!document.querySelector("#languageToggle"),
-    scripts: [...document.scripts].map(script => ({ src: script.src, type: script.type })),
-    resources: performance.getEntriesByType("resource").slice(-30).map(entry => entry.name)
-  }));
-  console.log("Mobile navigation preflight:", JSON.stringify(preflight));
-  if (!preflight.menuExists || !preflight.languageExists) {
-    throw new Error("Required controls missing from rendered page; see preflight diagnostics.");
-  }
+  const base = new URL(url);
+  const withBase = htmlResponse.replace(/<head([^>]*)>/i, '<head$1><base href="' + base.origin + '/">');
+  console.log("Installing fetched HTML snapshot into mobile Chromium.");
+  await page.setContent(withBase, { waitUntil: "domcontentloaded", timeout: 12000 });
+  await page.waitForSelector("#menuToggle", { state: "attached", timeout: 8000 });
+  await page.waitForSelector("#languageToggle", { state: "attached", timeout: 8000 });
 
   const state = await page.evaluate(() => {
     const b = document.querySelector("#menuToggle");
     const r = b.getBoundingClientRect();
     const e = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
     return {
-      menuRect: { x: r.x, y: r.y, width: r.width, height: r.height },
+      readyState: document.readyState,
+      htmlLength: document.documentElement.outerHTML.length,
+      menuExists: !!b,
+      languageExists: !!document.querySelector("#languageToggle"),
       menuHit: e ? { tag: e.tagName, id: e.id, className: String(e.className) } : null,
       overlays: [...document.querySelectorAll(".sidebar-backdrop,.quick-action-backdrop,.account-overlay,.vault-privacy-shield,.family-gate")]
         .map(node => ({
