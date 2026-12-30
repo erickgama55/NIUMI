@@ -76,7 +76,7 @@ assert.ok(appSource.includes("sourceMealRecordId:rec.id"));
 assert.ok(appSource.includes('source:"nutrition-description"'));
 assert.ok(appSource.includes("naturalFoodBeverageVolume"));
 assert.ok(appSource.includes("naturalFoodBeverageVolume"));
-assert.ok(appSource.includes("amount:String(volumeValue)"));
+assert.ok(appSource.includes("amount:String(hydrationVolume)"));
 assert.ok(appSource.includes("async function deleteRecordSilently(id)"));
 assert.ok(appSource.includes("else if(previousHydrationRecordId)"));
 assert.ok(appSource.includes("await deleteRecordSilently(previousHydrationRecordId)"));
