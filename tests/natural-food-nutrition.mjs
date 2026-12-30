@@ -27,7 +27,7 @@ const calculated = calculateNaturalFoodNutrition({
   ]
 });
 assert.equal(calculated.status, "calculated");
-assert.deepEqual(calculated.totals, { calories: 245.6, protein: 12.76, carbs: 35.52, fat: 5.76 });
+assert.deepEqual(calculated.totals, { calories: 245.6, protein: 12.76, carbs: 35.52, fat: 5.76, fiber: 4.24, sodium: 30 });
 assert.equal(calculated.items[0].grams, 40);
 
 const missingQuantity = calculateNaturalFoodNutrition({
@@ -85,3 +85,9 @@ const unconfirmedEggs = calculateNaturalFoodNutrition({
 assert.equal(unconfirmedEggs.status, "needs_confirmation");
 assert.equal(unconfirmedEggs.totals, null);
 assert.equal(unconfirmedEggs.pending[0].status, "quantity_pending");
+
+const unknownOptional = calculateNaturalFoodNutrition({ catalog: [{ id: "no-fiber", data: { food: "Ficha sin fibra", portion: "100 g", calories: 100, protein: 5, carbs: 10, fat: 2, source: "Prueba", sourceType: "label" } }], ingredients: [{ foodId: "no-fiber", grams: 50 }] });
+assert.equal(unknownOptional.status, "calculated");
+assert.equal(unknownOptional.totals.calories, 50);
+assert.equal(unknownOptional.totals.fiber, null, "La fibra ausente no se convierte en cero.");
+assert.equal(unknownOptional.totals.sodium, null, "El sodio ausente no se convierte en cero.");
