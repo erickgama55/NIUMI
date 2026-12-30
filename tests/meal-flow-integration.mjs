@@ -15,6 +15,9 @@ assert.equal(egg.quantity, 2);
 assert.equal(egg.unit, "pieza");
 const beverage = parsed.items.find(item => item.id === "beverage");
 assert.equal(beverage.details.sweetenerAmount, 18);
+assert.equal(beverage.details.volumeMl, 250);
+assert.equal(beverage.details.volumeEstimated, true);
+
 assert.equal(beverage.details.nutrition.calories, 72);
 
 // 2) Confirmar la ficha del catálogo y 3) calcular nutrientes.
