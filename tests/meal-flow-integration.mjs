@@ -77,9 +77,12 @@ assert.ok(appSource.includes('source:"nutrition-description"'));
 assert.ok(appSource.includes("naturalFoodBeverageVolume"));
 assert.ok(appSource.includes("naturalFoodBeverageVolume"));
 assert.ok(appSource.includes("amount:String(hydrationVolume)"));
-assert.ok(appSource.includes("async function deleteRecordSilently(id)"));
-assert.ok(appSource.includes("else if(previousHydrationRecordId)"));
-assert.ok(appSource.includes("await deleteRecordSilently(previousHydrationRecordId)"));
+assert.ok(appSource.includes("async function saveMealHydrationRecordsAtomically(records,{deleteIds=[]}={})"));
+assert.ok(appSource.includes("storage.adapter.applyAtomic"));
+assert.ok(appSource.includes("storage.applyProfileMutation"));
+assert.ok(appSource.includes('db.transaction(includeOutbox?[STORE,OUTBOX]:[STORE],"readwrite")'));
+assert.ok(appSource.includes("await saveMealHydrationRecordsAtomically(hydrationRecord?[rec,hydrationRecord]:[rec],{deleteIds:deleteHydrationIds})"));
+assert.ok(!appSource.includes("await deleteRecordSilently(previousHydrationRecordId)"));
 
 
 console.log("NIÚMI meal flow integration (#200 + #201): PASS");
