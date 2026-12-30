@@ -937,3 +937,20 @@ body{
   .daily-review-facts{gap:8px}
   .daily-review-facts>div{padding:12px}
 }
+
+
+/* Daily review date control: contain native iOS date input inside its card. */
+.daily-review-card,
+.daily-review-toolbar,
+.daily-review-toolbar > .field{min-width:0;max-width:100%;}
+.daily-review-toolbar > .field{flex:1 1 240px;}
+.daily-review-toolbar .field input[type="date"]{
+  display:block;
+  width:100%;
+  min-width:0;
+  max-width:100%;
+  box-sizing:border-box;
+}
+@media(max-width:700px){
+  .daily-review-toolbar > .field{flex:1 1 auto;width:100%;}
+}
