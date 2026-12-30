@@ -830,3 +830,57 @@ body{
  :root[data-theme="dark"] .progress-metrics .tile{padding:12px!important}
  :root[data-theme="dark"] .progress-compare-grid{grid-template-columns:1fr}
 }
+
+
+/* NIÚMI UX correction · single emblem in the home hero.
+   The premium SVG already contains its own ring; the old circular seal
+   created a second oversized ring around the same mark. */
+.hero-editorial .hero-seal{
+  flex:0 0 clamp(76px,10vw,116px);
+  width:clamp(76px,10vw,116px);
+  height:clamp(76px,10vw,116px);
+  min-width:0;
+  padding:0;
+  margin:0;
+  border:0;
+  border-radius:0;
+  background:transparent;
+  box-shadow:none;
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
+  overflow:visible;
+  gap:0;
+}
+.hero-editorial .hero-seal img{
+  display:block;
+  width:100%;
+  height:100%;
+  max-width:100%;
+  object-fit:contain;
+  border:0;
+  border-radius:18px;
+  filter:drop-shadow(0 8px 18px rgba(0,0,0,.28));
+}
+.hero-editorial .hero-seal small{display:none}
+@media(max-width:700px){
+  .hero-editorial{
+    min-width:0;
+    max-width:100%;
+  }
+  .hero-editorial .hero-seal{
+    position:absolute;
+    right:16px;
+    bottom:16px;
+    flex:0 0 76px;
+    width:76px;
+    height:76px;
+    min-width:76px;
+    padding:0;
+    opacity:1;
+  }
+  .hero-editorial .hero-seal img{
+    width:76px;
+    height:76px;
+    border-radius:16px;
+  }
+}
