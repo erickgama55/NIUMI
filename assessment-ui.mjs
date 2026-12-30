@@ -45,7 +45,8 @@ const GROUPS = [
 
 const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const keyMap = {"Femenino":"female","Masculino":"male","Perder grasa":"fat_loss","Ganar masa muscular":"muscle_gain","Recomposición corporal":"recomposition","Mantener peso y mejorar hábitos":"maintenance","Principalmente sentado/a":"sedentary","Ligera":"light","Moderada":"moderate","Físicamente activa":"high"};
-const reverseMap = Object.fromEntries(Object.entries(keyMap).map(([a,b])=>[b,a]));\nObject.assign(reverseMap,{omnivore:"Omnívora",vegetarian:"Vegetariana",vegan:"Vegana",pescatarian:"Pescetariana",flexitarian:"Flexitariana",unknown:"No tengo preferencia",mediterranean:"Mediterráneo",dash:"DASH","mexican-healthy":"Mexicano saludable / milpa","plant-based":"Basado en plantas",low_carbohydrate:"Bajo en carbohidratos",ketogenic:"Cetogénico",dietaryPatternInterest:"Prefiero que NIÚMI compare opciones"});
+const reverseMap = Object.fromEntries(Object.entries(keyMap).map(([a,b])=>[b,a]));
+Object.assign(reverseMap,{omnivore:"Omnívora",vegetarian:"Vegetariana",vegan:"Vegana",pescatarian:"Pescetariana",flexitarian:"Flexitariana",unknown:"No tengo preferencia",mediterranean:"Mediterráneo",dash:"DASH","mexican-healthy":"Mexicano saludable / milpa","plant-based":"Basado en plantas",low_carbohydrate:"Bajo en carbohidratos",ketogenic:"Cetogénico",dietaryPatternInterest:"Prefiero que NIÚMI compare opciones"});
 function control(field, values={}) {
  const [name,label,type,options]=field, value=values[name] ?? "";
  if(type==="checks"){
@@ -117,7 +118,8 @@ export async function bindAssessmentPanel({getPref,setPref,getProfileId=()=>"own
   const host=document.querySelector("#assessmentResult");
   const conditionAnswer=(value.conditions||[]);
   const healthKnown=conditionAnswer.includes("Ninguna")||conditionAnswer.some(x=>x!=="No sé / prefiero no responder");
-  const allergyKnown=value.allergyStatus==="No tengo alergias conocidas"||(value.allergyStatus==="Tengo alergias alimentarias"&&value.allergies.length>0);\n  const healthScreeningComplete=Number.isFinite(Number(value.age))&&value.age>0&&healthKnown&&allergyKnown;
+  const allergyKnown=value.allergyStatus==="No tengo alergias conocidas"||(value.allergyStatus==="Tengo alergias alimentarias"&&value.allergies.length>0);
+  const healthScreeningComplete=Number.isFinite(Number(value.age))&&value.age>0&&healthKnown&&allergyKnown;
   const dietaryAssessment={...value,healthScreeningComplete,allergies:value.allergyStatus==="No tengo alergias conocidas"?[]:value.allergies,goals:[value.primaryGoal],conditions:(value.conditions||[]).filter(x=>!["Ninguna","No sé / prefiero no responder"].includes(x))};
   const dietaryRecommendations=buildDietaryRecommendations({profileId:getProfileId(),assessmentVersion:new Date().toISOString(),assessment:dietaryAssessment});
   await setPref("dietaryRecommendationDraft",dietaryRecommendations);
