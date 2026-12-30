@@ -183,3 +183,11 @@ assert.match(sw, /niumi-shell-v3\.3\.64-integral-mobile-toast-fix/, 'The offline
 const toastSource = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
 assert.match(toastSource, /if\(!text\)\{el\.textContent="";el\.classList\.remove\("show"\);return\}/, 'Empty toast messages must be hidden');
 assert.match(fs.readFileSync(path.join(root, 'styles.css'), 'utf8'), /\.toast:empty\{display:none!important\}/, 'Empty toast surfaces must not cover mobile controls');
+
+
+// Daily review must remain read-only and reuse the single Home readiness response.
+const dailyReviewSource = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
+assert.match(dailyReviewSource, /Tu disposición para entrenar se toma de la pregunta breve de Inicio/);
+assert.doesNotMatch(dailyReviewSource, /id="dailyReviewMood"|id="saveDailyReview"|Guardar revisión del día/);
+assert.match(fs.readFileSync(path.join(root, 'daily-review.mjs'), 'utf8'), /kind==="mental"&&String\(record\.data\?\.trainingReadinessDate/);
+assert.match(fs.readFileSync(path.join(root, 'index.html'), 'utf8'), /Tu respuesta aparece en Revisión diaria/);
