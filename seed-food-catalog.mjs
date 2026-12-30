@@ -28,6 +28,7 @@ const SEED_ROWS = [
   // Ingredientes del flujo de lenguaje natural (identidad estricta).
   ["seed-egg-cooked", "egg", "Huevo", "Cocido", ["huevos", "huevo de gallina", "huevo cocido"], 155, 12.6, 1.1, 10.6, 0, 124],
   ["seed-egg-raw", "egg", "Huevo", "Crudo", ["huevos", "huevo de gallina", "huevo crudo"], 143, 12.6, 0.7, 9.5, 0, 142],
+  ["seed-egg-standard", "egg", "Huevo (promedio estándar)", "Promedio estándar", ["huevo", "huevos", "huevo entero", "huevo de gallina"], 149, 12.6, 0.9, 10.05, 0, 133],
   ["seed-sausage-turkey", "sausage", "Salchicha de pavo", "Cocido", ["salchicha", "salchichas", "salchicha de pavo"], 196, 13.5, 2.5, 14.5, 0, 850],
   ["seed-sausage-pork", "sausage", "Salchicha de cerdo", "Cocido", ["salchicha", "salchichas", "salchicha de cerdo", "salchicha tipo frankfurt"], 290, 11.0, 3.0, 26.0, 0, 900],
   ["seed-quesillo", "quesillo", "Quesillo / queso Oaxaca", "Empacado", ["quesillo", "queso oaxaca", "quesillo oaxaqueño"], 320, 22.0, 2.5, 24.0, 0, 620],

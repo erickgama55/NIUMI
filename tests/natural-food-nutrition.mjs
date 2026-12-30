@@ -4,12 +4,12 @@ import { calculateNaturalFoodNutrition } from "../natural-food-nutrition.mjs";
 const catalog = [
   { id: "food-oats", data: {
     food: "Avena seca", portion: "100 g",
-    calories: 389, protein: 16.9, carbs: 66.3, fat: 6.9,
+    calories: 389, protein: 16.9, carbs: 66.3, fat: 6.9, fiber: 10.6, sodium: 2,
     source: "Etiqueta nutrimental de prueba", sourceType: "label"
   } },
   { id: "food-yogurt", data: {
     food: "Yogur natural", portion: "150 g",
-    calories: 90, protein: 6, carbs: 9, fat: 3,
+    calories: 90, protein: 6, carbs: 9, fat: 3, fiber: 0, sodium: 70,
     source: "Etiqueta nutrimental de prueba", sourceType: "label"
   } },
   { id: "food-incomplete", data: {
@@ -27,7 +27,7 @@ const calculated = calculateNaturalFoodNutrition({
   ]
 });
 assert.equal(calculated.status, "calculated");
-assert.deepEqual(calculated.totals, { calories: 245.6, protein: 12.76, carbs: 35.52, fat: 5.76 });
+assert.deepEqual(calculated.totals, { calories: 245.6, protein: 12.76, carbs: 35.52, fat: 5.76, fiber: 4.24, sodium: 70.8 });
 assert.equal(calculated.items[0].grams, 40);
 
 const missingQuantity = calculateNaturalFoodNutrition({
@@ -60,7 +60,7 @@ console.log("NIÚMI natural food nutrition engine: PASS");
 
 const eggCatalog = [{ id: "food-egg", data: {
   food: "Huevo", portion: "100 g",
-  calories: 143, protein: 12.6, carbs: 0.7, fat: 9.5,
+  calories: 143, protein: 12.6, carbs: 0.7, fat: 9.5, fiber: 0, sodium: 142,
   source: "Ficha nutrimental de prueba", sourceType: "verified-reference"
 } }];
 const confirmedEggEquivalence = [{
@@ -76,7 +76,7 @@ const equivalentEggs = calculateNaturalFoodNutrition({
 assert.equal(equivalentEggs.status, "calculated");
 assert.equal(equivalentEggs.items[0].grams, 100);
 assert.equal(equivalentEggs.items[0].quantityMethod, "user-confirmed");
-assert.deepEqual(equivalentEggs.totals, { calories: 143, protein: 12.6, carbs: 0.7, fat: 9.5 });
+assert.deepEqual(equivalentEggs.totals, { calories: 143, protein: 12.6, carbs: 0.7, fat: 9.5, fiber: 0, sodium: 142 });
 
 const unconfirmedEggs = calculateNaturalFoodNutrition({
   catalog: eggCatalog,
@@ -85,3 +85,9 @@ const unconfirmedEggs = calculateNaturalFoodNutrition({
 assert.equal(unconfirmedEggs.status, "needs_confirmation");
 assert.equal(unconfirmedEggs.totals, null);
 assert.equal(unconfirmedEggs.pending[0].status, "quantity_pending");
+
+const unknownOptional = calculateNaturalFoodNutrition({ catalog: [{ id: "no-fiber", data: { food: "Ficha sin fibra", portion: "100 g", calories: 100, protein: 5, carbs: 10, fat: 2, source: "Prueba", sourceType: "label" } }], ingredients: [{ foodId: "no-fiber", grams: 50 }] });
+assert.equal(unknownOptional.status, "calculated");
+assert.equal(unknownOptional.totals.calories, 50);
+assert.equal(unknownOptional.totals.fiber, null, "La fibra ausente no se convierte en cero.");
+assert.equal(unknownOptional.totals.sodium, null, "El sodio ausente no se convierte en cero.");

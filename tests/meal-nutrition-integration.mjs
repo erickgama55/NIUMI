@@ -4,8 +4,8 @@ import { createMealNutritionCalculation, attachMealNutritionCalculation, isMealN
 import { summarizeDailyNutrition } from "../food-flow-engine.mjs";
 
 const catalog = [
-  { id: "food-egg", data: { food: "Huevo cocido", portion: "100 g", calories: 143, protein: 12.6, carbs: 0.7, fat: 9.5, source: "Ficha de prueba", sourceType: "verified-reference" } },
-  { id: "food-oats", data: { food: "Avena seca", portion: "100 g", calories: 389, protein: 16.9, carbs: 66.3, fat: 6.9, source: "Etiqueta de prueba", sourceType: "label" } }
+  { id: "food-egg", data: { food: "Huevo cocido", portion: "100 g", calories: 143, protein: 12.6, carbs: 0.7, fat: 9.5, fiber: 0, sodium: 142, source: "Ficha de prueba", sourceType: "verified-reference" } },
+  { id: "food-oats", data: { food: "Avena seca", portion: "100 g", calories: 389, protein: 16.9, carbs: 66.3, fat: 6.9, fiber: 10.6, sodium: 2, source: "Etiqueta de prueba", sourceType: "label" } }
 ];
 const description = "Dos huevos cocidos y 40 g de avena";
 const nutrition = calculateNaturalFoodNutrition({ catalog, ingredients: [{ foodId: "food-egg", grams: 100 }, { foodId: "food-oats", grams: 40 }] });
@@ -22,6 +22,9 @@ assert.deepEqual(calculation.totals, nutrition.totals);
 const data = attachMealNutritionCalculation({ food: description, meal: "Desayuno" }, calculation, { profileId: "perfil-a", description });
 assert.equal(data.calories, nutrition.totals.calories);
 assert.equal(data.protein, nutrition.totals.protein);
+assert.equal(data.fiber, nutrition.totals.fiber);
+assert.equal(data.sodium, nutrition.totals.sodium);
+assert.equal(data.nutritionCalculation.totals.fiber, nutrition.totals.fiber);
 assert.equal(data.nutritionCalculation.items[1].grams, 40);
 
 const now = new Date();
@@ -29,6 +32,8 @@ const recordA = { id: "meal-a", kind: "nutricion", profileId: "perfil-a", create
 const summaryA = summarizeDailyNutrition([recordA], { profileId: "perfil-a", now });
 assert.equal(summaryA.totals.calories.value, nutrition.totals.calories);
 assert.equal(summaryA.totals.calories.complete, true);
+assert.equal(summaryA.totals.fiber.value, nutrition.totals.fiber);
+assert.equal(summaryA.totals.sodium.value, nutrition.totals.sodium);
 
 // Aislamiento: el cálculo del perfil A no se adjunta ni se suma en el B.
 const leaked = attachMealNutritionCalculation({ food: description }, calculation, { profileId: "perfil-b", description });
