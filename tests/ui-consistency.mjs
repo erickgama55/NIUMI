@@ -104,10 +104,10 @@ assert.ok(html.includes('id="sidebar" role="navigation" aria-label="Navegación 
 assert.ok(html.includes('id="sidebar" role="navigation" aria-label="Navegación principal"'), 'The sidebar must expose a named navigation landmark');
 assert.ok(app.includes('button.setAttribute("aria-label",open?"Cerrar menú":"Abrir menú")')&&app.includes('button.setAttribute("aria-label",open?"Cerrar más opciones":"Abrir más opciones")'), 'Both drawer triggers must announce their current action to screen readers');
 assert.match(css,/\.sidebar :is\(a,button,summary\):focus-visible/, 'Keyboard focus must remain visibly indicated in the drawer');
-assert.match(app, /const quickActionRequiredFields=\{nutricion:\["food"\],hidratacion:\["amount"\],ejercicio:\["activity"\],sueno:\["hours"\],habitos:\["habit"\],progreso:\["measure","value"\],suplementos:\["product"\],medicamentos:\["medicine"\]\}/, 'Each quick-entry category must define its essential required fields');
+assert.match(app, /const quickActionRequiredFields=\{nutricion:\["food"\],hidratacion:\["amount"\],ejercicio:\["activity"\],sueno:\["hours"\],progreso:\["measure","value"\],suplementos:\["product"\]\}/, 'Each visible quick-entry category must define its essential required fields');
 assert.match(app, /control\.required=true;control\.setAttribute\("aria-required","true"\)/, 'Essential quick-entry fields must be enforced and announced accessibly');
 
-const quickKinds = ['nutricion', 'hidratacion', 'ejercicio', 'sueno', 'habitos', 'progreso', 'suplementos', 'medicamentos'];
+const quickKinds = ['nutricion', 'hidratacion', 'ejercicio', 'sueno', 'progreso', 'suplementos'];
 for (const kind of quickKinds) {
   assert.ok(app.includes('["' + kind + '"'), 'Quick registration must expose the ' + kind + ' shortcut');
   assert.ok(app.includes('\n' + kind + ':{icon:'), 'Quick registration must have a form configuration for ' + kind);
