@@ -146,3 +146,18 @@ assert.match(polishCss,/\.account-card\{width:min\(100%,430px\);max-height:calc\
 assert.match(polishCss,/\.table-wrap\{max-width:100%;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch\}/,'Wide data tables must scroll within their own container on touch devices');
 assert.match(polishCss,/:where\(button,a,input,select,textarea,\[tabindex\]\):focus-visible/,'Interactive controls must retain a consistent visible keyboard focus');
 console.log('PASS: consolidated mobile layout hardening, iOS form sizing, dialogs, tables and focus styles.');
+
+
+// UI/UX phase 1: tactile controls, visible focus, reduced motion and neon color tokens.
+const micro = fs.readFileSync(path.join(root, 'ui-microinteractions.css'), 'utf8');
+const accents = fs.readFileSync(path.join(root, 'neon-color-accents.css'), 'utf8');
+assert.ok(html.includes('href="/ui-microinteractions.css"'), 'Microinteraction stylesheet must be linked by the app shell');
+assert.ok(html.includes('href="/neon-color-accents.css"'), 'Neon accent stylesheet must be linked by the app shell');
+assert.ok(sw.includes('"/ui-microinteractions.css"') && sw.includes('"/neon-color-accents.css"'), 'New UI styles must be included in the offline shell cache');
+assert.match(micro, /touch-action:manipulation/, 'Tap targets must use responsive touch behavior');
+assert.match(micro, /:focus-visible/, 'Microinteractions must preserve visible keyboard focus');
+assert.match(micro, /prefers-reduced-motion:reduce/, 'Motion must respect reduced-motion preferences');
+assert.match(accents, /--neon-magenta:/, 'The neon accent palette must include magenta');
+assert.match(accents, /--neon-orange:/, 'The neon accent palette must include orange');
+assert.match(accents, /--neon-blue:/, 'The neon accent palette must include blue');
+assert.match(accents, /--neon-teal:/, 'The neon accent palette must include teal');
