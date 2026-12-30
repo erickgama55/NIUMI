@@ -293,3 +293,15 @@ input[type="number"],.data-table td{font-variant-numeric:tabular-nums}
   :root[data-theme="dark"] .mobile-bar button.active{color:#b9ef79}
   .content{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
 }
+
+
+/* Check-in diario de disposición para entrenar, integrado en Bienestar emocional. */
+.training-readiness-card{display:grid;gap:14px}
+.training-readiness-form{display:grid;gap:10px;max-width:720px}
+.training-readiness-form>label{font-weight:650;color:var(--text)}
+.training-readiness-form select,.training-readiness-form textarea{width:100%;min-height:46px;border:1px solid var(--line);border-radius:12px;padding:11px 13px;background:var(--surface);color:var(--text);font:inherit}
+.training-readiness-form textarea{min-height:76px;resize:vertical}
+.training-readiness-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.training-readiness-actions [role="status"]{font-size:.84rem;color:var(--muted);flex:1 1 220px}
+.training-readiness-link{margin:0;color:var(--muted);font-size:.9rem}
+.training-readiness-link .link-btn{display:inline;padding:0}

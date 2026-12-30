@@ -104,7 +104,7 @@ const index = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const app = readFileSync(new URL("../app.js", import.meta.url), "utf8");
 const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
 const sw = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
-assert.match(index, /id="oneTapToday"/);
+assert.doesNotMatch(index, /id="oneTapToday"/, "one-tap habits UI is temporarily hidden from Inicio");
 assert.match(app, /one-tap-habits\.mjs/);
 assert.match(app, /oneTapThreadSecondary/);
 assert.match(css, /\.one-tap-chip\{[^}]*min-height:44px/);

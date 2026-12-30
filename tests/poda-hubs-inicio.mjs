@@ -6,7 +6,7 @@ const css=fs.readFileSync(new URL('../ui-polish.css',import.meta.url),'utf8');
 // Ningún módulo visible huérfano: todo label tiene ruta en un hub (incl.
 // archivo secundario), salvo los ocultos de la navegación por decisión
 // 2026-12-23, que conservan pantalla, código y datos sin exponerse.
-const HIDDEN_MODULES=['profesionales','recuperacion','deportivo','lesiones','agenda','objetivos','alimentos','listaCompras'];
+const HIDDEN_MODULES=['profesionales','recuperacion','deportivo','lesiones','agenda','objetivos','alimentos','listaCompras','habitos','digestiva','cardiovascular','medicamentos','laboratorios'];
 const labels=[...app.match(/const labels=\{([\s\S]*?)\};/)[1].matchAll(/(\w+):"/g)].map(m=>m[1]);
 const nav=[...html.matchAll(/<button class="nav-item" data-page="([^"]+)"/g)].map(m=>m[1]);
 assert.deepEqual([...new Set(nav)].sort(),labels.filter(page=>!HIDDEN_MODULES.includes(page)).sort(),'cada módulo visible debe seguir alcanzable vía hub o buscador');
@@ -16,7 +16,7 @@ for(const page of HIDDEN_MODULES){
   assert.ok(labels.includes(page),page+' conserva su etiqueta/pantalla');
   assert.match(app,new RegExp('\\n\\s*'+page+':\\{icon:'),page+' conserva su configuración y formulario');
 }
-assert.match(app,/const HIDDEN_MODULES=\["profesionales","recuperacion","deportivo","lesiones","agenda","objetivos","alimentos","listaCompras"\]/);
+assert.match(app,/const HIDDEN_MODULES=\["profesionales","recuperacion","deportivo","lesiones","agenda","objetivos","alimentos","listaCompras","habitos","digestiva","cardiovascular","medicamentos","laboratorios"\]/);
 assert.ok(!app.includes(':"recuperacion"'),'ningún destino visible apunta a Recuperación oculta');
 const dailyReview=fs.readFileSync(new URL('../daily-review.mjs',import.meta.url),'utf8');
 const homeExperience=fs.readFileSync(new URL('../home-experience.mjs',import.meta.url),'utf8');
@@ -41,7 +41,17 @@ assert.match(app,/hub\.classList\.toggle\("has-active",on\);if\(on\)hub\.open=tr
 assert.match(html,/data-page="hidratacion"><svg class="mobile-icon"[\s\S]*?Salud<\/button>/);
 assert.match(app,/\["inicio","nutricion","ejercicio","hidratacion"\]/);
 // Inicio: exactamente 3 bloques, sin duplicados retirados
-assert.deepEqual([...html.matchAll(/data-home-block="([^"]+)"/g)].map(m=>m[1]),['siguiente-accion','hoy','habitos-hoy']);
+assert.deepEqual([...html.matchAll(/data-home-block="([^"]+)"/g)].map(m=>m[1]),['siguiente-accion','hoy','bienestar-emocional']);
+assert.match(html,/id="trainingReadinessForm"/,'Inicio includes the daily training readiness question');
+assert.match(html,/data-open="mental"/,'the daily readiness question links to Emotional wellbeing');
+assert.match(app,/function renderTrainingReadiness\(/,'the daily readiness response is rendered from profile records');
+assert.match(app,/trainingReadinessDate:date/,'the response is stored with its local date');
+assert.match(app,/kind:"mental"/,'the response is stored in Emotional wellbeing');
+assert.match(app,/trainingReadiness:selected/,'the selected readiness value is persisted');
+assert.match(app,/trainingReadinessNotes/,'the optional note is persisted');
+assert.doesNotMatch(html,/data-page="(?:habitos|digestiva|cardiovascular|medicamentos|laboratorios)"/,'simplified health modules are not exposed in navigation');
+assert.doesNotMatch(app,/\["habitos","Ánimo y hábitos"/,'habits quick action is removed');
+assert.doesNotMatch(app,/\["medicamentos","Medicamentos"/,'medications quick action is removed');
 for(const gone of ['homeHealthCategories','homeWellbeingTrends','homeAllHealthList','weeklyMealsHome','dailyReviewHome','dashGamification','recentList','stat-grid'])
   assert.ok(!html.includes(gone),gone+' ya no se duplica en Inicio');
 for(const kept of ['dailyNextAction','nextMealRecommendation','dashCaloriesRemaining','dashProteinRemaining','dashWaterProgress','dashSleepStatus','dashExercise','homeFocusMetrics','editHomeFocus'])

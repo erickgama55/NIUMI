@@ -17,12 +17,14 @@ const TEST_CONFIG = Object.freeze({
   messagingSenderId: "571813617989",
   appId: "1:571813617989:web:da112e8941ae4dfd929e2c"
 });
-const PREVIEW_HOST = /^[a-f0-9]{8,}-niumi-app\.erickgm55\.workers\.dev$/i;
+const PREVIEW_HOSTS = new Set([
+  "niumi-language-preview.erickgm55.workers.dev"
+]);
+const PREVIEW_HOST_PATTERN = /^[a-f0-9]{8,}-niumi-app\.erickgm55\.workers\.dev$/i;
 
 export function resolveFirebaseRuntimeConfig(hostname) {
   const host = String(hostname || "").trim().toLowerCase().replace(/\.$/, "");
-  if (PREVIEW_HOST.test(host)) return TEST_CONFIG;
-  // Preserve the existing production behavior outside the explicit Cloudflare
-  // preview hostname pattern. Preview URLs can never fall back to production.
+  if (PREVIEW_HOSTS.has(host) || PREVIEW_HOST_PATTERN.test(host)) return TEST_CONFIG;
+  // Preview URLs can never fall back to production.
   return PRODUCTION_CONFIG;
 }
