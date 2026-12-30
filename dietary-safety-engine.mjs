@@ -8,7 +8,7 @@ export function evaluateDietarySafety(assessment={}){
  if(assessment.healthScreeningComplete===false)flags.push("screening_incomplete");
  if(assessment.eatingDisorderHistory===true||conditions.includes("eating_disorder"))flags.push("eating_disorder_risk");
  if(assessment.pregnant===true||assessment.lactating===true||conditions.includes("pregnancy")||conditions.includes("lactation"))flags.push("special_population");
- if(assessment.under18===true||Number(assessment.age)<18)flags.push("minor");
+ if(assessment.under18===true||(assessment.age!==null&&assessment.age!==undefined&&assessment.age!==""&&Number.isFinite(Number(assessment.age))&&Number(assessment.age)<18))flags.push("minor");
  if(assessment.unintentionalWeightLoss===true||conditions.includes("unintentional_weight_loss"))flags.push("unintentional_weight_loss");
  const reviewRequired=flags.length>0;
  return Object.freeze({status:reviewRequired?"professional_review_required":"general_guidance_eligible",reviewRequired,flags,allowGeneralEducation:true,allowAutomatedIndividualizedPrescription:!reviewRequired,reason:reviewRequired?"Se limita la recomendación individual automatizada hasta revisión profesional o aclaración de seguridad.":"No se detectaron indicadores declarados que activen este filtro; esto no equivale a autorización clínica."});
