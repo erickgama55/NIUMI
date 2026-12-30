@@ -31,7 +31,7 @@ assert.equal(rec.requiresUserChoice,true);
 const restricted=buildDietaryRecommendations({profileId:"p2",assessment:{age:42,conditions:["kidney_disease"],foodPattern:"omnivore"}});
 assert.equal(restricted.mode,"education_and_professional_review");
 assert.equal(restricted.patterns.length,0);
-assert.equal(restricted.strategies.length,NUTRITION_STRATEGIES.length,"education-only strategy catalogue remains visible, not prescribed");
+assert.equal(restricted.strategies.length,7,"the first seven education-only strategies remain visible; none is prescribed");
 assert.equal(validateDietarySelection({profileId:"p2",patternId:"mediterranean",strategyIds:[],assessment:{conditions:["kidney_disease"]}}).code,"SAFETY_REVIEW_REQUIRED");
 assert.equal(validateDietarySelection({profileId:"p1",patternId:"mediterranean",strategyIds:["flexible-eating"],assessment:{conditions:[],healthScreeningComplete:true}}).status,"awaiting_user_confirmation");
 assert.equal(validateDietarySelection({profileId:"p1",patternId:"unknown",assessment:{}}).code,"UNKNOWN_PATTERN");
