@@ -884,3 +884,56 @@ body{
     border-radius:16px;
   }
 }
+
+
+/* NIÚMI UX phase 2 · mobile screenshots audit
+   Dark review surfaces must follow the active theme; floating register must
+   clear the fixed mobile navigation and the iOS safe area. */
+:root[data-theme="dark"] .daily-review-area{
+  background:linear-gradient(145deg,#19243a,#121d31)!important;
+  border-color:#3c4b68!important;
+  color:#f3f4ff!important;
+}
+:root[data-theme="dark"] .daily-review-area b{color:#f3f4ff!important}
+:root[data-theme="dark"] .daily-review-area p{color:#c3cce0!important}
+:root[data-theme="dark"] .daily-review-area span{
+  background:#26344d!important;
+  color:#cbd5ea!important;
+  border:1px solid #3b4a66;
+}
+:root[data-theme="dark"] .daily-review-area.is-registered span{
+  background:#173b37!important;color:#9de6c5!important;border-color:#28685a!important;
+}
+:root[data-theme="dark"] .daily-review-area.is-pending span{
+  background:#49351f!important;color:#ffd39b!important;border-color:#76502b!important;
+}
+:root[data-theme="dark"] .daily-review-area.is-unknown span{
+  background:#263047!important;color:#cbd5ea!important;border-color:#3b4a66!important;
+}
+:root[data-theme="dark"] .daily-review-facts>div{
+  background:linear-gradient(145deg,#19243a,#121d31)!important;
+  border-color:#3c4b68!important;
+}
+:root[data-theme="dark"] .daily-review-facts span{color:#b7c2d9!important}
+:root[data-theme="dark"] .daily-review-facts b{color:#f3f4ff!important}
+:root[data-theme="dark"] .daily-review-personal>p:not(.eyebrow){color:#c3cce0!important}
+:root[data-theme="dark"] .daily-review-card .daily-review-counts span{
+  color:#cbd5ea!important;border-color:#3b4a66!important;background:#17233a!important;
+}
+:root[data-theme="dark"] .daily-review-card input[type="date"]{
+  color-scheme:dark;
+}
+@media(max-width:700px){
+  .quick-action-fab{
+    bottom:calc(94px + env(safe-area-inset-bottom))!important;
+    right:max(14px,env(safe-area-inset-right))!important;
+    min-height:46px;
+    padding:12px 16px;
+  }
+  .content{padding-bottom:calc(132px + env(safe-area-inset-bottom))!important}
+  .daily-review-card,.daily-review-personal{padding:15px!important}
+  .daily-review-area{padding:14px!important}
+  .daily-review-area p{font-size:12px!important;line-height:1.55}
+  .daily-review-facts{gap:8px}
+  .daily-review-facts>div{padding:12px}
+}
