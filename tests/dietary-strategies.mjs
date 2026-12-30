@@ -34,6 +34,8 @@ assert.equal(rec.constraints.budgetMXN,100);
 const preferenceRanked=buildDietaryRecommendations({profileId:"p3",assessment:{age:31,conditions:[],healthScreeningComplete:true,foodPattern:"unknown",dietaryPatternInterest:"dash",dietaryApproach:"Porciones visuales / método del plato"}});
 assert.equal(preferenceRanked.patterns[0].id,"dash","explicit pattern interest must rank first");
 assert.equal(preferenceRanked.strategies[0].id,"plate-method","explicit strategy preference must rank first");
+const flexiblePreference=buildDietaryRecommendations({profileId:"p5",assessment:{age:31,conditions:[],healthScreeningComplete:true,dietaryApproach:"Alimentación flexible"}});
+assert.equal(flexiblePreference.strategies[0].id,"flexible-eating","flexible eating preference must rank first");
 const noBudget=buildDietaryRecommendations({profileId:"p4",assessment:{age:31,conditions:[],healthScreeningComplete:true}});
 assert.equal(noBudget.constraints.budgetMXN,null,"unknown budget must not become zero");
 const restricted=buildDietaryRecommendations({profileId:"p2",assessment:{age:42,conditions:["kidney_disease"],foodPattern:"omnivore"}});
