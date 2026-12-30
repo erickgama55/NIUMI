@@ -60,7 +60,7 @@ console.log("NIÚMI natural food nutrition engine: PASS");
 
 const eggCatalog = [{ id: "food-egg", data: {
   food: "Huevo", portion: "100 g",
-  calories: 143, protein: 12.6, carbs: 0.7, fat: 9.5,
+  calories: 143, protein: 12.6, carbs: 0.7, fat: 9.5, fiber: 0, sodium: 142,
   source: "Ficha nutrimental de prueba", sourceType: "verified-reference"
 } }];
 const confirmedEggEquivalence = [{
@@ -76,7 +76,7 @@ const equivalentEggs = calculateNaturalFoodNutrition({
 assert.equal(equivalentEggs.status, "calculated");
 assert.equal(equivalentEggs.items[0].grams, 100);
 assert.equal(equivalentEggs.items[0].quantityMethod, "user-confirmed");
-assert.deepEqual(equivalentEggs.totals, { calories: 143, protein: 12.6, carbs: 0.7, fat: 9.5 });
+assert.deepEqual(equivalentEggs.totals, { calories: 143, protein: 12.6, carbs: 0.7, fat: 9.5, fiber: 0, sodium: 142 });
 
 const unconfirmedEggs = calculateNaturalFoodNutrition({
   catalog: eggCatalog,
