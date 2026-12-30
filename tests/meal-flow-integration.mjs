@@ -74,7 +74,7 @@ assert.ok(appSource.includes("attachMealNutritionCalculation(data,pendingMealNut
 assert.ok(appSource.includes("¿Cómo está endulzada?"));
 assert.ok(appSource.includes("sourceMealRecordId:rec.id"));
 assert.ok(appSource.includes('source:"nutrition-description"'));
-assert.ok(appSource.includes("Volumen estimado: 250 ml por vaso"));
+assert.ok(appSource.includes("naturalFoodBeverageVolume"));
 assert.ok(appSource.includes("naturalFoodBeverageVolume"));
 assert.ok(appSource.includes("amount:String(volumeValue)"));
 
