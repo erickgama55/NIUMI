@@ -13,7 +13,7 @@ export function buildDietaryRecommendations({assessment={},profileId,assessmentV
  const goals=arr(assessment.goals).length?arr(assessment.goals):[assessment.primaryGoal].filter(Boolean);
  const allergies=arr(assessment.allergies).map(x=>String(x).toLowerCase());
  const dislikes=arr(assessment.dislikes).map(x=>String(x).toLowerCase());
- const budget=Number.isFinite(Number(assessment.budgetMXN))?Number(assessment.budgetMXN):null;
+ const budget=assessment.budgetMXN!==null&&assessment.budgetMXN!==undefined&&assessment.budgetMXN!==""&&Number.isFinite(Number(assessment.budgetMXN))?Number(assessment.budgetMXN):null;\n const requestedPattern=assessment.dietaryPatternInterest||null;\n const requestedApproach=assessment.dietaryApproach||null;
  const patterns=DIETARY_PATTERNS.filter(p=>isDietaryPatternAllowed(p.id,safety)).map(p=>{
   const preferenceMatch=(prefs==="vegan"&&p.id==="vegan")||(prefs==="vegetarian"&&["vegetarian","plant-based"].includes(p.id))||(prefs==="pescatarian"&&p.id==="mediterranean")||(prefs==="omnivore"&&["mediterranean","dash","mexican-healthy","flexitarian"].includes(p.id));
   const goalMatch=overlap(p.goals,goals);
@@ -27,7 +27,7 @@ export function buildDietaryRecommendations({assessment={},profileId,assessmentV
  }).sort((a,b)=>b.score-a.score||a.name.localeCompare(b.name));
  const selectedPatterns=patterns.slice(0,Math.max(1,Math.min(10,limit)));
  const selectedStrategies=strategies.slice(0,Math.max(1,Math.min(12,limit+2)));
- return {profileId,assessmentVersion,safety,mode:safety.reviewRequired?"education_and_professional_review":"individualized_options",patterns:selectedPatterns,strategies:selectedStrategies,notice:safety.reviewRequired?"Se muestran recursos educativos generales; no se genera una prescripción individual.":"Opciones orientativas: la persona debe revisar evidencia, cautelas y compatibilidad antes de elegir.",constraints:{foodPattern:prefs,allergyCount:allergies.length,dislikeCount:dislikes.length,budgetMXN:budget},requiresUserChoice:true,createdAt:null};
+ return {profileId,assessmentVersion,safety,mode:safety.reviewRequired?"education_and_professional_review":"individualized_options",patterns:selectedPatterns,strategies:selectedStrategies,notice:safety.reviewRequired?"Se muestran recursos educativos generales; no se genera una prescripción individual.":"Opciones orientativas: la persona debe revisar evidencia, cautelas y compatibilidad antes de elegir.",constraints:{foodPattern:prefs,requestedPattern,requestedApproach,allergyCount:allergies.length,dislikeCount:dislikes.length,budgetMXN:budget,foodAccess:assessment.foodAccess||null},requiresUserChoice:true,createdAt:null};
 }
 export function validateDietarySelection({patternId=null,strategyIds=[],assessment={},profileId}={}){
  if(!profileId)throw new Error("profileId es obligatorio.");
