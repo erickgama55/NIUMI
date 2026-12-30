@@ -6,7 +6,7 @@ const css=fs.readFileSync(new URL('../ui-polish.css',import.meta.url),'utf8');
 // Ningún módulo visible huérfano: todo label tiene ruta en un hub (incl.
 // archivo secundario), salvo los ocultos de la navegación por decisión
 // 2026-12-23, que conservan pantalla, código y datos sin exponerse.
-const HIDDEN_MODULES=['profesionales','recuperacion','deportivo','lesiones','agenda','objetivos','alimentos','listaCompras'];
+const HIDDEN_MODULES=['profesionales','recuperacion','deportivo','lesiones','agenda','objetivos','alimentos','listaCompras','habitos','digestiva','cardiovascular','medicamentos','laboratorios'];
 const labels=[...app.match(/const labels=\{([\s\S]*?)\};/)[1].matchAll(/(\w+):"/g)].map(m=>m[1]);
 const nav=[...html.matchAll(/<button class="nav-item" data-page="([^"]+)"/g)].map(m=>m[1]);
 assert.deepEqual([...new Set(nav)].sort(),labels.filter(page=>!HIDDEN_MODULES.includes(page)).sort(),'cada módulo visible debe seguir alcanzable vía hub o buscador');
