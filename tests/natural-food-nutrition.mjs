@@ -4,12 +4,12 @@ import { calculateNaturalFoodNutrition } from "../natural-food-nutrition.mjs";
 const catalog = [
   { id: "food-oats", data: {
     food: "Avena seca", portion: "100 g",
-    calories: 389, protein: 16.9, carbs: 66.3, fat: 6.9,
+    calories: 389, protein: 16.9, carbs: 66.3, fat: 6.9, fiber: 10.6, sodium: 2,
     source: "Etiqueta nutrimental de prueba", sourceType: "label"
   } },
   { id: "food-yogurt", data: {
     food: "Yogur natural", portion: "150 g",
-    calories: 90, protein: 6, carbs: 9, fat: 3,
+    calories: 90, protein: 6, carbs: 9, fat: 3, fiber: 0, sodium: 70,
     source: "Etiqueta nutrimental de prueba", sourceType: "label"
   } },
   { id: "food-incomplete", data: {
