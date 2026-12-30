@@ -1254,6 +1254,14 @@ function translateTree(root=document.body,language=currentLanguage){
   };
   processBatch();
 }
+let translationScheduled=false;
+function scheduleDocumentTranslation(){
+ if(translationScheduled)return;
+ translationScheduled=true;
+ const run=()=>{translationScheduled=false;translateTree(document.body,currentLanguage);document.title=translateText(document.title,currentLanguage);};
+ if("requestIdleCallback" in window)window.requestIdleCallback(run,{timeout:1200});
+ else setTimeout(run,250);
+}
 function applyLanguage(language){
   currentLanguage=SUPPORTED_LANGUAGES.has(language)?language:DEFAULT_LANGUAGE;
   document.documentElement.lang=currentLanguage;
@@ -1268,7 +1276,7 @@ function applyLanguage(language){
     button.setAttribute("title",currentLanguage==="es-MX"?"Switch to American English":"Cambiar a español");
     button.setAttribute("aria-pressed",String(currentLanguage==="en-US"));
   }
-  translateTree(document.body,currentLanguage);
+  scheduleDocumentTranslation();
   document.title=translateText(document.title,currentLanguage);
   window.dispatchEvent(new CustomEvent("niumi:languagechange",{detail:{language:currentLanguage}}));
 }
@@ -1286,7 +1294,12 @@ export function initNiumiLanguage(){
     if(theme?.parentElement===topActions)topActions.insertBefore(button,theme.nextSibling);
     else topActions.prepend(button);
   }
-  applyLanguage(currentLanguage);
+  // El control queda disponible inmediatamente; la traducción extensa se programa en reposo.
+  const languageButton=document.getElementById("languageToggle");
+  if(languageButton){languageButton.textContent=currentLanguage==="es-MX"?"EN":"ES";languageButton.setAttribute("aria-label",currentLanguage==="es-MX"?"Switch to American English":"Cambiar a español");languageButton.setAttribute("title",currentLanguage==="es-MX"?"Switch to American English":"Cambiar a español");languageButton.setAttribute("aria-pressed",String(currentLanguage==="en-US"));}
+  const themeButton=document.getElementById("themeToggle");
+  if(themeButton){const dark=document.documentElement.dataset.theme==="dark";themeButton.setAttribute("aria-label",currentLanguage==="en-US"?(dark?"Enable light mode":"Enable dark mode"):(dark?"Activar modo claro":"Activar modo oscuro"));}
+  scheduleDocumentTranslation();
   // Las vistas asíncronas actualizan regiones concretas después del render inicial.
   // Observar solo el contenedor de contenido y traducir nodos añadidos evita un observer global.
   const contentRoot=document.getElementById("content");
@@ -1325,7 +1338,7 @@ export function initNiumiLanguage(){
     observer.observe(contentRoot,{childList:true,characterData:true,attributes:true,attributeFilter:["placeholder","title","aria-label","alt"],subtree:true});
     contentRoot.dataset.languageObserver="active";
   }
-  const refreshTranslatedDocument=()=>{translateTree(document.body,currentLanguage);document.title=translateText(document.title,currentLanguage)};
+  const refreshTranslatedDocument=()=>{scheduleDocumentTranslation();document.title=translateText(document.title,currentLanguage)};
   window.addEventListener("niumi:rendered",refreshTranslatedDocument);
   window.addEventListener("niumi:languagechange",refreshTranslatedDocument);
   return {getLanguage:()=>currentLanguage,setLanguage:applyLanguage,refresh:()=>translateTree(document.body,currentLanguage)};
