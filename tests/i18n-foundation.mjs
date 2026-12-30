@@ -31,6 +31,7 @@ assert.match(i18n,/languageToggle/,"language control must be created");
 assert.doesNotMatch(app,/initNiumiLanguage/,"the app entry point must not initialize the language layer a second time");
 assert.match(polish,/initNiumiLanguage\(\)/,"the full language preview must initialize the language layer");
 assert.match(i18n,/const translationFragments=\{/,"translation fragments must be precomputed once per language");
+assert.match(i18n,/if\(!regex\.test\(result\)\)continue/,"translation must skip phrase chunks that cannot match a text node");
 assert.doesNotMatch(i18n,/const fragmentEntries=\[\.\.\.map\.entries\(\)/,"translation fragments must not be rebuilt for every text node");
 assert.match(i18n,/document\.querySelector\("\.top-actions"\)/,"language control must attach to the visible top bar");
 assert.match(css,/\.language-toggle\{/,"language control must have visible styling");
