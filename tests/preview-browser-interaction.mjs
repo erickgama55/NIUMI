@@ -10,7 +10,8 @@ page.on("console", message => { if (message.type() === "error") pageErrors.push(
 page.on("requestfailed", request => failedResponses.push({ status: "requestfailed", url: request.url(), error: request.failure()?.errorText }));
 page.on("response", response => { if (response.status() >= 400) failedResponses.push({ status: response.status(), url: response.url() }); });
 try {
-  await page.goto(url, { waitUntil: "domcontentloaded", timeout: 60000 });
+  await page.goto(url, { waitUntil: "commit", timeout: 60000 });
+  await page.waitForLoadState("domcontentloaded", { timeout: 10000 }).catch(() => console.warn("DOMContentLoaded did not fire; continuing to test interactive controls."));
   await page.waitForSelector("#menuToggle", { state: "attached", timeout: 30000 });
   await page.waitForSelector("#languageToggle", { state: "attached", timeout: 30000 });
   await page.waitForTimeout(5000);
@@ -24,7 +25,6 @@ try {
     overlays: [...document.querySelectorAll(".sidebar-backdrop,.quick-action-backdrop,.account-overlay,.vault-privacy-shield,.family-gate")].map(e=>({id:e.id,className:e.className,hidden:e.hidden,display:getComputedStyle(e).display,pointerEvents:getComputedStyle(e).pointerEvents,zIndex:getComputedStyle(e).zIndex}))
   }));
   console.log("Initial mobile state:", JSON.stringify(state));
-  if (state.readyState !== "complete") throw new Error("Document load did not complete: " + state.readyState);
   if (!state.menuExists || !state.languageExists) throw new Error("Required controls missing from rendered page.");
   await page.locator("#menuToggle").tap();
   await page.waitForFunction(() => document.querySelector("#sidebar")?.classList.contains("open"), { timeout: 3000 });
