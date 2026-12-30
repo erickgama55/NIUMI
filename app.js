@@ -180,6 +180,46 @@ async function familyInit(){
     console.warn("NIÚMI: perfiles locales heredados detectados. La sincronización seguirá bloqueada hasta migrarlos individualmente.");
   }
 }
+async function saveMealHydrationRecordsAtomically(records,{deleteIds=[]}={}) {
+ const profileId=activeProfileId;
+ if(!Array.isArray(records)||!Array.isArray(deleteIds)||records.length<1)throw new Error("Mutación de comida e hidratación inválida.");
+ const ids=new Set();
+ for(const record of records){
+  if(!record||typeof record.id!=="string"||!record.id||!record.data||typeof record.data!=="object")throw new Error("Registro inválido en la mutación de comida e hidratación.");
+  if(record.profileId&&record.profileId!==profileId)throw new Error("La mutación contiene registros de otro perfil.");
+  if(ids.has(record.id))throw new Error("La mutación contiene identificadores duplicados.");
+  ids.add(record.id);
+ }
+ for(const id of deleteIds){if(typeof id!=="string"||!id||ids.has(id))throw new Error("Eliminación inválida o contradictoria en la mutación de comida e hidratación.");ids.add(id);}
+ const puts=records.map(record=>({...record,profileId,updatedAt:record.updatedAt||new Date().toISOString(),source:record.source||"local"}));
+ if(activeRecipientStorageContext.isActive){
+  const grant=activeRecipientStorageContext.current,storage=activeRecipientStorageContext.resolve(grant.profileId);
+  if(grant.profileId!==profileId||typeof storage.adapter?.applyAtomic!=="function")throw new Error("El almacenamiento compartido no admite una mutación atómica compatible.");
+  await storage.adapter.applyAtomic({puts:puts.map(item=>({dataset:"records",logicalId:item.id,value:item})),deletes:deleteIds.map(logicalId=>({dataset:"records",logicalId}))});
+  refreshSyncIndicator();return;
+ }
+ if(vaultDescriptor){
+  const storage=encryptedStorage();
+  if(typeof storage.applyProfileMutation!=="function")throw new Error("La bóveda no expone una operación atómica para registros.");
+  await storage.applyProfileMutation({puts:puts.map(item=>({kind:"records",item})),deletes:deleteIds.map(id=>({kind:"records",id}))});
+  refreshSyncIndicator();return;
+ }
+ await new Promise((resolve,reject)=>{
+  const includeOutbox=!familyProfiles.some(p=>p.id!=="owner");
+  const tx=db.transaction(includeOutbox?[STORE,OUTBOX]:[STORE],"readwrite"),store=tx.objectStore(STORE);
+  for(const item of puts){
+   store.put(item);
+   if(includeOutbox){const op={opId:`record:${item.id}`,entity:"record",action:"upsert",id:item.id,payload:item,updatedAt:item.updatedAt,createdAt:new Date().toISOString()};tx.objectStore(OUTBOX).put(op);}
+  }
+  for(const id of deleteIds){
+   store.delete(id);
+   if(includeOutbox){const updatedAt=new Date().toISOString();tx.objectStore(OUTBOX).put({opId:`record:${id}`,entity:"record",action:"delete",id,profileId,updatedAt,createdAt:updatedAt});}
+  }
+  tx.oncomplete=resolve;tx.onerror=()=>reject(tx.error||new Error("Falló la transacción local de comida e hidratación."));tx.onabort=()=>reject(tx.error||new Error("Se canceló la transacción local de comida e hidratación."));
+ });
+ refreshSyncIndicator();
+ if(currentUser)flushOutbox().catch(error=>{console.warn("NIÚMI outbox:",error);setCloudStatus("Guardado local · cambios pendientes")});
+}
 function saveRecord(record,profileId=activeProfileId){if(localDataBlocked)return Promise.reject(new Error("Los datos locales pertenecen a otra cuenta. Inicia sesión con la cuenta propietaria antes de modificarlos."));try{if(activeRecipientStorageContext.isActive){const grant=activeRecipientStorageContext.current;if(profileId!==activeProfileId&&profileId!==grant.profileId)throw new Error("El registro no pertenece al perfil compartido abierto.");if(record?.profileId&&record.profileId!==grant.profileId&&record.profileId!==activeProfileId)throw new Error("El registro pertenece a otro perfil.");return activeRecipientStorageContext.resolve(grant.profileId).saveRecord({...record,profileId:grant.profileId}).then(()=>{refreshSyncIndicator();return undefined});}assertCurrentProfileRecord(record,profileId)}catch(error){return Promise.reject(error)}if(vaultDescriptor)return encryptedStorage().saveRecord({...record,profileId:record.profileId||profileId}).then(()=>{refreshSyncIndicator();return undefined});return new Promise((res,rej)=>{const saved={...record,profileId:record.profileId||profileId,updatedAt:record.updatedAt||new Date().toISOString(),source:record.source||"local"};const op={opId:`record:${saved.id}`,entity:"record",action:"upsert",id:saved.id,payload:saved,updatedAt:saved.updatedAt,createdAt:new Date().toISOString()};let t=db.transaction(familyProfiles.some(p=>p.id!=="owner")?[STORE]:[STORE,OUTBOX],"readwrite");t.objectStore(STORE).put(saved);if(!familyProfiles.some(p=>p.id!=="owner"))t.objectStore(OUTBOX).put(op);t.oncomplete=()=>{res();refreshSyncIndicator();if(currentUser)flushOutbox().catch(e=>{console.warn("NIÚMI outbox:",e);setCloudStatus("Guardado local · cambios pendientes")})};t.onerror=()=>rej(t.error)})}
 function allRecords(profileId=activeProfileId){if(localDataBlocked)return Promise.resolve([]);if(activeRecipientStorageContext.isActive){const grant=activeRecipientStorageContext.current;if(profileId!==activeProfileId&&profileId!==grant.profileId)return Promise.reject(new Error("Lectura fuera del perfil compartido abierto."));return activeRecipientStorageContext.resolve(grant.profileId).allRecords().then(rows=>rows.filter(x=>(x.profileId||grant.profileId)===grant.profileId));}if(vaultDescriptor)return encryptedStorage().allRecords().then(rows=>rows.filter(x=>(x.profileId||"owner")===profileId));return new Promise((res,rej)=>{let r=txStore(STORE).getAll();r.onsuccess=()=>res((r.result||[]).filter(x=>(x.profileId||"owner")===profileId));r.onerror=()=>rej(r.error)})}
 function getLocalRecordsForOwnershipCheck(){if(activeRecipientStorageContext.isActive)return Promise.reject(new Error("Los perfiles compartidos no participan en comprobaciones de propiedad de la bóveda local."));if(vaultDescriptor)return encryptedStorage().allRecords().then(rows=>rows.filter(x=>(x.profileId||"owner")===activeProfileId));return new Promise((resolve,reject)=>{const request=txStore(STORE).getAll();request.onsuccess=()=>resolve((request.result||[]).filter(x=>(x.profileId||"owner")===activeProfileId));request.onerror=()=>reject(request.error)})}
@@ -2307,17 +2347,16 @@ if(key==="nutricion"){
  if(validHydration)rec.data={...rec.data,hydrationRecordId:previousHydrationRecordId||(crypto.randomUUID?crypto.randomUUID():String(Date.now()+Math.random()))};
  else {const {...mealData}=rec.data;delete mealData.hydrationRecordId;rec.data=mealData;}
 }
-await saveRecord(rec);
 if(key==="nutricion"){
+ let hydrationRecord=null,deleteHydrationIds=[];
  if(rec.data.hydrationRecordId&&hydrationDetails){
   const hydrationId=rec.data.hydrationRecordId,existingHydration=await getRecord(hydrationId),details=hydrationDetails,now=new Date().toISOString();
   const sweetening=details.sweetening==="unsweetened"?"Sin endulzar":details.sweetenerType==="sugar"?"Con azúcar":details.sweetenerType==="honey"?"Con miel":details.sweetenerType==="non_sugar_sweetener"?"Con edulcorante":"No sé / no recuerdo";
   const hydrationData=attachHydrationNutritionEstimate({drink:details.type==="plain-water"?"Agua natural":details.type==="mineral-water"?"Agua mineral":"Agua de sabor",flavor:details.name==="Agua de jamaica"?"Jamaica":details.name.replace(/^Agua de /,""),sweetening,sweetenerGrams:details.sweetenerAmount??"",amount:String(hydrationVolume),notes:"Enviado automáticamente desde el registro de comida. "+(details.volumeEstimated?"Volumen estimado por vaso; puedes editarlo.":"Volumen indicado o ajustado antes de guardar."),sourceMealRecordId:rec.id,volumeEstimated:!!details.volumeEstimated,glassCount:details.glassCount??null});
-  await saveRecord({id:hydrationId,kind:"hidratacion",profileId:activeProfileId,data:hydrationData,createdAt:existingHydration?.createdAt||now,updatedAt:now,source:"nutrition-description"});
- }else if(previousHydrationRecordId){
-  await deleteRecordSilently(previousHydrationRecordId);
- }
-}
+  hydrationRecord={id:hydrationId,kind:"hidratacion",profileId:activeProfileId,data:hydrationData,createdAt:existingHydration?.createdAt||now,updatedAt:now,source:"nutrition-description"};
+ }else if(previousHydrationRecordId){deleteHydrationIds.push(previousHydrationRecordId);}
+ await saveMealHydrationRecordsAtomically(hydrationRecord?[rec,hydrationRecord]:[rec],{deleteIds:deleteHydrationIds});
+}else{await saveRecord(rec);}
 if(wasEditing){editingId=null;form.querySelector('button[type="submit"]').textContent="Guardar registro"}form.reset();if(key==="nutricion"){pendingMealNutritionCalculation=null;renderNaturalFoodReview("",{autoCalculate:false});}toast(wasEditing?"Registro actualizado.":"Registro guardado en este dispositivo.");loadHistory(key);loadModuleInsights(key);refreshDashboard();if(key==="nutricion")loadNutritionTools();if(key==="alimentos"){loadFoodCatalog();bindFoodCsvImport();}if(key==="progreso")loadProgressSmartSummary();if(key==="ejercicio")loadExerciseInsights();if(key==="hidratacion")loadHydrationTools();if(key==="recetas")initRecipeBuilder()}catch(err){toast("No se pudo guardar: "+(err?.message||err))}finally{delete form.dataset.busy;if(submitBtn){submitBtn.disabled=false;submitBtn.removeAttribute("aria-busy")}}});}let chat=$("#chatForm");if(chat){document.querySelectorAll("[data-fito-prompt]").forEach(b=>b.addEventListener("click",()=>{const input=$("#chatText");input.value=b.dataset.fitoPrompt;$("#chatForm").requestSubmit()}));}if(chat)chat.addEventListener("submit",async e=>{e.preventDefault();let input=$("#chatText"),v=input.value.trim(),send=$("#fitoSend"),status=$("#fitoChatStatus");if(!v||send?.disabled)return;let box=$("#chatBox");const userBubble=document.createElement("div");userBubble.className="bubble user";userBubble.textContent=v;box.append(userBubble);const pending=document.createElement("div");pending.className="bubble fito-pending";pending.textContent="Fito está analizando tus registros…";box.append(pending);box.scrollTop=box.scrollHeight;if(send)send.disabled=true;if(input)input.disabled=true;if(status)status.textContent="Consultando tu contexto personal…";const fitoProfileId=activeProfileId;try{const answer=await fitoReply(v);if(activeProfileId!==fitoProfileId){pending.textContent="El perfil cambió durante la consulta; la conversación no se guardó en otro perfil.";return;}pending.remove();const answerBubble=document.createElement("div");answerBubble.className="bubble";answerBubble.textContent=answer;box.append(answerBubble);await saveRecord({id:crypto.randomUUID?crypto.randomUUID():String(Date.now()),kind:"fitoDiario",profileId:fitoProfileId,data:{topic:"Conversación",question:v,action:answer},createdAt:new Date().toISOString(),updatedAt:new Date().toISOString(),source:"local"},fitoProfileId);if(status)status.textContent="Conversación guardada en tu historial privado.";}catch(err){pending.textContent="No pude completar la consulta. Inténtalo de nuevo.";if(status)status.textContent=`Error: ${err.message}`;}finally{if(send)send.disabled=false;if(input){input.disabled=false;input.value="";input.focus()}box.scrollTop=box.scrollHeight;}});if(key==="dispositivos"){$("#refreshDevices")?.addEventListener("click",loadDevices);$("#deviceList")?.addEventListener("click",e=>{const b=e.target.closest("[data-remove-device]");if(b)removeDeviceRegistry(b.dataset.removeDevice).catch(err=>toast("No se pudo quitar: "+err.message))});$("#appleHealthFile")?.addEventListener("change",e=>prepareAppleHealthImport(e.target.files?.[0]).catch(err=>{const p=$("#appleHealthPreview");if(p)p.textContent=err.message;toast(err.message)}));$("#appleHealthImport")?.addEventListener("click",()=>commitAppleHealthImport().catch(err=>toast(err.message)));loadDevices()}if(key==="reportes"){bindExportButtons();renderReports();$("#reportRange")?.addEventListener("change",renderReports)}if(key==="ajustes")bindExportButtons();if(key==="nutricion"){loadNutritionTools();const foodInput=$("#recordForm")?.elements.namedItem("food");if(foodInput){foodInput.addEventListener("input",()=>renderNaturalFoodReview(foodInput.value));renderNaturalFoodReview(foodInput.value);}let calc=$("#calculateNutrition");if(calc)calc.addEventListener("click",calculateNutrition)}if(key==="privacidad"){}if(key==="perfil")loadProfile();if(key==="alimentos"){loadFoodCatalog();bindMexicanFoodIndex();bindFoodCsvImport();}if(key==="ejercicio")loadExerciseInsights();if(key==="hidratacion")loadHydrationTools();if(key==="recetas"){initRecipeBuilder();loadSmartMealPlanner()}if(key==="plansemanal")initWeeklyMenu();if(key==="listaCompras")loadSmartShopping();if(key==="rutinas")initRoutineLibrary()}
 function getRecord(id){if(localDataBlocked)return Promise.resolve(undefined);if(activeRecipientStorageContext.isActive){const grant=activeRecipientStorageContext.current;return activeRecipientStorageContext.resolve(grant.profileId).getRecord(id).then(r=>r&&((r.profileId||grant.profileId)===grant.profileId)?r:undefined);}if(vaultDescriptor)return encryptedStorage().getRecord(id).then(r=>r&&((r.profileId||"owner")===activeProfileId)?r:undefined);return new Promise((res,rej)=>{let r=txStore(STORE).get(id);r.onsuccess=()=>res(r.result&&((r.result.profileId||"owner")===activeProfileId)?r.result:undefined);r.onerror=()=>rej(r.error)})}
 async function editRecord(id,key){
