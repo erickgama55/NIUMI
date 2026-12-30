@@ -1710,6 +1710,7 @@ function loadTrainingToday(){
 async function loadExerciseInsights(){
  const host=$("#exerciseSummary");if(!host)return;
  const records=await allRecords(),summary=buildTrainingProgress({records,profileId:activeProfileId,now:new Date()});
+ let trainingSetup={};try{trainingSetup=await getPref("trainingSetup",activeProfileId)||{}}catch{}
  const fmt=value=>value===null?"Sin datos suficientes":Number(value).toLocaleString("es-MX",{maximumFractionDigits:1});
  const volume=summary.week.volume===null?"Sin datos suficientes":fmt(summary.week.volume)+" kg";
  const volumeNote=summary.week.volume===null?"Faltan cargas o repeticiones verificables":summary.week.exercisesWithKnownVolume+" de "+summary.week.exercises+" ejercicios con volumen calculable";
@@ -1719,7 +1720,7 @@ async function loadExerciseInsights(){
   '<div class="tile"><span>Series registradas · 7 días</span><b>'+fmt(summary.week.sets)+'</b><small>'+summary.week.exercisesWithKnownSets+' ejercicios con series conocidas</small></div>'+
   '<div class="tile"><span>Volumen calculable · kg × repeticiones · 7 días</span><b>'+esc(volume)+'</b><small>'+esc(volumeNote)+'</small></div>'+
   '<div class="tile"><span>Sesiones en Agenda</span><b>'+summary.agenda.completed+' realizadas</b><small>'+summary.agenda.scheduled+' pendientes o confirmadas · '+summary.agenda.cancelled+' canceladas</small></div>';
- host.insertAdjacentHTML("beforeend",muscleMapVisualMarkup(records,activeProfileId,new Date()));
+ host.insertAdjacentHTML("beforeend",muscleMapVisualMarkup(records,activeProfileId,new Date(),trainingSetup));
  const routine=$("#exerciseRoutineAdherence");
  if(routine)routine.innerHTML='<b>'+summary.agenda.completed+' de '+(summary.agenda.completed+summary.agenda.scheduled)+' sesiones activas realizadas</b><small>'+summary.agenda.linked+' sesiones tienen una rutina estructurada vinculada. Las canceladas se excluyen del cumplimiento.</small>';
 }
