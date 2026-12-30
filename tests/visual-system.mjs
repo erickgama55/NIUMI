@@ -23,7 +23,7 @@ assert.ok(layer.includes('[data-home-block="siguiente-accion"]'), "jerarquía en
 assert.ok(layer.includes(".btn-primary-action"), "botón primario de siguiente acción");
 assert.ok(layer.includes("@media(max-width:360px)"), "ajuste 360px");
 assert.ok(layer.includes("prefers-reduced-motion:reduce"), "movimiento reducido respetado");
-assert.match(sw, /const CACHE="niumi-shell-v3\.3\.\d+-integral(?:-[^"]*)?";/, "caché del service worker con versión integral");
+assert.match(sw, /const CACHE="niumi-shell-v3\.3\.\d+-(?:integral|neon)(?:-[a-z0-9-]+)?";/, "caché del service worker con versión integral");
 assert.ok(sw.includes("/family-profile-key-envelope.mjs") && sw.includes("/family-recipient-key-store.mjs"), "módulos de claves de destinatarios precacheados");
 
 // Contraste calculable de pares clave (WCAG): texto sobre fondo >= 4.5.
