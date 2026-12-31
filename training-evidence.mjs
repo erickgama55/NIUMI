@@ -56,7 +56,8 @@ export function buildTrainingEvidenceContext({assessment=null,confirmed=false,re
   sessions28d,hasTrainingHistory:sessions28d>0,
   ruleIds:Object.freeze(selectedRuleIds),goalRule,
   profileFactors,coreProfileComplete:!coreMissing,
-  recommendations:Object.freeze(scientificRecommendations),\n  sources:Object.freeze(sources),
+  recommendations:Object.freeze(scientificRecommendations),
+  sources:Object.freeze(sources),
   disclaimer:"Los rangos poblacionales son referencias, no un óptimo individual. No se calculan dosis clínicas ni se sustituye una valoración profesional."
  });
 }
