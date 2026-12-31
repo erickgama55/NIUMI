@@ -165,7 +165,9 @@ export function buildTrainingProgress({records=[],profileId="owner",now=new Date
   const bucket=aggregate(sessions.filter(session=>session.at>=bucketStart&&session.at<bucketEnd));
   weeklyBuckets.push({start:new Date(bucketStart).toISOString(),end:new Date(bucketEnd).toISOString(),...bucket});
  }
+ const dailySessions=buildDailyTrainingSessions({records:scoped,profileId,now});
  return {
+  dailySessions,
   profileId,windowDays:Math.max(1,Number(windowDays)||90),
   week,period,agenda:agendaSummary,
   exerciseNames:[...names.values()].sort((a,b)=>a.localeCompare(b,"es")),
