@@ -13,7 +13,7 @@
 // la app abierta (se declara en la nota, no se promete pantalla bloqueada).
 
 import {
-  EQUIPMENT, EQUIPMENT_PRESETS, SESSION_FOCUSES, TRAINING_PATTERNS,
+  EQUIPMENT, EQUIPMENT_PRESETS, EXERCISE_CATALOG, SESSION_FOCUSES, TRAINING_PATTERNS,
   buildTrainingSession, getExercise, prescribeExercise, suggestLoad,
 } from "./training-catalog.mjs";
 import {
@@ -85,6 +85,18 @@ export function trainingTodayMarkup(esc) {
     </div>
     <p class="notice warn" id="trainingInjuryNotice" role="status" hidden></p>
     <div id="trainingCurrentHost" class="training-current-host"></div>
+    <section class="training-manual-add" aria-labelledby="trainingManualAddTitle">
+      <h4 id="trainingManualAddTitle">Agregar ejercicio manualmente</h4>
+      <p class="muted">Busca en el catálogo y añade el ejercicio a esta sesión.</p>
+      <label class="field"><span>Buscar ejercicio</span>
+        <input id="trainingExerciseSearch" type="search" placeholder="Ej. prensa, remo, curl…" autocomplete="off">
+      </label>
+      <label class="field"><span>Ejercicio del catálogo</span>
+        <select id="trainingExercisePicker"><option value="">Selecciona un ejercicio</option></select>
+      </label>
+      <button class="btn btn-outline" id="trainingAddExercise" type="button" disabled>＋ Agregar a la sesión</button>
+      <p class="muted" id="trainingAddExerciseStatus" role="status" aria-live="polite"></p>
+    </section>
     <div id="trainingLiveHost" class="training-live-host" aria-live="polite"></div>
     <p class="muted training-live-note">Temporizador en vivo: al marcar una serie hecha empieza tu descanso. En iPhone el aviso suena/vibra con la app abierta; si bloqueas el teléfono, al volver el tiempo restante estará correcto, pero no hay aviso en pantalla bloqueada.</p>
     <div id="trainingSessionHost" class="list-stack"><div class="empty-inline">Preparando tu sesión…</div></div>
@@ -215,6 +227,10 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
   const levelEl = document.querySelector("#trainingLevel");
   const statusEl = document.querySelector("#trainingSessionStatus");
   const saveButton = document.querySelector("#trainingSaveSession");
+  const exerciseSearchEl = document.querySelector("#trainingExerciseSearch");
+  const exercisePickerEl = document.querySelector("#trainingExercisePicker");
+  const addExerciseButton = document.querySelector("#trainingAddExercise");
+  const addExerciseStatus = document.querySelector("#trainingAddExerciseStatus");
   let session = null;
   // Estado en vivo de esta sesión enlazada: superseries en memoria y un
   // único temporizador (descanso o trabajo isométrico) persistido por perfil.
@@ -648,6 +664,68 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
     renderCurrentSet();
   });
 
+  const renderSessionCards = (records = []) => {
+    if (!session) return;
+    const muscleMap = buildMuscleMap({
+      records, profileId, goal: session.goal, level: session.level,
+    });
+    host.innerHTML = trainingSessionMarkup(session, esc, muscleMap);
+    updateSupersetDom();
+    renderCurrentSet();
+    bindSubstitutes();
+  };
+
+  const refreshExercisePicker = () => {
+    if (!exercisePickerEl) return;
+    const query = (exerciseSearchEl?.value || "").trim().toLocaleLowerCase("es");
+    const selected = exercisePickerEl.value;
+    const matches = EXERCISE_CATALOG
+      .filter((exercise) => !query || `${exercise.name} ${exercise.primaryMuscles.join(" ")} ${exercise.equipment.map((id) => EQUIPMENT[id] || id).join(" ")}`.toLocaleLowerCase("es").includes(query))
+      .sort((a, b) => a.name.localeCompare(b.name, "es"));
+    exercisePickerEl.innerHTML = '<option value="">Selecciona un ejercicio</option>' +
+      matches.map((exercise) => `<option value="${esc(exercise.id)}">${esc(exercise.name)} · ${esc(TRAINING_PATTERNS[exercise.pattern] || exercise.pattern)}</option>`).join("");
+    if (matches.some((exercise) => exercise.id === selected)) exercisePickerEl.value = selected;
+    if (addExerciseButton) addExerciseButton.disabled = !exercisePickerEl.value;
+  };
+
+  exerciseSearchEl?.addEventListener("input", refreshExercisePicker);
+  exercisePickerEl?.addEventListener("change", () => {
+    if (addExerciseButton) addExerciseButton.disabled = !exercisePickerEl.value;
+  });
+  addExerciseButton?.addEventListener("click", async () => {
+    const exercise = getExercise(exercisePickerEl?.value);
+    if (!exercise || !session) return;
+    if (session.items.some((item) => item.exercise.id === exercise.id)) {
+      if (addExerciseStatus) addExerciseStatus.textContent = "Ese ejercicio ya está en la sesión.";
+      return;
+    }
+    addExerciseButton.disabled = true;
+    try {
+      const records = await getRecords();
+      const setup = currentSetup();
+      const thread = buildDailyThread({ records, profileId, goal: setup.goal });
+      const prescription = prescribeExercise(exercise, {
+        goal: setup.goal, level: setup.level, sessionAdjustment: thread.adjustments.session,
+      });
+      const item = Object.freeze({
+        exercise, prescription,
+        suggestion: suggestLoad(exercise, { records, profileId, prescription }),
+        substitutions: Object.freeze([]),
+      });
+      session = Object.freeze({
+        ...session,
+        items: Object.freeze([...session.items, item]),
+      });
+      if (addExerciseStatus) addExerciseStatus.textContent = `${exercise.name} añadido a la sesión.`;
+      renderSessionCards(records);
+      if (exercisePickerEl) exercisePickerEl.value = "";
+      if (addExerciseButton) addExerciseButton.disabled = true;
+    } catch (error) {
+      if (addExerciseStatus) addExerciseStatus.textContent = `No se pudo agregar: ${error.message}`;
+      if (addExerciseButton) addExerciseButton.disabled = false;
+    }
+  });
+
   const render = async ({ resetLive = false } = {}) => {
     const generation = ++renderGeneration;
     if (resetLive) {
@@ -663,12 +741,7 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
       goal: setup.goal, level: setup.level, records, profileId,
       sessionAdjustment: thread.adjustments.session,
     });
-    const muscleMap = buildMuscleMap({
-      records, profileId, goal: setup.goal, level: setup.level,
-    });
-    host.innerHTML = trainingSessionMarkup(session, esc, muscleMap);
-    updateSupersetDom();
-    renderCurrentSet();
+    renderSessionCards(records);
   };
   const bindSubstitutes = () => {
     host.querySelectorAll("[data-training-substitute]").forEach((select) => {
@@ -826,6 +899,7 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
       if (GOALS.some(([value]) => value === saved.goal)) goalEl.value = saved.goal;
       if (LEVELS.some(([value]) => value === saved.level)) levelEl.value = saved.level;
     }
+    refreshExercisePicker();
     await render();
     bindSubstitutes();
     restoreTimer();
