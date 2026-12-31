@@ -48,3 +48,24 @@
 :root[data-theme="light"] .body-outline{fill:#eaf0f5;stroke:#718399}
 :root[data-theme="light"] .body-zone{fill:#dce5ed;stroke:#aab9c8}
 :root[data-theme="light"] .body-zone.is-trained{fill:#41b9c7;stroke:#148d9b}
+
+
+/* Training hub: visual exercise cards and manual routine registration. */
+.training-exercise-visual{display:flex;align-items:center;gap:12px;min-height:92px;padding:10px 13px;margin:10px 0;border:1px solid color-mix(in srgb,var(--neon-cyan,#28d9ff) 28%,transparent);border-radius:14px;background:linear-gradient(110deg,rgba(13,28,45,.72),rgba(24,17,47,.58));}
+.training-exercise-visual svg{width:112px;height:82px;flex:0 0 112px;stroke:var(--neon-cyan,#48dfff);stroke-width:3;stroke-linecap:round;stroke-linejoin:round;fill:none;filter:drop-shadow(0 0 5px rgba(54,215,255,.4));}
+.training-exercise-visual span{font-size:.78rem;color:var(--text-muted,#a8b6ca);}
+.training-exercise-results{position:relative;z-index:4;display:grid;gap:5px;max-height:300px;overflow:auto;margin-top:6px;padding:6px;border:1px solid var(--neon-cyan,#35d9ff);border-radius:12px;background:var(--surface-strong,#101827);box-shadow:0 12px 30px rgba(0,0,0,.35);}
+.training-exercise-results[hidden]{display:none;}
+.training-exercise-result{display:grid;gap:4px;width:100%;padding:10px 12px;text-align:left;border:1px solid transparent;border-radius:9px;background:transparent;color:inherit;}
+.training-exercise-result:hover,.training-exercise-result:focus-visible{border-color:var(--neon-violet,#9c6cff);background:rgba(74,53,130,.22);}
+.training-exercise-result small,.training-manual-selected small{display:block;color:var(--text-muted,#a8b6ca);line-height:1.4;}
+.training-manual-fields{margin-top:14px;}
+.training-manual-timer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:14px 0;padding:14px;border:1px solid rgba(48,211,255,.3);border-radius:14px;background:rgba(14,30,49,.62);}
+.training-manual-timer>div:first-child{display:grid;gap:3px;}
+.training-manual-timer b{font:800 1.8rem/1.1 ui-monospace,monospace;color:var(--neon-cyan,#35d9ff);text-shadow:0 0 14px rgba(53,217,255,.3);}
+.training-manual-timer small{color:var(--text-muted,#a8b6ca);}
+.training-evidence-context{margin-top:16px;padding:14px;border:1px solid rgba(139,104,255,.35);border-radius:14px;background:rgba(38,25,68,.2);}
+.training-evidence-context h4{margin-top:0;color:var(--neon-violet,#b69aff);}
+.training-evidence-context details{margin-top:10px;}
+.training-evidence-context li{margin:.35rem 0;}
+@media(max-width:560px){.training-exercise-visual{min-height:76px}.training-exercise-visual svg{width:86px;height:68px;flex-basis:86px}.training-manual-timer{align-items:flex-start}.training-manual-timer .btn-row{width:100%;}}
