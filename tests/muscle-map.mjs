@@ -118,6 +118,12 @@ assert.match(sessionMarkup, /Mapa muscular · últimos 7 días/,
   "map must render inside Ejercicio session, not a new nav section");
 assert.match(sessionMarkup, /Sesión|Press|Sentadilla/);
 
+// Integración: el panel de Progreso usa solo el mapa unificado de 10 grupos.
+const app = readFileSync(new URL("../app.js", import.meta.url), "utf8");
+assert.doesNotMatch(app, /trainingMuscleMapMarkup/, "legacy 9-group map must not remain in app integration");
+assert.equal((app.match(/muscleMapVisualMarkup\(records,activeProfileId/g) || []).length, 1,
+  "exercise progress must render the unified map exactly once");
+
 // Precache offline incluye el módulo nuevo.
 const sw = readFileSync(new URL("../sw.js", import.meta.url), "utf8");
 assert.match(sw, /\/muscle-map\.mjs/, "service worker must precache muscle-map");
