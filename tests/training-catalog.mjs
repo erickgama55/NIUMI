@@ -91,7 +91,7 @@ const archiveVariantIds = [
   "plancha-trx", "pullover-maquina", "apertura-inversa-pec-deck", "plataforma-alternante",
   "crunch-trx", "curl-biceps-trx", "extension-triceps-trx", "pike-trx", "curl-femoral-trx", "apertura-inversa-trx", "zancada-lateral",
   "rotacion-torso-trx", "crunch-inverso-trx", "elevacion-piernas-trx", "extension-triceps-tumbado-mancuernas",
-  "clean-kettlebell", "remo-renegado", "burpee", "giro-ruso-balon", "pull-through-banda", "extension-triceps-polea-cuerda", "elevacion-lateral-polea", "press-pecho-polea",
+  "clean-kettlebell", "remo-renegado", "burpee", "giro-ruso-balon", "pull-through-banda", "extension-triceps-polea-cuerda", "press-pecho-polea",
   "escaladores-montana", "gateo-oso", "apertura-inversa-banda", "apertura-inversa-polea",
   "elevacion-frontal-mancuernas", "flexion-lateral-mancuerna", "curl-martillo-cable",
   "extension-triceps-unilateral-polea", "fondos-triceps-peso-corporal", "jalon-brazos-rectos-polea",
