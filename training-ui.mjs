@@ -124,6 +124,28 @@ function setRows(item, esc) {
   }).join("");
 }
 
+function exerciseIllustrationMarkup(exercise, esc) {
+  const isLower = ["sentadilla","bisagra","unilateral_pierna","flexion_rodilla","extension_rodilla","pantorrilla"].includes(exercise.pattern);
+  const isCore = exercise.pattern === "core";
+  const isPull = exercise.pattern.startsWith("jalon") || exercise.pattern === "biceps" || exercise.pattern === "hombro_posterior";
+  const equipment = exercise.equipment.map(id => EQUIPMENT[id] || id).join(", ");
+  const pose = isCore
+    ? '<path d="M38 64h44M45 64l-9 15m46-15 9 15M48 60l-8-18m34 18 8-18"/>'
+    : isLower
+      ? '<path d="M55 42l-8 20 10 13m-10-13-12 13M55 42l13 20-8 13m8-13 13 13"/>'
+      : '<path d="M55 42l-9 17-8 17m17-34 10 17 8 17"/>'
+  const load = exercise.equipment.some(id => ["barra","mancuernas","kettlebell","balon"].includes(id))
+    ? '<path d="M25 34h70M32 27v14m-7-10v6m63-10v14m7-10v6"/>'
+    : exercise.equipment.includes("maquina") || exercise.equipment.includes("polea")
+      ? '<path d="M82 18v64M76 18h12M78 82h8M82 22L55 42"/>'
+      : exercise.equipment.includes("banda") ? '<path d="M27 25q34 28 66 0"/>'
+      : '<path d="M30 82h52"/>'
+  return `<div class="training-exercise-visual" role="img" aria-label="Ilustración esquemática de ${esc(exercise.name)} con ${esc(equipment)}">
+    <svg viewBox="0 0 120 96" aria-hidden="true" focusable="false"><circle cx="55" cy="20" r="8"/><path d="M55 29v13"/>${pose}${load}</svg>
+    <span>${esc(equipment)}</span>
+  </div>`;
+}
+
 function exerciseCard(item, index, esc, total = 0) {
   const { exercise, prescription, suggestion, substitutions } = item;
   const iso = isIsometric(item);
@@ -142,7 +164,7 @@ function exerciseCard(item, index, esc, total = 0) {
   }).join("");
   const hasNext = index < total - 1;
   return `<section class="training-exercise" data-training-slot="${index}" data-exercise-id="${esc(exercise.id)}">
-    <div class="training-exercise-head">
+    ${exerciseIllustrationMarkup(exercise, esc)}\n    <div class="training-exercise-head">
       <div><b>${esc(exercise.name)}</b> <span class="pill training-superset-badge" data-training-superset-badge hidden>Superserie</span>
       <small>${esc(TRAINING_PATTERNS[exercise.pattern])} · ${esc(exercise.primaryMuscles.join(", "))} · ${exercise.equipment.map((id) => esc(EQUIPMENT[id] || id)).join(" / ")}</small></div>
       <span class="pill">${dose}</span>
