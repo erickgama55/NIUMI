@@ -4,7 +4,7 @@ import {
   getExercise, filterCatalog, substitutionsFor, prescribeExercise,
   buildTrainingSession, suggestLoad, weeklyMuscleVolume, SESSION_FOCUSES,
 } from "../training-catalog.mjs";
-import { trainingTodayMarkup, trainingSessionMarkup } from "../training-ui.mjs";
+import { trainingTodayMarkup, trainingSessionMarkup, TRAINING_EXERCISE_IMAGES } from "../training-ui.mjs";
 
 // Integridad del catálogo: decenas de ejercicios, todos completos.
 assert.ok(EXERCISE_CATALOG.length >= 40 && EXERCISE_CATALOG.length <= 90,
@@ -65,6 +65,31 @@ assert.ok(EQUIPMENT_PRESETS.gimnasio.equipment.includes("smith"),
   "full gym preset must include the Smith machine");
 assert.ok(filterCatalog({ setup: { preset: "gimnasio" } })
   .some((item) => item.id === "sentadilla-smith"));
+
+// Cobertura adicional de máquinas observadas en el archivo de Planet Fitness.
+const extraPlanetFitnessMachines = [
+  "prensa-45-grados-maquina", "remo-sentado-maquina", "jalon-frontal-maquina",
+  "dominadas-asistidas-maquina", "fondos-asistidos-maquina",
+  "elevacion-rodillas-maquina", "elevacion-pantorrilla-sentado-maquina",
+  "glute-drive-maquina", "rotacion-torso-maquina",
+];
+for (const id of extraPlanetFitnessMachines) {
+  const item = getExercise(id);
+  assert.ok(item, `Planet Fitness archive exercise missing: ${id}`);
+  assert.ok(item.equipment.includes("maquina"));
+}
+for (const id of [
+  "press-inclinado-maquina", "pec-deck-maquina", "curl-biceps-maquina",
+  "extension-triceps-maquina", "extension-lumbar-maquina",
+  "patada-gluteo-maquina", "abduccion-cadera-maquina",
+  "aduccion-cadera-maquina", "crunch-abdominal-maquina",
+  "curl-femoral-sentado-maquina", "sentadilla-smith", "press-banca-smith",
+  "prensa-piernas", "remo-maquina", "jalon-polea",
+  "dominadas-asistidas-maquina", "elevacion-talones-maquina",
+]) {
+  assert.ok(TRAINING_EXERCISE_IMAGES[id], `Missing source exercise image: ${id}`);
+}
+
 
 for (const preset of Object.values(EQUIPMENT_PRESETS)) {
   const session = buildTrainingSession({ setup: { preset: preset.id }, focus: "cuerpo_completo" });
