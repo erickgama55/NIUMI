@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import {
   EXERCISE_CATALOG, EQUIPMENT, EQUIPMENT_PRESETS, TRAINING_PATTERNS,
   getExercise, filterCatalog, substitutionsFor, prescribeExercise,
-  buildTrainingSession, suggestLoad, weeklyMuscleVolume,
+  buildTrainingSession, suggestLoad, weeklyMuscleVolume, SESSION_FOCUSES,
 } from "../training-catalog.mjs";
 import { trainingTodayMarkup, trainingSessionMarkup } from "../training-ui.mjs";
 
@@ -129,6 +129,17 @@ const volume = weeklyMuscleVolume({
 assert.equal(volume.recorded.pectoral, 3, "primary muscle counts full sets");
 assert.equal(volume.recorded["tríceps"], 1.5, "secondary muscle counts half sets");
 assert.ok(volume.ruleIds.includes("training-hypertrophy-volume"));
+
+// Sesión dedicada de Abdomen / CORE: debe estar en el selector y generar
+// exclusivamente ejercicios del patrón core con el equipo disponible.
+assert.equal(SESSION_FOCUSES.core.label, "Abdomen / CORE");
+assert.deepEqual([...SESSION_FOCUSES.core.patterns], ["core"]);
+const coreSession = buildTrainingSession({
+  setup: { preset: "gimnasio" }, focus: "core", goal: "hipertrofia", level: "principiante",
+});
+assert.ok(coreSession.items.length >= 3, "core session must provide several exercises");
+assert.ok(coreSession.items.every((item) => item.exercise.pattern === "core"),
+  "core session must not leak exercises from other muscle patterns");
 
 // UI: sesión clara, técnica plegada, por qué con fuente, sin saturar.
 const esc = (value) => String(value).replace(/[&<>"']/g, (ch) =>
