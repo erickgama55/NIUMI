@@ -24,6 +24,7 @@ import {
   timerProgressFraction, toggleSuperset,
 } from "./training-live.mjs";
 import { scientificWhyMarkup } from "./scientific-ui.mjs";
+import { dailyTrainingSessionId, localTrainingDateKey } from "./training-day-session.mjs";
 import { buildDailyThread } from "./daily-thread.mjs";
 import { buildMuscleMap, muscleMapMarkup } from "./muscle-map.mjs";
 import { TRAINING_EXERCISE_IMAGES_1 } from "./training-exercise-images-1.mjs";
@@ -203,7 +204,7 @@ function suggestionTextFor(item) {
 // Enlaza la sesión de hoy. Callbacks de la app: getSetup/saveSetup guardan la
 // preferencia del perfil activo; getRecords devuelve solo sus registros;
 // saveSession persiste el registro de ejercicio ya validado por perfil.
-export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSession, toast, profileId }) {
+export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSession, savePlan, toast, profileId }) {
   const host = document.querySelector("#trainingSessionHost");
   if (!host || host.dataset.bound) return;
   host.dataset.bound = "1";
@@ -704,7 +705,8 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
         ...session,
         items: Object.freeze([...session.items, item]),
       });
-      if (addExerciseStatus) addExerciseStatus.textContent = `${exercise.name} añadido a la sesión.`;
+      if (typeof savePlan === "function") await savePlan({ exercise, prescription, session });
+      if (addExerciseStatus) addExerciseStatus.textContent = `${exercise.name} añadido a la sesión de hoy. Queda planificado; no cuenta como realizado hasta guardar sus series hechas.`;
       renderSessionCards(records);
       if (exercisePickerEl) exercisePickerEl.value = "";
       if (addExerciseButton) addExerciseButton.disabled = true;
@@ -729,6 +731,14 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
       goal: setup.goal, level: setup.level, records, profileId,
       sessionAdjustment: thread.adjustments.session,
     });
+    const today = localTrainingDateKey(new Date());
+    const dailyPlan = records.find(record => record?.kind === "training-session" && record.profileId === profileId && record.id === dailyTrainingSessionId(profileId, today));
+    for (const planned of dailyPlan?.data?.plannedExercises || []) {
+      const exercise = getExercise(planned.exerciseId);
+      if (!exercise || session.items.some(item => item.exercise.id === exercise.id)) continue;
+      const prescription = prescribeExercise(exercise, { goal: setup.goal, level: setup.level, sessionAdjustment: thread.adjustments.session });
+      session = Object.freeze({ ...session, items: Object.freeze([...session.items, Object.freeze({ exercise, prescription, suggestion: suggestLoad(exercise, { records, profileId, prescription }), substitutions: Object.freeze([]) })]) });
+    }
     renderSessionCards(records);
   };
   const bindSubstitutes = () => {
