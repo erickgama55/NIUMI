@@ -1220,7 +1220,7 @@ body.sidebar-open .quick-action-fab,body.account-open .quick-action-fab{display:
 @media(max-width:700px){
  .brand-row{padding-right:2px}
  .sidebar-collapse-toggle{display:grid;place-items:center;flex:0 0 42px;width:42px;height:40px}
- body.sidebar-collapsed .sidebar{width:84px;max-width:84px;padding-left:9px;padding-right:9px;overflow:visible}
+ body.sidebar-collapsed .sidebar{width:84px;max-width:84px;padding-left:9px;padding-right:9px;overflow:visible;transform:translateX(0)}
  body.sidebar-collapsed .main{margin-left:84px;width:calc(100% - 84px);min-width:0;transition:margin-left .24s cubic-bezier(.2,.75,.25,1),width .24s cubic-bezier(.2,.75,.25,1)}
  body.sidebar-collapsed .sidebar .brand-row{align-items:center;flex-direction:column;gap:8px}
  body.sidebar-collapsed .sidebar .brand{justify-content:center;flex:none;padding:4px 0 6px}
