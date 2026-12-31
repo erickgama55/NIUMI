@@ -125,6 +125,9 @@ assert.deepEqual(getExercise("sentadilla-smith").secondaryMuscles, ["core"]);
 assert.deepEqual(getExercise("zancada-mancuernas").secondaryMuscles, ["core"]);
 assert.deepEqual(getExercise("patadas-aleteo").primaryMuscles, ["abdomen", "flexores de cadera"]);
 assert.deepEqual(getExercise("patadas-tijera").primaryMuscles, ["abdomen", "flexores de cadera"]);
+assert.equal(getExercise("revuelve-olla-balon").loadType, "peso_corporal");
+assert.equal(getExercise("sentadilla-pared-balon").loadType, "peso_corporal");
+assert.equal(getExercise("step-up-plataforma").loadType, "peso_corporal");
 for (const id of [
   "press-inclinado-maquina", "pec-deck-maquina", "curl-biceps-maquina",
   "extension-triceps-maquina", "extension-lumbar-maquina",
