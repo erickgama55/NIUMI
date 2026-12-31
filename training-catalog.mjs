@@ -263,6 +263,12 @@ const RAW_CATALOG = [
   ex("apertura-inversa-pec-deck", "Apertura inversa en máquina (Pec Deck)", "hombro_posterior", ["hombro posterior"], ["espalda media"], ["maquina"], "Coloca el pecho contra el respaldo y alinea las manos con los hombros.", "Abre los brazos sin impulso y regresa sin perder el control.", { compound: false, incrementKg: 2.5 }),
   ex("plataforma-alternante", "Subida alternante a plataforma", "unilateral_pierna", ["cuádriceps", "glúteo"], ["pantorrilla", "core"], ["step"], "Usa una plataforma antideslizante y alterna la pierna que inicia cada repetición.", "Sube con control y baja sin dejarte caer ni impulsarte con la pierna posterior.", { loadType: "peso_corporal" }),
 
+  ex("crunch-trx", "Crunch en TRX", "core", ["core"], ["hombro"], ["trx"], "Desde plancha con los pies en las asas, flexiona cadera y rodillas sin hundir la zona lumbar.", "Acerca las rodillas al pecho y vuelve a la plancha con control.", { compound: false, loadType: "peso_corporal" }),
+  ex("curl-biceps-trx", "Curl de bíceps en TRX", "biceps", ["bíceps"], ["antebrazo", "core"], ["trx"], "Inclina el cuerpo con brazos extendidos y mantén los codos elevados y fijos.", "Flexiona los codos llevando las manos hacia la frente sin quebrar la muñeca.", { compound: false, loadType: "peso_corporal" }),
+  ex("extension-triceps-trx", "Extensión de tríceps en TRX", "triceps", ["tríceps"], ["core"], ["trx"], "Inclina el cuerpo y coloca los codos al frente, separados al ancho de hombros.", "Flexiona y extiende los codos sin arquear la espalda.", { compound: false, loadType: "peso_corporal" }),
+  ex("pike-trx", "Pike en TRX", "core", ["core", "hombro"], ["flexores de cadera"], ["trx"], "Parte de una plancha estable con los pies en las asas y abdomen activo.", "Eleva la pelvis hacia el techo sin balancearte ni perder el control lumbar.", { compound: false, loadType: "peso_corporal" }),
+
+
   // Potencia
   ex("salto-vertical", "Salto vertical", "potencia", ["cuádriceps", "glúteo", "pantorrilla"], ["core"], ["peso_corporal"], "Contramovimiento rápido y aterrizaje suave con rodillas alineadas.", "Pocas repeticiones de calidad, descanso completo.", { loadType: "peso_corporal", powerSuitable: true }),
   ex("swing-kettlebell", "Swing con kettlebell", "potencia", ["glúteo", "isquiosurales"], ["dorsal", "core"], ["kettlebell"], "Es bisagra explosiva, no sentadilla: la cadera empuja.", "La pesa flota por la cadera, brazos como cuerdas.", { incrementKg: 4, loadLabel: "kg de la kettlebell", powerSuitable: true }),
