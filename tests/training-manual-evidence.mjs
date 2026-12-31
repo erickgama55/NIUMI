@@ -1,11 +1,16 @@
 import assert from "node:assert/strict";
-import { manualRoutineMarkup } from "../training-manual.mjs";
+import { manualRoutineMarkup, searchTrainingExercises } from "../training-manual.mjs";
+import { EXERCISE_CATALOG } from "../training-catalog.mjs";
 import { buildTrainingEvidenceContext } from "../training-evidence.mjs";
 
 const markup=manualRoutineMarkup();
 for(const text of ["Equipo disponible","Sesión","Ejercicio","Series","Repeticiones por serie","Peso (kg","Temporizador de descanso","Guardar rutina realizada"])assert.ok(markup.includes(text),`manual form includes ${text}`);
 assert.ok(!markup.includes("Objetivo</label>"),"manual routine must not ask for a goal");
 assert.ok(!markup.includes("Nivel</label>"),"manual routine must not ask for a level");
+assert.ok(EXERCISE_CATALOG.length>=60,"the search catalog should cover a broad set of exercises");
+assert.ok(searchTrainingExercises("press banca","gimnasio").some(item=>item.id==="press-banca-barra"),"search should tolerate omitted connector words");
+assert.ok(searchTrainingExercises("prensa piernas","gimnasio").some(item=>item.id==="prensa-piernas"),"search should match equipment/exercise tokens in order-independent way");
+assert.ok(searchTrainingExercises("press banca","peso_corporal").length===0,"equipment filter must not suggest unavailable barbell equipment");
 
 const assessment={age:33,experience:"intermediate",primaryGoal:"Ganar masa muscular",conditions:["Ninguna"],exerciseSymptoms:["Ninguno"],availableDays:["Lunes","Miércoles"],limitations:"",professionalRestrictions:""};
 const records=[{id:"a1",profileId:"profile-a",kind:"ejercicio",createdAt:"2026-12-30T12:00:00.000Z"}];
