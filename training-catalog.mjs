@@ -19,6 +19,7 @@ export const EQUIPMENT = Object.freeze({
   banda: "Banda elástica",
   kettlebell: "Kettlebell",
   balon: "Balón medicinal",
+  balon_estabilidad: "Balón de estabilidad",
   smith: "Máquina Smith",
   trx: "Suspensión TRX",
   bosu: "BOSU",
@@ -314,7 +315,7 @@ const RAW_CATALOG = [
   ex("patadas-aleteo", "Patadas de aleteo", "core", ["abdomen"], ["flexores de cadera"], ["peso_corporal"], "Túmbate boca arriba, fija la zona lumbar y alterna elevaciones cortas de piernas.", "Mantén el abdomen activo; reduce el recorrido si la espalda se arquea.", { compound: false, loadType: "peso_corporal" }),
   ex("patadas-tijera", "Patadas de tijera", "core", ["abdomen"], ["flexores de cadera"], ["peso_corporal"], "Alterna una pierna arriba y otra abajo con la espalda baja estable.", "Haz movimientos controlados y no fuerces la zona lumbar.", { compound: false, loadType: "peso_corporal" }),
   ex("patinador-velocidad", "Patinador de velocidad", "potencia", ["glúteo", "cuádriceps"], ["pantorrilla", "core"], ["peso_corporal"], "Salta lateralmente y aterriza sobre una pierna con la rodilla alineada.", "Estabiliza cada aterrizaje antes de impulsarte al otro lado.", { compound: true, loadType: "peso_corporal", powerSuitable: true }),
-  ex("revuelve-olla-balon", "Revuelve la olla con balón de estabilidad", "core", ["abdomen"], ["hombro"], ["balon"], "Apoya los antebrazos sobre el balón y dibuja círculos pequeños manteniendo el tronco rígido.", "Evita que la pelvis rote o caiga; cambia el sentido de los círculos.", { compound: false }),
+  ex("revuelve-olla-balon", "Revuelve la olla con balón de estabilidad", "core", ["abdomen"], ["hombro"], ["balon_estabilidad"], "Apoya los antebrazos sobre el balón y dibuja círculos pequeños manteniendo el tronco rígido.", "Evita que la pelvis rote o caiga; cambia el sentido de los círculos.", { compound: false }),
   ex("rodillas-altas", "Rodillas altas", "potencia", ["flexores de cadera", "cuádriceps"], ["pantorrilla", "core"], ["peso_corporal"], "Corre en el sitio elevando rodillas de forma alternada y mantén el tronco erguido.", "Aterriza ligero y ajusta la velocidad para conservar el control.", { compound: true, loadType: "peso_corporal", powerSuitable: true }),
   ex("zancada-salto-alterna", "Zancada con salto alterno", "potencia", ["cuádriceps", "glúteo"], ["pantorrilla", "core"], ["peso_corporal"], "Desde una zancada estable, salta y cambia la posición de las piernas en el aire.", "Aterriza suave; usa zancadas alternas sin salto si pierdes estabilidad.", { compound: true, loadType: "peso_corporal", powerSuitable: true }),
   ex("salto-rana", "Salto de rana", "potencia", ["glúteo", "cuádriceps"], ["pantorrilla", "core"], ["peso_corporal"], "Flexiona caderas y rodillas, impulsa hacia delante y aterriza amortiguando.", "Usa una distancia que permita aterrizar con control y reinicia cada repetición.", { compound: true, loadType: "peso_corporal", powerSuitable: true }),
@@ -324,7 +325,7 @@ const RAW_CATALOG = [
   ex("superman-suelo", "Superman en el suelo", "bisagra", ["espalda baja"], ["glúteo", "hombro posterior"], ["peso_corporal"], "Boca abajo, eleva ligeramente brazos y piernas manteniendo el cuello neutro.", "Eleva poco y evita hiperextender la zona lumbar.", { compound: false, loadType: "peso_corporal" }),
   ex("bird-dog", "Bird dog (perro de caza)", "core", ["core"], ["glúteo", "espalda"], ["peso_corporal"], "En cuadrupedia, extiende brazo y pierna contrarios sin rotar la pelvis.", "Pausa con el tronco estable y vuelve lentamente.", { compound: false, loadType: "peso_corporal" }),
   ex("molino-kettlebell", "Molino con kettlebell", "core", ["oblicuos", "hombro"], ["glúteo", "isquiosurales"], ["kettlebell"], "Sostén la pesa arriba y desplaza la cadera mientras inclinas el tronco lateralmente.", "Mantén la vista y el brazo estables; baja solo hasta donde controles la posición.", { compound: false, incrementKg: 1, loadLabel: "kg de la kettlebell" }),
-  ex("sentadilla-pared-balon", "Sentadilla contra pared con balón de estabilidad", "sentadilla", ["cuádriceps", "glúteo"], ["core"], ["balon"], "Coloca el balón entre espalda y pared y deslízate hacia abajo manteniendo los pies estables.", "Controla la profundidad y evita que las rodillas colapsen hacia dentro.", { compound: true }),
+  ex("sentadilla-pared-balon", "Sentadilla contra pared con balón de estabilidad", "sentadilla", ["cuádriceps", "glúteo"], ["core"], ["balon_estabilidad"], "Coloca el balón entre espalda y pared y deslízate hacia abajo manteniendo los pies estables.", "Controla la profundidad y evita que las rodillas colapsen hacia dentro.", { compound: true }),
   ex("jalon-inverso-polea", "Jalón al pecho con agarre inverso", "jalon_vertical", ["dorsal"], ["bíceps", "espalda media"], ["polea"], "Usa agarre supino y lleva los codos hacia los costados.", "Evita balancearte y no tires la barra detrás de la nuca.", { incrementKg: 1.25 }),
 ];
 
