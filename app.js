@@ -43,6 +43,7 @@ import { buildWeeklyTrainingAgendaDraft, materializeWeeklyTrainingAgendaDraft } 
 import { attachRoutineToAgendaEntry } from "./agenda-routine-link.mjs";
 import { buildTrainingExecutionDraft, replaceTrainingExecutionExercise, createExerciseSessionRecord, completeAgendaTrainingEntry, findExistingAgendaExerciseRecord } from "./training-session-execution.mjs";
 import { EXERCISE_CATALOG } from "./training-catalog.mjs";
+import { createDailyTrainingSessionRecord, localTrainingDateKey } from "./training-day-session.mjs";
 import { buildCatalogRoutine } from "./training-routine-builder.mjs";
 import { buildTrainingProgress } from "./training-progress.mjs";
 import { buildMuscleMap, muscleMapMarkup } from "./muscle-map.mjs";
@@ -1730,6 +1731,14 @@ function loadTrainingToday(){
   saveSetup:setup=>setPref("trainingSetup",setup,profileId),
   getRecords:()=>allRecords(profileId),
   toast,
+  savePlan:async({session})=>{
+   if(profileId!==activeProfileId)throw new Error("El perfil activo cambió; el plan no se guardó en otro perfil.");
+   const records=await allRecords(profileId),date=localTrainingDateKey(new Date());
+   const existing=records.find(record=>record.kind==="training-session"&&record.id==="training-day-"+profileId+"-"+date);
+   const plannedExercises=session.items.map(item=>({exerciseId:item.exercise.id,name:item.exercise.name,pattern:item.exercise.pattern,primaryMuscles:item.exercise.primaryMuscles,equipment:item.exercise.equipment,loadType:item.exercise.loadType,loadLabel:item.exercise.loadLabel,plannedSets:item.prescription.sets,plannedReps:item.prescription.reps?.[0]??null,plannedRir:item.prescription.rir?.[0]??null,status:"planned",sets:[]}));
+   const daily=createDailyTrainingSessionRecord({profileId,date,plannedExercises,existing,now:new Date()});
+   await saveRecord(daily,profileId);
+  },
   saveSession:async({session,exerciseSets})=>{
    if(profileId!==activeProfileId)throw new Error("El perfil activo cambió; la sesión no se guardó en otro perfil.");
    const now=new Date().toISOString();
