@@ -4,6 +4,16 @@ const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;",
 const optionRows = (items, selected="") => items.map(([value,label]) => `<option value="${esc(value)}"${value===selected?" selected":""}>${esc(label)}</option>`).join("");
 const normalized = value => String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("es-MX").trim();
 
+export function searchTrainingExercises(query="",equipmentPreset="gimnasio") {
+ const tokens=normalized(query).split(/\s+/).filter(Boolean);
+ if(!tokens.length)return [];
+ const available=EXERCISE_CATALOG.filter(item=>exerciseFitsEquipment(item,EQUIPMENT_PRESETS[equipmentPreset]?.equipment||[]));
+ return available.filter(item=>{
+  const haystack=normalized([item.name,item.pattern,...item.primaryMuscles,...item.secondaryMuscles,...item.equipment.map(id=>EQUIPMENT[id]||id)].join(" "));
+  return tokens.every(token=>haystack.includes(token));
+ }).slice(0,12);
+}
+
 export function manualRoutineMarkup() {
  const equipment=Object.values(EQUIPMENT_PRESETS).map(item=>[item.id,item.label]);
  const focuses=Object.entries(SESSION_FOCUSES).map(([id,item])=>[id,item.label]);
@@ -44,8 +54,7 @@ export function bindManualRoutine({profileId,getRecords,saveSession,isCurrentPro
  const renderResults=()=>{
   const query=normalized(search.value);
   if(!query){results.hidden=true;results.innerHTML="";return;}
-  const tokens=query.split(/\s+/).filter(Boolean);
-  const matches=available().filter(item=>{const haystack=normalized([item.name,item.pattern,...item.primaryMuscles,...item.secondaryMuscles,...item.equipment.map(id=>EQUIPMENT[id]||id)].join(" "));return tokens.every(token=>haystack.includes(token));}).slice(0,12);
+  const matches=searchTrainingExercises(query,equipment.value);
   results.innerHTML=matches.length?matches.map(item=>`<button type="button" class="training-exercise-result" role="option" data-manual-exercise="${esc(item.id)}"><b>${esc(item.name)}</b><small>${esc(item.primaryMuscles.join(", "))}${item.secondaryMuscles.length?" · "+esc(item.secondaryMuscles.join(", ")):""} · ${esc(item.equipment.map(id=>EQUIPMENT[id]||id).join(", "))}</small></button>`).join(""):'<p class="empty-inline">No se encontraron coincidencias con el equipo seleccionado.</p>';
   results.hidden=false;
  };
