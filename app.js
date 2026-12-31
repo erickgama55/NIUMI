@@ -1851,6 +1851,7 @@ function exerciseInsights(historyForm=""){return `
     <div class="training-hub-content">
       <p>Solo se muestran resultados derivados de entrenamientos registrados.</p>
       <div id="exerciseSummary" class="module-tiles"><div class="tile"><span>Sesiones</span><b>Calculando…</b></div></div>
+      <div id="trainingDailyHistory" class="training-daily-history" aria-live="polite"><p class="muted">Cargando sesiones registradas…</p></div>
       <div id="exerciseRoutineAdherence" class="notice"></div>
       <div class="field"><label for="exerciseTrendName">Ejercicio para revisar progresión de carga</label><input id="exerciseTrendName" placeholder="Ej. sentadilla, press, remo"></div>
       <div class="btn-row"><button class="btn btn-outline" id="showExerciseTrend" type="button">Ver evolución</button></div>
