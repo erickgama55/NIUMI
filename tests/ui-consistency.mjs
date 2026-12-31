@@ -80,7 +80,7 @@ assert.match(app, /const trendButton=\$\("#showExerciseTrend"\);[\s\S]*?trendBut
 // Mobile navigation and quick-entry regression coverage.
 assert.match(html, /id="sidebarBackdrop"[^>]*hidden/, 'Mobile navigation must provide one initially hidden, persistent backdrop node');
 assert.equal((html.match(/id="sidebarBackdrop"/g)||[]).length,1,'The document must contain exactly one sidebar backdrop');
-assert.match(app,/function setSidebarOpen\(open\)\{[\s\S]*?sidebar\.hidden=!open;[\s\S]*?if\(backdrop\)backdrop\.hidden=!open;/,'The single drawer controller must toggle the persistent sidebar and backdrop hidden states');
+assert.match(app,/function setSidebarOpen\(open\)\{[\s\S]*?const keepCompactRail=mobile&&document\.body\.classList\.contains\("sidebar-collapsed"\);[\s\S]*?sidebar\.hidden=!open&&!keepCompactRail;[\s\S]*?if\(backdrop\)backdrop\.hidden=!open;/,"The drawer must retain the compact rail when closed while toggling its backdrop");
 assert.doesNotMatch(app,/document\.createElement\("button"\).*sidebar-backdrop|backdrop\?\.remove\(\)/,'The drawer must not dynamically replace or remove its backdrop node');
 assert.doesNotMatch(app,/sidebar\.style\.setProperty\("(?:display|visibility|pointer-events|transform)"/,'Drawer visibility must not depend on competing inline style overrides');
 assert.match(css,/\.sidebar\[hidden\]\{display:none!important\}/,'A closed sidebar must be absent from layout');
