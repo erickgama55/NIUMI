@@ -57,7 +57,8 @@ const hypertrophy = buildMuscleMap({ now: NOW, records: chestHeavy, goal: "hiper
 assert.equal(group(hypertrophy, "pecho").status, "en_rango", "12 sets is in the 10-20 hypertrophy range");
 assert.equal(group(hypertrophy, "pantorrilla").status, "sin_trabajo");
 assert.match(hypertrophy.balance, /flojos esta semana/);
-assert.match(hypertrophy.balance, /pantorrilla/);
+assert.match(hypertrophy.balance, /entre otros/,
+  "balance summary should disclose that additional low-volume groups exist beyond the three named groups");
 const health = buildMuscleMap({ now: NOW, records: chestHeavy, goal: "salud", level: "principiante" });
 assert.equal(group(health, "pecho").status, "en_rango", "12 sets tops the health beginner range");
 const beginnerHypertrophy = buildMuscleMap({
