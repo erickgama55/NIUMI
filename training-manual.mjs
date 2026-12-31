@@ -62,7 +62,7 @@ export function bindManualRoutine({profileId,getRecords,saveSession,isCurrentPro
   selectedHost.innerHTML=selected?`<div class="training-manual-exercise"><b>${esc(selected.name)}</b><span class="pill">${esc(selected.primaryMuscles.join(", "))}</span><small>Secundarios: ${esc(selected.secondaryMuscles.join(", ")||"No especificados")} · Equipo: ${esc(selected.equipment.map(id=>EQUIPMENT[id]||id).join(", "))}</small></div>`:'Selecciona un ejercicio para registrar sus series.';
  };
  const renderDraft=()=>{
-  draftHost.innerHTML=draft.length?draft.map((item,index)=>`<div class="list-item"><div><b>${esc(item.name)}</b><small>${item.sets.length} series · ${esc(item.sets.map(set=>set.reps+" reps").join(" / "))} · ${item.sets[0].load==null?"sin carga":item.sets[0].load+" kg"} · ${esc(item.primaryMuscles.join(", "))}</small></div><button class="mini-btn danger" type="button" data-manual-remove="${index}">Quitar</button></div>`).join(""):'<div class="empty-inline">Aún no agregas ejercicios.</div>';
+  draftHost.innerHTML=draft.length?draft.map((item,index)=>`<article class="training-manual-draft-item" data-manual-item="${index}"><div class="list-item"><div><b>${esc(item.name)}</b><small>${item.sets.length} series · ${esc(item.primaryMuscles.join(", "))}</small></div><button class="mini-btn danger" type="button" data-manual-remove="${index}">Quitar</button></div><div class="training-manual-set-editor"><b>Detalle por serie</b>${item.sets.map((set,setIndex)=>`<div class="training-manual-set-row"><span>Serie ${setIndex+1}</span><label>Reps<input type="number" min="1" max="1000" step="1" value="${set.reps}" data-manual-set="${index}" data-manual-field="reps" data-manual-index="${setIndex}"></label><label>Kg<input type="number" min="0" max="1000" step="0.5" value="${set.load??""}" placeholder="—" data-manual-set="${index}" data-manual-field="load" data-manual-index="${setIndex}"></label><label>RIR<input type="number" min="0" max="10" step="1" value="${set.rir??""}" placeholder="—" data-manual-set="${index}" data-manual-field="rir" data-manual-index="${setIndex}"></label></div>`).join("")}</div></article>`).join(""):'<div class="empty-inline">Aún no agregas ejercicios.</div>';
  };
  search.addEventListener("input",renderResults);
  results.addEventListener("click",event=>{
@@ -77,6 +77,17 @@ export function bindManualRoutine({profileId,getRecords,saveSession,isCurrentPro
   if(!Number.isInteger(sets)||sets<1||sets>30||!Number.isInteger(reps)||reps<1||reps>1000||(load!==null&&(!Number.isFinite(load)||load<0||load>1000))||!Number.isInteger(rest)||rest<0||rest>900){status.textContent="Revisa series, repeticiones, peso y descanso.";return;}
   draft.push({exerciseId:selected.id,name:selected.name,pattern:selected.pattern,primaryMuscles:[...selected.primaryMuscles],secondaryMuscles:[...selected.secondaryMuscles],equipment:[...selected.equipment],restSeconds:rest,sets:Array.from({length:sets},()=>({load,reps,rir}))});
   renderDraft();status.textContent=selected.name+" añadido.";selected=null;search.value="";renderSelected();results.hidden=true;
+ });
+ draftHost.addEventListener("change",event=>{
+  const input=event.target.closest("[data-manual-set][data-manual-field][data-manual-index]");
+  if(!input)return;
+  const item=draft[Number(input.dataset.manualSet)],set=item?.sets?.[Number(input.dataset.manualIndex)],field=input.dataset.manualField;
+  if(!set||!["reps","load","rir"].includes(field))return;
+  const raw=input.value.trim(),value=raw===""?null:Number(raw);
+  const valid=raw===""?field!=="reps":Number.isFinite(value)&&Number.isInteger(value)&&(field==="reps"?value>=1&&value<=1000:field==="rir"?value>=0&&value<=10:value>=0&&value<=1000);
+  if(!valid){status.textContent=field==="reps"?"Las repeticiones deben ser un entero entre 1 y 1000.":field==="rir"?"El RIR debe estar entre 0 y 10.":"La carga debe estar entre 0 y 1000 kg.";input.value=set[field]??"";return;}
+  set[field]=value;
+  status.textContent="Serie "+(Number(input.dataset.manualIndex)+1)+" actualizada.";
  });
  draftHost.addEventListener("click",event=>{const button=event.target.closest("[data-manual-remove]");if(!button)return;draft.splice(Number(button.dataset.manualRemove),1);renderDraft();});
  $("#manualTimerStart").addEventListener("click",()=>{
