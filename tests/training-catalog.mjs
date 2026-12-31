@@ -251,6 +251,11 @@ assert.ok(coreSession.items.every((item) => item.exercise.pattern === "core"),
 const esc = (value) => String(value).replace(/[&<>"']/g, (ch) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 assert.match(trainingTodayMarkup(esc), /Sesión de hoy/);
+const todayMarkup = trainingTodayMarkup(esc);
+assert.match(todayMarkup, /Agregar ejercicio manualmente/);
+assert.match(todayMarkup, /trainingExerciseSearch/);
+assert.match(todayMarkup, /trainingExercisePicker/);
+assert.match(todayMarkup, /trainingAddExercise/);
 const session = buildTrainingSession({
   setup: { preset: "casa_mancuernas" }, focus: "pierna", goal: "hipertrofia", level: "intermedio",
 });
