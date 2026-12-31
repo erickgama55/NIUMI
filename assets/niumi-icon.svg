@@ -13,5 +13,5 @@
 <rect width="512" height="512" fill="#0b0a20"/>
 <circle cx="256" cy="256" r="218" fill="none" stroke="#8b58d4" stroke-width="10" opacity=".12"/>
 <circle cx="256" cy="256" r="218" fill="none" stroke="url(#ring)" stroke-width="8" stroke-linecap="round" filter="url(#softGlow)"/>
-<path d="M166 156V356L346 156V356" fill="none" stroke="url(#letter)" stroke-width="30" stroke-linecap="square" stroke-linejoin="miter"/>
+<path d="M166 356V156L346 356V156" fill="none" stroke="url(#letter)" stroke-width="30" stroke-linecap="square" stroke-linejoin="miter"/>
 </svg>

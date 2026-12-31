@@ -76,3 +76,19 @@ const sidebarMarkup = readFileSync(new URL("../index.html", import.meta.url), "u
 assert.match(sidebarMarkup, /<summary class="nav-item nav-hub-summary" title="Hoy">/, "Los grupos del menú compacto deben tener tooltip");
 assert.match(sidebarMarkup, /data-page="inicio"[^>]*title="Inicio"/, "Los destinos del menú compacto deben tener tooltip");
 assert.match(sidebarMarkup, /data-page="privacidad"[^>]*title="Privacidad y seguridad"/, "Los destinos largos deben conservar su nombre completo en tooltip");
+
+
+// Emblema oficial único: la N debe ser legible y no reflejada.
+const emblemSvg = readFileSync(new URL("../assets/niumi-icon.svg", import.meta.url), "utf8");
+assert.match(emblemSvg, /d="M166 356V156L346 356V156"/, "la N oficial conserva su diagonal de arriba-izquierda a abajo-derecha");
+assert.doesNotMatch(emblemSvg, /M166 156V356L346 156V356/, "no se permite el trazado reflejado");
+assert.ok(sidebarMarkup.includes("/assets/niumi-icon.svg?v=canonical-n-20261231"), "el favicon y el emblema de marca usan el recurso canónico versionado");
+assert.doesNotMatch(sidebarMarkup, /niumi-emblem-premium\.svg/, "no quedan referencias a un segundo emblema en el HTML");
+
+assert.ok(readFileSync(new URL("../app.js", import.meta.url), "utf8").includes("/assets/niumi-icon.svg?v=canonical-n-20261231"), "el escudo de privacidad usa el mismo emblema canónico");
+
+const pwaManifest = readFileSync(new URL("../manifest.json", import.meta.url), "utf8");
+assert.ok(sidebarMarkup.includes("/assets/niumi-apple-touch-icon.png?v=canonical-n-20261231"), "iOS usa el icono táctil canónico versionado");
+assert.ok(pwaManifest.includes("/assets/niumi-apple-touch-icon.png?v=canonical-n-20261231"), "el manifiesto usa el icono táctil canónico versionado");
+
+assert.ok(!readFileSync(new URL("../sw.js", import.meta.url), "utf8").includes("niumi-emblem-premium.svg"), "the offline cache no longer retains the retired alternate emblem");
