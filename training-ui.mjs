@@ -72,18 +72,6 @@ export function trainingTodayMarkup(esc) {
   return `<article class="module-card training-today" id="trainingToday">
     <h3>Sesión de hoy</h3>
     <p>Ejercicios según tu equipo y objetivo, con técnica plegada y peso sugerido desde tu historial. Nada se registra hasta que marques series hechas y guardes.</p>
-    <section class="training-manual-add" aria-labelledby="trainingManualAddTitle">
-      <h4 id="trainingManualAddTitle">Agregar ejercicio manualmente</h4>
-      <p class="muted">Busca en el catálogo y añade el ejercicio a esta sesión.</p>
-      <label class="field"><span>Buscar ejercicio</span>
-        <input id="trainingExerciseSearch" type="search" placeholder="Ej. prensa, remo, curl…" autocomplete="off">
-      </label>
-      <label class="field"><span>Ejercicio del catálogo</span>
-        <select id="trainingExercisePicker"><option value="">Selecciona un ejercicio</option></select>
-      </label>
-      <button class="btn btn-outline" id="trainingAddExercise" type="button" disabled>＋ Agregar a la sesión</button>
-      <p class="muted" id="trainingAddExerciseStatus" role="status" aria-live="polite"></p>
-    </section>
     ${rirExplainerMarkup(esc)}
     <div class="form-grid">
       <div class="field"><label for="trainingPreset">Equipo disponible</label>
