@@ -133,7 +133,9 @@ function exerciseIllustrationMarkup(exercise, esc) {
     ? '<path d="M38 64h44M45 64l-9 15m46-15 9 15M48 60l-8-18m34 18 8-18"/>'
     : isLower
       ? '<path d="M55 42l-8 20 10 13m-10-13-12 13M55 42l13 20-8 13m8-13 13 13"/>'
-      : '<path d="M55 42l-9 17-8 17m17-34 10 17 8 17"/>'
+      : isPull
+        ? '<path d="M55 42l-12 5-7 12m19-17 12 5 7 12m-26-17-5-9m24 9 5-9"/>'
+        : '<path d="M55 42l-9-8-13-2m22 10 9-8 13-2m-35 0-4-7m35 7 4-7"/>'
   const load = exercise.equipment.some(id => ["barra","mancuernas","kettlebell","balon"].includes(id))
     ? '<path d="M25 34h70M32 27v14m-7-10v6m63-10v14m7-10v6"/>'
     : exercise.equipment.includes("maquina") || exercise.equipment.includes("polea")
