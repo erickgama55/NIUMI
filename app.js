@@ -1814,9 +1814,18 @@ async function loadExerciseTrend(){
 }
 
 function exerciseInsights(historyForm=""){return `
-<section class="training-hub" aria-label="Centro de entrenamiento">
+<section class="training-hub" aria-label="Entrenar">
+  <header class="training-home">
+    <div class="training-home-heading"><p class="eyebrow">NIÚMI · CENTRO DE ENTRENAMIENTO</p><h2>ENTRENAR</h2><p>Elige cómo quieres entrenar hoy.</p></div>
+    <div class="training-launch-grid">
+      <a class="training-launch-card" href="#trainingRoutineBuilder"><span class="training-launch-icon" aria-hidden="true">✧</span><strong>Genera una rutina</strong><span>Rutinas personalizadas mediante Perfil y Evaluación.</span></a>
+      <a class="training-launch-card" href="#trainingToday"><span class="training-launch-icon" aria-hidden="true">♧</span><strong>Entrenamiento libre</strong><span>Elige ejercicios y construye una sesión manualmente.</span></a>
+      <a class="training-launch-card" href="#" data-page="rutinas"><span class="training-launch-icon" aria-hidden="true">▦</span><strong>Mis rutinas</strong><span>Consulta, repite y modifica tus rutinas guardadas.</span></a>
+      <a class="training-launch-card" href="#trainingProgress"><span class="training-launch-icon" aria-hidden="true">↗</span><strong>Progreso</strong><span>Historial, cargas, volumen y evolución.</span></a>
+    </div>
+  </header>
   <nav class="training-hub-nav" aria-label="Apartados de ejercicio">
-    <a href="#trainingToday">Entrenar</a><a href="#trainingRoutineBuilder">Rutinas</a><a href="#trainingProgress">Progreso</a><a href="#trainingRecovery">Recuperación</a><a href="#trainingHistory">Historial</a>
+    <a href="#trainingToday">Sesión de hoy</a><a href="#trainingRoutineBuilder">Generar rutina</a><a href="#trainingProgress">Progreso</a><a href="#trainingRecovery">Recuperación</a><a href="#trainingHistory">Historial</a>
   </nav>
   <details class="module-card training-hub-section training-hub-primary" id="trainingTodayDisclosure">
     <summary><span><b>Sesión de hoy</b><small>Abre para consultar y registrar tu entrenamiento de hoy.</small></span><span class="training-hub-chevron" aria-hidden="true">⌄</span></summary>
