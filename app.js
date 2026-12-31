@@ -1323,9 +1323,11 @@ async function openTrainingExecution(agendaId){
  let draft=buildTrainingExecutionDraft({entry,profileId:activeProfileId});
  if(draft.status!=="ready"){toast(draft.message);return;}
  host.innerHTML=trainingExecutionPanelMarkup(entry,draft);host.scrollIntoView({behavior:scrollBehavior(),block:"start"});
- host.querySelectorAll("[data-execution-exercise]").forEach(select=>select.addEventListener("change",()=>{if(!select.value)return;try{draft=replaceTrainingExecutionExercise({execution:draft,index:Number(select.dataset.executionExercise),exerciseId:select.value});host.innerHTML=trainingExecutionPanelMarkup(entry,draft);}catch(error){toast(error.message);}}));
- $("#cancelTrainingExecution")?.addEventListener("click",()=>{host.innerHTML="";});
- $("#saveTrainingExecution")?.addEventListener("click",async buttonEvent=>{
+ host.addEventListener("change",event=>{const select=event.target.closest?.("[data-execution-exercise]");if(!select?.value)return;try{draft=replaceTrainingExecutionExercise({execution:draft,index:Number(select.dataset.executionExercise),exerciseId:select.value});host.innerHTML=trainingExecutionPanelMarkup(entry,draft);}catch(error){toast(error.message);}});
+ host.addEventListener("click",async event=>{
+  if(event.target.closest("#cancelTrainingExecution")){host.innerHTML="";return;}
+  if(!event.target.closest("#saveTrainingExecution"))return;
+  const button=event.target.closest("#saveTrainingExecution");
   const button=buttonEvent.currentTarget;button.disabled=true;
   const status=$("#trainingExecutionStatus");
   try{
