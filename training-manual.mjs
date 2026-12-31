@@ -97,11 +97,18 @@ export function bindManualRoutine({profileId,getRecords,saveSession,isCurrentPro
   timerId=setInterval(()=>{remaining=Math.max(0,remaining-1);renderTimer();if(!remaining){stopTimer();$("#manualTimerLabel").textContent="Descanso terminado";try{navigator.vibrate?.([150,80,150]);}catch{}}},1000);
  });
  $("#manualTimerReset").addEventListener("click",()=>{stopTimer();remaining=Math.max(0,Math.round(Number($("#manualRest").value)||0));$("#manualTimerLabel").textContent="Temporizador de descanso";renderTimer();});
- $("#manualSaveSession").addEventListener("click",async()=>{
+ const saveButton=$("#manualSaveSession");
+ let saving=false;
+ saveButton.addEventListener("click",async()=>{
+  if(saving)return;
   if(!draft.length){status.textContent="Añade al menos un ejercicio.";return;}
   if(!isCurrentProfile()){status.textContent="El perfil activo cambió. Vuelve a abrir Ejercicio.";return;}
-  try{await saveSession({focus:focus.value,equipmentPreset:equipment.value,exerciseSets:draft.map(item=>({...item,sets:item.sets.map(set=>({...set}))}))});draft=[];renderDraft();status.textContent="Rutina guardada en el historial del perfil activo.";toast("Entrenamiento guardado.");}
-  catch(error){status.textContent=error?.message||"No se pudo guardar la rutina.";}
+  saving=true;saveButton.disabled=true;saveButton.setAttribute("aria-busy","true");
+  try{
+   await saveSession({focus:focus.value,equipmentPreset:equipment.value,exerciseSets:draft.map(item=>({...item,sets:item.sets.map(set=>({...set}))}))});
+   draft=[];renderDraft();status.textContent="Rutina guardada en el historial del perfil activo.";toast("Entrenamiento guardado.");
+  }catch(error){status.textContent=error?.message||"No se pudo guardar la rutina.";}
+  finally{saving=false;saveButton.disabled=false;saveButton.removeAttribute("aria-busy");}
  });
  renderSelected();renderTimer();renderDraft();
  return ()=>stopTimer();
