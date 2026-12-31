@@ -174,6 +174,7 @@
     if(value===undefined||value===null||value==="")return "";
     return String(value);
   };
+  window.addEventListener("niumi:app-bound",()=>{appBound=true},{once:true});
   const report=(message)=>{
     if(reported||appBound)return;reported=true;
     const detail=String(message||"Error de arranque sin detalle expuesto por Safari").replace(/\s+/g," ").slice(0,900);
@@ -205,7 +206,7 @@
   });
   setTimeout(()=>{if(!appBound)report("app.js no confirmó el registro de eventos en 7 segundos. Revisa la carga del módulo y los recursos fallidos de la página.")},7000);
 })();
-</script>>
+</script>
 <script type="module" src="/ui-polish.mjs"></script>
 <script type="module" src="/app.js"></script>
 </body>
