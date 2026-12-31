@@ -1,0 +1,62 @@
+import assert from "node:assert/strict";
+import { manualRoutineMarkup, searchTrainingExercises, validateManualSetValue } from "../training-manual.mjs";
+import { EXERCISE_CATALOG } from "../training-catalog.mjs";
+import { buildTrainingEvidenceContext } from "../training-evidence.mjs";
+import { buildTrainingProgress } from "../training-progress.mjs";
+import { buildTrainingRecoveryInsights } from "../training-recovery-insights.mjs";
+
+const markup=manualRoutineMarkup();
+for(const text of ["Equipo disponible","Sesión","Ejercicio","Series","Repeticiones por serie","Peso (kg","Temporizador de descanso","Guardar rutina realizada"])assert.ok(markup.includes(text),`manual form includes ${text}`);
+assert.ok(!markup.includes("Objetivo</label>"),"manual routine must not ask for a goal");
+assert.ok(!markup.includes("Nivel</label>"),"manual routine must not ask for a level");
+assert.ok(markup.includes("Detalle por serie")===false,"per-set editor is rendered after exercises are added, not in the empty form");
+
+assert.deepEqual(validateManualSetValue("load","12.5"),{valid:true,value:12.5},"manual set loads must accept half-kilogram increments");
+assert.deepEqual(validateManualSetValue("load","0"),{valid:true,value:0});
+assert.equal(validateManualSetValue("load","1000.5").valid,false,"manual load must respect the upper bound");
+assert.equal(validateManualSetValue("reps","8.5").valid,false,"repetitions must be whole numbers");
+assert.equal(validateManualSetValue("rir","2.5").valid,false,"RIR must be a whole number");
+assert.equal(validateManualSetValue("rir","10").valid,true);
+assert.equal(validateManualSetValue("reps","").valid,false,"repetitions cannot be empty");
+
+assert.ok(EXERCISE_CATALOG.length>=60,"the search catalog should cover a broad set of exercises");
+assert.ok(searchTrainingExercises("press banca","gimnasio").some(item=>item.id==="press-banca-barra"),"search should tolerate omitted connector words");
+assert.ok(searchTrainingExercises("prensa piernas","gimnasio").some(item=>item.id==="prensa-piernas"),"search should match equipment/exercise tokens in order-independent way");
+assert.ok(searchTrainingExercises("press banca","peso_corporal").length===0,"equipment filter must not suggest unavailable barbell equipment");
+
+const manualProgress=buildTrainingProgress({profileId:"profile-a",now:new Date("2026-12-31T12:00:00.000Z"),records:[{id:"manual-1",profileId:"profile-a",kind:"ejercicio",createdAt:"2026-12-31T10:00:00.000Z",source:"manual-training",data:{exerciseSets:[{name:"Press banca",sets:[{reps:10,load:20,rir:2},{reps:8,load:25,rir:1}]}]}}]});
+assert.equal(manualProgress.week.sessions,1,"manual session must count as a completed training session");
+assert.equal(manualProgress.week.exercises,1,"manual exercise must reach progress");
+assert.equal(manualProgress.week.sets,2,"individual manual sets must reach progress");
+assert.equal(manualProgress.week.volume,400,"progress must calculate volume from each set's own load and reps");
+const manualRecovery=buildTrainingRecoveryInsights({profileId:"profile-a",now:new Date("2026-12-31T12:00:00.000Z"),records:[{id:"manual-1",profileId:"profile-a",kind:"ejercicio",createdAt:"2026-12-31T10:00:00.000Z",source:"manual-training",data:{exerciseSets:[{name:"Press banca",sets:[{reps:10,load:20,rir:2}]}]}}]});
+assert.equal(manualRecovery.training.sessions7d,1,"manual session must appear in recovery training context");
+assert.equal(manualRecovery.training.sessions28d,1,"manual session must appear in 28-day recovery context");
+
+const assessment={age:33,experience:"intermediate",primaryGoal:"Ganar masa muscular",conditions:["Ninguna"],exerciseSymptoms:["Ninguno"],availableDays:["Lunes","Miércoles"],limitations:"",professionalRestrictions:""};
+const records=[{id:"a1",profileId:"profile-a",kind:"ejercicio",createdAt:"2026-12-30T12:00:00.000Z"}];
+const contextual=buildTrainingEvidenceContext({assessment,confirmed:true,records,profileId:"profile-a",now:new Date("2026-12-31T12:00:00.000Z")});
+assert.equal(contextual.applicability,"adult_reference_contextualized");
+assert.equal(contextual.sessions28d,1);
+assert.equal(contextual.safetyFlags.length,0);
+assert.equal(contextual.goalRule,"training-hypertrophy-volume");
+assert.equal(contextual.profileFactors.age,33);
+assert.equal(contextual.coreProfileComplete,true);
+assert.ok(contextual.sources.length>=5,"context should carry cited evidence rules");
+assert.ok(contextual.recommendations.length>=3,"confirmed eligible profiles should receive evidence-based training guidance");
+assert.ok(contextual.recommendations.some(item=>item.ruleId==="training-hypertrophy-volume"),"hypertrophy goal should select the matching training rule");
+const unconfirmed=buildTrainingEvidenceContext({assessment,confirmed:false,records,profileId:"profile-a",now:new Date("2026-12-31T12:00:00.000Z")});
+assert.equal(unconfirmed.applicability,"population_reference_only");
+assert.ok(unconfirmed.reasons.some(reason=>reason.includes("no está confirmada")));
+const redFlag=buildTrainingEvidenceContext({assessment:{...assessment,exerciseSymptoms:["chest_pain"]},confirmed:true,profileId:"profile-a"});
+assert.equal(redFlag.applicability,"population_reference_only");
+assert.equal(redFlag.safetyFlags.length,1);
+const spanishRedFlag=buildTrainingEvidenceContext({assessment:{...assessment,exerciseSymptoms:["Dolor de pecho"]},confirmed:true,profileId:"profile-a"});
+assert.equal(spanishRedFlag.applicability,"population_reference_only","Spanish assessment labels must trigger the safety gate");
+const spanishCondition=buildTrainingEvidenceContext({assessment:{...assessment,conditions:["Hipertensión no controlada"]},confirmed:true,profileId:"profile-a"});
+assert.equal(spanishCondition.safetyFlags.length,1,"Spanish condition labels must trigger the safety gate");
+const minor=buildTrainingEvidenceContext({assessment:{...assessment,age:16},confirmed:true,profileId:"profile-a"});
+assert.equal(minor.adultEvidence,false);
+const isolated=buildTrainingEvidenceContext({assessment,confirmed:true,records,profileId:"profile-b",now:new Date("2026-12-31T12:00:00.000Z")});
+assert.equal(isolated.sessions28d,0,"training history must remain profile-scoped");
+console.log("training-manual and profile-aware evidence: PASS");
