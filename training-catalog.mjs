@@ -329,7 +329,7 @@ const SESSION_TEMPLATES = Object.freeze({
   pierna: Object.freeze({ label: "Pierna", patterns: ["sentadilla", "bisagra", "unilateral_pierna", "flexion_rodilla", "pantorrilla"] }),
   torso: Object.freeze({ label: "Torso", patterns: ["empuje_horizontal", "jalon_horizontal", "empuje_vertical", "jalon_vertical", "biceps", "triceps"] }),
   brazos_hombro: Object.freeze({ label: "Brazos y hombro", patterns: ["hombro_lateral", "biceps", "triceps", "hombro_posterior", "core"] }),
-  core: Object.freeze({ label: "Abdomen / CORE", patterns: ["core"] }),
+  core: Object.freeze({ label: "Abdomen / CORE", patterns: ["core", "core", "core", "core"] }),
   potencia: Object.freeze({ label: "Potencia", patterns: ["potencia", "sentadilla", "empuje_horizontal", "jalon_horizontal", "core"] }),
 });
 export const SESSION_FOCUSES = SESSION_TEMPLATES;
