@@ -279,6 +279,8 @@ const RAW_CATALOG = [
   // Potencia
   ex("salto-vertical", "Salto vertical", "potencia", ["cuádriceps", "glúteo", "pantorrilla"], ["core"], ["peso_corporal"], "Contramovimiento rápido y aterrizaje suave con rodillas alineadas.", "Pocas repeticiones de calidad, descanso completo.", { loadType: "peso_corporal", powerSuitable: true }),
   ex("swing-kettlebell", "Swing con kettlebell", "potencia", ["glúteo", "isquiosurales"], ["dorsal", "core"], ["kettlebell"], "Es bisagra explosiva, no sentadilla: la cadera empuja.", "La pesa flota por la cadera, brazos como cuerdas.", { incrementKg: 4, loadLabel: "kg de la kettlebell", powerSuitable: true }),
+  ex("clean-kettlebell", "Cargada con kettlebell", "potencia", ["glúteo", "cuádriceps", "hombro"], ["core", "dorsal"], ["kettlebell"], "Impulsa la pesa desde la cadera y recibe cerca del cuerpo con muñeca neutra; evita golpear el antebrazo.", "Desde entre las piernas hasta la posición de rack, con control en ambas fases.", { incrementKg: 2, loadLabel: "kg de la kettlebell", powerSuitable: true }),
+  ex("remo-renegado", "Remo renegado con mancuernas", "jalon_horizontal", ["dorsal", "espalda media"], ["bíceps", "core", "pectoral"], ["mancuernas"], "Separa los pies para estabilizar y evita rotar la pelvis al remar.", "Lleva una mancuerna hacia la cadera manteniendo el tronco estable; alterna lados.", { incrementKg: 1, loadLabel: "kg por mancuerna" }),
   ex("lanzamiento-balon", "Lanzamiento de balón medicinal", "potencia", ["pectoral", "hombro", "core"], ["tríceps"], ["balon"], "Lanza contra pared firme o al suelo según variante, con intención máxima.", "Series cortas sin fatiga acumulada.", { incrementKg: 1, loadLabel: "kg del balón", powerSuitable: true }),
 ];
 
