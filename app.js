@@ -1818,6 +1818,19 @@ function exerciseInsights(historyForm=""){return `
       </section>
     </div>
   </details>
+      <section class="training-manual-add" aria-labelledby="trainingManualAddTitle">
+      <h4 id="trainingManualAddTitle">Agregar ejercicio manualmente</h4>
+      <p class="muted">Busca en el catálogo y añade el ejercicio a esta sesión.</p>
+      <label class="field"><span>Buscar ejercicio</span>
+        <input id="trainingExerciseSearch" type="search" placeholder="Ej. prensa, remo, curl…" autocomplete="off">
+      </label>
+      <label class="field"><span>Ejercicio del catálogo</span>
+        <select id="trainingExercisePicker"><option value="">Selecciona un ejercicio</option></select>
+      </label>
+      <button class="btn btn-outline" id="trainingAddExercise" type="button" disabled>＋ Agregar a la sesión</button>
+      <p class="muted" id="trainingAddExerciseStatus" role="status" aria-live="polite"></p>
+    </section>
+
   <details class="module-card training-hub-section" id="trainingRoutineBuilder">
     <summary><span><b>Rutinas</b><small>Genera una sesión según tu equipo, tiempo y objetivo.</small></span><span class="training-hub-chevron" aria-hidden="true">⌄</span></summary>
     <div class="training-hub-content">
