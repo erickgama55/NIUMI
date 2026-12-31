@@ -1,0 +1,14 @@
+import assert from "node:assert/strict";
+import { EXERCISE_CATALOG } from "../training-catalog.mjs";
+import { buildCatalogRoutine } from "../training-routine-builder.mjs";
+const gym=buildCatalogRoutine({equipment:"gym",minutes:90,experience:"intermediate",goal:"strength",catalog:EXERCISE_CATALOG});
+assert.equal(gym.duration,90);
+assert.equal(gym.items.length,9);
+assert.equal(new Set(gym.items.map(x=>x.exerciseId)).size,gym.items.length);
+assert.ok(gym.items.every(x=>x.exerciseId&&x.pattern&&x.equipment.length));
+assert.ok(gym.items.some(x=>x.equipment.includes("maquina")||x.equipment.includes("polea")||x.equipment.includes("smith")));
+const home=buildCatalogRoutine({equipment:"none",minutes:30,catalog:EXERCISE_CATALOG});
+assert.ok(home.items.every(x=>x.equipment.includes("peso_corporal")));
+assert.equal(buildCatalogRoutine({equipment:"none",minutes:10,catalog:[]}).items.length,0);
+assert.equal(buildCatalogRoutine({equipment:"gym",minutes:180,catalog:EXERCISE_CATALOG}).duration,120);
+console.log("training-routine-builder: OK");
