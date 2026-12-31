@@ -170,12 +170,13 @@
   let appBound=false,reported=false;
   const describe=(value)=>{
     if(value instanceof Error)return [value.name+": "+value.message,value.stack].filter(Boolean).join(" · ");
-    if(value&&typeof value==="object")return [value.message,value.reason,value.type].filter(Boolean).join(" · ")||String(value);
-    return String(value??"fallo desconocido");
+    if(value&&typeof value==="object")return [value.name,value.message,value.reason,value.type].filter(Boolean).join(" · ")||"objeto de error sin mensaje";
+    if(value===undefined||value===null||value==="")return "";
+    return String(value);
   };
   const report=(message)=>{
-    if(reported)return;reported=true;
-    const detail=String(message).replace(/\\s+/g," ").slice(0,900);
+    if(reported||appBound)return;reported=true;
+    const detail=String(message||"Error de arranque sin detalle expuesto por Safari").replace(/\s+/g," ").slice(0,900);
     console.error("NIÚMI startup diagnostic:",detail);
     const panel=document.createElement("div");
     panel.id="niumiStartupDiagnostic";
@@ -185,20 +186,23 @@
     document.body.appendChild(panel);
   };
   window.addEventListener("error",event=>{
+    if(appBound)return;
     if(event.target&&event.target!==window){
       const resource=event.target.src||event.target.href||event.target.currentSrc||event.target.tagName;
       report("No se pudo cargar un recurso: "+resource);
       return;
     }
     const source=String(event.filename||"");
-    if(/(?:app|ui-polish|i18n)\\.m?js$/.test(source)||!source){
-      report([describe(event.error)||event.message||"fallo al cargar un módulo",source,event.lineno?("línea "+event.lineno):"",event.colno?("columna "+event.colno):""].filter(Boolean).join(" · "));
+    if(/(?:app|ui-polish|i18n)\.m?js$/.test(source)||!source){
+      report([event.error?describe(event.error):event.message||"Error al cargar un módulo",source,event.lineno?("línea "+event.lineno):"",event.colno?("columna "+event.colno):""].filter(Boolean).join(" · "));
     }
   },true);
   window.addEventListener("unhandledrejection",event=>{
-    report("Promesa sin controlar: "+describe(event.reason));
+    if(appBound)return;
+    const reason=event.reason;
+    if(reason&&reason.name==="AbortError")return;
+    report("Promesa de arranque sin controlar: "+(describe(reason)||"Safari no expuso el motivo"));
   });
-  window.addEventListener("niumi:app-bound",()=>{appBound=true},{once:true});
   setTimeout(()=>{if(!appBound)report("app.js no confirmó el registro de eventos en 7 segundos. Revisa la carga del módulo y los recursos fallidos de la página.")},7000);
 })();
 </script>>
