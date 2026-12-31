@@ -252,10 +252,16 @@ const esc = (value) => String(value).replace(/[&<>"']/g, (ch) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
 assert.match(trainingTodayMarkup(esc), /Sesión de hoy/);
 const todayMarkup = trainingTodayMarkup(esc);
-assert.match(todayMarkup, /Agregar ejercicio manualmente/);
-assert.match(todayMarkup, /trainingExerciseSearch/);
-assert.match(todayMarkup, /trainingExercisePicker/);
-assert.match(todayMarkup, /trainingAddExercise/);
+assert.doesNotMatch(todayMarkup, /trainingExerciseSearch/,
+  "manual exercise entry is rendered outside the collapsed session accordion");
+const appMarkup = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
+assert.match(appMarkup, /Agregar ejercicio manualmente/);
+assert.match(appMarkup, /trainingExerciseSearch/);
+assert.match(appMarkup, /trainingExercisePicker/);
+assert.match(appMarkup, /trainingAddExercise/);
+assert.ok(appMarkup.indexOf("trainingTodayDisclosure") < appMarkup.indexOf("trainingExerciseSearch")
+  && appMarkup.indexOf("trainingExerciseSearch") < appMarkup.indexOf("trainingRoutineBuilder"),
+  "manual exercise entry must remain visible between the session and routine accordions");
 const session = buildTrainingSession({
   setup: { preset: "casa_mancuernas" }, focus: "pierna", goal: "hipertrofia", level: "intermedio",
 });
