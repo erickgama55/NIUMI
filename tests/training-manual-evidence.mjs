@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { manualRoutineMarkup, searchTrainingExercises } from "../training-manual.mjs";
+import { manualRoutineMarkup, searchTrainingExercises, validateManualSetValue } from "../training-manual.mjs";
 import { EXERCISE_CATALOG } from "../training-catalog.mjs";
 import { buildTrainingEvidenceContext } from "../training-evidence.mjs";
 import { buildTrainingProgress } from "../training-progress.mjs";
@@ -10,6 +10,14 @@ for(const text of ["Equipo disponible","Sesión","Ejercicio","Series","Repeticio
 assert.ok(!markup.includes("Objetivo</label>"),"manual routine must not ask for a goal");
 assert.ok(!markup.includes("Nivel</label>"),"manual routine must not ask for a level");
 assert.ok(markup.includes("Detalle por serie")===false,"per-set editor is rendered after exercises are added, not in the empty form");
+
+assert.deepEqual(validateManualSetValue("load","12.5"),{valid:true,value:12.5},"manual set loads must accept half-kilogram increments");
+assert.deepEqual(validateManualSetValue("load","0"),{valid:true,value:0});
+assert.equal(validateManualSetValue("load","1000.5").valid,false,"manual load must respect the upper bound");
+assert.equal(validateManualSetValue("reps","8.5").valid,false,"repetitions must be whole numbers");
+assert.equal(validateManualSetValue("rir","2.5").valid,false,"RIR must be a whole number");
+assert.equal(validateManualSetValue("rir","10").valid,true);
+assert.equal(validateManualSetValue("reps","").valid,false,"repetitions cannot be empty");
 
 assert.ok(EXERCISE_CATALOG.length>=60,"the search catalog should cover a broad set of exercises");
 assert.ok(searchTrainingExercises("press banca","gimnasio").some(item=>item.id==="press-banca-barra"),"search should tolerate omitted connector words");
