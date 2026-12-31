@@ -7,7 +7,7 @@ import {
 import { trainingTodayMarkup, trainingSessionMarkup, TRAINING_EXERCISE_IMAGES } from "../training-ui.mjs";
 
 // Integridad del catálogo: decenas de ejercicios, todos completos.
-assert.ok(EXERCISE_CATALOG.length >= 40 && EXERCISE_CATALOG.length <= 130,
+assert.ok(EXERCISE_CATALOG.length >= 40 && EXERCISE_CATALOG.length <= 132,
   "catalog must be dozens of exercises, not hundreds");
 const ids = EXERCISE_CATALOG.map((item) => item.id);
 assert.equal(new Set(ids).size, ids.length, "exercise ids must be unique");
@@ -91,6 +91,7 @@ const archiveVariantIds = [
   "plancha-trx", "pullover-maquina", "apertura-inversa-pec-deck", "plataforma-alternante",
   "crunch-trx", "curl-biceps-trx", "extension-triceps-trx", "pike-trx", "curl-femoral-trx", "apertura-inversa-trx", "zancada-lateral",
   "rotacion-torso-trx", "crunch-inverso-trx", "elevacion-piernas-trx", "extension-triceps-tumbado-mancuernas",
+  "clean-kettlebell", "remo-renegado",
 ];
 for (const id of archiveVariantIds) {
   assert.ok(getExercise(id), `Archive variant missing: ${id}`);
