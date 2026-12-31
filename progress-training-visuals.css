@@ -48,3 +48,31 @@
 :root[data-theme="light"] .body-outline{fill:#eaf0f5;stroke:#718399}
 :root[data-theme="light"] .body-zone{fill:#dce5ed;stroke:#aab9c8}
 :root[data-theme="light"] .body-zone.is-trained{fill:#41b9c7;stroke:#148d9b}
+
+
+/* Exercise reference illustrations sourced from the supplied Planet Fitness library. */
+.training-exercise-image {
+  width: 72px;
+  height: 62px;
+  flex: 0 0 72px;
+  object-fit: contain;
+  border: 1px solid var(--line, rgba(100, 220, 255, .22));
+  border-radius: 12px;
+  background: #fff;
+  padding: 3px;
+}
+.training-exercise-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.training-exercise-head > div {
+  min-width: 0;
+}
+@media (max-width: 420px) {
+  .training-exercise-image {
+    width: 58px;
+    height: 52px;
+    flex-basis: 58px;
+  }
+}
