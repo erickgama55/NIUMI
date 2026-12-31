@@ -260,8 +260,11 @@ assert.match(appMarkup, /Agregar ejercicio manualmente/);
 assert.match(appMarkup, /trainingExerciseSearch/);
 assert.match(appMarkup, /trainingExercisePicker/);
 assert.match(appMarkup, /trainingAddExercise/);
-assert.ok(appMarkup.indexOf("trainingTodayDisclosure") < appMarkup.indexOf("trainingExerciseSearch")
-  && appMarkup.indexOf("trainingExerciseSearch") < appMarkup.indexOf("trainingRoutineBuilder"),
+const sessionDisclosureAt = appMarkup.indexOf('id="trainingTodayDisclosure"');
+const manualPickerAt = appMarkup.indexOf('id="trainingExerciseSearch"');
+const routineDisclosureAt = appMarkup.indexOf('id="trainingRoutineBuilder"');
+assert.ok(sessionDisclosureAt >= 0 && manualPickerAt > sessionDisclosureAt
+  && routineDisclosureAt > manualPickerAt,
   "manual exercise entry must remain visible between the session and routine accordions");
 const session = buildTrainingSession({
   setup: { preset: "casa_mancuernas" }, focus: "pierna", goal: "hipertrofia", level: "intermedio",
