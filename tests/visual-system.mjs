@@ -23,7 +23,7 @@ assert.ok(layer.includes('[data-home-block="siguiente-accion"]'), "jerarquía en
 assert.ok(layer.includes(".btn-primary-action"), "botón primario de siguiente acción");
 assert.ok(layer.includes("@media(max-width:360px)"), "ajuste 360px");
 assert.ok(layer.includes("prefers-reduced-motion:reduce"), "movimiento reducido respetado");
-assert.match(sw, /const CACHE="niumi-shell-v3\.3\.\d+-integral(?:-[^"]*)?";/, "caché del service worker con versión integral");
+assert.match(sw, /const CACHE="niumi-shell-v3\.3\.\d+-(?:integral|neon)(?:-[a-z0-9-]+)?";/, "caché del service worker con versión integral");
 assert.ok(sw.includes("/family-profile-key-envelope.mjs") && sw.includes("/family-recipient-key-store.mjs"), "módulos de claves de destinatarios precacheados");
 
 // Contraste calculable de pares clave (WCAG): texto sobre fondo >= 4.5.
@@ -69,3 +69,10 @@ assert.ok(app.includes("data-focus-form") && app.includes("#recordForm input"), 
 assert.ok(app.includes("btn btn-primary-action"), "siguiente acción con botón primario");
 
 console.log("visual-system ok");
+
+
+// En modo compacto, cada icono conserva una etiqueta emergente legible.
+const sidebarMarkup = readFileSync(new URL("../index.html", import.meta.url), "utf8");
+assert.match(sidebarMarkup, /<summary class="nav-item nav-hub-summary" title="Hoy">/, "Los grupos del menú compacto deben tener tooltip");
+assert.match(sidebarMarkup, /data-page="inicio"[^>]*title="Inicio"/, "Los destinos del menú compacto deben tener tooltip");
+assert.match(sidebarMarkup, /data-page="privacidad"[^>]*title="Privacidad y seguridad"/, "Los destinos largos deben conservar su nombre completo en tooltip");

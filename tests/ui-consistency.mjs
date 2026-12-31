@@ -36,7 +36,7 @@ assert.doesNotMatch(html, /data-page="agenda"|data-page="objetivos"/, 'Agenda an
 assert.match(css, /\.nav-item \.nav-icon\{[^}]*width:19px[^}]*height:19px/s, 'Sidebar SVG icons must share dimensions');
 assert.match(css, /@media\(max-width:700px\)/, 'Mobile layout rules must remain present');
 assert.match(css, /prefers-reduced-motion:reduce/, 'Reduced-motion accessibility must remain supported');
-assert.match(sw, /niumi-shell-v3\.3\.\d+-integral/, 'Service-worker cache must be versioned for this UI release');
+assert.match(sw, /niumi-shell-v3\.3\.\d+-(?:integral|neon)(?:-[a-z0-9-]+)?/, "Service-worker cache must be versioned for this UI release");
 assert.match(sw, /"\/styles\.css"/, 'Service worker must cache the updated stylesheet');
 assert.match(html, /Versión 3.3 · evolución integral/, 'Sidebar version label must match the UI release');
 assert.match(app, /function smartMealPlannerPanel\(\)/, 'Smart meal suggestions must appear in Recipes');
@@ -80,7 +80,7 @@ assert.match(app, /const trendButton=\$\("#showExerciseTrend"\);[\s\S]*?trendBut
 // Mobile navigation and quick-entry regression coverage.
 assert.match(html, /id="sidebarBackdrop"[^>]*hidden/, 'Mobile navigation must provide one initially hidden, persistent backdrop node');
 assert.equal((html.match(/id="sidebarBackdrop"/g)||[]).length,1,'The document must contain exactly one sidebar backdrop');
-assert.match(app,/function setSidebarOpen\(open\)\{[\s\S]*?sidebar\.hidden=!open;[\s\S]*?if\(backdrop\)backdrop\.hidden=!open;/,'The single drawer controller must toggle the persistent sidebar and backdrop hidden states');
+assert.match(app,/function setSidebarOpen\(open\)\{[\s\S]*?const keepCompactRail=mobile&&document\.body\.classList\.contains\("sidebar-collapsed"\);[\s\S]*?sidebar\.hidden=!open&&!keepCompactRail;[\s\S]*?if\(backdrop\)backdrop\.hidden=!open;/,"The drawer must retain the compact rail when closed while toggling its backdrop");
 assert.doesNotMatch(app,/document\.createElement\("button"\).*sidebar-backdrop|backdrop\?\.remove\(\)/,'The drawer must not dynamically replace or remove its backdrop node');
 assert.doesNotMatch(app,/sidebar\.style\.setProperty\("(?:display|visibility|pointer-events|transform)"/,'Drawer visibility must not depend on competing inline style overrides');
 assert.match(css,/\.sidebar\[hidden\]\{display:none!important\}/,'A closed sidebar must be absent from layout');
@@ -95,6 +95,7 @@ assert.ok(app.includes('const path=typeof e.composedPath==="function"?e.composed
 assert.match(html,/aria-expanded="false"/,'Mobile navigation controls must expose their closed state');
 assert.ok(app.includes('function setSidebarOpen(open)'), 'Sidebar state must be managed through one consistent function');
 assert.match(app,/function navigate\(key,\{historyMode="push",moveFocus=true\}=\{\}\)\{(?!if\(authBooting\))[^]*?if\(!labels\[key\]\)key="inicio";setSidebarOpen\(false\);/,'Navigation must remain available during account initialization and close the drawer synchronously before rendering the selected section');
+assert.match(app,/const compactMobile=window\.matchMedia\("\(max-width:700px\)"\)\.matches&&document\.body\.classList\.contains\("sidebar-collapsed"\);if\(compactMobile\)hub\.open=false;else if\(on\)hub\.open=true/,"Selecting a page must close the expanded hub in compact mobile navigation");
 assert.ok(app.includes('function handleSidebarKeydown(event)')&&app.includes('event.key==="Escape"')&&app.includes('setSidebarOpen(false)'), 'Mobile navigation must support Escape dismissal through its keyboard controller');
 assert.ok(app.includes('sidebarOpener=active?.matches?.("#menuToggle,#mobileMenu")?active:$("#menuToggle")'), 'Opening the drawer must remember the invoking control for focus restoration');
 assert.ok(app.includes('(first||sidebar).focus({preventScroll:true})'), 'Opening the drawer must move focus into its navigation controls');
@@ -175,7 +176,7 @@ assert.match(accents, /\.muscle-map-neon/, 'Weekly muscle map must receive the v
 // and the mobile quick action must clear the fixed navigation/safe area.
 assert.match(accents + fs.readFileSync(path.join(root, 'neon-theme.css'), 'utf8'), /daily-review-area[\s\S]*?background:linear-gradient\(145deg,#19243a,#121d31\)!important/, 'Daily review cards need dark-theme surfaces');
 assert.match(fs.readFileSync(path.join(root, 'neon-theme.css'), 'utf8'), /quick-action-fab[\s\S]*?bottom:calc\(94px \+ env\(safe-area-inset-bottom\)\)!important/, 'Floating register must clear the mobile navigation and safe area');
-assert.match(sw, /niumi-shell-v3\.3\.68-integral-compact-sidebar-navigation/, 'The offline cache must refresh for the screenshot audit fixes');
+assert.match(sw, /niumi-shell-v3\.3\.69-neon-collapsible-sidebar/, 'The offline cache must refresh for the screenshot audit fixes');
 
 
 // Empty toast messages must not leave a blank floating surface over mobile UI.
@@ -196,7 +197,7 @@ assert.match(fs.readFileSync(path.join(root, 'index.html'), 'utf8'), /Tu respues
 const neonTheme = fs.readFileSync(path.join(root, 'neon-theme.css'), 'utf8');
 assert.match(neonTheme, /\.daily-review-toolbar \.field input\[type="date"\][\s\S]*?width:100%[\s\S]*?min-width:0[\s\S]*?max-width:100%[\s\S]*?box-sizing:border-box/, 'Daily review date input must fit its parent on mobile');
 assert.match(neonTheme, /\.daily-review-toolbar > \.field\{flex:1 1 240px;\}/, 'Date field must flex within the daily review toolbar');
-assert.match(sw, /niumi-shell-v3\.3\.68-integral-compact-sidebar-navigation/, 'Offline shell cache must refresh for the date layout fix');
+assert.match(sw, /niumi-shell-v3\.3\.69-neon-collapsible-sidebar/, 'Offline shell cache must refresh for the date layout fix');
 
  
 // Exercise page progressive disclosure keeps the main training flow visible
@@ -210,7 +211,7 @@ assert.match(exerciseHub,/id="exerciseRecoveryInsights"/,'Recovery target remain
 assert.match(exerciseHub,/id="trainingHistory"[\s\S]*?\$\{historyForm\}/,'Exercise logging form must live inside the History disclosure');
 assert.match(app,/key==="ejercicio"\?"":form/,'Exercise form must not render a duplicate outside History');
 assert.match(fs.readFileSync(path.join(root,'neon-theme.css'),'utf8'),/\.training-hub-section>summary/,'Training sections have compact disclosure styling');
-assert.match(sw,/niumi-shell-v3\.3\.68-integral-compact-sidebar-navigation/,'Offline cache refreshes for training layout');
+assert.match(sw,/niumi-shell-v3\.3\.69-neon-collapsible-sidebar/,'Offline cache refreshes for training layout');
 console.log('PASS: exercise hub progressive disclosure and retained render targets.');
 
 // Training section links must be handled before the generic [data-page] router.
@@ -241,5 +242,24 @@ assert.match(css, /\.sidebar\{width:min\(360px,80vw\);max-width:360px/);
 assert.match(css, /body\.sidebar-open \.mobile-bar\{visibility:hidden;opacity:0;pointer-events:none/);
 assert.match(css, /\.nav-hub>\.nav-item\.active\{position:relative;background:linear-gradient\(100deg,#34265d,#24213f\)/);
 assert.match(css, /\.nav-hub\[data-hub="actividad"\]>summary/);
-assert.match(sw, /niumi-shell-v3\.3\.68-integral-compact-sidebar-navigation/);
+assert.match(sw, /niumi-shell-v3\.3\.69-neon-collapsible-sidebar/);
 console.log("PASS: compact sidebar, search clear, selected state and mobile overlay.");
+
+
+// Compact icon rail must retain the neon identity and all navigation destinations.
+
+assert.match(html, /id="sidebarCollapseToggle"[^>]*aria-label="Contraer menú"/, "Desktop sidebar must expose an accessible collapse control");
+assert.match(app, /niumi-sidebar-collapsed/, "Collapsed sidebar preference must persist locally");
+assert.match(app, /body\.classList\.toggle\("sidebar-collapsed"/, "Sidebar collapse must be applied through one body state");
+assert.match(css, /body\.sidebar-collapsed \.sidebar\{width:84px/, "Collapsed sidebar must become a compact icon rail");
+assert.match(css, /body\.sidebar-collapsed \.main\{margin-left:84px/, "Main content must reclaim space when sidebar is collapsed");
+assert.match(css, /body\.sidebar-collapsed \.nav-hub>\.nav-item\{justify-content:center/, "Collapsed navigation must keep destination icons centered");
+assert.match(css, /@media\(max-width:700px\)[\s\S]*?\.sidebar-collapse-toggle\{display:grid/, "Collapse control must remain available on mobile");
+assert.match(css, /body\.sidebar-collapsed \.sidebar \.nav-hub\[open\]>.nav-item\{display:flex/, "Compact mobile groups must expose destinations when opened");
+console.log("PASS: persistent neon compact sidebar mode and responsive layout.");
+
+assert.match(css, /@media\(max-width:700px\)[\s\S]*?body\.sidebar-collapsed \.sidebar \.brand-copy,[\s\S]*?display:none!important/, "Compact mobile mode must hide the brand text and search field");
+assert.match(css, /body\.sidebar-collapsed \.sidebar \.nav-hub>summary\.nav-hub-summary\{display:flex;justify-content:center[\s\S]*?font-size:0/, "Compact mobile mode must show icon-only hub summaries");
+assert.match(css, /body\.sidebar-collapsed \.sidebar \.nav-hub\[open\]>.nav-item\{display:flex/, "Tapping an icon in compact mobile mode must reveal its destinations");
+
+assert.match(app, /const readCollapsedPreference=\(\)=>\{try\{const saved=localStorage\.getItem\("niumi-sidebar-collapsed-v2"\);return saved===null\?window\.matchMedia\("\(max-width:700px\)"\)\.matches:saved==="1"/, "First-time mobile visitors must start with the compact icon rail unless they explicitly saved expanded mode");
