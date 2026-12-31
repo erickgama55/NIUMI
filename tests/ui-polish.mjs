@@ -7,7 +7,7 @@ const sw=fs.readFileSync(new URL("../sw.js",import.meta.url),"utf8");
 const logo=fs.readFileSync(new URL("../assets/niumi-icon.svg",import.meta.url),"utf8");
 assert.ok(html.includes('/ui-polish.css'));
 assert.ok(html.includes('/ui-polish.mjs'));
-assert.ok(html.includes('<img src="/assets/niumi-icon.svg"'));
+assert.match(html, /<img src="\/assets\/niumi-icon\.svg(?:\?v=[^"]+)?"/, "The brand image must use the canonical NIÚMI SVG, including its cache-busting version");
 assert.ok(css.includes(':root[data-theme="dark"]'));
 assert.ok(!css.includes(".drawer-backdrop") && !css.includes("body.drawer-open"),"UI polish must not define a second drawer backdrop or scroll lock.");
 assert.ok(css.includes('prefers-reduced-motion:reduce'));
