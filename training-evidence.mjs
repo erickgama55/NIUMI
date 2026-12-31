@@ -18,8 +18,9 @@ export function buildTrainingEvidenceContext({assessment=null,confirmed=false,re
  const normalizeAnswer=value=>String(value||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLocaleLowerCase("es-MX").trim();
  const symptomAliases=new Set(["chest_pain","dolor de pecho","fainting","desmayo","severe_breathlessness","falta de aire intensa","symptomatic_palpitations","palpitaciones con sintomas"]);
  const conditionAliases=new Set(["cardiovascular","hipertension no controlada","hypertension_uncontrolled","diabetes no controlada","diabetes_uncontrolled","enfermedad renal","kidney_disease","enfermedad hepatica","liver_disease","cirugia reciente","recent_surgery","embarazo","pregnancy","lactancia","lactation","antecedentes de trastorno alimentario","eating_disorder","otra condicion compleja","complex_condition"]);
- if(symptoms.some(item=>symptomAliases.has(normalizeAnswer(item))))safetyFlags.push("Síntomas de alarma declarados durante actividad");
- if(conditions.some(item=>conditionAliases.has(normalizeAnswer(item))))safetyFlags.push("Condición declarada que requiere contextualización profesional");
+ const matchesSafetyAlias=(items,aliases)=>items.some(item=>{const value=normalizeAnswer(item);return [...aliases].some(alias=>value===alias||value.includes(alias));});
+ if(matchesSafetyAlias(symptoms,symptomAliases))safetyFlags.push("Síntomas de alarma declarados durante actividad");
+ if(matchesSafetyAlias(conditions,conditionAliases))safetyFlags.push("Condición declarada que requiere contextualización profesional");
  if(limitations)safetyFlags.push("Restricciones o limitaciones declaradas");
  const adultEvidence=age!==null&&age>=18;
  const known={age:age!==null,experience:nonEmpty(experience),goal:nonEmpty(goal),health:conditions.length>0&& !conditions.includes("No sé / prefiero no responder"),limitations:nonEmpty(profile.limitations)||nonEmpty(profile.professionalRestrictions),availableDays:asArray(profile.availableDays).length>0};
