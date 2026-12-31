@@ -119,6 +119,12 @@ assert.equal(getExercise("extension-lumbar-maquina").pattern, "extension_columna
 assert.equal(getExercise("superman-suelo").pattern, "extension_columna");
 assert.equal(getExercise("sentadilla-espanola-banda").pattern, "sentadilla");
 assert.equal(getExercise("sentadilla-isometrica-pared").pattern, "sentadilla");
+assert.deepEqual(getExercise("sentadilla-barra").secondaryMuscles, ["core"]);
+assert.deepEqual(getExercise("prensa-piernas").secondaryMuscles, []);
+assert.deepEqual(getExercise("sentadilla-smith").secondaryMuscles, ["core"]);
+assert.deepEqual(getExercise("zancada-mancuernas").secondaryMuscles, ["core"]);
+assert.deepEqual(getExercise("patadas-aleteo").primaryMuscles, ["flexores de cadera"]);
+assert.deepEqual(getExercise("patadas-tijera").primaryMuscles, ["flexores de cadera"]);
 for (const id of [
   "press-inclinado-maquina", "pec-deck-maquina", "curl-biceps-maquina",
   "extension-triceps-maquina", "extension-lumbar-maquina",
