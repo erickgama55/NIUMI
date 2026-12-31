@@ -37,7 +37,7 @@ assert.match(app,/function bindModuleSearch\(\)/);
 assert.match(app,/normalize\("NFD"\)/,'la búsqueda ignora acentos');
 assert.match(app,/event\.key==="Escape"/);
 // Hub activo se abre y se marca; barra móvil = hubs
-assert.match(app,/hub\.classList\.toggle\("has-active",on\);if\(on\)hub\.open=true/);
+assert.match(app,/hub\.classList\.toggle\("has-active",on\);const compactMobile=window\.matchMedia\("\(max-width:700px\)"\)\.matches&&document\.body\.classList\.contains\("sidebar-collapsed"\);if\(compactMobile\)hub\.open=false;else if\(on\)hub\.open=true/);
 assert.match(html,/data-page="hidratacion"><svg class="mobile-icon"[\s\S]*?Salud<\/button>/);
 assert.match(app,/\["inicio","nutricion","ejercicio","hidratacion"\]/);
 // Inicio: exactamente 3 bloques, sin duplicados retirados
