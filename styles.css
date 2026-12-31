@@ -1245,3 +1245,18 @@ body.sidebar-open .quick-action-fab,body.account-open .quick-action-fab{display:
  body.sidebar-collapsed .sidebar .sidebar-foot .live-dot{width:9px;height:9px;box-shadow:0 0 12px #b9ef69aa}
 }
 @media(prefers-reduced-motion:reduce){body.sidebar-collapsed .sidebar,body.sidebar-collapsed .main{transition:none!important}}
+
+
+/* Centro de entrenamiento: pantalla principal de cuatro accesos. */
+.training-home{border:1px solid var(--border);border-radius:1.15rem;padding:1rem;margin:0 0 1rem;background:var(--card,rgba(255,255,255,.025));}
+.training-home-heading{margin:0 0 .9rem;}
+.training-home-heading .eyebrow{font-size:.72rem;letter-spacing:.12em;font-weight:700;color:var(--accent,#8b7cff);margin:0 0 .35rem;}
+.training-home-heading h2{font-size:clamp(1.65rem,5vw,2.25rem);line-height:1.05;margin:.15rem 0 .45rem;letter-spacing:-.035em;}
+.training-home-heading>p:last-child{margin:.2rem 0;color:var(--muted,#9299a5);}
+.training-launch-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem;}
+.training-launch-card{display:flex;flex-direction:column;align-items:flex-start;gap:.48rem;min-width:0;min-height:145px;padding:.9rem;border:1px solid var(--border);border-radius:1rem;background:var(--surface-2,rgba(255,255,255,.055));color:var(--text,inherit);text-decoration:none;transition:transform .18s ease,border-color .18s ease,background .18s ease;}
+.training-launch-card:hover,.training-launch-card:focus-visible{border-color:var(--accent,#8b7cff);background:var(--surface-3,rgba(139,124,255,.1));transform:translateY(-2px);outline:none;}
+.training-launch-icon{font-size:1.55rem;line-height:1.1;color:var(--accent,#8b7cff);}
+.training-launch-card strong{font-size:1rem;line-height:1.25;}
+.training-launch-card>span:last-child{font-size:.86rem;line-height:1.4;color:var(--muted,#9299a5);}
+@media(max-width:420px){.training-home{padding:.8rem}.training-launch-grid{gap:.5rem}.training-launch-card{padding:.72rem;min-height:138px}.training-launch-card strong{font-size:.94rem}.training-launch-card>span:last-child{font-size:.8rem}}
