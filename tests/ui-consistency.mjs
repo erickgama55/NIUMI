@@ -232,6 +232,10 @@ assert.ok(
   "quick exercise action must navigate directly to the manual exercise picker instead of opening the legacy individual-entry form"
 );
 console.log("PASS: quick exercise registration opens the manual training picker.");
+assert.match(exerciseHub, /id="trainingDailyHistory"/, "Exercise progress must expose the daily session history region");
+assert.match(app, /const days=\(summary\.dailySessions\|\|\[\]\)\.slice\(0,14\)/, "Daily history must render consolidated sessions from the active profile");
+assert.match(app, /day\.completedSetCount/, "Daily history must display explicitly recorded completed sets");
+console.log("PASS: daily training history is connected to the progress view.");
 
 
 
