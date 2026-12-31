@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import {
   EXERCISE_CATALOG, EQUIPMENT, EQUIPMENT_PRESETS, TRAINING_PATTERNS,
   getExercise, filterCatalog, substitutionsFor, prescribeExercise,
