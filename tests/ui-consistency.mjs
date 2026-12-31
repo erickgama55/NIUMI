@@ -176,7 +176,7 @@ assert.match(accents, /\.muscle-map-neon/, 'Weekly muscle map must receive the v
 // and the mobile quick action must clear the fixed navigation/safe area.
 assert.match(accents + fs.readFileSync(path.join(root, 'neon-theme.css'), 'utf8'), /daily-review-area[\s\S]*?background:linear-gradient\(145deg,#19243a,#121d31\)!important/, 'Daily review cards need dark-theme surfaces');
 assert.match(fs.readFileSync(path.join(root, 'neon-theme.css'), 'utf8'), /quick-action-fab[\s\S]*?bottom:calc\(94px \+ env\(safe-area-inset-bottom\)\)!important/, 'Floating register must clear the mobile navigation and safe area');
-assert.match(sw, /niumi-shell-v3\.3\.69-neon-collapsible-sidebar/, 'The offline cache must refresh for the screenshot audit fixes');
+assert.match(sw, /niumi-shell-v3\\.3\\.71-neon-canonical-emblem/, "The offline cache must refresh for the canonical emblem and screenshot audit fixes");
 
 
 // Empty toast messages must not leave a blank floating surface over mobile UI.
