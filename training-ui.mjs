@@ -30,7 +30,7 @@ import { TRAINING_EXERCISE_IMAGES_1 } from "./training-exercise-images-1.mjs";
 import { TRAINING_EXERCISE_IMAGES_2 } from "./training-exercise-images-2.mjs";
 import { TRAINING_EXERCISE_IMAGES_3 } from "./training-exercise-images-3.mjs";
 
-const TRAINING_EXERCISE_IMAGES = Object.freeze({ ...TRAINING_EXERCISE_IMAGES_1, ...TRAINING_EXERCISE_IMAGES_2, ...TRAINING_EXERCISE_IMAGES_3 });
+export const TRAINING_EXERCISE_IMAGES = Object.freeze({ ...TRAINING_EXERCISE_IMAGES_1, ...TRAINING_EXERCISE_IMAGES_2, ...TRAINING_EXERCISE_IMAGES_3 });
 
 const GOALS = [
   ["salud", "Salud y constancia"],
