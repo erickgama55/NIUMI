@@ -23,8 +23,20 @@ export function buildTrainingEvidenceContext({assessment=null,confirmed=false,re
  const missing=Object.entries(known).filter(([,value])=>!value).map(([key])=>key);
  const scoped=(records||[]).filter(row=>(row?.profileId||"owner")===profileId&&row.kind==="ejercicio");
  const sessions28d=scoped.filter(row=>{const at=Date.parse(row.createdAt);const end=now instanceof Date?now.getTime():Date.parse(now);return Number.isFinite(at)&&at<=end&&at>=end-28*86400000;}).length;
- const applicable=confirmed&&adultEvidence&&safetyFlags.length===0;
+ const coreMissing=["age","experience","goal","health"].some(key=>missing.includes(key));
+ const applicable=confirmed&&adultEvidence&&safetyFlags.length===0&&!coreMissing;
+ const normalizedGoal=goal.toLocaleLowerCase("es-MX");
+ const goalRule=/(fuerza|strength)/.test(normalizedGoal)?"training-strength-load":/(masa|hipertrof|muscle|recompos)/.test(normalizedGoal)?"training-hypertrophy-volume":"training-frequency";
+ const selectedRuleIds=[goalRule,"training-frequency","training-effort-rir","training-rest","training-progression"];
  const sources=["training-frequency","training-hypertrophy-volume","training-strength-load","training-effort-rir","training-rest","training-progression"].map(id=>explainRule(id)).filter(Boolean);
+ const profileFactors=Object.freeze({
+  age,physiologicalSex:profile.physiologicalSex||null,heightCm:Number(profile.heightCm)||null,weightKg:Number(profile.weightKg)||null,
+  experience:experience||null,goal:goal||null,activityLevel:profile.activityLevel||profile.dailyActivity||null,
+  exerciseDays:Number(profile.exerciseDays)||null,availableDays:Object.freeze(asArray(profile.availableDays)),
+  exerciseMinutes:Number(profile.exerciseMinutes)||null,equipment:profile.equipment||profile.exerciseLocation||null,
+  healthConditions:Object.freeze(conditions),exerciseSymptoms:Object.freeze(symptoms),
+  limitations:limitations?true:false
+ });
  const reasons=[];
  if(!confirmed)reasons.push("La evaluación de este perfil no está confirmada.");
  if(age===null)reasons.push("Falta la edad.");
@@ -37,7 +49,8 @@ export function buildTrainingEvidenceContext({assessment=null,confirmed=false,re
   missingFields:Object.freeze(missing),reasons:Object.freeze(reasons),
   evidencePopulation:"Las referencias de entrenamiento de esta síntesis proceden principalmente de adultos; la composición de las muestras varía entre estudios.",
   sessions28d,hasTrainingHistory:sessions28d>0,
-  ruleIds:Object.freeze(["training-frequency","training-hypertrophy-volume","training-strength-load","training-effort-rir","training-rest","training-progression"]),
+  ruleIds:Object.freeze(selectedRuleIds),goalRule,
+  profileFactors,coreProfileComplete:!coreMissing,
   sources:Object.freeze(sources),
   disclaimer:"Los rangos poblacionales son referencias, no un óptimo individual. No se calculan dosis clínicas ni se sustituye una valoración profesional."
  });
