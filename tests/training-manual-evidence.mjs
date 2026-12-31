@@ -13,6 +13,9 @@ const contextual=buildTrainingEvidenceContext({assessment,confirmed:true,records
 assert.equal(contextual.applicability,"adult_reference_contextualized");
 assert.equal(contextual.sessions28d,1);
 assert.equal(contextual.safetyFlags.length,0);
+assert.equal(contextual.goalRule,"training-hypertrophy-volume");
+assert.equal(contextual.profileFactors.age,33);
+assert.equal(contextual.coreProfileComplete,true);
 assert.ok(contextual.sources.length>=5,"context should carry cited evidence rules");
 const unconfirmed=buildTrainingEvidenceContext({assessment,confirmed:false,records,profileId:"profile-a",now:new Date("2026-12-31T12:00:00.000Z")});
 assert.equal(unconfirmed.applicability,"population_reference_only");
