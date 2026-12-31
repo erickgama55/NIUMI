@@ -133,7 +133,8 @@ assert.ok(volume.ruleIds.includes("training-hypertrophy-volume"));
 // Sesión dedicada de Abdomen / CORE: debe estar en el selector y generar
 // exclusivamente ejercicios del patrón core con el equipo disponible.
 assert.equal(SESSION_FOCUSES.core.label, "Abdomen / CORE");
-assert.deepEqual([...SESSION_FOCUSES.core.patterns], ["core"]);
+assert.ok(SESSION_FOCUSES.core.patterns.length >= 3 && SESSION_FOCUSES.core.patterns.every((pattern) => pattern === "core"),
+  "core focus must repeat only the core pattern to provide multiple exercises");
 const coreSession = buildTrainingSession({
   setup: { preset: "gimnasio" }, focus: "core", goal: "hipertrofia", level: "principiante",
 });
