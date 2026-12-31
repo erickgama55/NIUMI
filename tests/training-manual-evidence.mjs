@@ -7,6 +7,8 @@ const markup=manualRoutineMarkup();
 for(const text of ["Equipo disponible","Sesión","Ejercicio","Series","Repeticiones por serie","Peso (kg","Temporizador de descanso","Guardar rutina realizada"])assert.ok(markup.includes(text),`manual form includes ${text}`);
 assert.ok(!markup.includes("Objetivo</label>"),"manual routine must not ask for a goal");
 assert.ok(!markup.includes("Nivel</label>"),"manual routine must not ask for a level");
+assert.ok(markup.includes("Detalle por serie")===false,"per-set editor is rendered after exercises are added, not in the empty form");
+
 assert.ok(EXERCISE_CATALOG.length>=60,"the search catalog should cover a broad set of exercises");
 assert.ok(searchTrainingExercises("press banca","gimnasio").some(item=>item.id==="press-banca-barra"),"search should tolerate omitted connector words");
 assert.ok(searchTrainingExercises("prensa piernas","gimnasio").some(item=>item.id==="prensa-piernas"),"search should match equipment/exercise tokens in order-independent way");
