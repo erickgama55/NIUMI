@@ -20,6 +20,10 @@ export const EQUIPMENT = Object.freeze({
   kettlebell: "Kettlebell",
   balon: "Balón medicinal",
   smith: "Máquina Smith",
+  trx: "Suspensión TRX",
+  bosu: "BOSU",
+  cuerda: "Cuerda de batalla",
+  step: "Step",
 });
 
 export const EQUIPMENT_PRESETS = Object.freeze({
