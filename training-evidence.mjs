@@ -16,7 +16,7 @@ export function buildTrainingEvidenceContext({assessment=null,confirmed=false,re
  const limitations=nonEmpty(profile.limitations)||nonEmpty(profile.professionalRestrictions);
  const safetyFlags=[];
  if(symptoms.some(item=>["chest_pain","fainting","severe_breathlessness","symptomatic_palpitations"].includes(item)))safetyFlags.push("Síntomas de alarma declarados durante actividad");
- if(conditions.some(item=>["cardiovascular","hypertension_uncontrolled","diabetes_uncontrolled","kidney_disease","recent_surgery","pregnancy","complex_condition"].includes(item)))safetyFlags.push("Condición declarada que requiere contextualización profesional");
+ if(conditions.some(item=>["cardiovascular","hypertension_uncontrolled","diabetes_uncontrolled","kidney_disease","recent_surgery","pregnancy","lactation","eating_disorder","complex_condition"].includes(item)))safetyFlags.push("Condición declarada que requiere contextualización profesional");
  if(limitations)safetyFlags.push("Restricciones o limitaciones declaradas");
  const adultEvidence=age!==null&&age>=18;
  const known={age:age!==null,experience:nonEmpty(experience),goal:nonEmpty(goal),health:conditions.length>0&& !conditions.includes("No sé / prefiero no responder"),limitations:nonEmpty(profile.limitations)||nonEmpty(profile.professionalRestrictions),availableDays:asArray(profile.availableDays).length>0};
