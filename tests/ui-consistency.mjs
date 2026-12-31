@@ -225,6 +225,10 @@ assert.match(exerciseHub, /<summary>[\s\S]*?<b>Sesión de hoy<\/b>[\s\S]*?traini
 assert.match(exerciseHub, /<section id="trainingToday" class="training-hub-primary-content">[\s\S]*?trainingTodayMarkup\(esc\)/);
 assert.doesNotMatch(exerciseHub.match(/<details class="module-card training-hub-section training-hub-primary"[\s\S]*?<\/details>/)?.[0]||"", /<details[^>]*\bopen\b/, "Session starts collapsed");
 console.log("PASS: today\'s training section is collapsible and starts compact.");
+assert.match(app, /tile\\.dataset\\.quickKind==="ejercicio"[\\s\\S]*?navigate\\("ejercicio"\\)[\\s\\S]*?querySelector\\("#trainingExerciseSearch"\\)/,
+  "quick exercise action must navigate directly to the manual exercise picker instead of opening the legacy individual-entry form");
+console.log("PASS: quick exercise registration opens the manual training picker.");
+
 
 
 // The visible initial screen is Inicio, so its sidebar item must be activated on boot.
