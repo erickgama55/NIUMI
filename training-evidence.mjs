@@ -42,7 +42,7 @@ export function buildTrainingEvidenceContext({assessment=null,confirmed=false,re
  if(age===null)reasons.push("Falta la edad.");
  else if(!adultEvidence)reasons.push("La evidencia para adultos no se extrapola automáticamente a menores de 18 años.");
  if(safetyFlags.length)reasons.push("Hay respuestas de salud o limitaciones que requieren revisión antes de personalizar dosis.");
- if(missing.length)reasons.push("Faltan datos de perfil para ajustar la referencia.");
+ if(coreMissing)reasons.push("Faltan datos esenciales de Perfil y Evaluación para ajustar esta referencia.");
  return Object.freeze({
   profileId,applicability:applicable?"adult_reference_contextualized":"population_reference_only",
   confirmed:confirmed===true,adultEvidence,safetyFlags:Object.freeze(safetyFlags),
