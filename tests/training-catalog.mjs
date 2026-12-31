@@ -116,6 +116,7 @@ assert.ok(getExercise("curl-femoral-balon").equipment.includes("balon_estabilida
 assert.equal(getExercise("elevacion-frontal-mancuernas").pattern, "hombro_anterior");
 assert.equal(getExercise("rotacion-externa-mancuerna").pattern, "rotacion_externa_hombro");
 assert.equal(getExercise("extension-lumbar-maquina").pattern, "extension_columna");
+assert.equal(getExercise("patada-gluteo-maquina").pattern, "bisagra");
 assert.equal(getExercise("superman-suelo").pattern, "extension_columna");
 assert.equal(getExercise("sentadilla-espanola-banda").pattern, "sentadilla");
 assert.equal(getExercise("sentadilla-isometrica-pared").pattern, "sentadilla");
