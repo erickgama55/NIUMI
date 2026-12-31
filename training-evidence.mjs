@@ -1,4 +1,4 @@
-import { explainRule } from "./scientific-library.mjs";
+import { explainRule, recommendScientificRules } from "./scientific-library.mjs";
 
 const asArray=value=>Array.isArray(value)?value:[];
 const nonEmpty=value=>value!==null&&value!==undefined&&String(value).trim()!=="";
@@ -15,8 +15,11 @@ export function buildTrainingEvidenceContext({assessment=null,confirmed=false,re
  const goal=String(profile.primaryGoal||"").trim();
  const limitations=nonEmpty(profile.limitations)||nonEmpty(profile.professionalRestrictions);
  const safetyFlags=[];
- if(symptoms.some(item=>["chest_pain","fainting","severe_breathlessness","symptomatic_palpitations"].includes(item)))safetyFlags.push("Síntomas de alarma declarados durante actividad");
- if(conditions.some(item=>["cardiovascular","hypertension_uncontrolled","diabetes_uncontrolled","kidney_disease","recent_surgery","pregnancy","lactation","eating_disorder","complex_condition"].includes(item)))safetyFlags.push("Condición declarada que requiere contextualización profesional");
+ const normalizeAnswer=value=>String(value||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLocaleLowerCase("es-MX").trim();
+ const symptomAliases=new Set(["chest_pain","dolor de pecho","fainting","desmayo","severe_breathlessness","falta de aire intensa","symptomatic_palpitations","palpitaciones con sintomas"]);
+ const conditionAliases=new Set(["cardiovascular","hipertension no controlada","hypertension_uncontrolled","diabetes no controlada","diabetes_uncontrolled","enfermedad renal","kidney_disease","enfermedad hepatica","liver_disease","cirugia reciente","recent_surgery","embarazo","pregnancy","lactancia","lactation","antecedentes de trastorno alimentario","eating_disorder","otra condicion compleja","complex_condition"]);
+ if(symptoms.some(item=>symptomAliases.has(normalizeAnswer(item))))safetyFlags.push("Síntomas de alarma declarados durante actividad");
+ if(conditions.some(item=>conditionAliases.has(normalizeAnswer(item))))safetyFlags.push("Condición declarada que requiere contextualización profesional");
  if(limitations)safetyFlags.push("Restricciones o limitaciones declaradas");
  const adultEvidence=age!==null&&age>=18;
  const known={age:age!==null,experience:nonEmpty(experience),goal:nonEmpty(goal),health:conditions.length>0&& !conditions.includes("No sé / prefiero no responder"),limitations:nonEmpty(profile.limitations)||nonEmpty(profile.professionalRestrictions),availableDays:asArray(profile.availableDays).length>0};
@@ -27,6 +30,8 @@ export function buildTrainingEvidenceContext({assessment=null,confirmed=false,re
  const applicable=confirmed&&adultEvidence&&safetyFlags.length===0&&!coreMissing;
  const normalizedGoal=goal.toLocaleLowerCase("es-MX");
  const goalRule=/(fuerza|strength)/.test(normalizedGoal)?"training-strength-load":/(masa|hipertrof|muscle|recompos)/.test(normalizedGoal)?"training-hypertrophy-volume":"training-frequency";
+ const scientificGoal=/(fuerza|strength)/.test(normalizedGoal)?"fuerza":/(masa|hipertrof|muscle|recompos)/.test(normalizedGoal)?"hipertrofia":/(perder grasa|perdida de grasa|fat loss)/.test(normalizedGoal)?"perdida_grasa":"salud";
+ const scientificRecommendations=applicable?recommendScientificRules({goal:scientificGoal,weightKg:profile.weightKg}).filter(item=>item.domain==="entrenamiento"):[];
  const selectedRuleIds=[goalRule,"training-frequency","training-effort-rir","training-rest","training-progression"];
  const sources=["training-frequency","training-hypertrophy-volume","training-strength-load","training-effort-rir","training-rest","training-progression"].map(id=>explainRule(id)).filter(Boolean);
  const profileFactors=Object.freeze({
@@ -51,7 +56,7 @@ export function buildTrainingEvidenceContext({assessment=null,confirmed=false,re
   sessions28d,hasTrainingHistory:sessions28d>0,
   ruleIds:Object.freeze(selectedRuleIds),goalRule,
   profileFactors,coreProfileComplete:!coreMissing,
-  sources:Object.freeze(sources),
+  recommendations:Object.freeze(scientificRecommendations),\n  sources:Object.freeze(sources),
   disclaimer:"Los rangos poblacionales son referencias, no un óptimo individual. No se calculan dosis clínicas ni se sustituye una valoración profesional."
  });
 }
