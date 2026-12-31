@@ -11,13 +11,13 @@
   "theme_color": "#0b0a20",
   "icons": [
     {
-      "src": "/assets/niumi-apple-touch-icon.png?v=20261230-clean-icon",
+      "src": "/assets/niumi-apple-touch-icon.png?v=20261231-icon-clean-v2",
       "sizes": "180x180",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/assets/niumi-icon.svg?v=20261230-clean-icon",
+      "src": "/assets/niumi-icon.svg?v=20261231-icon-clean-v2",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"
