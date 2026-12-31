@@ -3,7 +3,7 @@ import { EXERCISE_CATALOG, getExercise, prescribeExercise } from "./training-cat
 const profileOf = record => record?.profileId || "owner";
 const finiteOptional = value => value === "" || value === null || value === undefined || Number.isFinite(Number(value));
 
-const normalizeExerciseName = value => String(value ?? "").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLocaleLowerCase("es-MX").replace(/[^a-z0-9]+/g, " ").trim();
+const normalizeExerciseName = value => String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("es-MX").replace(/[^a-z0-9]+/g, " ").trim();
 
 /** Resolve a routine item by stable catalog ID first, then by a unique exact normalized name. */
 export function resolveRoutineExercise(item={}) {
@@ -60,6 +60,26 @@ export function buildTrainingExecutionDraft({entry,profileId="owner"}={}) {
   };
 }
 
+/** Replaces one execution-draft exercise without mutating the saved routine snapshot. */
+export function replaceTrainingExecutionExercise({execution,index,exerciseId}={}) {
+  if(!execution||execution.status!=="ready"||!Array.isArray(execution.exercises))throw new Error("La sesión de entrenamiento no está disponible.");
+  const position=Number(index),exercise=getExercise(exerciseId);
+  if(!Number.isInteger(position)||position<0||position>=execution.exercises.length||!exercise)throw new Error("Selecciona un ejercicio válido del catálogo.");
+  const previous=execution.exercises[position];
+  const prescription=prescribeExercise(exercise,{goal:"salud",level:"principiante"});
+  const exercises=[...execution.exercises];
+  exercises[position]={
+    ...previous,name:exercise.name,catalogExerciseId:exercise.id,catalogMatchStatus:"replaced",
+    pattern:exercise.pattern,primaryMuscles:[...exercise.primaryMuscles],equipment:[...exercise.equipment],
+    technique:[...exercise.technique],
+    plannedSets:previous.plannedSets??prescription.sets,
+    plannedReps:previous.plannedReps||prescription.reps.join("–"),
+    plannedRest:previous.plannedRest??prescription.restSeconds,
+    completed:false,actualSets:"",actualReps:"",actualLoad:""
+  };
+  return {...execution,exercises};
+}
+
 /** Converts only explicitly completed exercises into a real exercise record. */
 export function createExerciseSessionRecord({entry,execution,profileId="owner",now=new Date(),idFactory=()=>globalThis.crypto?.randomUUID?.()||("exercise-"+Date.now())}={}) {
   if(!entry||entry.kind!=="agenda"||profileOf(entry)!==profileId)throw new Error("La sesión no pertenece al perfil activo.");
@@ -75,7 +95,7 @@ export function createExerciseSessionRecord({entry,execution,profileId="owner",n
     if(sets!==null&&(!Number.isFinite(sets)||sets<=0))throw new Error("Las series realizadas deben ser mayores que cero.");
     if(load!==null&&(!Number.isFinite(load)||load<0))throw new Error("La carga realizada no puede ser negativa.");
     const reps=item.actualReps===""||item.actualReps==null?null:String(item.actualReps).trim();
-    return {name:String(item.name),sets,reps,load};
+    return {exerciseId:item.catalogExerciseId||null,name:String(item.name),pattern:item.pattern||null,primaryMuscles:Array.isArray(item.primaryMuscles)?[...item.primaryMuscles]:[],sets,reps,load};
   });
   const createdAt=new Date(now).toISOString();
   return {
