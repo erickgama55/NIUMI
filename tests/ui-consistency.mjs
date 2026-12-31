@@ -203,7 +203,7 @@ assert.match(sw, /niumi-shell-v3\.3\.\d+-neon-[a-z0-9-]+/, "Offline shell cache 
 // and groups secondary tools without removing their functional targets.
 const exerciseHub = app.slice(app.indexOf('function exerciseInsights(historyForm=""){'), app.indexOf('\nfunction bindHydrationSweeteningFields'));
 assert.match(exerciseHub,/training-hub-nav/);
-for (const id of ['trainingRoutineBuilder','trainingProgress','trainingRecovery','trainingHistory']) assert.ok(exerciseHub.includes('id="'+id+'"'),'Missing training hub section '+id);
+for (const id of ['trainingManual','trainingProgress','trainingRecovery','trainingHistory']) assert.ok(exerciseHub.includes('id="'+id+'"'),'Missing training hub section '+id);
 assert.match(exerciseHub,/trainingTodayMarkup\(esc\)/,'The existing live training workflow remains mounted');
 assert.match(exerciseHub,/id="exerciseSummary"/,'Progress target remains available to its renderer');
 assert.match(exerciseHub,/id="exerciseRecoveryInsights"/,'Recovery target remains available to its renderer');
