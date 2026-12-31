@@ -72,6 +72,18 @@ export function trainingTodayMarkup(esc) {
   return `<article class="module-card training-today" id="trainingToday">
     <h3>Sesión de hoy</h3>
     <p>Ejercicios según tu equipo y objetivo, con técnica plegada y peso sugerido desde tu historial. Nada se registra hasta que marques series hechas y guardes.</p>
+    <section class="training-manual-add" aria-labelledby="trainingManualAddTitle">
+      <h4 id="trainingManualAddTitle">Agregar ejercicio manualmente</h4>
+      <p class="muted">Busca en el catálogo y añade el ejercicio a esta sesión.</p>
+      <label class="field"><span>Buscar ejercicio</span>
+        <input id="trainingExerciseSearch" type="search" placeholder="Ej. prensa, remo, curl…" autocomplete="off">
+      </label>
+      <label class="field"><span>Ejercicio del catálogo</span>
+        <select id="trainingExercisePicker"><option value="">Selecciona un ejercicio</option></select>
+      </label>
+      <button class="btn btn-outline" id="trainingAddExercise" type="button" disabled>＋ Agregar a la sesión</button>
+      <p class="muted" id="trainingAddExerciseStatus" role="status" aria-live="polite"></p>
+    </section>
     ${rirExplainerMarkup(esc)}
     <div class="form-grid">
       <div class="field"><label for="trainingPreset">Equipo disponible</label>
@@ -85,18 +97,6 @@ export function trainingTodayMarkup(esc) {
     </div>
     <p class="notice warn" id="trainingInjuryNotice" role="status" hidden></p>
     <div id="trainingCurrentHost" class="training-current-host"></div>
-    <section class="training-manual-add" aria-labelledby="trainingManualAddTitle">
-      <h4 id="trainingManualAddTitle">Agregar ejercicio manualmente</h4>
-      <p class="muted">Busca en el catálogo y añade el ejercicio a esta sesión.</p>
-      <label class="field"><span>Buscar ejercicio</span>
-        <input id="trainingExerciseSearch" type="search" placeholder="Ej. prensa, remo, curl…" autocomplete="off">
-      </label>
-      <label class="field"><span>Ejercicio del catálogo</span>
-        <select id="trainingExercisePicker"><option value="">Selecciona un ejercicio</option></select>
-      </label>
-      <button class="btn btn-outline" id="trainingAddExercise" type="button" disabled>＋ Agregar a la sesión</button>
-      <p class="muted" id="trainingAddExerciseStatus" role="status" aria-live="polite"></p>
-    </section>
     <div id="trainingLiveHost" class="training-live-host" aria-live="polite"></div>
     <p class="muted training-live-note">Temporizador en vivo: al marcar una serie hecha empieza tu descanso. En iPhone el aviso suena/vibra con la app abierta; si bloqueas el teléfono, al volver el tiempo restante estará correcto, pero no hay aviso en pantalla bloqueada.</p>
     <div id="trainingSessionHost" class="list-stack"><div class="empty-inline">Preparando tu sesión…</div></div>
