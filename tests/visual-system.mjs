@@ -84,3 +84,5 @@ assert.match(emblemSvg, /d="M166 356V156L346 356V156"/, "la N oficial conserva s
 assert.doesNotMatch(emblemSvg, /M166 156V356L346 156V356/, "no se permite el trazado reflejado");
 assert.ok(sidebarMarkup.includes("/assets/niumi-icon.svg?v=canonical-n-20261231"), "el favicon y el emblema de marca usan el recurso canónico versionado");
 assert.doesNotMatch(sidebarMarkup, /niumi-emblem-premium\.svg/, "no quedan referencias a un segundo emblema en el HTML");
+
+assert.ok(readFileSync(new URL("../app.js", import.meta.url), "utf8").includes("/assets/niumi-icon.svg?v=canonical-n-20261231"), "el escudo de privacidad usa el mismo emblema canónico");
