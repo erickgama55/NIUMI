@@ -19,6 +19,7 @@ export const EQUIPMENT = Object.freeze({
   banda: "Banda elástica",
   kettlebell: "Kettlebell",
   balon: "Balón medicinal",
+  smith: "Máquina Smith",
 });
 
 export const EQUIPMENT_PRESETS = Object.freeze({
@@ -57,6 +58,8 @@ export const TRAINING_PATTERNS = Object.freeze({
   hombro_lateral: "Hombro lateral",
   hombro_posterior: "Hombro posterior",
   potencia: "Potencia",
+  abduccion_cadera: "Abducción de cadera",
+  aduccion_cadera: "Aducción de cadera",
 });
 
 // Cues por patrón: recordatorios generales de ejecución, no diagnóstico ni
@@ -78,6 +81,8 @@ const PATTERN_TECHNIQUE = {
   hombro_lateral: ["Sube liderando con los codos, no con las manos", "Hasta la altura del hombro, sin encoger el cuello", "Baja lento, sin dejar caer"],
   hombro_posterior: ["Torso estable, cuello relajado", "Abre los brazos sin encoger hombros", "Pausa breve atrás"],
   potencia: ["Intención máxima de velocidad con técnica limpia", "Aterriza suave y estable", "Descansa completo: la fatiga arruina el objetivo"],
+  abduccion_cadera: ["Pelvis estable y espalda apoyada", "Abre desde la cadera sin girar los pies", "Controla el regreso sin juntar de golpe"],
+  aduccion_cadera: ["Pelvis estable y espalda apoyada", "Cierra desde la cadera sin impulsarte", "Controla la apertura de regreso"],
 };
 const PATTERN_MISTAKES = {
   empuje_horizontal: ["Rebotar la carga en el pecho", "Codos muy abiertos sin control"],
@@ -96,6 +101,8 @@ const PATTERN_MISTAKES = {
   hombro_lateral: ["Subir con impulso", "Encoger trapecios"],
   hombro_posterior: ["Convertirlo en remo pesado", "Usar demasiado peso"],
   potencia: ["Seguir saltando ya fatigado", "Aterrizar rígido o de rodillas"],
+  abduccion_cadera: ["Balancear el tronco", "Usar impulso o un recorrido forzado"],
+  aduccion_cadera: ["Golpear las almohadillas al cerrar", "Abrir más allá del rango cómodo"],
 };
 
 const ex = (id, name, pattern, primary, secondary, equipment, cue, rom, opts = {}) => ({
@@ -103,7 +110,7 @@ const ex = (id, name, pattern, primary, secondary, equipment, cue, rom, opts = {
   primaryMuscles: primary, secondaryMuscles: secondary,
   equipment,
   environment: equipment.includes("peso_corporal") || equipment.includes("banda") || equipment.includes("mancuernas")
-    ? (equipment.some((item) => ["maquina", "polea", "barra"].includes(item)) ? "gimnasio" : "casa_o_gimnasio")
+    ? (equipment.some((item) => ["maquina", "polea", "barra", "smith"].includes(item)) ? "gimnasio" : "casa_o_gimnasio")
     : "gimnasio",
   technique: [...(PATTERN_TECHNIQUE[pattern] || []), cue].filter(Boolean),
   commonMistakes: PATTERN_MISTAKES[pattern] || [],
@@ -193,6 +200,20 @@ const RAW_CATALOG = [
   ex("pajaros-mancuernas", "Pájaros con mancuernas", "hombro_posterior", ["hombro posterior"], ["espalda media"], ["mancuernas"], "Torso inclinado y cuello relajado.", "Abre hasta la línea del torso sin impulso.", { compound: false, incrementKg: 1 }),
   ex("face-pull-polea", "Face pull en polea", "hombro_posterior", ["hombro posterior"], ["espalda media", "trapecio"], ["polea"], "Cuerda hacia la cara con rotación externa al final.", "Pausa con codos altos.", { compound: false, incrementKg: 1.25 }),
   ex("face-pull-banda", "Face pull con banda", "hombro_posterior", ["hombro posterior"], ["espalda media"], ["banda"], "Ancla a la altura de la cara.", "Termina con manos junto a las orejas.", { compound: false, incrementKg: 0 }),
+  // Máquinas específicas de gimnasio (guía SET FOR SET / Planet Fitness).
+  ex("press-inclinado-maquina", "Press inclinado en máquina", "empuje_horizontal", ["pectoral superior"], ["tríceps", "hombro anterior"], ["maquina"], "Ajusta el asiento para que las asas queden a la altura de la parte alta del pecho.", "Baja con control hasta un estiramiento cómodo y empuja sin bloquear con golpe.", { incrementKg: 2.5 }),
+  ex("pec-deck-maquina", "Aperturas en máquina (Pec Deck)", "empuje_horizontal", ["pectoral"], ["hombro anterior"], ["maquina"], "Alinea los codos o antebrazos con el eje de giro y mantén el pecho apoyado.", "Abre hasta un estiramiento cómodo y junta sin golpear las almohadillas.", { compound: false, incrementKg: 2.5 }),
+  ex("curl-biceps-maquina", "Curl de bíceps en máquina", "biceps", ["bíceps"], ["antebrazo"], ["maquina"], "Ajusta el apoyo para que los codos coincidan con el eje de giro.", "Extiende casi por completo y flexiona sin despegar los brazos del apoyo.", { compound: false, incrementKg: 2.5 }),
+  ex("extension-triceps-maquina", "Extensión de tríceps en máquina", "triceps", ["tríceps"], [], ["maquina"], "Mantén los brazos apoyados y los codos alineados con el eje.", "Extiende sin golpear el bloqueo y regresa de forma controlada.", { compound: false, incrementKg: 2.5 }),
+  ex("elevacion-lateral-maquina", "Elevación lateral en máquina", "hombro_lateral", ["hombro lateral"], ["trapecio"], ["maquina"], "Ajusta los apoyos a la altura de los brazos y mantén el torso quieto.", "Eleva hasta aproximadamente la altura del hombro y baja lentamente.", { compound: false, incrementKg: 2.5 }),
+  ex("extension-lumbar-maquina", "Extensión lumbar en máquina", "bisagra", ["espalda baja"], ["glúteo", "isquiosurales"], ["maquina"], "Alinea el eje de la máquina con la cadera y evita hiperextender la espalda.", "Extiende el tronco hasta quedar alineado, sin llevarlo más allá.", { compound: false, incrementKg: 2.5 }),
+  ex("patada-gluteo-maquina", "Patada de glúteo en máquina", "unilateral_pierna", ["glúteo"], ["isquiosurales", "core"], ["maquina"], "Mantén la pelvis estable y empuja desde la cadera, no desde la zona lumbar.", "Lleva la pierna atrás hasta donde no rote la pelvis y vuelve lento.", { compound: false, incrementKg: 2.5 }),
+  ex("abduccion-cadera-maquina", "Abducción de cadera en máquina", "abduccion_cadera", ["glúteo medio", "glúteo menor"], ["glúteo mayor"], ["maquina"], "Espalda apoyada y pelvis quieta; separa las rodillas sin impulso.", "Abre dentro del rango cómodo y regresa lentamente.", { compound: false, incrementKg: 2.5 }),
+  ex("aduccion-cadera-maquina", "Aducción de cadera en máquina", "aduccion_cadera", ["aductores"], [], ["maquina"], "Espalda apoyada y pelvis estable; cierra las piernas de forma controlada.", "Cierra sin golpear y permite una apertura cómoda al regresar.", { compound: false, incrementKg: 2.5 }),
+  ex("crunch-abdominal-maquina", "Crunch abdominal en máquina", "core", ["core"], [], ["maquina"], "Ajusta el asiento y flexiona el tronco usando el abdomen, sin tirar del cuello.", "Redondea de forma controlada y regresa sin dejar que la carga te arrastre.", { compound: false, incrementKg: 2.5 }),
+  ex("curl-femoral-sentado-maquina", "Curl femoral sentado en máquina", "flexion_rodilla", ["isquiosurales"], ["pantorrilla"], ["maquina"], "Alinea la rodilla con el eje y fija el muslo con el soporte.", "Flexiona sin levantar la cadera y regresa lentamente.", { compound: false, incrementKg: 2.5 }),
+  ex("sentadilla-smith", "Sentadilla en máquina Smith", "sentadilla", ["cuádriceps", "glúteo"], ["isquiosurales", "core"], ["smith"], "Coloca los pies donde puedas mantener apoyo completo y rodillas alineadas.", "Desciende hasta un rango cómodo y usa los seguros correctamente.", { incrementKg: 2.5 }),
+  ex("press-banca-smith", "Press de banca en máquina Smith", "empuje_horizontal", ["pectoral"], ["tríceps", "hombro anterior"], ["smith"], "Ajusta banco y seguros; baja la barra hacia la zona media-baja del pecho.", "Desciende con control sin forzar el hombro ni rebotar.", { incrementKg: 2.5 }),
   // Potencia
   ex("salto-vertical", "Salto vertical", "potencia", ["cuádriceps", "glúteo", "pantorrilla"], ["core"], ["peso_corporal"], "Contramovimiento rápido y aterrizaje suave con rodillas alineadas.", "Pocas repeticiones de calidad, descanso completo.", { loadType: "peso_corporal", powerSuitable: true }),
   ex("swing-kettlebell", "Swing con kettlebell", "potencia", ["glúteo", "isquiosurales"], ["dorsal", "core"], ["kettlebell"], "Es bisagra explosiva, no sentadilla: la cadera empuja.", "La pesa flota por la cadera, brazos como cuerdas.", { incrementKg: 4, loadLabel: "kg de la kettlebell", powerSuitable: true }),
