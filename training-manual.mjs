@@ -30,7 +30,7 @@ export function manualRoutineMarkup() {
  </article>`;
 }
 
-export function bindManualRoutine({profileId,getRecords,saveSession,toast=()=>{}}) {
+export function bindManualRoutine({profileId,getRecords,saveSession,isCurrentProfile=()=>true,toast=()=>{}}) {
  const root=document.querySelector("#trainingManualCard");
  if(!root||root.dataset.bound)return;
  root.dataset.bound="1";
@@ -78,7 +78,7 @@ export function bindManualRoutine({profileId,getRecords,saveSession,toast=()=>{}
  $("#manualTimerReset").addEventListener("click",()=>{stopTimer();remaining=Math.max(0,Math.round(Number($("#manualRest").value)||0));$("#manualTimerLabel").textContent="Temporizador de descanso";renderTimer();});
  $("#manualSaveSession").addEventListener("click",async()=>{
   if(!draft.length){status.textContent="Añade al menos un ejercicio.";return;}
-  if(profileId!==window.__niumiActiveProfileId&&window.__niumiActiveProfileId){status.textContent="El perfil activo cambió. Vuelve a abrir Ejercicio.";return;}
+  if(!isCurrentProfile()){status.textContent="El perfil activo cambió. Vuelve a abrir Ejercicio.";return;}
   try{await saveSession({focus:focus.value,equipmentPreset:equipment.value,exerciseSets:draft.map(item=>({...item,sets:item.sets.map(set=>({...set}))}))});draft=[];renderDraft();status.textContent="Rutina guardada en el historial del perfil activo.";toast("Entrenamiento guardado.");}
   catch(error){status.textContent=error?.message||"No se pudo guardar la rutina.";}
  });
