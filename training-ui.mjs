@@ -26,6 +26,11 @@ import {
 import { scientificWhyMarkup } from "./scientific-ui.mjs";
 import { buildDailyThread } from "./daily-thread.mjs";
 import { buildMuscleMap, muscleMapMarkup } from "./muscle-map.mjs";
+import { TRAINING_EXERCISE_IMAGES_1 } from "./training-exercise-images-1.mjs";
+import { TRAINING_EXERCISE_IMAGES_2 } from "./training-exercise-images-2.mjs";
+import { TRAINING_EXERCISE_IMAGES_3 } from "./training-exercise-images-3.mjs";
+
+const TRAINING_EXERCISE_IMAGES = Object.freeze({ ...TRAINING_EXERCISE_IMAGES_1, ...TRAINING_EXERCISE_IMAGES_2, ...TRAINING_EXERCISE_IMAGES_3 });
 
 const GOALS = [
   ["salud", "Salud y constancia"],
@@ -141,9 +146,11 @@ function exerciseCard(item, index, esc, total = 0) {
     return other ? `<option value="${esc(id)}"${id === exercise.id ? " selected" : ""}>${esc(other.name)}</option>` : "";
   }).join("");
   const hasNext = index < total - 1;
+  const exerciseImage = TRAINING_EXERCISE_IMAGES[exercise.imageKey || exercise.id];
+  const imageMarkup = exerciseImage ? `<img class="training-exercise-image" src="${exerciseImage}" alt="Ilustración de ${esc(exercise.name)}" loading="lazy" width="72" height="62">` : "";
   return `<section class="training-exercise" data-training-slot="${index}" data-exercise-id="${esc(exercise.id)}">
     <div class="training-exercise-head">
-      <div><b>${esc(exercise.name)}</b> <span class="pill training-superset-badge" data-training-superset-badge hidden>Superserie</span>
+      ${imageMarkup}<div><b>${esc(exercise.name)}</b> <span class="pill training-superset-badge" data-training-superset-badge hidden>Superserie</span>
       <small>${esc(TRAINING_PATTERNS[exercise.pattern])} · ${esc(exercise.primaryMuscles.join(", "))} · ${exercise.equipment.map((id) => esc(EQUIPMENT[id] || id)).join(" / ")}</small></div>
       <span class="pill">${dose}</span>
     </div>
