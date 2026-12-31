@@ -1,5 +1,20 @@
+import { EXERCISE_CATALOG, getExercise, prescribeExercise } from "./training-catalog.mjs";
+
 const profileOf = record => record?.profileId || "owner";
 const finiteOptional = value => value === "" || value === null || value === undefined || Number.isFinite(Number(value));
+
+const normalizeExerciseName = value => String(value ?? "").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLocaleLowerCase("es-MX").replace(/[^a-z0-9]+/g, " ").trim();
+
+/** Resolve a routine item by stable catalog ID first, then by a unique exact normalized name. */
+export function resolveRoutineExercise(item={}) {
+  const explicitId=String(item.exerciseId||item.catalogExerciseId||item.id||"").trim();
+  const byId=explicitId?getExercise(explicitId):null;
+  if(byId)return {status:"matched_id",exercise:byId};
+  const name=normalizeExerciseName(item.name);
+  if(!name)return {status:"unmatched",exercise:null};
+  const matches=EXERCISE_CATALOG.filter(exercise=>normalizeExerciseName(exercise.name)===name);
+  return matches.length===1?{status:"matched_name",exercise:matches[0]}:{status:matches.length?"ambiguous":"unmatched",exercise:null};
+}
 
 /** Builds a local execution form from the immutable routine snapshot on an Agenda entry. */
 export function buildTrainingExecutionDraft({entry,profileId="owner"}={}) {
@@ -18,18 +33,29 @@ export function buildTrainingExecutionDraft({entry,profileId="owner"}={}) {
     profileId,
     routineName:String(snapshot.name||entry.data.routineName||"Rutina"),
     sessionTitle:String(entry.data.title||"Entrenamiento"),
-    exercises:snapshot.exercises.map((item,index)=>({
-      index,
-      name:String(item.name||"Ejercicio"),
-      plannedSets:item.sets??null,
-      plannedReps:item.reps??"",
-      plannedRest:item.rest??null,
-      plannedLoad:item.load??null,
-      completed:false,
-      actualSets:"",
-      actualReps:"",
-      actualLoad:""
-    })),
+    exercises:snapshot.exercises.map((item,index)=>{
+      const resolved=resolveRoutineExercise(item);
+      const exercise=resolved.exercise;
+      const prescription=exercise?prescribeExercise(exercise,{goal:String(snapshot.goal||entry.data?.routineGoal||"salud"),level:"principiante"}):null;
+      return {
+        index,
+        name:String(item.name||"Ejercicio"),
+        catalogExerciseId:exercise?.id||null,
+        catalogMatchStatus:resolved.status,
+        pattern:exercise?.pattern||null,
+        primaryMuscles:exercise?[...exercise.primaryMuscles]:[],
+        equipment:exercise?[...exercise.equipment]:[],
+        technique:exercise?[...exercise.technique]:[],
+        plannedSets:item.sets??prescription?.sets??null,
+        plannedReps:item.reps??(prescription?.reps?prescription.reps.join("–"):""),
+        plannedRest:item.rest??prescription?.restSeconds??null,
+        plannedLoad:item.load??null,
+        completed:false,
+        actualSets:"",
+        actualReps:"",
+        actualLoad:""
+      };
+    }),
     message:"Marca únicamente los ejercicios que realmente realizaste. Los parámetros planificados son una referencia, no un registro de ejecución."
   };
 }
