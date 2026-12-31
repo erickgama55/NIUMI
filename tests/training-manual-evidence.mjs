@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { manualRoutineMarkup, searchTrainingExercises } from "../training-manual.mjs";
 import { EXERCISE_CATALOG } from "../training-catalog.mjs";
 import { buildTrainingEvidenceContext } from "../training-evidence.mjs";
+import { buildTrainingProgress } from "../training-progress.mjs";
 
 const markup=manualRoutineMarkup();
 for(const text of ["Equipo disponible","Sesión","Ejercicio","Series","Repeticiones por serie","Peso (kg","Temporizador de descanso","Guardar rutina realizada"])assert.ok(markup.includes(text),`manual form includes ${text}`);
@@ -13,6 +14,12 @@ assert.ok(EXERCISE_CATALOG.length>=60,"the search catalog should cover a broad s
 assert.ok(searchTrainingExercises("press banca","gimnasio").some(item=>item.id==="press-banca-barra"),"search should tolerate omitted connector words");
 assert.ok(searchTrainingExercises("prensa piernas","gimnasio").some(item=>item.id==="prensa-piernas"),"search should match equipment/exercise tokens in order-independent way");
 assert.ok(searchTrainingExercises("press banca","peso_corporal").length===0,"equipment filter must not suggest unavailable barbell equipment");
+
+const manualProgress=buildTrainingProgress({profileId:"profile-a",now:new Date("2026-12-31T12:00:00.000Z"),records:[{id:"manual-1",profileId:"profile-a",kind:"ejercicio",createdAt:"2026-12-31T10:00:00.000Z",source:"manual-training",data:{exerciseSets:[{name:"Press banca",sets:[{reps:10,load:20,rir:2},{reps:8,load:25,rir:1}]}]}}]});
+assert.equal(manualProgress.week.sessions,1,"manual session must count as a completed training session");
+assert.equal(manualProgress.week.exercises,1,"manual exercise must reach progress");
+assert.equal(manualProgress.week.sets,2,"individual manual sets must reach progress");
+assert.equal(manualProgress.week.volume,400,"progress must calculate volume from each set's own load and reps");
 
 const assessment={age:33,experience:"intermediate",primaryGoal:"Ganar masa muscular",conditions:["Ninguna"],exerciseSymptoms:["Ninguno"],availableDays:["Lunes","Miércoles"],limitations:"",professionalRestrictions:""};
 const records=[{id:"a1",profileId:"profile-a",kind:"ejercicio",createdAt:"2026-12-30T12:00:00.000Z"}];
