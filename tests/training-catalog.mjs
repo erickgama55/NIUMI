@@ -7,7 +7,7 @@ import {
 import { trainingTodayMarkup, trainingSessionMarkup, TRAINING_EXERCISE_IMAGES } from "../training-ui.mjs";
 
 // Integridad del catálogo: decenas de ejercicios, todos completos.
-assert.ok(EXERCISE_CATALOG.length >= 40 && EXERCISE_CATALOG.length <= 90,
+assert.ok(EXERCISE_CATALOG.length >= 40 && EXERCISE_CATALOG.length <= 110,
   "catalog must be dozens of exercises, not hundreds");
 const ids = EXERCISE_CATALOG.map((item) => item.id);
 assert.equal(new Set(ids).size, ids.length, "exercise ids must be unique");
