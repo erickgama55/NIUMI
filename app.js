@@ -2088,7 +2088,8 @@ function setSidebarOpen(open){
     const active=document.activeElement;
     sidebarOpener=active?.matches?.("#menuToggle,#mobileMenu")?active:$("#menuToggle");
   }
-  sidebar.hidden=!open;
+  const keepCompactRail=mobile&&document.body.classList.contains("sidebar-collapsed");
+  sidebar.hidden=!open&&!keepCompactRail;
   sidebar.classList.toggle("open",open);
   if(backdrop)backdrop.hidden=!open;
   document.body.classList.toggle("sidebar-open",open);
@@ -2119,7 +2120,9 @@ function syncSidebarForBreakpoint(){
     document.body.classList.remove("sidebar-open");
     ["#menuToggle","#mobileMenu"].forEach(sel=>{const b=$(sel);if(b)b.setAttribute("aria-expanded","false")});
   }else if(!sidebar.classList.contains("open")){
-    sidebar.hidden=true;if(backdrop)backdrop.hidden=true;
+    const keepCompactRail=document.body.classList.contains("sidebar-collapsed");
+    sidebar.hidden=!keepCompactRail;
+    if(backdrop)backdrop.hidden=true;
     document.body.classList.remove("sidebar-open");
   }
 }
