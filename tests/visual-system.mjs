@@ -86,3 +86,7 @@ assert.ok(sidebarMarkup.includes("/assets/niumi-icon.svg?v=canonical-n-20261231"
 assert.doesNotMatch(sidebarMarkup, /niumi-emblem-premium\.svg/, "no quedan referencias a un segundo emblema en el HTML");
 
 assert.ok(readFileSync(new URL("../app.js", import.meta.url), "utf8").includes("/assets/niumi-icon.svg?v=canonical-n-20261231"), "el escudo de privacidad usa el mismo emblema canónico");
+
+const pwaManifest = readFileSync(new URL("../manifest.json", import.meta.url), "utf8");
+assert.ok(sidebarMarkup.includes("/assets/niumi-apple-touch-icon.png?v=canonical-n-20261231"), "iOS usa el icono táctil canónico versionado");
+assert.ok(pwaManifest.includes("/assets/niumi-apple-touch-icon.png?v=canonical-n-20261231"), "el manifiesto usa el icono táctil canónico versionado");
