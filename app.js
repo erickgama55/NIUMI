@@ -2,6 +2,8 @@ import { summarizeHydrationRecords } from "./hydration-summary.mjs";
 import { resolveFirebaseRuntimeConfig } from "./firebase-runtime-config.mjs";
 import { scientificWhyMarkup, curatedLibraryMarkup } from "./scientific-ui.mjs";
 import { trainingTodayMarkup, bindTrainingToday } from "./training-ui.mjs";
+import { manualRoutineMarkup, bindManualRoutine } from "./training-manual.mjs";
+import { buildTrainingEvidenceContext } from "./training-evidence.mjs";
 import { primaryRuleForSurface } from "./scientific-library.mjs";
 import { attachHydrationNutritionEstimate } from "./hydration-nutrition-estimate.mjs";
 import { parseNaturalFoodDescription } from "./natural-food-parser.mjs";
@@ -1744,11 +1746,31 @@ function loadTrainingToday(){
    loadExerciseInsights();loadHistory("ejercicio");
   }
  });
+ bindManualRoutine({
+  profileId,isCurrentProfile:()=>profileId===activeProfileId,
+  getRecords:()=>allRecords(profileId),toast,
+  saveSession:async({focus,equipmentPreset,exerciseSets})=>{
+   if(profileId!==activeProfileId)throw new Error("El perfil activo cambió; vuelve a abrir Ejercicio.");
+   const now=new Date().toISOString();
+   const exercises=exerciseSets.map(entry=>({exerciseId:entry.exerciseId,name:entry.name,sets:entry.sets.length,
+    reps:entry.sets.map(set=>set.reps).join(","),load:entry.sets.every(set=>set.load===entry.sets[0].load)?entry.sets[0].load:null}));
+   await saveRecord({id:crypto.randomUUID?crypto.randomUUID():String(Date.now()),kind:"ejercicio",profileId,
+    createdAt:now,updatedAt:now,source:"manual-training",
+    data:{activity:"Registro manual · "+focus,type:"Fuerza",focus,equipmentPreset,exercises,exerciseSets,
+     sets:exerciseSets.reduce((sum,item)=>sum+item.sets.length,0),completedExerciseCount:exerciseSets.length,
+     notes:"Rutina registrada manualmente. Las zonas musculares se asociaron desde el catálogo NIÚMI."}},profileId);
+   await loadExerciseInsights();await loadExerciseRecoveryInsights();loadHistory("ejercicio");
+  }
+ });
 }
 async function loadExerciseInsights(){
  const host=$("#exerciseSummary");if(!host)return;
  const records=await allRecords(),summary=buildTrainingProgress({records,profileId:activeProfileId,now:new Date()});
  let trainingSetup={};try{trainingSetup=await getPref("trainingSetup",activeProfileId)||{}}catch{}
+ let personalization={};let assessment={};
+ try{personalization=await getPref("personalizationConfig",activeProfileId)||{};assessment=await getPref("assessmentResponses",activeProfileId)||personalization.evaluation||{};}catch{}
+ const evidence=buildTrainingEvidenceContext({assessment,confirmed:personalization.confirmed===true,records,profileId:activeProfileId,now:new Date()});
+ const evidenceMarkup='<section class="training-evidence-context"><h4>Referencia científica adaptada al perfil</h4><p><b>'+(evidence.applicability==="adult_reference_contextualized"?"Evaluación confirmada: referencias contextualizadas":"Referencia poblacional general: personalización limitada")+'</b></p><p>'+esc(evidence.disclaimer)+'</p>'+(evidence.reasons.length?'<ul>'+evidence.reasons.map(reason=>'<li>'+esc(reason)+'</li>').join("")+'</ul>':"")+(evidence.safetyFlags.length?'<p class="notice warn">Revisión necesaria: '+esc(evidence.safetyFlags.join("; "))+'.</p>':"")+'<small>Sesiones registradas en 28 días: '+evidence.sessions28d+'</small><details><summary>Fuentes y límites de evidencia</summary><ul>'+evidence.sources.flatMap(item=>item.sources).map(source=>'<li>'+esc(source.citation)+'</li>').filter((value,index,array)=>array.indexOf(value)===index).join("")+'</ul></details></section>';
  const fmt=value=>value===null?"Sin datos suficientes":Number(value).toLocaleString("es-MX",{maximumFractionDigits:1});
  const volume=summary.week.volume===null?"Sin datos suficientes":fmt(summary.week.volume)+" kg";
  const volumeNote=summary.week.volume===null?"Faltan cargas o repeticiones verificables":summary.week.exercisesWithKnownVolume+" de "+summary.week.exercises+" ejercicios con volumen calculable";
@@ -1758,6 +1780,7 @@ async function loadExerciseInsights(){
   '<div class="tile"><span>Series registradas · 7 días</span><b>'+fmt(summary.week.sets)+'</b><small>'+summary.week.exercisesWithKnownSets+' ejercicios con series conocidas</small></div>'+
   '<div class="tile"><span>Volumen calculable · kg × repeticiones · 7 días</span><b>'+esc(volume)+'</b><small>'+esc(volumeNote)+'</small></div>'+
   '<div class="tile"><span>Sesiones en Agenda</span><b>'+summary.agenda.completed+' realizadas</b><small>'+summary.agenda.scheduled+' pendientes o confirmadas · '+summary.agenda.cancelled+' canceladas</small></div>'+
+ host.insertAdjacentHTML("beforeend",evidenceMarkup);
  host.insertAdjacentHTML("beforeend",muscleMapVisualMarkup(records,activeProfileId,new Date(),trainingSetup));
  const routine=$("#exerciseRoutineAdherence");
  if(routine)routine.innerHTML='<b>'+summary.agenda.completed+' de '+(summary.agenda.completed+summary.agenda.scheduled)+' sesiones activas realizadas</b><small>'+summary.agenda.linked+' sesiones tienen una rutina estructurada vinculada. Las canceladas se excluyen del cumplimiento.</small>';
@@ -1808,7 +1831,7 @@ async function loadExerciseTrend(){
 function exerciseInsights(historyForm=""){return `
 <section class="training-hub" aria-label="Centro de entrenamiento">
   <nav class="training-hub-nav" aria-label="Apartados de ejercicio">
-    <a href="#trainingToday">Entrenar</a><a href="#trainingRoutineBuilder">Rutinas</a><a href="#trainingProgress">Progreso</a><a href="#trainingRecovery">Recuperación</a><a href="#trainingHistory">Historial</a>
+    <a href="#trainingToday">Entrenar</a><a href="#trainingManual">Registro de rutina</a><a href="#trainingProgress">Progreso</a><a href="#trainingRecovery">Recuperación</a><a href="#trainingHistory">Historial</a>
   </nav>
   <details class="module-card training-hub-section training-hub-primary" id="trainingTodayDisclosure">
     <summary><span><b>Sesión de hoy</b><small>Abre para consultar y registrar tu entrenamiento de hoy.</small></span><span class="training-hub-chevron" aria-hidden="true">⌄</span></summary>
@@ -1818,15 +1841,9 @@ function exerciseInsights(historyForm=""){return `
       </section>
     </div>
   </details>
-  <details class="module-card training-hub-section" id="trainingRoutineBuilder">
-    <summary><span><b>Rutinas</b><small>Genera una sesión según tu equipo, tiempo y objetivo.</small></span><span class="training-hub-chevron" aria-hidden="true">⌄</span></summary>
-    <div class="training-hub-content">
-      <div class="form-grid"><div class="field"><label for="routineEquipment">Equipo disponible</label><select id="routineEquipment"><option value="none">Sin equipo / casa</option><option value="bands">Bandas</option><option value="dumbbells">Mancuernas</option><option value="gym">Gimnasio</option></select></div>
-      <div class="field"><label for="routineMinutes">Tiempo</label><select id="routineMinutes"><option>10</option><option selected>20</option><option>30</option><option>45</option><option>60</option></select></div>
-      <div class="field"><label for="routineExperience">Experiencia</label><select id="routineExperience"><option value="beginner">Principiante</option><option value="intermediate">Intermedio</option><option value="advanced">Avanzado</option></select></div>
-      <div class="field"><label for="routineGoalDaily">Objetivo</label><select id="routineGoalDaily"><option value="general">Bienestar general</option><option value="strength">Fuerza</option><option value="mobility">Movilidad</option><option value="endurance">Resistencia</option></select></div></div>
-      <div class="btn-row"><button class="btn btn-gold" id="generateRoutineDraft" type="button">Crear rutina</button></div><div id="routineDraftOutput" class="notice">Elige tu equipo y el tiempo que tienes.</div>
-    </div>
+  <details class="module-card training-hub-section" id="trainingManual">
+    <summary><span><b>Registro de rutina</b><small>Registra los ejercicios que ya conoces y realizas.</small></span><span class="training-hub-chevron" aria-hidden="true">⌄</span></summary>
+    <div class="training-hub-content">${manualRoutineMarkup()}</div>
   </details>
   <details class="module-card training-hub-section" id="trainingProgress">
     <summary><span><b>Progreso</b><small>Sesiones, series, volumen, evolución de cargas y mapa muscular.</small></span><span class="training-hub-chevron" aria-hidden="true">⌄</span></summary>
