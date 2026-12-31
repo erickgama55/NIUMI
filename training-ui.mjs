@@ -117,12 +117,15 @@ function setRows(item, esc) {
       ${rir}
     </div>`;
     }
+    const loadField = exercise.loadType === "peso_corporal"
+      ? `<span class="training-load-note">Peso corporal · sin carga externa obligatoria</span>`
+      : exercise.loadType === "resistencia" || exercise.loadType === "asistencia"
+        ? `<label>${esc(exercise.loadLabel)} <select data-training-resistance aria-label="${esc(exercise.loadLabel)} serie ${index + 1}"><option value="">Sin especificar</option>${(exercise.loadType === "asistencia" ? ["Alta","Media","Baja"] : ["Ligera","Media","Fuerte","Muy fuerte"]).map(value => `<option value="${value}">${value}</option>`).join("")}</select></label>`
+        : `<label>${esc(exercise.loadLabel)} <input type="number" min="0" step="any" inputmode="decimal" data-training-load value="${suggestion.loadKg ?? ""}" placeholder="kg" aria-label="${esc(exercise.loadLabel)} serie ${index + 1} ${esc(exercise.name)}"></label>`;
     return `
     <div class="training-set-row">
       ${done}
-      <label>Peso <input type="number" min="0" step="any" inputmode="decimal" data-training-load
-        value="${suggestion.loadKg ?? ""}" placeholder="${exercise.loadType === "peso_corporal" ? "—" : "kg"}"
-        aria-label="Peso serie ${index + 1} ${esc(exercise.name)} (${esc(exercise.loadLabel)})"></label>
+      ${loadField}
       <label>Reps <input type="number" min="1" step="1" inputmode="numeric" data-training-reps
         value="${suggestion.targetReps ?? prescription.reps[0]}" aria-label="Repeticiones serie ${index + 1} ${esc(exercise.name)}"></label>
       ${rir}
@@ -814,6 +817,7 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
         }
         const loadRaw = row.querySelector("[data-training-load]")?.value;
         const load = loadRaw === "" || loadRaw == null ? null : Number(loadRaw);
+        const resistance = row.querySelector("[data-training-resistance]")?.value || null;
         const reps = Number(row.querySelector("[data-training-reps]")?.value);
         if (!Number.isInteger(reps) || reps <= 0 || reps > 1000) {
           invalidSet = invalidSet || `${item.exercise.name} serie ${rowIndex + 1}: las repeticiones deben ser un entero mayor que 0.`;
@@ -823,13 +827,13 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
           invalidSet = invalidSet || `${item.exercise.name} serie ${rowIndex + 1}: el peso debe estar entre 0 y 1000.`;
           return;
         }
-        sets.push({ load, reps, rir });
+        sets.push({ load, resistance, loadType: item.exercise.loadType, loadLabel: item.exercise.loadLabel, reps, rir });
       });
       if (sets.length) {
         const partner = supersetPartner(supersetPairs, slot);
         exerciseSets.push({
           exerciseId: item.exercise.id, name: item.exercise.name,
-          pattern: item.exercise.pattern, sets,
+          pattern: item.exercise.pattern, loadType: item.exercise.loadType, loadLabel: item.exercise.loadLabel, sets,
           ...(partner != null && session.items[partner]
             ? { supersetWith: session.items[partner].exercise.name } : {}),
         });
