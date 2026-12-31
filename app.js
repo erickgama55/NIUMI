@@ -1323,12 +1323,11 @@ async function openTrainingExecution(agendaId){
  let draft=buildTrainingExecutionDraft({entry,profileId:activeProfileId});
  if(draft.status!=="ready"){toast(draft.message);return;}
  host.innerHTML=trainingExecutionPanelMarkup(entry,draft);host.scrollIntoView({behavior:scrollBehavior(),block:"start"});
- host.addEventListener("change",event=>{const select=event.target.closest?.("[data-execution-exercise]");if(!select?.value)return;try{draft=replaceTrainingExecutionExercise({execution:draft,index:Number(select.dataset.executionExercise),exerciseId:select.value});host.innerHTML=trainingExecutionPanelMarkup(entry,draft);}catch(error){toast(error.message);}});
- host.addEventListener("click",async event=>{
+ host.onchange=event=>{const select=event.target.closest?.("[data-execution-exercise]");if(!select?.value)return;try{draft=replaceTrainingExecutionExercise({execution:draft,index:Number(select.dataset.executionExercise),exerciseId:select.value});host.innerHTML=trainingExecutionPanelMarkup(entry,draft);}catch(error){toast(error.message);}};
+ host.onclick=async event=>{
   if(event.target.closest("#cancelTrainingExecution")){host.innerHTML="";return;}
   if(!event.target.closest("#saveTrainingExecution"))return;
-  const button=event.target.closest("#saveTrainingExecution");
-  const button=buttonEvent.currentTarget;button.disabled=true;
+  const button=event.target.closest("#saveTrainingExecution");button.disabled=true;
   const status=$("#trainingExecutionStatus");
   try{
    const latest=await getRecord(agendaId);
@@ -1355,7 +1354,7 @@ async function openTrainingExecution(agendaId){
    loadHistory("agenda");loadHistory("ejercicio");loadModuleInsights("agenda");refreshDashboard();
    toast("Entrenamiento registrado. No se modificó la rutina original.");
   }catch(error){if(status)status.textContent=error.message;toast(error.message);button.disabled=false;}
- });
+ }; 
 }
 
 function weeklyTrainingAgendaPanel(){return `<article class="module-card"><p class="eyebrow">PLANIFICACIÓN CON TU APROBACIÓN</p><h3>Propuesta de entrenamientos de esta semana</h3><p>NIÚMI revisa tu objetivo, disponibilidad, Agenda y registros recientes de recuperación. Primero verás una propuesta; no se guarda nada hasta que confirmes.</p><div id="weeklyTrainingAgendaStatus" class="notice">Genera una propuesta para revisar los días disponibles.</div><div class="btn-row"><button class="btn btn-outline" id="generateWeeklyTrainingAgenda" type="button">Generar propuesta</button><button class="btn btn-gold" id="confirmWeeklyTrainingAgenda" type="button" disabled>Confirmar y agregar a Agenda</button></div><div id="weeklyTrainingAgendaPreview" class="list-stack" aria-live="polite"></div><div id="trainingExecutionPanel"></div><p class="field-hint">Las sesiones se crean como Pendiente. La hora y el contenido específico quedan a tu elección. Puedes editarlas o cancelarlas desde el historial de Agenda.</p></article>`;}
