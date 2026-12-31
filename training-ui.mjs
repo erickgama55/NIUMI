@@ -166,7 +166,8 @@ function exerciseCard(item, index, esc, total = 0) {
   }).join("");
   const hasNext = index < total - 1;
   return `<section class="training-exercise" data-training-slot="${index}" data-exercise-id="${esc(exercise.id)}">
-    ${exerciseIllustrationMarkup(exercise, esc)}\n    <div class="training-exercise-head">
+    ${exerciseIllustrationMarkup(exercise, esc)}
+    <div class="training-exercise-head">
       <div><b>${esc(exercise.name)}</b> <span class="pill training-superset-badge" data-training-superset-badge hidden>Superserie</span>
       <small>${esc(TRAINING_PATTERNS[exercise.pattern])} · ${esc(exercise.primaryMuscles.join(", "))} · ${exercise.equipment.map((id) => esc(EQUIPMENT[id] || id)).join(" / ")}</small></div>
       <span class="pill">${dose}</span>
