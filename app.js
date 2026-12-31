@@ -1745,35 +1745,6 @@ function loadTrainingToday(){
   }
  });
 }
-function trainingMuscleMapMarkup(records,profileId,now=new Date()){
- const end=now.getTime(),start=end-7*86400000,counts=new Map(),unknown=new Set();
- const groups=[
-  ["Pecho",/press de banca|bench press|press inclinado|aperturas|push.?up|flexiones/i],
-  ["Espalda",/remo|jalon|jalón|pull.?down|dominada|pull.?up/i],
-  ["Hombros",/press militar|press hombro|elevacion lateral|elevación lateral|face pull/i],
-  ["Bíceps",/curl.*bicep|bicep.*curl|curl martillo|curl barra/i],
-  ["Tríceps",/extension.*tricep|extensión.*tricep|push.?down|fondos/i],
-  ["Cuádriceps",/sentadilla|squat|prensa|leg press|extension.*pierna|extensión.*pierna/i],
-  ["Isquiotibiales",/curl femoral|peso muerto rumano|romanian deadlift|good morning/i],
-  ["Glúteos",/hip thrust|patada.*glute|abduccion|abducción/i],
-  ["Pantorrillas",/pantorrilla|gemelo|calf raise/i]
- ];
- const seen=new Set();
- for(const record of records||[]){
-  if(record?.kind!=="ejercicio"||String(record.profileId||"owner")!==String(profileId||"owner"))continue;
-  const at=Date.parse(record.createdAt||"");if(!Number.isFinite(at)||at<start||at>end)continue;
-  const id=String(record.id||record.createdAt);if(seen.has(id))continue;seen.add(id);
-  for(const exercise of Array.isArray(record.data?.exercises)?record.data.exercises:[]){
-   const name=String(exercise?.name||"").trim();if(!name)continue;
-   const match=groups.find(([,pattern])=>pattern.test(name));
-   if(match)counts.set(match[0],(counts.get(match[0])||0)+1);else unknown.add(name);
-  }
- }
- const order=groups.map(([name])=>({name,count:counts.get(name)||0})).filter(item=>item.count>0);
- const total=order.reduce((sum,item)=>sum+item.count,0);
- const rows=order.map(item=>'<li class="muscle-map-row"><b>'+esc(item.name)+'</b><span class="muscle-map-bar"><i style="width:'+Math.max(8,Math.round(item.count/Math.max(1,total)*100))+'%"></i></span><strong>'+item.count+'</strong></li>').join("");
- return '<section class="muscle-map muscle-map-neon" aria-labelledby="muscleMapTitle"><div class="muscle-map-head"><div><h4 id="muscleMapTitle">Mapa muscular · 7 días</h4><p>Distribución orientativa según el nombre de ejercicios registrados.</p></div><span class="muscle-map-total">'+total+' ejercicios clasificados</span></div>'+(order.length?'<ul class="muscle-map-list">'+rows+'</ul>':'<p class="muscle-map-empty">Aún no hay ejercicios registrados que puedan clasificarse en este periodo.</p>')+(unknown.size?'<small class="muscle-map-note">'+unknown.size+' nombre(s) sin clasificar; no se asignaron a un músculo por suposición.</small>':'')+'<small class="muscle-map-note">No representa activación muscular medida ni sustituye una evaluación técnica. Cada ejercicio se cuenta una vez por registro de sesión.</small></section>';
-}
 async function loadExerciseInsights(){
  const host=$("#exerciseSummary");if(!host)return;
  const records=await allRecords(),summary=buildTrainingProgress({records,profileId:activeProfileId,now:new Date()});
@@ -1787,7 +1758,6 @@ async function loadExerciseInsights(){
   '<div class="tile"><span>Series registradas · 7 días</span><b>'+fmt(summary.week.sets)+'</b><small>'+summary.week.exercisesWithKnownSets+' ejercicios con series conocidas</small></div>'+
   '<div class="tile"><span>Volumen calculable · kg × repeticiones · 7 días</span><b>'+esc(volume)+'</b><small>'+esc(volumeNote)+'</small></div>'+
   '<div class="tile"><span>Sesiones en Agenda</span><b>'+summary.agenda.completed+' realizadas</b><small>'+summary.agenda.scheduled+' pendientes o confirmadas · '+summary.agenda.cancelled+' canceladas</small></div>'+
-  trainingMuscleMapMarkup(records,activeProfileId,new Date());
  host.insertAdjacentHTML("beforeend",muscleMapVisualMarkup(records,activeProfileId,new Date(),trainingSetup));
  const routine=$("#exerciseRoutineAdherence");
  if(routine)routine.innerHTML='<b>'+summary.agenda.completed+' de '+(summary.agenda.completed+summary.agenda.scheduled)+' sesiones activas realizadas</b><small>'+summary.agenda.linked+' sesiones tienen una rutina estructurada vinculada. Las canceladas se excluyen del cumplimiento.</small>';

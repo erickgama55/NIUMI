@@ -164,11 +164,10 @@ assert.match(accents, /--neon-blue:/, 'The neon accent palette must include blue
 assert.match(accents, /--neon-teal:/, 'The neon accent palette must include teal');
 
 
-// Training visual: weekly map must use only real records for the active profile.
-assert.match(app, /function trainingMuscleMapMarkup\(records,profileId,now=new Date\(\)\)/, 'Training page must render its weekly muscle distribution from records');
-assert.match(app, /record\?\.kind!=="ejercicio"\|\|String\(record\.profileId\|\|"owner"\)!==String\(profileId\|\|"owner"\)/, 'Muscle map must exclude other profiles and non-exercise records');
-assert.match(app, /if\(match\)counts\.set\(match\[0\],\(counts\.get\(match\[0\]\)\|\|0\)\+1\);else unknown\.add\(name\)/, 'Unknown exercise names must remain unclassified instead of being guessed');
-assert.match(app, /trainingMuscleMapMarkup\(records,activeProfileId,new Date\(\)\)/, 'Weekly muscle map must be included in training insights');
+// Training visual: the unified 10-group engine owns classification and markup.
+assert.doesNotMatch(app, /trainingMuscleMapMarkup/, 'Legacy 9-group muscle map must not be present in the app shell');
+assert.match(app, /import \{ buildMuscleMap, muscleMapMarkup \} from "\.\/muscle-map\.mjs"/, 'Training insights must use the unified muscle-map engine');
+assert.match(app, /muscleMapVisualMarkup\(records,activeProfileId,new Date\(\),trainingSetup\)/, 'Weekly muscle map must be included in training insights with active profile setup');
 assert.match(accents, /\.muscle-map-neon/, 'Weekly muscle map must receive the visual treatment');
 
 
