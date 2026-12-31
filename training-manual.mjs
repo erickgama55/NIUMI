@@ -44,7 +44,8 @@ export function bindManualRoutine({profileId,getRecords,saveSession,isCurrentPro
  const renderResults=()=>{
   const query=normalized(search.value);
   if(!query){results.hidden=true;results.innerHTML="";return;}
-  const tokens=query.split(/\\s+/).filter(Boolean);\n  const matches=available().filter(item=>{const haystack=normalized([item.name,item.pattern,...item.primaryMuscles,...item.secondaryMuscles,...item.equipment.map(id=>EQUIPMENT[id]||id)].join(" "));return tokens.every(token=>haystack.includes(token));}).slice(0,12);
+  const tokens=query.split(/\s+/).filter(Boolean);
+  const matches=available().filter(item=>{const haystack=normalized([item.name,item.pattern,...item.primaryMuscles,...item.secondaryMuscles,...item.equipment.map(id=>EQUIPMENT[id]||id)].join(" "));return tokens.every(token=>haystack.includes(token));}).slice(0,12);
   results.innerHTML=matches.length?matches.map(item=>`<button type="button" class="training-exercise-result" role="option" data-manual-exercise="${esc(item.id)}"><b>${esc(item.name)}</b><small>${esc(item.primaryMuscles.join(", "))}${item.secondaryMuscles.length?" · "+esc(item.secondaryMuscles.join(", ")):""} · ${esc(item.equipment.map(id=>EQUIPMENT[id]||id).join(", "))}</small></button>`).join(""):'<p class="empty-inline">No se encontraron coincidencias con el equipo seleccionado.</p>';
   results.hidden=false;
  };
