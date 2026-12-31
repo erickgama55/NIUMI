@@ -7,7 +7,7 @@ import {
 import { trainingTodayMarkup, trainingSessionMarkup, TRAINING_EXERCISE_IMAGES } from "../training-ui.mjs";
 
 // Integridad del catálogo: decenas de ejercicios, todos completos.
-assert.ok(EXERCISE_CATALOG.length >= 40 && EXERCISE_CATALOG.length <= 160,
+assert.ok(EXERCISE_CATALOG.length >= 40 && EXERCISE_CATALOG.length <= 180,
   "catalog must be dozens of exercises, not hundreds");
 const ids = EXERCISE_CATALOG.map((item) => item.id);
 assert.equal(new Set(ids).size, ids.length, "exercise ids must be unique");
@@ -98,6 +98,10 @@ const archiveVariantIds = [
   "remo-kettlebell", "puente-gluteo-bosu", "zancada-lateral-kettlebell",
   "sentadilla-sumo-mancuerna", "sentadilla-salto", "saltos-estrella", "flexion-spiderman",
   "rotacion-externa-mancuerna",
+  "patada-gluteo-banda", "patadas-aleteo", "patadas-tijera", "patinador-velocidad",
+  "revuelve-olla-balon", "rodillas-altas", "zancada-salto-alterna", "salto-rana",
+  "salto-tuck", "sentadilla-cossack", "step-up-plataforma", "superman-suelo",
+  "bird-dog", "molino-kettlebell", "sentadilla-pared-balon", "jalon-inverso-polea",
 ];
 for (const id of archiveVariantIds) {
   assert.ok(getExercise(id), `Archive variant missing: ${id}`);
@@ -106,6 +110,7 @@ assert.equal(EQUIPMENT.trx, "Suspensión TRX");
 assert.equal(EQUIPMENT.bosu, "BOSU");
 assert.equal(EQUIPMENT.cuerda, "Cuerda de batalla");
 assert.equal(EQUIPMENT.step, "Step");
+assert.equal(EQUIPMENT.balon_estabilidad, "Balón de estabilidad");
 for (const id of [
   "press-inclinado-maquina", "pec-deck-maquina", "curl-biceps-maquina",
   "extension-triceps-maquina", "extension-lumbar-maquina",
