@@ -18,7 +18,7 @@ export function buildTrainingEvidenceContext({assessment=null,confirmed=false,re
  if(symptoms.some(item=>["chest_pain","fainting","severe_breathlessness","symptomatic_palpitations"].includes(item)))safetyFlags.push("Síntomas de alarma declarados durante actividad");
  if(conditions.some(item=>["cardiovascular","hypertension_uncontrolled","diabetes_uncontrolled","kidney_disease","recent_surgery","pregnancy","complex_condition"].includes(item)))safetyFlags.push("Condición declarada que requiere contextualización profesional");
  if(limitations)safetyFlags.push("Restricciones o limitaciones declaradas");
- const adultEvidence=age!==null&&age>=18&&age<=64;
+ const adultEvidence=age!==null&&age>=18;
  const known={age:age!==null,experience:nonEmpty(experience),goal:nonEmpty(goal),health:conditions.length>0&& !conditions.includes("No sé / prefiero no responder"),limitations:nonEmpty(profile.limitations)||nonEmpty(profile.professionalRestrictions),availableDays:asArray(profile.availableDays).length>0};
  const missing=Object.entries(known).filter(([,value])=>!value).map(([key])=>key);
  const scoped=(records||[]).filter(row=>(row?.profileId||"owner")===profileId&&row.kind==="ejercicio");
@@ -28,7 +28,7 @@ export function buildTrainingEvidenceContext({assessment=null,confirmed=false,re
  const reasons=[];
  if(!confirmed)reasons.push("La evaluación de este perfil no está confirmada.");
  if(age===null)reasons.push("Falta la edad.");
- else if(!adultEvidence)reasons.push("La evidencia de adultos de 18–64 años no se extrapola automáticamente a esta edad.");
+ else if(!adultEvidence)reasons.push("La evidencia para adultos no se extrapola automáticamente a menores de 18 años.");
  if(safetyFlags.length)reasons.push("Hay respuestas de salud o limitaciones que requieren revisión antes de personalizar dosis.");
  if(missing.length)reasons.push("Faltan datos de perfil para ajustar la referencia.");
  return Object.freeze({
