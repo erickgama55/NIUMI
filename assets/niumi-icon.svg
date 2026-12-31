@@ -1,17 +1,21 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-labelledby="title desc">
-<title id="title">NIÚMI — Monograma N minimalista</title>
-<desc id="desc">Una N geométrica dorada centrada dentro de un aro degradado de oro a violeta sobre fondo azul noche.</desc>
+<title id="title">NIÚMI — Monograma neón</title>
+<desc id="desc">Monograma N geométrico con degradado neón cian, azul, violeta, magenta, naranja y amarillo, rodeado por un aro luminoso sobre fondo azul noche.</desc>
 <defs>
- <linearGradient id="ring" x1=".82" y1=".08" x2=".18" y2=".92">
-  <stop offset="0" stop-color="#f8d889"/><stop offset=".35" stop-color="#e6b86b"/><stop offset=".68" stop-color="#b66be9"/><stop offset="1" stop-color="#7a3bd0"/>
+ <linearGradient id="neonRing" x1="0" y1="0" x2="1" y2="1">
+  <stop offset="0" stop-color="#00E5FF"/><stop offset=".22" stop-color="#087BFF"/><stop offset=".48" stop-color="#9B35FF"/><stop offset=".68" stop-color="#FF26C9"/><stop offset=".86" stop-color="#FF6A00"/><stop offset="1" stop-color="#FFE600"/>
  </linearGradient>
- <linearGradient id="letter" x1="0" y1="0" x2="1" y2="1">
-  <stop offset="0" stop-color="#fff0c2"/><stop offset=".52" stop-color="#eac477"/><stop offset="1" stop-color="#d59a4f"/>
+ <linearGradient id="neonLetter" x1="0" y1="0" x2="1" y2="1">
+  <stop offset="0" stop-color="#00F5FF"/><stop offset=".27" stop-color="#087BFF"/><stop offset=".52" stop-color="#B52BFF"/><stop offset=".72" stop-color="#FF24B8"/><stop offset=".88" stop-color="#FF6A00"/><stop offset="1" stop-color="#FFF000"/>
  </linearGradient>
- <filter id="softGlow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="5" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+ <radialGradient id="bg" cx="50%" cy="45%" r="75%"><stop offset="0" stop-color="#11133B"/><stop offset=".7" stop-color="#05091C"/><stop offset="1" stop-color="#02040D"/></radialGradient>
+ <filter id="glow" x="-80%" y="-80%" width="260%" height="260%"><feGaussianBlur stdDeviation="12" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+ <filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="5" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
 </defs>
-<rect width="512" height="512" fill="#0b0a20"/>
-<circle cx="256" cy="256" r="218" fill="none" stroke="#8b58d4" stroke-width="10" opacity=".12"/>
-<circle cx="256" cy="256" r="218" fill="none" stroke="url(#ring)" stroke-width="8" stroke-linecap="round" filter="url(#softGlow)"/>
-<path d="M166 156V356L346 156V356" fill="none" stroke="url(#letter)" stroke-width="30" stroke-linecap="square" stroke-linejoin="miter"/>
+<rect width="512" height="512" rx="92" fill="url(#bg)"/>
+<rect x="9" y="9" width="494" height="494" rx="84" fill="none" stroke="url(#neonRing)" stroke-width="5" opacity=".8" filter="url(#soft)"/>
+<circle cx="256" cy="256" r="207" fill="none" stroke="url(#neonRing)" stroke-width="13" opacity=".42" filter="url(#glow)"/>
+<circle cx="256" cy="256" r="207" fill="none" stroke="url(#neonRing)" stroke-width="8" filter="url(#soft)"/>
+<path d="M164 158V354L348 158V354" fill="none" stroke="url(#neonLetter)" stroke-width="31" stroke-linecap="square" stroke-linejoin="miter" filter="url(#glow)"/>
+<path d="M164 158V354L348 158V354" fill="none" stroke="url(#neonLetter)" stroke-width="24" stroke-linecap="square" stroke-linejoin="miter"/>
 </svg>
