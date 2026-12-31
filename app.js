@@ -1757,7 +1757,12 @@ async function loadExerciseInsights(){
   '<div class="tile"><span>Ejercicios registrados · 7 días</span><b>'+summary.week.exercises+'</b></div>'+
   '<div class="tile"><span>Series registradas · 7 días</span><b>'+fmt(summary.week.sets)+'</b><small>'+summary.week.exercisesWithKnownSets+' ejercicios con series conocidas</small></div>'+
   '<div class="tile"><span>Volumen calculable · kg × repeticiones · 7 días</span><b>'+esc(volume)+'</b><small>'+esc(volumeNote)+'</small></div>'+
-  '<div class="tile"><span>Sesiones en Agenda</span><b>'+summary.agenda.completed+' realizadas</b><small>'+summary.agenda.scheduled+' pendientes o confirmadas · '+summary.agenda.cancelled+' canceladas</small></div>'+
+  '<div class="tile"><span>Sesiones en Agenda</span><b>'+summary.agenda.completed+' realizadas</b><small>'+summary.agenda.scheduled+' pendientes o confirmadas · '+summary.agenda.cancelled+' canceladas</small></div>';
+ const dailyHost=$("#trainingDailyHistory");
+ if(dailyHost){
+  const days=(summary.dailySessions||[]).slice(0,14);
+  dailyHost.innerHTML=days.length?'<h4>Sesiones registradas</h4>'+days.map(day=>'<article class="list-item"><div><b>'+esc(new Date(day.date+"T12:00:00").toLocaleDateString("es-MX",{weekday:"long",day:"numeric",month:"long"}))+'</b><small>'+day.exerciseCount+' ejercicios · '+day.completedSetCount+' series · '+day.sourceCount+' registro(s)</small><p>'+day.exercises.map(item=>esc(item.name)).join(" · ")+'</p></div></article>').join(""):'<p class="muted">Todavía no hay sesiones registradas.</p>';
+ }
  host.insertAdjacentHTML("beforeend",muscleMapVisualMarkup(records,activeProfileId,new Date(),trainingSetup));
  const routine=$("#exerciseRoutineAdherence");
  if(routine)routine.innerHTML='<b>'+summary.agenda.completed+' de '+(summary.agenda.completed+summary.agenda.scheduled)+' sesiones activas realizadas</b><small>'+summary.agenda.linked+' sesiones tienen una rutina estructurada vinculada. Las canceladas se excluyen del cumplimiento.</small>';
