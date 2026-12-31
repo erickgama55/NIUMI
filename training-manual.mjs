@@ -84,7 +84,7 @@ export function bindManualRoutine({profileId,getRecords,saveSession,isCurrentPro
   const item=draft[Number(input.dataset.manualSet)],set=item?.sets?.[Number(input.dataset.manualIndex)],field=input.dataset.manualField;
   if(!set||!["reps","load","rir"].includes(field))return;
   const raw=input.value.trim(),value=raw===""?null:Number(raw);
-  const valid=raw===""?field!=="reps":Number.isFinite(value)&&Number.isInteger(value)&&(field==="reps"?value>=1&&value<=1000:field==="rir"?value>=0&&value<=10:value>=0&&value<=1000);
+  const valid=raw===""?field!=="reps":Number.isFinite(value)&&(field==="reps"?(Number.isInteger(value)&&value>=1&&value<=1000):field==="rir"?(Number.isInteger(value)&&value>=0&&value<=10):(value>=0&&value<=1000));
   if(!valid){status.textContent=field==="reps"?"Las repeticiones deben ser un entero entre 1 y 1000.":field==="rir"?"El RIR debe estar entre 0 y 10.":"La carga debe estar entre 0 y 1000 kg.";input.value=set[field]??"";return;}
   set[field]=value;
   status.textContent="Serie "+(Number(input.dataset.manualIndex)+1)+" actualizada.";
