@@ -78,6 +78,23 @@ for (const id of extraPlanetFitnessMachines) {
   assert.ok(item, `Planet Fitness archive exercise missing: ${id}`);
   assert.ok(item.equipment.includes("maquina"));
 }
+
+const archiveVariantIds = [
+  "curl-predicador-maquina", "press-pecho-plate-loaded-inclinado",
+  "curl-femoral-tumbado-maquina", "elevacion-pantorrilla-de-pie-maquina",
+  "remo-inclinado-mancuernas", "peso-muerto-kettlebell", "sentadilla-bulgara",
+  "woodchopper-polea", "aperturas-mancuernas-banco", "pajaro-mancuerna-reversa",
+  "press-triceps-asistido-maquina", "crunch-balon-estabilidad",
+  "curl-femoral-balon", "sentadilla-bosu", "remo-trx", "press-pecho-trx",
+  "sentadilla-trx", "plancha-bosu", "ondas-cuerda-batalla", "subida-step",
+];
+for (const id of archiveVariantIds) {
+  assert.ok(getExercise(id), `Archive variant missing: ${id}`);
+}
+assert.equal(EQUIPMENT.trx, "Suspensión TRX");
+assert.equal(EQUIPMENT.bosu, "BOSU");
+assert.equal(EQUIPMENT.cuerda, "Cuerda de batalla");
+assert.equal(EQUIPMENT.step, "Step");
 for (const id of [
   "press-inclinado-maquina", "pec-deck-maquina", "curl-biceps-maquina",
   "extension-triceps-maquina", "extension-lumbar-maquina",
