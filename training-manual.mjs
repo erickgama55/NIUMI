@@ -4,6 +4,17 @@ const esc = value => String(value ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;",
 const optionRows = (items, selected="") => items.map(([value,label]) => `<option value="${esc(value)}"${value===selected?" selected":""}>${esc(label)}</option>`).join("");
 const normalized = value => String(value||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLocaleLowerCase("es-MX").trim();
 
+export function validateManualSetValue(field,raw) {
+ const value=String(raw??"").trim()===""?null:Number(raw);
+ const empty=String(raw??"").trim()==="";
+ if(empty)return {valid:field!=="reps",value:null};
+ if(!Number.isFinite(value))return {valid:false,value:null};
+ if(field==="reps")return {valid:Number.isInteger(value)&&value>=1&&value<=1000,value};
+ if(field==="rir")return {valid:Number.isInteger(value)&&value>=0&&value<=10,value};
+ if(field==="load")return {valid:value>=0&&value<=1000,value};
+ return {valid:false,value:null};
+}
+
 export function searchTrainingExercises(query="",equipmentPreset="gimnasio") {
  const tokens=normalized(query).split(/\s+/).filter(Boolean);
  if(!tokens.length)return [];
@@ -83,8 +94,7 @@ export function bindManualRoutine({profileId,getRecords,saveSession,isCurrentPro
   if(!input)return;
   const item=draft[Number(input.dataset.manualSet)],set=item?.sets?.[Number(input.dataset.manualIndex)],field=input.dataset.manualField;
   if(!set||!["reps","load","rir"].includes(field))return;
-  const raw=input.value.trim(),value=raw===""?null:Number(raw);
-  const valid=raw===""?field!=="reps":Number.isFinite(value)&&(field==="reps"?(Number.isInteger(value)&&value>=1&&value<=1000):field==="rir"?(Number.isInteger(value)&&value>=0&&value<=10):(value>=0&&value<=1000));
+  const {valid,value}=validateManualSetValue(field,input.value);
   if(!valid){status.textContent=field==="reps"?"Las repeticiones deben ser un entero entre 1 y 1000.":field==="rir"?"El RIR debe estar entre 0 y 10.":"La carga debe estar entre 0 y 1000 kg.";input.value=set[field]??"";return;}
   set[field]=value;
   status.textContent="Serie "+(Number(input.dataset.manualIndex)+1)+" actualizada.";
