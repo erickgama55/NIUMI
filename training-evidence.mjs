@@ -15,7 +15,7 @@ export function buildTrainingEvidenceContext({assessment=null,confirmed=false,re
  const goal=String(profile.primaryGoal||"").trim();
  const limitations=nonEmpty(profile.limitations)||nonEmpty(profile.professionalRestrictions);
  const safetyFlags=[];
- const normalizeAnswer=value=>String(value||"").normalize("NFD").replace(/[\\u0300-\\u036f]/g,"").toLocaleLowerCase("es-MX").trim();
+ const normalizeAnswer=value=>String(value||"").normalize("NFD").replace(/\\p{M}/gu,"").toLocaleLowerCase("es-MX").replace(/[^a-z0-9_ ]+/g," ").replace(/\\s+/g," ").trim();
  const symptomAliases=new Set(["chest_pain","dolor de pecho","fainting","desmayo","severe_breathlessness","falta de aire intensa","symptomatic_palpitations","palpitaciones con sintomas"]);
  const conditionAliases=new Set(["cardiovascular","hipertension no controlada","hypertension_uncontrolled","diabetes no controlada","diabetes_uncontrolled","enfermedad renal","kidney_disease","enfermedad hepatica","liver_disease","cirugia reciente","recent_surgery","embarazo","pregnancy","lactancia","lactation","antecedentes de trastorno alimentario","eating_disorder","otra condicion compleja","complex_condition"]);
  const matchesSafetyAlias=(items,aliases)=>items.some(item=>{const value=normalizeAnswer(item);return [...aliases].some(alias=>value===alias||value.includes(alias));});
