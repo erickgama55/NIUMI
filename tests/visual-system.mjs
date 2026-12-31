@@ -90,3 +90,5 @@ assert.ok(readFileSync(new URL("../app.js", import.meta.url), "utf8").includes("
 const pwaManifest = readFileSync(new URL("../manifest.json", import.meta.url), "utf8");
 assert.ok(sidebarMarkup.includes("/assets/niumi-apple-touch-icon.png?v=canonical-n-20261231"), "iOS usa el icono táctil canónico versionado");
 assert.ok(pwaManifest.includes("/assets/niumi-apple-touch-icon.png?v=canonical-n-20261231"), "el manifiesto usa el icono táctil canónico versionado");
+
+assert.doesNotMatch(readFileSync(new URL("../sw.js", import.meta.url), "utf8"), /niumi-emblem-premium\\.svg/, "the offline cache no longer retains the retired alternate emblem");
