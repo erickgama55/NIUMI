@@ -261,4 +261,4 @@ assert.match(css, /@media\(max-width:700px\)[\s\S]*?body\.sidebar-collapsed \.si
 assert.match(css, /body\.sidebar-collapsed \.sidebar \.nav-hub>summary\.nav-hub-summary\{display:flex;justify-content:center[\s\S]*?font-size:0/, "Compact mobile mode must show icon-only hub summaries");
 assert.match(css, /body\.sidebar-collapsed \.sidebar \.nav-hub\[open\]>.nav-item\{display:flex/, "Tapping an icon in compact mobile mode must reveal its destinations");
 
-assert.match(app, /const readCollapsedPreference=\(\)=>\{try\{const saved=localStorage\.getItem\("niumi-sidebar-collapsed"\);return saved===null\?window\.matchMedia\("\(max-width:700px\)"\)\.matches:saved==="1"/, "First-time mobile visitors must start with the compact icon rail unless they explicitly saved expanded mode");
+assert.match(app, /const readCollapsedPreference=\(\)=>\{try\{const saved=localStorage\.getItem\("niumi-sidebar-collapsed-v2"\);return saved===null\?window\.matchMedia\("\(max-width:700px\)"\)\.matches:saved==="1"/, "First-time mobile visitors must start with the compact icon rail unless they explicitly saved expanded mode");
