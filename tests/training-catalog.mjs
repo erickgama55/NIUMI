@@ -111,6 +111,14 @@ assert.equal(EQUIPMENT.bosu, "BOSU");
 assert.equal(EQUIPMENT.cuerda, "Cuerda de batalla");
 assert.equal(EQUIPMENT.step, "Step");
 assert.equal(EQUIPMENT.balon_estabilidad, "Balón de estabilidad");
+assert.ok(getExercise("crunch-balon-estabilidad").equipment.includes("balon_estabilidad"));
+assert.ok(getExercise("curl-femoral-balon").equipment.includes("balon_estabilidad"));
+assert.equal(getExercise("elevacion-frontal-mancuernas").pattern, "hombro_anterior");
+assert.equal(getExercise("rotacion-externa-mancuerna").pattern, "rotacion_externa_hombro");
+assert.equal(getExercise("extension-lumbar-maquina").pattern, "extension_columna");
+assert.equal(getExercise("superman-suelo").pattern, "extension_columna");
+assert.equal(getExercise("sentadilla-espanola-banda").pattern, "sentadilla");
+assert.equal(getExercise("sentadilla-isometrica-pared").pattern, "sentadilla");
 for (const id of [
   "press-inclinado-maquina", "pec-deck-maquina", "curl-biceps-maquina",
   "extension-triceps-maquina", "extension-lumbar-maquina",
