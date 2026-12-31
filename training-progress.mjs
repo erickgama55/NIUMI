@@ -1,3 +1,4 @@
+import { buildDailyTrainingSessions, trainingLocalDayKey } from "./training-daily-session.mjs";
 const finite=value=>typeof value!=="boolean"&&value!==null&&value!==undefined&&value!==""&&!Array.isArray(value)&&Number.isFinite(Number(value));
 const number=value=>finite(value)?Number(value):null;
 // Series/carga imposibles (negativas) son dato inválido, no volumen negativo.
@@ -89,7 +90,7 @@ export function buildTrainingProgress({records=[],profileId="owner",now=new Date
   const knownVolumes=exercises.filter(item=>item.volume!==null);
   const knownSets=exercises.filter(item=>item.sets!==null);
   return {
-   sessions:rows.length,
+   sessions:new Set(rows.map(session=>trainingLocalDayKey(new Date(session.at)))).size,
    exercises:exercises.length,
    sets:knownSets.reduce((sum,item)=>sum+item.sets,0),
    exercisesWithKnownSets:knownSets.length,
