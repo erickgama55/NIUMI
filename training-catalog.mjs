@@ -129,8 +129,8 @@ const ex = (id, name, pattern, primary, secondary, equipment, cue, rom, opts = {
   technique: [...(PATTERN_TECHNIQUE[pattern] || []), cue].filter(Boolean),
   commonMistakes: PATTERN_MISTAKES[pattern] || [],
   rangeOfMotion: rom,
-  loadType: opts.loadType || (equipment.includes("peso_corporal") && equipment.length === 1 ? "peso_corporal" : "externa"),
-  loadLabel: opts.loadLabel || (equipment.includes("mancuernas") && !equipment.includes("barra") ? "kg por mancuerna" : "kg totales"),
+  loadType: opts.loadType || (id.includes("asistid") ? "asistencia" : equipment.includes("banda") && !equipment.some(item => ["maquina","polea","barra","smith","mancuernas","kettlebell"].includes(item)) ? "resistencia" : equipment.includes("peso_corporal") && equipment.length === 1 ? "peso_corporal" : "externa"),
+  loadLabel: opts.loadLabel || (id.includes("asistid") ? "nivel de asistencia" : equipment.includes("banda") && !equipment.some(item => ["maquina","polea","barra","smith","mancuernas","kettlebell"].includes(item)) ? "nivel de banda" : equipment.includes("maquina") ? "kg seleccionados en máquina" : equipment.includes("polea") ? "kg indicados en la torre" : equipment.includes("mancuernas") && !equipment.includes("barra") ? "kg por mancuerna" : "kg totales"),
   incrementKg: opts.incrementKg ?? 2.5,
   // Medida de la serie: repeticiones o segundos (isométricos). La UI y el
   // guardado dependen de esto; nunca se mezclan en una misma serie.
