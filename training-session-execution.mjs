@@ -32,6 +32,8 @@ export function buildTrainingExecutionDraft({entry,profileId="owner"}={}) {
     agendaId:entry.id,
     profileId,
     routineName:String(snapshot.name||entry.data.routineName||"Rutina"),
+    goal:String(snapshot.goal||entry.data?.routineGoal||"salud"),
+    level:String(snapshot.level||entry.data?.routineLevel||"principiante"),
     sessionTitle:String(entry.data.title||"Entrenamiento"),
     exercises:snapshot.exercises.map((item,index)=>{
       const resolved=resolveRoutineExercise(item);
@@ -66,7 +68,7 @@ export function replaceTrainingExecutionExercise({execution,index,exerciseId}={}
   const position=Number(index),exercise=getExercise(exerciseId);
   if(!Number.isInteger(position)||position<0||position>=execution.exercises.length||!exercise)throw new Error("Selecciona un ejercicio válido del catálogo.");
   const previous=execution.exercises[position];
-  const prescription=prescribeExercise(exercise,{goal:"salud",level:"principiante"});
+  const prescription=prescribeExercise(exercise,{goal:execution.goal||"salud",level:execution.level||"principiante"});
   const exercises=[...execution.exercises];
   exercises[position]={
     ...previous,name:exercise.name,catalogExerciseId:exercise.id,catalogMatchStatus:"replaced",
