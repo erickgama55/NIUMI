@@ -24,7 +24,7 @@ export function buildTrainingEvidenceContext({assessment=null,confirmed=false,re
  const scoped=(records||[]).filter(row=>(row?.profileId||"owner")===profileId&&row.kind==="ejercicio");
  const sessions28d=scoped.filter(row=>{const at=Date.parse(row.createdAt);const end=now instanceof Date?now.getTime():Date.parse(now);return Number.isFinite(at)&&at<=end&&at>=end-28*86400000;}).length;
  const applicable=confirmed&&adultEvidence&&safetyFlags.length===0;
- const sources=["acsm-rt-2026","pelland-2025","robinson-2024","grgic-2022","singer-2024"].map(id=>explainRule(id)).filter(Boolean);
+ const sources=["training-frequency","training-hypertrophy-volume","training-strength-load","training-effort-rir","training-rest","training-progression"].map(id=>explainRule(id)).filter(Boolean);
  const reasons=[];
  if(!confirmed)reasons.push("La evaluación de este perfil no está confirmada.");
  if(age===null)reasons.push("Falta la edad.");
