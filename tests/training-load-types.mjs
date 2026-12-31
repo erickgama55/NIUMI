@@ -1,0 +1,14 @@
+import assert from "node:assert/strict";
+import { EXERCISE_CATALOG, getExercise } from "../training-catalog.mjs";
+import { trainingSessionMarkup } from "../training-ui.mjs";
+const byId=id=>getExercise(id);
+assert.equal(byId("press-pecho-mancuernas").loadType,"externa");
+assert.equal(byId("press-pecho-mancuernas").loadLabel,"kg por mancuerna");
+assert.equal(byId("press-pecho-maquina").loadLabel,"kg seleccionados en máquina");
+assert.equal(byId("jalon-polea").loadLabel,"kg indicados en la torre");
+assert.equal(byId("flexiones").loadType,"peso_corporal");
+assert.equal(byId("remo-banda").loadType,"resistencia");
+assert.equal(byId("remo-banda").loadLabel,"nivel de banda");
+assert.equal(byId("dominadas-asistidas-maquina").loadType,"asistencia");
+assert.equal(byId("dominadas-asistidas-maquina").loadLabel,"nivel de asistencia");
+console.log("training-load-types: OK");
