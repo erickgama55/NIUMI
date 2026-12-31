@@ -11,7 +11,7 @@
   "theme_color": "#0b0a20",
   "icons": [
     {
-      "src": "/assets/niumi-apple-touch-icon.png?v=minimal-n-corrected-20261228",
+      "src": "/assets/niumi-apple-touch-icon.png?v=canonical-n-20261231",
       "sizes": "180x180",
       "type": "image/png",
       "purpose": "any"
