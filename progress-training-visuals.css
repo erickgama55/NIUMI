@@ -76,3 +76,28 @@
     flex-basis: 58px;
   }
 }
+
+
+/* Manual exercise picker: compact, readable and touch-friendly on mobile. */
+.training-manual-add {
+  display: grid;
+  gap: 10px;
+  margin: 18px 0;
+  padding: 16px;
+  border: 1px solid rgba(77, 234, 255, .24);
+  border-radius: 16px;
+  background: linear-gradient(145deg, rgba(25, 36, 58, .82), rgba(14, 22, 39, .88));
+}
+.training-manual-add h4,
+.training-manual-add p { margin: 0; }
+.training-manual-add .field { display: grid; gap: 6px; min-width: 0; }
+.training-manual-add input,
+.training-manual-add select { width: 100%; min-height: 46px; }
+.training-manual-add button { min-height: 44px; justify-self: start; }
+:root[data-theme="light"] .training-manual-add {
+  background: linear-gradient(145deg, #f4f9ff, #eaf2fb);
+}
+@media (max-width: 420px) {
+  .training-manual-add { padding: 13px; }
+  .training-manual-add button { width: 100%; }
+}
