@@ -27,6 +27,6 @@ assert.equal(sessions[0].exerciseCount, 2);
 assert.equal(sessions[0].completedSetCount, 5);
 assert.equal(sessions[0].exercises[0].sets[0].rir, 2);
 assert.equal(sessions[1].date, "2026-12-30");
-assert.equal(trainingLocalDayKey(new Date("2026-12-31T23:30:00-06:00")), "2026-12-31");
+assert.equal(trainingLocalDayKey(new Date(2026, 11, 31, 23, 30)), "2026-12-31");
 assert.equal(buildDailyTrainingSessions({ records, profileId: "other", now })[0].exerciseCount, 1);
 console.log("training-daily-session: OK");
