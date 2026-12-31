@@ -3,6 +3,7 @@ import { manualRoutineMarkup, searchTrainingExercises } from "../training-manual
 import { EXERCISE_CATALOG } from "../training-catalog.mjs";
 import { buildTrainingEvidenceContext } from "../training-evidence.mjs";
 import { buildTrainingProgress } from "../training-progress.mjs";
+import { buildTrainingRecoveryInsights } from "../training-recovery-insights.mjs";
 
 const markup=manualRoutineMarkup();
 for(const text of ["Equipo disponible","Sesión","Ejercicio","Series","Repeticiones por serie","Peso (kg","Temporizador de descanso","Guardar rutina realizada"])assert.ok(markup.includes(text),`manual form includes ${text}`);
@@ -20,6 +21,9 @@ assert.equal(manualProgress.week.sessions,1,"manual session must count as a comp
 assert.equal(manualProgress.week.exercises,1,"manual exercise must reach progress");
 assert.equal(manualProgress.week.sets,2,"individual manual sets must reach progress");
 assert.equal(manualProgress.week.volume,400,"progress must calculate volume from each set's own load and reps");
+const manualRecovery=buildTrainingRecoveryInsights({profileId:"profile-a",now:new Date("2026-12-31T12:00:00.000Z"),records:[{id:"manual-1",profileId:"profile-a",kind:"ejercicio",createdAt:"2026-12-31T10:00:00.000Z",source:"manual-training",data:{exerciseSets:[{name:"Press banca",sets:[{reps:10,load:20,rir:2}]}]}}]});
+assert.equal(manualRecovery.training.sessions7d,1,"manual session must appear in recovery training context");
+assert.equal(manualRecovery.training.sessions28d,1,"manual session must appear in 28-day recovery context");
 
 const assessment={age:33,experience:"intermediate",primaryGoal:"Ganar masa muscular",conditions:["Ninguna"],exerciseSymptoms:["Ninguno"],availableDays:["Lunes","Miércoles"],limitations:"",professionalRestrictions:""};
 const records=[{id:"a1",profileId:"profile-a",kind:"ejercicio",createdAt:"2026-12-30T12:00:00.000Z"}];
