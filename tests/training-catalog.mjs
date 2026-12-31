@@ -7,7 +7,7 @@ import {
 import { trainingTodayMarkup, trainingSessionMarkup } from "../training-ui.mjs";
 
 // Integridad del catálogo: decenas de ejercicios, todos completos.
-assert.ok(EXERCISE_CATALOG.length >= 40 && EXERCISE_CATALOG.length <= 80,
+assert.ok(EXERCISE_CATALOG.length >= 40 && EXERCISE_CATALOG.length <= 90,
   "catalog must be dozens of exercises, not hundreds");
 const ids = EXERCISE_CATALOG.map((item) => item.id);
 assert.equal(new Set(ids).size, ids.length, "exercise ids must be unique");
@@ -40,6 +40,32 @@ assert.ok(dumbbells.some((item) => item.id === "press-pecho-mancuernas"));
 assert.ok(!dumbbells.some((item) => item.id === "press-banca-barra"));
 const gym = filterCatalog({ setup: { preset: "gimnasio" } });
 assert.equal(gym.length, EXERCISE_CATALOG.length, "full gym sees the whole catalog");
+
+// Cobertura de aparatos de la guía SET FOR SET: se agregan variantes
+// específicas cuando el catálogo solo tenía el patrón general.
+const planetFitnessMachineIds = [
+  "press-inclinado-maquina", "pec-deck-maquina", "curl-biceps-maquina",
+  "extension-triceps-maquina", "elevacion-lateral-maquina",
+  "extension-lumbar-maquina", "patada-gluteo-maquina",
+  "abduccion-cadera-maquina", "aduccion-cadera-maquina",
+  "abduccion-cadera-polea", "aduccion-cadera-polea",
+  "crunch-abdominal-maquina", "curl-femoral-sentado-maquina",
+  "sentadilla-smith", "press-banca-smith",
+];
+for (const id of planetFitnessMachineIds) {
+  const item = getExercise(id);
+  assert.ok(item, `Planet Fitness machine exercise missing: ${id}`);
+  assert.ok(item.equipment.some((equipment) => gym.length && EQUIPMENT[equipment]),
+    `${id} must declare known equipment`);
+  assert.ok(item.substitutions.length >= 1,
+    `${id} must have a same-pattern alternative`);
+}
+assert.equal(EQUIPMENT.smith, "Máquina Smith");
+assert.ok(EQUIPMENT_PRESETS.gimnasio.equipment.includes("smith"),
+  "full gym preset must include the Smith machine");
+assert.ok(filterCatalog({ setup: { preset: "gimnasio" } })
+  .some((item) => item.id === "sentadilla-smith"));
+
 for (const preset of Object.values(EQUIPMENT_PRESETS)) {
   const session = buildTrainingSession({ setup: { preset: preset.id }, focus: "cuerpo_completo" });
   assert.ok(session.items.length >= 5, `${preset.id} full-body session must be buildable`);
