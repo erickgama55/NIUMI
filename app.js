@@ -1754,6 +1754,11 @@ function loadTrainingToday(){
      sets:exerciseSets.reduce((sum,entry)=>sum+entry.sets.length,0),
      exercises,exerciseSets,completedExerciseCount:exercises.length,
      notes:"Series marcadas explícitamente como hechas en la sesión de hoy."}},profileId);
+   const refreshed=await allRecords(profileId),date=localTrainingDateKey(new Date());
+   const existing=refreshed.find(record=>record.kind==="training-session"&&record.id==="training-day-"+profileId+"-"+date);
+   const completedPlans=exerciseSets.map(entry=>({exerciseId:entry.exerciseId,name:entry.name,pattern:entry.pattern,status:"completed",sets:entry.sets.map(set=>({...set}))}));
+   const daily=createDailyTrainingSessionRecord({profileId,date,plannedExercises:completedPlans,existing,now:new Date()});
+   await saveRecord(daily,profileId);
    loadExerciseInsights();loadHistory("ejercicio");
   }
  });
