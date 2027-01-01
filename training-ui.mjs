@@ -169,8 +169,12 @@ function exerciseCard(item, index, esc, total = 0) {
       <button class="btn btn-outline training-superset-btn" type="button" data-training-superset
         aria-pressed="false"${hasNext ? "" : " hidden"}>Superserie con el siguiente</button>
     </div>
-    <label class="training-substitute">Cambiar por mismo patrón
-      <select data-training-substitute aria-label="Sustituir ${esc(exercise.name)}">${subOptions}</select></label>
+    <div class="training-card-replacement">
+      <button class="btn btn-outline training-card-change" type="button" data-card-change aria-expanded="false">Cambiar ejercicio</button>
+      <div class="training-card-choices" data-card-choices hidden aria-label="Alternativas para ${esc(exercise.name)}"></div>
+      <label class="training-substitute training-substitute-legacy">Cambiar por mismo patrón
+        <select data-training-substitute aria-label="Sustituir ${esc(exercise.name)}">${subOptions}</select></label>
+    </div>
     <details class="scientific-why"><summary>Técnica y errores comunes</summary>
       <ul>${exercise.technique.map((cue) => `<li>${esc(cue)}</li>`).join("")}</ul>
       <p><b>Rango:</b> ${esc(exercise.rangeOfMotion)}</p>
@@ -856,6 +860,47 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
     session = Object.freeze({ ...session, items: Object.freeze(restoredItems) });
     renderSessionCards(records);
   };
+  host.addEventListener("click", (event) => {
+    const toggle = event.target.closest("[data-card-change]");
+    if (toggle) {
+      const card = toggle.closest("[data-training-slot]");
+      const panel = card?.querySelector("[data-card-choices]");
+      if (!card || !panel) return;
+      const opening = panel.hidden;
+      if (opening && !panel.dataset.ready) {
+        const slot = Number(card.dataset.trainingSlot);
+        const current = session?.items[slot]?.exercise;
+        const available = new Set(EQUIPMENT_PRESETS[currentSetup().preset]?.equipment || []);
+        const alternatives = EXERCISE_CATALOG.filter(candidate =>
+          candidate.id !== current?.id &&
+          candidate.pattern === current?.pattern &&
+          candidate.equipment.every(tag => available.has(tag))
+        );
+        panel.innerHTML = alternatives.length ? alternatives.map(candidate => {
+          const image = TRAINING_EXERCISE_IMAGES[candidate.imageKey || candidate.id];
+          return `<button type="button" class="training-card-choice" data-card-substitute="${esc(candidate.id)}">
+            ${image ? `<img src="${image}" alt="" loading="lazy" width="52" height="52">` : ""}
+            <span><b>${esc(candidate.name)}</b><small>${esc(candidate.equipment.map(tag => EQUIPMENT[tag] || tag).join(" / "))}</small></span>
+          </button>`;
+        }).join("") : '<p class="muted">No hay alternativas compatibles con el equipo configurado.</p>';
+        panel.dataset.ready = "1";
+      }
+      panel.hidden = !opening;
+      toggle.setAttribute("aria-expanded", String(opening));
+      toggle.textContent = opening ? "Cerrar alternativas" : "Cambiar ejercicio";
+      return;
+    }
+    const choice = event.target.closest("[data-card-substitute]");
+    if (choice) {
+      const card = choice.closest("[data-training-slot]");
+      const select = {
+        value: choice.dataset.cardSubstitute,
+        closest: (selector) => selector === "[data-training-slot]" ? card : null,
+      };
+      renderWithSubstitution(select);
+    }
+  });
+
   const bindSubstitutes = () => {
     host.querySelectorAll("[data-training-substitute]").forEach((select) => {
       if (select.dataset.bound) return;
