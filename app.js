@@ -1747,7 +1747,7 @@ function loadTrainingToday(){
    if(profileId!==activeProfileId)throw new Error("El perfil activo cambió; el plan no se guardó en otro perfil.");
    const records=await allRecords(profileId),date=localTrainingDateKey(new Date());
    const existing=records.find(record=>record.kind==="training-session"&&record.id==="training-day-"+profileId+"-"+date);
-   const plannedExercises=session.items.map(item=>({exerciseId:item.exercise.id,name:item.exercise.name,pattern:item.exercise.pattern,primaryMuscles:item.exercise.primaryMuscles,equipment:item.exercise.equipment,loadType:item.exercise.loadType,loadLabel:item.exercise.loadLabel,plannedSets:item.prescription.sets,plannedReps:item.prescription.reps?.[0]??null,plannedRir:item.prescription.rir?.[0]??null,status:"planned",sets:[]}));
+   const plannedExercises=session.items.map(item=>({exerciseId:item.exercise.id,name:item.exercise.name,pattern:item.exercise.pattern,primaryMuscles:item.exercise.primaryMuscles,equipment:item.exercise.equipment,loadType:item.exercise.loadType,loadLabel:item.exercise.loadLabel,plannedSets:item.prescription.sets,plannedReps:item.prescription.reps?.[0]??null,plannedSeconds:item.prescription.seconds?.[0]??null,plannedLoad:item.suggestion?.loadKg??null,plannedResistance:item.suggestion?.resistance??null,plannedRir:item.prescription.rir?.[0]??null,status:"planned",sets:[]}));
    const daily=createDailyTrainingSessionRecord({profileId,date,plannedExercises,existing,now:new Date()});
    await saveRecord(daily,profileId);
   },
