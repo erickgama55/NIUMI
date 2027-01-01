@@ -345,13 +345,13 @@ const RAW_CATALOG = [
 const EXERCISE_DIFFICULTY = Object.freeze({
   // Principiante: variantes estables, asistidas y de baja complejidad.
   "press-pecho-maquina":1,"press-hombro-maquina":1,"remo-maquina":1,"remo-polea-sentado":1,
-  "jalon-polea":1,"dominada-asistida-banda":1,"sentadilla-peso-corporal":1,"sentadilla-goblet":1,
-  "sentadilla-pared-balon":1,"prensa-piernas":1,"puente-gluteo":1,"hip-thrust-maquina":1,
+  "jalon-polea":1,"dominada-asistida-banda":1,"sentadilla-peso-corporal":1,"sentadilla-goblet":1,"flexiones":2,"remo-invertido":2,
+  "sentadilla-pared-balon":1,"prensa-piernas":1,"puente-gluteo":1,"hip-thrust-barra":2,
   "curl-femoral-maquina":1,"curl-femoral-sentado-maquina":1,"extension-cuadriceps":1,
   "elevacion-talones-maquina":1,"flexiones-inclinadas":1,"remo-banda":1,"jalon-banda":1,
   "bisagra-banda":1,"zancada-inversa":1,"step-up":1,"elevacion-talones-peso-corporal":1,
   "dead-bug":1,"bird-dog":1,"pallof-banda":1,"curl-banda":1,"face-pull-banda":1,
-  "elevaciones-laterales-maquina":1,"abduccion-cadera-maquina":1,"aduccion-cadera-maquina":1,
+  "elevacion-lateral-maquina":1,"abduccion-cadera-maquina":1,"aduccion-cadera-maquina":1,
   // Avanzado: alta demanda de fuerza, estabilidad, coordinación o potencia.
   "flexiones-pike":3,"dominadas":3,"fondos-triceps-peso-corporal":3,"flexiones-diamante":3,
   "remo-renegado":3,"curl-deslizante":3,"sentadilla-cossack":3,"sentadilla-salto":3,
