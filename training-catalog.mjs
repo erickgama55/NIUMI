@@ -130,7 +130,7 @@ const CAPACITY_OVERRIDES = Object.freeze({
   "gateo-oso": "cardio", "saltos-estrella": "cardio", "patinador-velocidad": "cardio",
   "rodillas-altas": "cardio",
 });
-const CAPACITY_LABELS = Object.freeze({
+export const CAPACITY_LABELS = Object.freeze({
   fuerza: "Fuerza", cardio: "Condición cardiovascular", potencia: "Potencia",
   resistencia_muscular: "Resistencia muscular", estabilidad: "Estabilidad",
   control_motor: "Control motor", movilidad: "Movilidad",
