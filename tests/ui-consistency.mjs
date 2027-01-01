@@ -252,7 +252,7 @@ assert.match(app, /clear\?\.addEventListener\("click"/);
 assert.match(css, /\.sidebar\{width:min\(360px,80vw\);max-width:360px/);
 assert.match(css, /body\.sidebar-open \.mobile-bar\{visibility:hidden;opacity:0;pointer-events:none/);
 assert.match(css, /\.nav-hub>\.nav-item\.active\{position:relative;background:linear-gradient\(100deg,#34265d,#24213f\)/);
-assert.match(css, /\.nav-hub\[data-hub="actividad"\]>summary/);
+assert.match(css, /\.nav-hub\[data-hub="entrenar"\]>summary/, "Training hub uses its actual data-hub key and neon gradient");
 assert.match(sw, /niumi-shell-v3\.3\.\d+-neon-[a-z0-9-]+/, "Offline shell cache is versioned for the current release");
 console.log("PASS: compact sidebar, search clear, selected state and mobile overlay.");
 
