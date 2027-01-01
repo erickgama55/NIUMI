@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import {
   EXERCISE_CATALOG, EQUIPMENT, EQUIPMENT_PRESETS, TRAINING_PATTERNS,
-  getExercise, filterCatalog, substitutionsFor, prescribeExercise,
+  getExercise, matchesMuscleGroup, filterCatalog, substitutionsFor, prescribeExercise,
   buildTrainingSession, suggestLoad, weeklyMuscleVolume, SESSION_FOCUSES,
 } from "../training-catalog.mjs";
 import { trainingTodayMarkup, trainingSessionMarkup, TRAINING_EXERCISE_IMAGES } from "../training-ui.mjs";
