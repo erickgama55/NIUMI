@@ -11,13 +11,20 @@ export function buildCatalogRoutine({equipment="none",minutes=60,experience="beg
  const candidates=compatible.filter(item=>(Number(item.difficulty)||2)<=maxDifficulty);
  const targetCount=Math.max(3,Math.min(level==="beginner"?6:level==="intermediate"?9:12,Math.floor(duration/10)));
  const selected=[];const used=new Set();
+ // Las sesiones largas pueden reservar un espacio para antebrazo: es trabajo accesorio
+ // útil, pero no debe desplazar patrones principales en sesiones cortas.
+ const forearmChoices=duration>=90?candidates.filter(item=>item.pattern==="antebrazo"):[];
+ const reserveForearm=forearmChoices.length>0;
+ const patternLimit=targetCount-(reserveForearm?1:0);
  for(const pattern of PATTERN_ORDER){
-  if(selected.length>=targetCount)break;
+  if(selected.length>=patternLimit)break;
+  if(pattern==="antebrazo"&&reserveForearm)continue;
   const choices=candidates.filter(item=>item.pattern===pattern&&!used.has(item.id));
   if(!choices.length)continue;
   const choice=goal==="endurance"&&pattern==="core"?(choices.find(item=>item.measure==="seconds")||choices[0]):choices[0];
   selected.push(choice);used.add(choice.id);
  }
+ if(reserveForearm&&selected.length<targetCount){const choice=forearmChoices.find(item=>!used.has(item.id));if(choice){selected.push(choice);used.add(choice.id);}}
  for(const item of candidates){if(selected.length>=targetCount)break;if(!used.has(item.id)){selected.push(item);used.add(item.id);}}
  // Resistencia debe incluir al menos una opción medida por tiempo cuando el catálogo la ofrece.
  if(goal==="endurance"&&!selected.some(item=>item.measure==="seconds")){
