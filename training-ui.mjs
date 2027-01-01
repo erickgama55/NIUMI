@@ -228,6 +228,10 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
   const exercisePickerEl = document.querySelector("#trainingExercisePicker");
   const addExerciseButton = document.querySelector("#trainingAddExercise");
   const addExerciseStatus = document.querySelector("#trainingAddExerciseStatus");
+  const manualSetsEl = document.querySelector("#trainingManualSets");
+  const manualRepsEl = document.querySelector("#trainingManualReps");
+  const manualPrescriptionEl = document.querySelector("#trainingManualPrescription");
+  const manualLoadHintEl = document.querySelector("#trainingManualLoadHint");
   let session = null;
   // Estado en vivo de esta sesión enlazada: superseries en memoria y un
   // único temporizador (descanso o trabajo isométrico) persistido por perfil.
@@ -686,8 +690,37 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
   };
 
   exerciseSearchEl?.addEventListener("input", refreshExercisePicker);
+  const renderManualLoadField = () => {
+    const exercise = getExercise(exercisePickerEl?.value);
+    if (!manualPrescriptionEl || !manualLoadHintEl) return;
+    manualPrescriptionEl.querySelector("[data-manual-load]")?.remove();
+    manualPrescriptionEl.querySelector("[data-manual-resistance]")?.remove();
+    if (!exercise) {
+      manualLoadHintEl.textContent = "Selecciona un ejercicio para configurar su carga.";
+      return;
+    }
+    if (exercise.measure === "seconds") {
+      if (manualRepsEl) manualRepsEl.closest("label").innerHTML = '<span>Tiempo (segundos)</span><input id="trainingManualReps" type="number" min="1" max="3600" step="1" value="30" inputmode="numeric">';
+      manualRepsEl = document.querySelector("#trainingManualReps");
+    } else if (manualRepsEl && manualRepsEl.closest("label").textContent.includes("Tiempo")) {
+      manualRepsEl.closest("label").innerHTML = '<span>Repeticiones</span><input id="trainingManualReps" type="number" min="1" max="1000" step="1" value="10" inputmode="numeric">';
+      manualRepsEl = document.querySelector("#trainingManualReps");
+    }
+    if (exercise.loadType === "externa") {
+      manualLoadHintEl.insertAdjacentHTML("beforebegin", '<label class="field" data-manual-load><span>' + esc(exercise.loadLabel) + '</span><input id="trainingManualLoad" type="number" min="0" max="1000" step="any" inputmode="decimal" placeholder="Opcional"></label>');
+      manualLoadHintEl.textContent = "Indica la carga si ya la conoces; puedes dejarla vacía.";
+    } else if (exercise.loadType === "resistencia" || exercise.loadType === "asistencia") {
+      const label = exercise.loadType === "asistencia" ? "Nivel de asistencia" : "Nivel de resistencia";
+      const values = exercise.loadType === "asistencia" ? ["Alta","Media","Baja"] : ["Ligera","Media","Fuerte","Muy fuerte"];
+      manualLoadHintEl.insertAdjacentHTML("beforebegin", '<label class="field" data-manual-resistance><span>' + label + '</span><select id="trainingManualResistance"><option value="">Sin especificar</option>' + values.map(value => '<option>' + value + '</option>').join("") + '</select></label>');
+      manualLoadHintEl.textContent = "Este ejercicio se registra por nivel, no en kilogramos.";
+    } else {
+      manualLoadHintEl.textContent = "Peso corporal: no necesitas indicar una carga externa.";
+    }
+  };
   exercisePickerEl?.addEventListener("change", () => {
     if (addExerciseButton) addExerciseButton.disabled = !exercisePickerEl.value;
+    renderManualLoadField();
   });
   addExerciseButton?.addEventListener("click", async () => {
     const exercise = getExercise(exercisePickerEl?.value);
@@ -701,12 +734,25 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
       const records = await getRecords();
       const setup = currentSetup();
       const thread = buildDailyThread({ records, profileId, goal: setup.goal });
-      const prescription = prescribeExercise(exercise, {
+      const basePrescription = prescribeExercise(exercise, {
         goal: setup.goal, level: setup.level, sessionAdjustment: thread.adjustments.session,
       });
+      const sets = Number(manualSetsEl?.value);
+      const target = Number(manualRepsEl?.value);
+      const loadRaw = document.querySelector("#trainingManualLoad")?.value ?? "";
+      const load = loadRaw === "" ? null : Number(loadRaw);
+      const resistance = document.querySelector("#trainingManualResistance")?.value || null;
+      if (!Number.isInteger(sets) || sets < 1 || sets > 30) throw new Error("Indica entre 1 y 30 series.");
+      if (!Number.isInteger(target) || target < 1 || target > (exercise.measure === "seconds" ? 3600 : 1000)) throw new Error(exercise.measure === "seconds" ? "Indica un tiempo válido en segundos." : "Indica entre 1 y 1000 repeticiones.");
+      if (loadRaw !== "" && (!Number.isFinite(load) || load < 0 || load > 1000)) throw new Error("La carga debe estar entre 0 y 1000.");
+      const prescription = Object.freeze({
+        ...basePrescription, sets,
+        ...(exercise.measure === "seconds" ? { seconds: [target, target] } : { reps: [target, target] }),
+      });
+      const suggested = suggestLoad(exercise, { records, profileId, prescription });
+      const suggestion = Object.freeze({ ...suggested, ...(load !== null ? { loadKg: load } : {}), ...(resistance ? { resistance } : {}) });
       const item = Object.freeze({
-        exercise, prescription,
-        suggestion: suggestLoad(exercise, { records, profileId, prescription }),
+        exercise, prescription, suggestion,
         substitutions: Object.freeze([]),
       });
       session = Object.freeze({
@@ -717,6 +763,9 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
       if (addExerciseStatus) addExerciseStatus.textContent = `${exercise.name} añadido a la sesión de hoy. Queda planificado; no cuenta como realizado hasta guardar sus series hechas.`;
       renderSessionCards(records);
       if (exercisePickerEl) exercisePickerEl.value = "";
+      if (manualSetsEl) manualSetsEl.value = "3";
+      if (manualRepsEl) manualRepsEl.value = "10";
+      renderManualLoadField();
       if (addExerciseButton) addExerciseButton.disabled = true;
     } catch (error) {
       if (addExerciseStatus) addExerciseStatus.textContent = `No se pudo agregar: ${error.message}`;
