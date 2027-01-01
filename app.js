@@ -1352,6 +1352,23 @@ async function openTrainingExecution(agendaId){
    await saveRecord(record);
    const completed=completeAgendaTrainingEntry({entry:latest,exerciseRecord:record,profileId:activeProfileId,now:new Date()});
    await saveRecord(completed);
+   // Reflejar en Sesión de hoy únicamente las ejecuciones de Agenda cuya fecha local sea hoy.
+   const agendaDate=String(latest.data?.date||"").slice(0,10);
+   const todayKey=localTrainingDateKey(new Date());
+   if(/^\\d{4}-\\d{2}-\\d{2}$/.test(agendaDate)&&agendaDate===todayKey){
+    const refreshedRecords=await allRecords(activeProfileId);
+    const dailyId="training-day-"+activeProfileId+"-"+todayKey;
+    const existingDaily=refreshedRecords.find(item=>item.kind==="training-session"&&item.id===dailyId);
+    const agendaCompleted=record.data.exercises.map(item=>({
+     exerciseId:item.exerciseId||("agenda:"+agendaId+":"+normalizeExerciseName(item.name)),
+     name:item.name,pattern:item.pattern,primaryMuscles:item.primaryMuscles||[],
+     plannedSets:item.sets,plannedReps:item.reps,plannedRir:null,status:"completed",
+     sourceRecordId:record.id,sourceAgendaId:agendaId,sourceKind:"agenda-execution",
+     sets:[{aggregate:true,reps:item.reps,load:item.load,rir:null}]
+    }));
+    const daily=createDailyTrainingSessionRecord({profileId:activeProfileId,date:todayKey,existing:existingDaily,plannedExercises:agendaCompleted,now:new Date()});
+    await saveRecord(daily,activeProfileId);
+   }
    if(status)status.textContent=record.data.exercises.length+" ejercicio(s) guardado(s) como realizados. La sesión quedó marcada como Realizado.";
    loadHistory("agenda");loadHistory("ejercicio");loadModuleInsights("agenda");refreshDashboard();
    toast("Entrenamiento registrado. No se modificó la rutina original.");
