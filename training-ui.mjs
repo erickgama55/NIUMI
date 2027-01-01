@@ -726,18 +726,18 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
     bindSubstitutes();
   };
 
-  const jointMuscles = {
-    hombro: ["pectoral", "hombro", "deltoides", "trapecio"],
-    codo: ["bíceps", "biceps", "tríceps", "triceps", "antebrazo"],
-    muñeca: ["antebrazo", "muñeca", "mano"],
-    columna: ["espalda", "lumbar", "erectores", "core", "abdomen"],
-    cadera: ["glúteo", "gluteo", "isquiotibiales", "aductores", "abductores"],
-    rodilla: ["cuádriceps", "cuadriceps", "isquiotibiales", "glúteo", "gluteo", "pantorrilla"],
-    tobillo: ["pantorrilla", "sóleo", "soleo", "tibial"],
+  const jointTargets = {
+    hombro: { muscles: ["hombro", "pectoral"], patterns: ["empuje_vertical", "hombro_lateral", "hombro_anterior", "hombro_posterior", "rotacion_externa_hombro"] },
+    codo: { muscles: ["bíceps", "biceps", "tríceps", "triceps", "antebrazo"], patterns: ["biceps", "triceps", "flexion_codo", "extension_codo"] },
+    muñeca: { muscles: ["antebrazo", "muñeca"], patterns: ["flexion_muneca", "extension_muneca"] },
+    columna: { muscles: ["espalda", "lumbar", "erectores"], patterns: ["extension_columna"] },
+    cadera: { muscles: ["glúteo", "gluteo", "isquiosurales", "aductores", "abductores"], patterns: ["bisagra", "abduccion_cadera", "aduccion_cadera"] },
+    rodilla: { muscles: ["cuádriceps", "cuadriceps", "isquiosurales"], patterns: ["sentadilla", "flexion_rodilla", "extension_rodilla", "unilateral_pierna"] },
+    tobillo: { muscles: ["pantorrilla", "sóleo", "soleo", "tibial"], patterns: ["pantorrilla"] },
   };
   const muscleNames = [...new Set(EXERCISE_CATALOG.flatMap(exercise => [...exercise.primaryMuscles, ...exercise.secondaryMuscles]))].sort((a,b)=>a.localeCompare(b,"es"));
   if (muscleFilterEl && !muscleFilterEl.dataset.optionsReady) {
-    muscleFilterEl.innerHTML = '<option value="">Todos los grupos y articulaciones</option><optgroup label="Grupos musculares">' + muscleNames.map(name => '<option value="muscle:' + esc(name.toLocaleLowerCase("es")) + '">' + esc(name) + '</option>').join("") + '</optgroup><optgroup label="Articulaciones">' + Object.keys(jointMuscles).map(name => '<option value="joint:' + name + '">' + name.charAt(0).toUpperCase() + name.slice(1) + '</option>').join("") + '</optgroup>';
+    muscleFilterEl.innerHTML = '<option value="">Todos los grupos y articulaciones</option><optgroup label="Grupos musculares">' + muscleNames.map(name => '<option value="muscle:' + esc(name.toLocaleLowerCase("es")) + '">' + esc(name) + '</option>').join("") + '</optgroup><optgroup label="Articulaciones">' + Object.keys(jointTargets).map(name => '<option value="joint:' + name + '">' + name.charAt(0).toUpperCase() + name.slice(1) + '</option>').join("") + '</optgroup>';
     muscleFilterEl.dataset.optionsReady = "1";
   }
   const refreshExercisePicker = () => {
@@ -747,8 +747,10 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
     const matches = EXERCISE_CATALOG.filter(exercise => {
       if (!filter) return true;
       const [kind, value] = filter.split(":");
-      const muscles = [...exercise.primaryMuscles, ...exercise.secondaryMuscles].map(name => name.toLocaleLowerCase("es"));
-      return kind === "muscle" ? muscles.includes(value) : (jointMuscles[value] || []).some(name => muscles.includes(name));
+      const primary = exercise.primaryMuscles.map(name => name.toLocaleLowerCase("es"));
+      if (kind === "muscle") return primary.includes(value);
+      const target = jointTargets[value];
+      return Boolean(target && (target.muscles.some(name => primary.includes(name)) || target.patterns.includes(exercise.pattern)));
     }).sort((a,b)=>a.name.localeCompare(b.name,"es"));
     exercisePickerEl.innerHTML = '<option value="">Selecciona un ejercicio (' + matches.length + ')</option>' + matches.map(exercise => '<option value="' + esc(exercise.id) + '">' + esc(exercise.name) + ' · ' + esc(TRAINING_PATTERNS[exercise.pattern] || exercise.pattern) + '</option>').join("");
     if (matches.some(exercise => exercise.id === selected)) exercisePickerEl.value = selected;
