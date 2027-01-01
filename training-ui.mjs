@@ -230,7 +230,7 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
   const levelEl = document.querySelector("#trainingLevel");
   const statusEl = document.querySelector("#trainingSessionStatus");
   const saveButton = document.querySelector("#trainingSaveSession");
-  const exerciseSearchEl = document.querySelector("#trainingExerciseSearch");
+  const muscleFilterEl = document.querySelector("#trainingMuscleFilter");
   const exercisePickerEl = document.querySelector("#trainingExercisePicker");
   const addExerciseButton = document.querySelector("#trainingAddExercise");
   const addExerciseStatus = document.querySelector("#trainingAddExerciseStatus");
@@ -726,20 +726,36 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
     bindSubstitutes();
   };
 
+  const jointMuscles = {
+    hombro: ["pectoral", "hombro", "deltoides", "trapecio"],
+    codo: ["bíceps", "biceps", "tríceps", "triceps", "antebrazo"],
+    muñeca: ["antebrazo", "muñeca", "mano"],
+    columna: ["espalda", "lumbar", "erectores", "core", "abdomen"],
+    cadera: ["glúteo", "gluteo", "isquiotibiales", "aductores", "abductores"],
+    rodilla: ["cuádriceps", "cuadriceps", "isquiotibiales", "glúteo", "gluteo", "pantorrilla"],
+    tobillo: ["pantorrilla", "sóleo", "soleo", "tibial"],
+  };
+  const muscleNames = [...new Set(EXERCISE_CATALOG.flatMap(exercise => [...exercise.primaryMuscles, ...exercise.secondaryMuscles]))].sort((a,b)=>a.localeCompare(b,"es"));
+  if (muscleFilterEl && !muscleFilterEl.dataset.optionsReady) {
+    muscleFilterEl.innerHTML = '<option value="">Todos los grupos y articulaciones</option><optgroup label="Grupos musculares">' + muscleNames.map(name => '<option value="muscle:' + esc(name.toLocaleLowerCase("es")) + '">' + esc(name) + '</option>').join("") + '</optgroup><optgroup label="Articulaciones">' + Object.keys(jointMuscles).map(name => '<option value="joint:' + name + '">' + name.charAt(0).toUpperCase() + name.slice(1) + '</option>').join("") + '</optgroup>';
+    muscleFilterEl.dataset.optionsReady = "1";
+  }
   const refreshExercisePicker = () => {
     if (!exercisePickerEl) return;
-    const query = (exerciseSearchEl?.value || "").trim().toLocaleLowerCase("es");
+    const filter = muscleFilterEl?.value || "";
     const selected = exercisePickerEl.value;
-    const matches = EXERCISE_CATALOG
-      .filter((exercise) => !query || `${exercise.name} ${exercise.primaryMuscles.join(" ")} ${exercise.equipment.map((id) => EQUIPMENT[id] || id).join(" ")}`.toLocaleLowerCase("es").includes(query))
-      .sort((a, b) => a.name.localeCompare(b.name, "es"));
-    exercisePickerEl.innerHTML = '<option value="">Selecciona un ejercicio</option>' +
-      matches.map((exercise) => `<option value="${esc(exercise.id)}">${esc(exercise.name)} · ${esc(TRAINING_PATTERNS[exercise.pattern] || exercise.pattern)}</option>`).join("");
-    if (matches.some((exercise) => exercise.id === selected)) exercisePickerEl.value = selected;
+    const matches = EXERCISE_CATALOG.filter(exercise => {
+      if (!filter) return true;
+      const [kind, value] = filter.split(":");
+      const muscles = [...exercise.primaryMuscles, ...exercise.secondaryMuscles].map(name => name.toLocaleLowerCase("es"));
+      return kind === "muscle" ? muscles.includes(value) : (jointMuscles[value] || []).some(name => muscles.includes(name));
+    }).sort((a,b)=>a.name.localeCompare(b.name,"es"));
+    exercisePickerEl.innerHTML = '<option value="">Selecciona un ejercicio (' + matches.length + ')</option>' + matches.map(exercise => '<option value="' + esc(exercise.id) + '">' + esc(exercise.name) + ' · ' + esc(TRAINING_PATTERNS[exercise.pattern] || exercise.pattern) + '</option>').join("");
+    if (matches.some(exercise => exercise.id === selected)) exercisePickerEl.value = selected;
     if (addExerciseButton) addExerciseButton.disabled = !exercisePickerEl.value;
   };
-
-  exerciseSearchEl?.addEventListener("input", refreshExercisePicker);
+  muscleFilterEl?.addEventListener("change", refreshExercisePicker);
+  refreshExercisePicker();
   const renderManualLoadField = () => {
     const exercise = getExercise(exercisePickerEl?.value);
     if (!manualPrescriptionEl || !manualLoadHintEl) return;
