@@ -1266,3 +1266,5 @@ body.sidebar-open .quick-action-fab,body.account-open .quick-action-fab{display:
 .training-exercise:has(.training-plan-status) .training-plan-status{border-color:#8b5cf6}
 .training-exercise:has(.training-plan-status) .training-plan-status:not(:empty){box-shadow:0 0 10px rgba(139,92,246,.12)}
 :root[data-theme="dark"] .training-plan-status{color:#e9ddff;background:rgba(168,85,247,.16);border-color:#a855f7}
+
+.training-actual-summary{margin:.65rem 0;padding:.65rem .8rem;border:1px solid color-mix(in srgb,var(--neon-violet,#a78bfa) 55%,transparent);border-radius:12px;background:color-mix(in srgb,var(--neon-violet,#a78bfa) 9%,transparent);font-size:.9rem;line-height:1.5}.training-actual-summary b{color:var(--neon-violet,#c4b5fd)}
