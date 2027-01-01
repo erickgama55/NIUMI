@@ -431,6 +431,27 @@ export function matchesMuscleGroup(exercise, muscle) {
   return grouped ? grouped.some(name => all.includes(name)) : all.includes(String(muscle).toLocaleLowerCase("es"));
 }
 
+// Filtros articulares explícitos: usar nombres musculares exactos y patrones
+// anatómicamente relacionados evita coincidencias por subcadenas (p. ej.
+// «pectoral» como hombro o «isquiosurales» como rodilla en una bisagra).
+const JOINT_FILTERS = Object.freeze({
+  hombro: { muscles: ["hombro", "hombro anterior", "hombro posterior", "hombro lateral", "trapecio", "manguito rotador"], patterns: ["empuje_horizontal", "empuje_vertical", "jalon_horizontal", "jalon_vertical", "hombro_lateral", "hombro_anterior", "hombro_posterior", "rotacion_externa_hombro"] },
+  codo: { muscles: ["bíceps", "tríceps", "braquial", "braquiorradial"], patterns: ["empuje_horizontal", "empuje_vertical", "jalon_horizontal", "jalon_vertical", "biceps", "triceps"] },
+  muñeca: { muscles: ["antebrazo", "muñeca"], patterns: ["flexion_muneca", "extension_muneca"] },
+  columna: { muscles: ["espalda", "espalda baja", "espalda media", "dorsal", "trapecio", "cuadrado lumbar"], patterns: ["extension_columna", "bisagra", "jalon_horizontal", "jalon_vertical"] },
+  cadera: { muscles: ["glúteo", "glúteo medio", "glúteo menor", "glúteo mayor", "aductores", "abductores", "flexores de cadera"], patterns: ["sentadilla", "bisagra", "unilateral_pierna", "abduccion_cadera", "aduccion_cadera"] },
+  rodilla: { muscles: ["cuádriceps"], patterns: ["sentadilla", "unilateral_pierna", "flexion_rodilla", "extension_rodilla"] },
+  tobillo: { muscles: ["pantorrilla", "sóleo", "tibial"], patterns: ["pantorrilla"] },
+});
+export function matchesJoint(exercise, joint) {
+  const target = JOINT_FILTERS[String(joint || "").toLocaleLowerCase("es")];
+  if (!exercise || !target) return false;
+  const muscles = [...(exercise.primaryMuscles || []), ...(exercise.secondaryMuscles || [])]
+    .map(name => String(name).toLocaleLowerCase("es"));
+  return target.muscles.some(name => muscles.includes(name)) ||
+    target.patterns.includes(String(exercise.pattern || ""));
+}
+
 export function getExercise(id) {
   const resolvedId = LEGACY_EXERCISE_IDS[id] || id;
   return EXERCISE_CATALOG.find((item) => item.id === resolvedId) || null;
