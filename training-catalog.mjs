@@ -68,6 +68,7 @@ export const TRAINING_PATTERNS = Object.freeze({
   potencia: "Potencia",
   abduccion_cadera: "Abducción de cadera",
   aduccion_cadera: "Aducción de cadera",
+  antebrazo: "Antebrazo y muñeca",
 });
 
 // Cues por patrón: recordatorios generales de ejecución, no diagnóstico ni
@@ -94,6 +95,7 @@ const PATTERN_TECHNIQUE = {
   potencia: ["Intención máxima de velocidad con técnica limpia", "Aterriza suave y estable", "Descansa completo: la fatiga arruina el objetivo"],
   abduccion_cadera: ["Pelvis estable y espalda apoyada", "Abre desde la cadera sin girar los pies", "Controla el regreso sin juntar de golpe"],
   aduccion_cadera: ["Pelvis estable y espalda apoyada", "Cierra desde la cadera sin impulsarte", "Controla la apertura de regreso"],
+  antebrazo: ["Apoya el antebrazo y estabiliza el codo", "Mueve la muñeca o rota el antebrazo sin compensar con el hombro", "Usa una carga ligera y controla ambos sentidos"],
 };
 const PATTERN_MISTAKES = {
   empuje_horizontal: ["Rebotar la carga en el pecho", "Codos muy abiertos sin control"],
@@ -117,6 +119,7 @@ const PATTERN_MISTAKES = {
   potencia: ["Seguir saltando ya fatigado", "Aterrizar rígido o de rodillas"],
   abduccion_cadera: ["Balancear el tronco", "Usar impulso o un recorrido forzado"],
   aduccion_cadera: ["Golpear las almohadillas al cerrar", "Abrir más allá del rango cómodo"],
+  antebrazo: ["Mover el codo o el hombro para ganar recorrido", "Usar una carga que obligue a dar impulso"],
 };
 
 const CAPACITY_OVERRIDES = Object.freeze({
@@ -376,6 +379,17 @@ const RAW_CATALOG = [
   ex("abduccion-cadera-decubito", "Abducción de cadera acostado de lado", "abduccion_cadera", ["glúteo medio", "glúteo menor"], ["glúteo mayor"], ["peso_corporal"], "Mantén la pelvis apilada y la pierna alineada con el tronco.", "Eleva la pierna sin girar la pelvis y baja lentamente.", { compound: false, loadType: "peso_corporal" }),
   ex("caminata-lateral-banda", "Caminata lateral con banda", "abduccion_cadera", ["glúteo medio", "glúteo menor"], ["glúteo mayor"], ["banda"], "Coloca la banda sobre las rodillas o tobillos y conserva una semiflexión cómoda.", "Da pasos laterales cortos sin balancear la pelvis.", { compound: false, incrementKg: 0 }),
   ex("elevacion-lateral-inclinada-mancuerna", "Elevación lateral inclinada con mancuerna", "hombro_lateral", ["hombro lateral"], ["hombro posterior"], ["mancuernas"], "Sujétate con la mano libre e inclina ligeramente el tronco sin rotarlo.", "Eleva el brazo en el plano escapular hasta un rango cómodo y baja lento.", { compound: false, incrementKg: 1 }),
+  // Variantes adicionales de ExRx: extensión/flexión de rodilla, pantorrilla y hombro.
+  ex("glute-ham-raise", "Glute-ham raise", "flexion_rodilla", ["isquiosurales"], ["glúteo", "pantorrilla"], ["maquina"], "Ajusta los rodillos para fijar tobillos y rodillas; mantén cadera y tronco alineados mientras flexionas las rodillas.", "Desciende solo hasta donde puedas frenar el movimiento y vuelve sin impulso.", { compound: false, incrementKg: 1.25 }),
+  ex("reverse-nordic", "Reverse Nordic", "extension_rodilla", ["cuádriceps"], ["core"], ["peso_corporal"], "Arrodíllate con caderas extendidas y tronco alineado; inclínate desde las rodillas manteniendo la pelvis extendida.", "Usa un recorrido corto al inicio y vuelve sin doblar la cadera ni forzar la rodilla.", { compound: false, loadType: "peso_corporal" }),
+  ex("donkey-calf-raise", "Elevación de pantorrilla tipo donkey", "pantorrilla", ["pantorrilla"], [], ["maquina"], "Apoya la parte delantera de los pies y flexiona la cadera con la espalda estable; eleva los talones sin rebote.", "Baja hasta un estiramiento cómodo y completa la elevación sin impulso.", { compound: false, incrementKg: 2.5 }),
+  ex("arnold-press", "Press Arnold con mancuernas", "empuje_vertical", ["hombro"], ["tríceps"], ["mancuernas"], "Inicia con las palmas hacia ti y rota los brazos durante la subida sin arquear la zona lumbar.", "Desciende con control hasta una posición cómoda; no fuerces la rotación del hombro.", { incrementKg: 1 }),
+  ex("y-raise", "Elevación en Y", "hombro_posterior", ["trapecio", "hombro posterior"], ["hombro"], ["mancuernas"], "Eleva los brazos en diagonal formando una Y, con pulgares hacia arriba y cuello relajado.", "Usa carga ligera y detén la elevación antes de encoger los hombros o arquear la espalda.", { compound: false, incrementKg: 0.5 }),
+  // Antebrazo: patrón independiente para no mezclarlo con flexión de codo/bíceps.
+  ex("wrist-curl", "Flexión de muñeca con barra", "antebrazo", ["antebrazo"], [], ["barra"], "Apoya los antebrazos y mueve la muñeca sin despegar el codo ni balancear la carga.", "Recorre la flexión cómoda y regresa lentamente a neutro.", { compound: false, incrementKg: 0.5 }),
+  ex("reverse-wrist-curl", "Extensión de muñeca con barra", "antebrazo", ["antebrazo"], [], ["barra"], "Apoya los antebrazos con palmas hacia abajo y extiende las muñecas sin mover los codos.", "Usa recorrido controlado y evita compensar con los dedos o el hombro.", { compound: false, incrementKg: 0.5 }),
+  ex("seated-pronation", "Pronación de antebrazo sentado", "antebrazo", ["antebrazo"], [], ["mancuernas"], "Apoya el antebrazo y rota lentamente la palma hacia abajo sin mover el codo.", "Usa una carga ligera y limita el giro al rango que controles.", { compound: false, incrementKg: 0.25 }),
+  ex("seated-supination", "Supinación de antebrazo sentado", "antebrazo", ["antebrazo"], [], ["mancuernas"], "Apoya el antebrazo y rota lentamente la palma hacia arriba sin mover el codo.", "Usa una carga ligera y evita compensar con el hombro.", { compound: false, incrementKg: 0.25 }),
 
 ];
 
@@ -398,6 +412,9 @@ const EXERCISE_DIFFICULTY = Object.freeze({
   "zancada-salto-alterna":3,"salto-tuck":3,"salto-rana":3,"patinador-velocidad":3,
   "clean-kettlebell":3,"molino-kettlebell":3,"burpee":3,"pike-trx":3,
   "curl-femoral-trx":3,"plancha-trx":3,"gateo-oso":3,"flexion-spiderman":3,
+  "glute-ham-raise":3,"reverse-nordic":3,
+  "donkey-calf-raise":2,"arnold-press":2,"y-raise":2,
+  "wrist-curl":1,"reverse-wrist-curl":1,"seated-pronation":1,"seated-supination":1,
 });
 
 export const EXERCISE_CATALOG = Object.freeze(RAW_CATALOG.map((item) => Object.freeze({
@@ -443,7 +460,7 @@ export function matchesMuscleGroup(exercise, muscle) {
 const JOINT_FILTERS = Object.freeze({
   hombro: { muscles: ["hombro", "hombro anterior", "hombro posterior", "hombro lateral", "trapecio", "manguito rotador"], patterns: ["empuje_horizontal", "empuje_vertical", "jalon_horizontal", "jalon_vertical", "hombro_lateral", "hombro_anterior", "hombro_posterior", "rotacion_externa_hombro"] },
   codo: { muscles: ["bíceps", "tríceps", "braquial", "braquiorradial"], patterns: ["empuje_horizontal", "empuje_vertical", "jalon_horizontal", "jalon_vertical", "biceps", "triceps"] },
-  muñeca: { muscles: ["antebrazo", "muñeca"], patterns: ["flexion_muneca", "extension_muneca"] },
+  muñeca: { muscles: ["antebrazo", "muñeca"], patterns: ["antebrazo", "flexion_muneca", "extension_muneca"] },
   columna: { muscles: ["espalda baja", "espalda media", "dorsal", "trapecio", "cuadrado lumbar"], patterns: ["extension_columna", "bisagra", "jalon_horizontal", "jalon_vertical"] },
   cadera: { muscles: ["glúteo", "glúteo medio", "glúteo menor", "glúteo mayor", "aductores", "abductores", "flexores de cadera"], patterns: ["sentadilla", "bisagra", "unilateral_pierna", "abduccion_cadera", "aduccion_cadera"] },
   rodilla: { muscles: ["cuádriceps"], patterns: ["sentadilla", "unilateral_pierna", "flexion_rodilla", "extension_rodilla"] },
