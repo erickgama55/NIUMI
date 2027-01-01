@@ -12,4 +12,4 @@ assert.equal(byId("remo-banda").loadType,"resistencia");
 assert.equal(byId("remo-banda").loadLabel,"nivel de banda");
 assert.equal(byId("dominadas-asistidas-maquina").loadType,"asistencia");
 assert.equal(byId("dominadas-asistidas-maquina").loadLabel,"nivel de asistencia");
-console.log("training-load-types: OK");
+const bodyweightHtml=trainingSessionMarkup({goal:"general",level:"beginner",items:[{exercise:byId("dominadas"),prescription:{sets:1,reps:[8,8],rir:[2,2],restSeconds:60},suggestion:{targetReps:8,message:"test",addedLoadKg:10},substitutions:[]}]},String);\nassert.match(bodyweightHtml,/data-training-added-load value="10"/);\nconsole.log("training-load-types: OK");
