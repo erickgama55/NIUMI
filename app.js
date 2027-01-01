@@ -1333,7 +1333,7 @@ async function openTrainingExecution(agendaId){
   const status=$("#trainingExecutionStatus");
   const syncAgendaExecutionToToday=async(agendaEntry,exerciseRecord)=>{
    const agendaDate=String(agendaEntry.data?.date||"").slice(0,10),todayKey=localTrainingDateKey(new Date());
-   if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(agendaDate)||agendaDate!==todayKey)return;
+   if(!/^\d{4}-\d{2}-\d{2}$/.test(agendaDate)||agendaDate!==todayKey)return;
    const refreshedRecords=await allRecords(activeProfileId),dailyId="training-day-"+activeProfileId+"-"+todayKey;
    const existingDaily=refreshedRecords.find(item=>item.kind==="training-session"&&item.id===dailyId);
    const agendaCompleted=(exerciseRecord.data?.exercises||[]).map(item=>({
