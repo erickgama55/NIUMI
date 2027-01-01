@@ -1052,8 +1052,11 @@ body.sidebar-open .quick-action-fab,body.account-open .quick-action-fab{display:
 .training-set-row{display:grid;grid-template-columns:52px 1fr 1fr 1fr;gap:.45rem;align-items:end}
 .training-set-row label{font-size:11px}
 .training-set-row input[type="number"]{display:block;width:100%;min-height:44px;margin-top:.2rem}
-.training-set-done{min-height:44px;display:flex;align-items:center;gap:.35rem;font-weight:700}
-.training-set-done input{width:22px;height:22px}
+.training-set-done{min-height:44px;display:flex;align-items:center;gap:.35rem;font-weight:700;flex-wrap:wrap}
+.training-set-number{display:grid;place-items:center;min-width:28px;height:28px;border-radius:9px;background:rgba(125,145,190,.16);font-weight:800}
+.training-set-done-input{position:absolute;opacity:0;width:1px;height:1px;pointer-events:none}
+.training-row-done{min-height:40px;padding:.45rem .65rem;font-size:11px;white-space:nowrap}
+.training-row-done.is-complete{border-color:var(--accent,#8c72ff);background:rgba(111,86,210,.16)}
 @media(max-width:480px){.training-set-row{grid-template-columns:44px 1fr 1fr 1fr}}
 
 /* Mapa muscular 7 días: silueta esquemática + lista textual (no solo color). */
