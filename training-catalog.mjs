@@ -340,6 +340,26 @@ const RAW_CATALOG = [
   ex("jalon-inverso-polea", "Jalón al pecho con agarre inverso", "jalon_vertical", ["dorsal"], ["bíceps", "espalda media"], ["polea"], "Usa agarre supino y lleva los codos hacia los costados.", "Evita balancearte y no tires la barra detrás de la nuca.", { incrementKg: 1.25 }),
 ];
 
+// Dificultad de variante, independiente del equipo y del objetivo.
+// 1 = básica/estable o asistida; 2 = convencional; 3 = alta demanda técnica/fuerza.
+const EXERCISE_DIFFICULTY = Object.freeze({
+  // Principiante: variantes estables, asistidas y de baja complejidad.
+  "press-pecho-maquina":1,"press-hombro-maquina":1,"remo-maquina":1,"remo-polea-sentado":1,
+  "jalon-polea":1,"dominada-asistida-banda":1,"sentadilla-peso-corporal":1,"sentadilla-goblet":1,
+  "sentadilla-pared-balon":1,"prensa-piernas":1,"puente-gluteo":1,"hip-thrust-maquina":1,
+  "curl-femoral-maquina":1,"curl-femoral-sentado-maquina":1,"extension-cuadriceps":1,
+  "elevacion-talones-maquina":1,"flexiones-inclinadas":1,"remo-banda":1,"jalon-banda":1,
+  "bisagra-banda":1,"zancada-inversa":1,"step-up":1,"elevacion-talones-peso-corporal":1,
+  "dead-bug":1,"bird-dog":1,"pallof-banda":1,"curl-banda":1,"face-pull-banda":1,
+  "elevaciones-laterales-maquina":1,"abduccion-cadera-maquina":1,"aduccion-cadera-maquina":1,
+  // Avanzado: alta demanda de fuerza, estabilidad, coordinación o potencia.
+  "flexiones-pike":3,"dominadas":3,"fondos-triceps-peso-corporal":3,"flexiones-diamante":3,
+  "remo-renegado":3,"curl-deslizante":3,"sentadilla-cossack":3,"sentadilla-salto":3,
+  "zancada-salto-alterna":3,"salto-tuck":3,"salto-rana":3,"patinador-velocidad":3,
+  "clean-kettlebell":3,"molino-kettlebell":3,"burpee":3,"pike-trx":3,
+  "curl-femoral-trx":3,"plancha-trx":3,"gateo-oso":3,"flexion-spiderman":3,
+});
+
 export const EXERCISE_CATALOG = Object.freeze(RAW_CATALOG.map((item) => Object.freeze({
   ...item,
   primaryMuscles: Object.freeze(item.primaryMuscles),
