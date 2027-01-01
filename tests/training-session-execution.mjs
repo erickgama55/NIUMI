@@ -73,4 +73,35 @@ const done = completeAgendaTrainingEntry({ entry, exerciseRecord: record, now: n
 assert.equal(done.data.status, "Realizado");
 assert.equal(done.data.sourceExerciseRecordId, "record-1");
 assert.throws(() => completeAgendaTrainingEntry({ entry, exerciseRecord: { ...record, profileId: "other" } }));
+
+const weightedExercise = getExercise("press-pecho-mancuernas");
+const bodyweightExercise = getExercise("dominadas");
+const bandExercise = getExercise("remo-banda");
+const typedEntry = (exercise, id) => ({ ...entry, id, data: { ...entry.data, routineSnapshot: {
+  ...entry.data.routineSnapshot, exercises: [{ exerciseId: exercise.id, name: exercise.name, sets: 3, reps: "8-12" }],
+} } });
+for (const exercise of [weightedExercise, bodyweightExercise, bandExercise]) {
+  const typed = buildTrainingExecutionDraft({ entry: typedEntry(exercise, "agenda-" + exercise.id) });
+  assert.equal(typed.exercises[0].loadType, exercise.loadType);
+  assert.equal(typed.exercises[0].loadLabel, exercise.loadLabel);
+}
+const typedBodyweight = buildTrainingExecutionDraft({ entry: typedEntry(bodyweightExercise, "agenda-bodyweight") });
+const bodyweightRecord = createExerciseSessionRecord({
+  entry: typedEntry(bodyweightExercise, "agenda-bodyweight"),
+  execution: { ...typedBodyweight, exercises: [{ ...typedBodyweight.exercises[0], completed: true, actualSets: "3", actualReps: "8, 7, 6", actualAddedLoad: "10" }] },
+  idFactory: () => "bodyweight-record",
+});
+assert.equal(bodyweightRecord.data.exercises[0].load, null);
+assert.equal(bodyweightRecord.data.exercises[0].addedLoad, 10);
+assert.equal(bodyweightRecord.data.exercises[0].loadType, "peso_corporal");
+const typedBand = buildTrainingExecutionDraft({ entry: typedEntry(bandExercise, "agenda-band") });
+const bandRecord = createExerciseSessionRecord({
+  entry: typedEntry(bandExercise, "agenda-band"),
+  execution: { ...typedBand, exercises: [{ ...typedBand.exercises[0], completed: true, actualSets: "2", actualReps: "15, 12", actualResistance: "Fuerte" }] },
+  idFactory: () => "band-record",
+});
+assert.equal(bandRecord.data.exercises[0].resistance, "Fuerte");
+assert.equal(bandRecord.data.exercises[0].load, null);
+assert.equal(bandRecord.data.exercises[0].addedLoad, null);
+
 console.log("training-session-execution: OK");
