@@ -7,6 +7,7 @@ assert.equal(byId("press-pecho-mancuernas").loadLabel,"kg por mancuerna");
 assert.equal(byId("press-pecho-maquina").loadLabel,"kg seleccionados en máquina");
 assert.equal(byId("jalon-polea").loadLabel,"kg indicados en la torre");
 assert.equal(byId("flexiones").loadType,"peso_corporal");
+assert.match(trainingSessionMarkup({goal:"general",level:"beginner",items:[{exercise:byId("flexiones"),prescription:{sets:1,reps:[8,8],rir:[2,2],restSeconds:60},suggestion:{targetReps:8,message:"test"},substitutions:[]}]},String),/Carga adicional \\(kg\\)/);
 assert.equal(byId("remo-banda").loadType,"resistencia");
 assert.equal(byId("remo-banda").loadLabel,"nivel de banda");
 assert.equal(byId("dominadas-asistidas-maquina").loadType,"asistencia");
