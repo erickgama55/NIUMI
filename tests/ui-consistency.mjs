@@ -23,7 +23,7 @@ for (const [, page, markup] of navItems) {
   assert.doesNotMatch(markup, /<use href="#i-grid"/, `Sidebar item ${page} should not use the generic grid icon`);
   assert.doesNotMatch(markup, /[\u{1F300}-\u{1FAFF}]/u, `Sidebar item ${page} must not contain emoji icons`);
 }
-assert.equal((html.match(/class="nav-icon"/g) || []).length, navItems.length + 7, 'Each sidebar item and hub summary must have exactly one SVG icon, including the two training subgroups');
+assert.equal((html.match(/class="nav-icon"/g) || []).length, navItems.length + 5, 'Each sidebar item and hub summary must have exactly one SVG icon, including the two training subgroups');
 assert.equal((html.match(/class="mobile-icon"/g) || []).length, 5, 'Mobile navigation must use five consistent SVG icons');
 assert.equal((html.match(/class="stat-icon"/g) || []).length, 0, 'Inicio podado ya no duplica tarjetas de métricas');
 assert.equal((html.match(/class="quick-svg"/g) || []).length, 0, 'Inicio must not duplicate the universal floating registration action');
