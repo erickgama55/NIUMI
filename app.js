@@ -1360,7 +1360,7 @@ async function openTrainingExecution(agendaId){
     const dailyId="training-day-"+activeProfileId+"-"+todayKey;
     const existingDaily=refreshedRecords.find(item=>item.kind==="training-session"&&item.id===dailyId);
     const agendaCompleted=record.data.exercises.map(item=>({
-     exerciseId:item.exerciseId||("agenda:"+agendaId+":"+normalizeExerciseName(item.name)),
+     exerciseId:item.exerciseId||("agenda:"+agendaId+":"+String(item.name||"ejercicio").trim().toLocaleLowerCase("es-MX").replace(/[^a-z0-9]+/g,"-")),
      name:item.name,pattern:item.pattern,primaryMuscles:item.primaryMuscles||[],
      plannedSets:item.sets,plannedReps:item.reps,plannedRir:null,status:"completed",
      sourceRecordId:record.id,sourceAgendaId:agendaId,sourceKind:"agenda-execution",
