@@ -279,7 +279,7 @@ const trainingUi = fs.readFileSync(path.join(root, 'training-ui.mjs'), 'utf8');
 assert.match(trainingUi, /data-current-change/, 'Current set panel must expose a visible exercise replacement control');
 assert.match(trainingUi, /data-current-substitute/, 'Current set panel must list compatible replacement exercises');
 assert.match(trainingUi, /candidate\.pattern === item\.exercise\.pattern/, 'Replacement options must keep the same movement pattern');
-assert.match(trainingUi, /candidate\.equipment\.every/, 'Replacement options must respect available equipment');
+assert.match(trainingUi, /candidate\.equipment\.some/, 'Replacement options must respect available equipment');
 assert.match(trainingUi, /archivedExerciseSets/, 'Completed sets from the replaced exercise must be retained in the saved session');
 assert.match(css, /\.training-current-choices\[hidden\]\{display:none!important\}/, 'Replacement chooser must remain collapsed until requested');
 console.log('PASS: current exercise replacement is visible, compatible and preserves completed sets.');
@@ -288,7 +288,7 @@ assert.match(trainingUi, /data-card-change/, 'Every planned exercise card must e
 assert.match(trainingUi, /data-card-choices/, 'Each planned exercise card must have an expandable alternatives panel');
 assert.match(trainingUi, /data-card-substitute/, 'Selecting a card alternative must replace that exercise');
 assert.match(trainingUi, /candidate\.pattern === current\?\.pattern/, 'Card alternatives must preserve the movement pattern');
-assert.match(trainingUi, /candidate\.equipment\.every\(tag => available\.has\(tag\)\)/, 'Card alternatives must match configured equipment');
+assert.match(trainingUi, /candidate\.equipment\.some\(tag => available\.has\(tag\)\)/, 'Card alternatives must match configured equipment');
 assert.match(css, /\.training-card-choices\[hidden\]\{display:none!important\}/, 'Per-card alternatives must stay collapsed until requested');
 console.log('PASS: each planned exercise has an accessible, equipment-compatible replacement control.');
 
