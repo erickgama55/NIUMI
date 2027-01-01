@@ -6,7 +6,7 @@ assert.equal(gym.duration,90);
 assert.equal(gym.items.length,9);
 assert.equal(new Set(gym.items.map(x=>x.exerciseId)).size,gym.items.length);
 assert.ok(gym.items.every(x=>x.exerciseId&&x.pattern&&x.equipment.length));
-assert.ok(gym.items.some(x=>x.equipment.includes("maquina")||x.equipment.includes("polea")||x.equipment.includes("smith")));
+assert.ok(gym.items.some(x=>x.equipment.includes("maquina")||x.equipment.includes("polea")||x.equipment.includes("smith")));\nassert.ok(gym.items.some(x=>x.seconds===30));\nassert.ok(gym.items.every(x=>x.seconds===null||x.reps.endsWith(" s")));
 const home=buildCatalogRoutine({equipment:"none",minutes:30,catalog:EXERCISE_CATALOG});
 assert.ok(home.items.every(x=>x.equipment.includes("peso_corporal")));
 assert.equal(buildCatalogRoutine({equipment:"none",minutes:10,catalog:[]}).items.length,0);
