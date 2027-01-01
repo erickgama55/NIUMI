@@ -158,6 +158,24 @@ assert.ok(jointMatches("rodilla", "hack-squat"), "knee filter includes squats");
 assert.ok(jointMatches("rodilla", "curl-femoral-tumbado-maquina"), "knee filter includes knee flexion");
 assert.ok(!jointMatches("rodilla", "peso-muerto-rumano-barra"), "knee filter excludes hip-dominant Romanian deadlift");
 assert.ok(jointMatches("tobillo", "elevacion-talones-maquina"), "ankle filter includes calf raises");
+
+assert.ok(jointMatches("rodilla", "glute-ham-raise"), "knee filter includes glute-ham raise");
+assert.ok(jointMatches("rodilla", "reverse-nordic"), "knee filter includes reverse Nordic");
+assert.ok(jointMatches("tobillo", "donkey-calf-raise"), "ankle filter includes donkey calf raise");
+assert.ok(jointMatches("hombro", "arnold-press"), "shoulder filter includes Arnold press");
+assert.ok(jointMatches("hombro", "y-raise"), "shoulder filter includes Y raise");
+for (const id of ["wrist-curl", "reverse-wrist-curl", "seated-pronation", "seated-supination"]) {
+  assert.equal(getExercise(id).pattern, "antebrazo", `${id} uses the dedicated forearm pattern`);
+  assert.ok(jointMatches("muñeca", id), `${id} appears in wrist joint filter`);
+  assert.ok(matchesMuscleGroup(getExercise(id), "brazo"), `${id} appears in broad arm filter`);
+}
+assert.equal(getExercise("glute-ham-raise").difficulty, 3, "glute-ham raise is advanced");
+assert.equal(getExercise("reverse-nordic").difficulty, 3, "reverse Nordic is advanced");
+assert.equal(getExercise("wrist-curl").difficulty, 1, "wrist curl is beginner-compatible");
+assert.equal(getExercise("arnold-press").pattern, "empuje_vertical");
+assert.equal(getExercise("y-raise").pattern, "hombro_posterior");
+assert.equal(getExercise("donkey-calf-raise").pattern, "pantorrilla");
+
 assert.ok(!jointMatches("tobillo", "curl-martillo-mancuernas"), "ankle filter excludes arm curls");
 assert.ok(!backGroup.some(item => item.id === "bird-dog"), "generic core stability must not appear as a back strength exercise");
 const groupedCount = (name) => EXERCISE_CATALOG.filter(item => matchesMuscleGroup(item, name)).length;
