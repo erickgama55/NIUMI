@@ -439,6 +439,7 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
           return `<button type="button" class="training-current-choice" data-current-substitute="${esc(candidate.id)}">${image ? `<img src="${image}" alt="" loading="lazy" width="48" height="48">` : ""}<span><b>${esc(candidate.name)}</b><small>${esc(candidate.equipment.map(tag => EQUIPMENT[tag] || tag).join(" / "))}</small></span></button>`;
         }).join("") || "<p class=\"muted\">No hay alternativas compatibles con este equipo.</p>"}
       </div>
+      ${(session.archivedExerciseSets || []).length ? `<p class="training-current-archive-note">${(session.archivedExerciseSets || []).reduce((sum, archived) => sum + (archived.sets?.length || 0), 0)} series anteriores de ejercicios sustituidos se conservarán al guardar.</p>` : ""}
       <p class="training-current-set">Serie ${step.setIndex + 1} de ${step.totalSets}</p>
       <p class="training-current-target">${target}${rirValue !== "" && rirValue != null ? ` · deja ${esc(rirValue)} en reserva (RIR ${esc(rirValue)})` : ""}</p>
       ${supersetLine}
@@ -864,6 +865,7 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
   };
   const renderWithSubstitution = async (select) => {
     const generation = ++renderGeneration;
+    if (liveTimer) { stopTicking(); liveTimer = null; persistTimer(); }
     const setup = currentSetup();
     const slot = Number(select.closest("[data-training-slot]")?.dataset.trainingSlot);
     const exercise = getExercise(select.value);
