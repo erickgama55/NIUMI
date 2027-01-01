@@ -134,6 +134,12 @@ assert.ok(exercisesForMuscle("espalda baja").length >= 8, "lower-back filter mus
 assert.ok(exercisesForMuscle("abdomen").length >= 4, "abdominal filter needs more than the initial three options");
 assert.ok(exercisesForMuscle("glúteo medio").length >= 4, "gluteus medius needs more than machine and cable abductions");
 assert.ok(exercisesForMuscle("hombro lateral").length >= 5, "lateral deltoid needs more than four options");
+const backGroup = EXERCISE_CATALOG.filter(item => matchesMuscleGroup(item, "espalda"));
+assert.ok(backGroup.length >= 30, "the broad back filter must expose dorsal, mid-back, lumbar and trapezius exercises");
+assert.ok(backGroup.some(item => item.id === "remo-barra"), "back filter must include rows");
+assert.ok(backGroup.some(item => item.id === "jalon-polea"), "back filter must include vertical pulls");
+assert.ok(backGroup.some(item => item.id === "extension-lumbar-maquina"), "back filter must include lumbar extension");
+assert.ok(!backGroup.some(item => item.id === "bird-dog"), "generic core stability must not appear as a back strength exercise");
 // El selector manual debe incluir ejercicios donde el músculo es secundario,
 // no solo los que lo declaran como músculo primario.
 assert.ok(EXERCISE_CATALOG.filter(item => [...item.primaryMuscles, ...item.secondaryMuscles].includes("espalda baja")).length > EXERCISE_CATALOG.filter(item => item.primaryMuscles.includes("espalda baja")).length,
