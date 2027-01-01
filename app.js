@@ -1364,7 +1364,7 @@ async function openTrainingExecution(agendaId){
      name:item.name,pattern:item.pattern,primaryMuscles:item.primaryMuscles||[],
      plannedSets:item.sets,plannedReps:item.reps,plannedRir:null,status:"completed",
      sourceRecordId:record.id,sourceAgendaId:agendaId,sourceKind:"agenda-execution",
-     sets:[{aggregate:true,reps:item.reps,load:item.load,rir:null}]
+     sets:[],actualSummary:{sets:item.sets,reps:item.reps,load:item.load}
     }));
     const daily=createDailyTrainingSessionRecord({profileId:activeProfileId,date:todayKey,existing:existingDaily,plannedExercises:agendaCompleted,now:new Date()});
     await saveRecord(daily,activeProfileId);
