@@ -1871,6 +1871,11 @@ function exerciseInsights(historyForm=""){return `
       <label class="field"><span>Ejercicio del catálogo</span>
         <select id="trainingExercisePicker"><option value="">Selecciona un ejercicio</option></select>
       </label>
+      <div id="trainingManualPrescription" class="form-grid" aria-live="polite">
+        <label class="field"><span>Series</span><input id="trainingManualSets" type="number" min="1" max="30" step="1" value="3" inputmode="numeric"></label>
+        <label class="field"><span>Repeticiones</span><input id="trainingManualReps" type="number" min="1" max="1000" step="1" value="10" inputmode="numeric"></label>
+      </div>
+      <p class="muted" id="trainingManualLoadHint">Selecciona un ejercicio para configurar su carga.</p>
       <button class="btn btn-outline" id="trainingAddExercise" type="button" disabled>＋ Agregar a la sesión</button>
       <p class="muted" id="trainingAddExerciseStatus" role="status" aria-live="polite"></p>
     </section>
