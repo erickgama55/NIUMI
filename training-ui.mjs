@@ -434,7 +434,7 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
       <p class="training-current-name">${esc(item.exercise.name)}</p>
       <button class="btn btn-outline training-current-change" type="button" data-current-change aria-expanded="false">Cambiar ejercicio</button>
       <div class="training-current-choices" data-current-choices hidden>
-        ${EXERCISE_CATALOG.filter(candidate => candidate.id !== item.exercise.id && candidate.pattern === item.exercise.pattern && candidate.equipment.every(tag => (EQUIPMENT_PRESETS[currentSetup().preset]?.equipment || []).includes(tag))).slice(0, 30).map(candidate => {
+        ${EXERCISE_CATALOG.filter(candidate => candidate.id !== item.exercise.id && candidate.pattern === item.exercise.pattern && candidate.equipment.every(tag => (EQUIPMENT_PRESETS[currentSetup().preset]?.equipment || []).includes(tag))).map(candidate => {
           const image = TRAINING_EXERCISE_IMAGES[candidate.imageKey || candidate.id];
           return `<button type="button" class="training-current-choice" data-current-substitute="${esc(candidate.id)}">${image ? `<img src="${image}" alt="" loading="lazy" width="48" height="48">` : ""}<span><b>${esc(candidate.name)}</b><small>${esc(candidate.equipment.map(tag => EQUIPMENT[tag] || tag).join(" / "))}</small></span></button>`;
         }).join("") || "<p class=\"muted\">No hay alternativas compatibles con este equipo.</p>"}
