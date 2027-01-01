@@ -47,6 +47,9 @@ export function buildTrainingExecutionDraft({entry,profileId="owner"}={}) {
         pattern:exercise?.pattern||null,
         primaryMuscles:exercise?[...exercise.primaryMuscles]:[],
         equipment:exercise?[...exercise.equipment]:[],
+        loadType:exercise?.loadType||"externa",
+        loadLabel:exercise?.loadLabel||"kg",
+        measure:exercise?.measure||"reps",
         technique:exercise?[...exercise.technique]:[],
         plannedSets:item.sets??prescription?.sets??null,
         plannedReps:item.reps??(prescription?.reps?prescription.reps.join("–"):""),
@@ -55,7 +58,9 @@ export function buildTrainingExecutionDraft({entry,profileId="owner"}={}) {
         completed:false,
         actualSets:"",
         actualReps:"",
-        actualLoad:""
+        actualLoad:"",
+        actualAddedLoad:"",
+        actualResistance:""
       };
     }),
     message:"Marca únicamente los ejercicios que realmente realizaste. Los parámetros planificados son una referencia, no un registro de ejecución."
@@ -75,6 +80,7 @@ export function replaceTrainingExecutionExercise({execution,index,exerciseId}={}
   exercises[position]={
     ...previous,name:exercise.name,catalogExerciseId:exercise.id,catalogMatchStatus:"replaced",
     pattern:exercise.pattern,primaryMuscles:[...exercise.primaryMuscles],equipment:[...exercise.equipment],
+    loadType:exercise.loadType,loadLabel:exercise.loadLabel,measure:exercise.measure,
     technique:[...exercise.technique],
     plannedSets:previous.plannedSets??prescription.sets,
     plannedReps:previous.plannedReps||prescription.reps.join("–"),
@@ -96,10 +102,13 @@ export function createExerciseSessionRecord({entry,execution,profileId="owner",n
     if(!finiteOptional(item.actualSets)||!finiteOptional(item.actualLoad))throw new Error("Revisa las series y la carga realizadas.");
     const sets=item.actualSets===""||item.actualSets==null?null:Number(item.actualSets);
     const load=item.actualLoad===""||item.actualLoad==null?null:Number(item.actualLoad);
+    const addedLoad=item.actualAddedLoad===""||item.actualAddedLoad==null?null:Number(item.actualAddedLoad);
     if(sets!==null&&(!Number.isFinite(sets)||sets<=0))throw new Error("Las series realizadas deben ser mayores que cero.");
     if(load!==null&&(!Number.isFinite(load)||load<0))throw new Error("La carga realizada no puede ser negativa.");
+    if(addedLoad!==null&&(!Number.isFinite(addedLoad)||addedLoad<0||addedLoad>1000))throw new Error("La carga adicional debe estar entre 0 y 1000 kg.");
     const reps=item.actualReps===""||item.actualReps==null?null:String(item.actualReps).trim();
-    return {exerciseId:item.catalogExerciseId||null,name:String(item.name),pattern:item.pattern||null,primaryMuscles:Array.isArray(item.primaryMuscles)?[...item.primaryMuscles]:[],sets,reps,load};
+    const resistance=item.actualResistance===""||item.actualResistance==null?null:String(item.actualResistance);
+    return {exerciseId:item.catalogExerciseId||null,name:String(item.name),pattern:item.pattern||null,primaryMuscles:Array.isArray(item.primaryMuscles)?[...item.primaryMuscles]:[],loadType:item.loadType||"externa",loadLabel:item.loadLabel||"kg",sets,reps,load:item.loadType==="externa"?load:null,addedLoad:item.loadType==="peso_corporal"?addedLoad:null,resistance:item.loadType==="resistencia"||item.loadType==="asistencia"?resistance:null};
   });
   const createdAt=new Date(now).toISOString();
   return {
