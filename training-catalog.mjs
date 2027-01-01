@@ -123,6 +123,7 @@ const CAPACITY_OVERRIDES = Object.freeze({
   "sentadilla-isometrica-pared": "resistencia_muscular",
   plancha: "estabilidad", "plancha-lateral": "estabilidad", "plancha-bosu": "estabilidad",
   "plancha-trx": "estabilidad", "revuelve-olla-balon": "estabilidad",
+  "pallof-banda": "estabilidad", "v-sit-modificado": "estabilidad",
   "dead-bug": "control_motor", "bird-dog": "control_motor", "superman-suelo": "control_motor",
   "patadas-aleteo": "resistencia_muscular", "patadas-tijera": "resistencia_muscular",
   "sentadilla-cossack": "movilidad",
