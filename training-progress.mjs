@@ -45,8 +45,8 @@ function exerciseRows(record){
     name:String(item?.name||"").trim(),
     sets:sets.length?sets.length:null,
     reps:repsKnown?validReps.join(","):null,
-    load:loads.length===1?loads[0]:null,
-    addedLoad:addedLoads.length===1?addedLoads[0]:null,addedLoads,
+    load:allStrengthSets&&loads.length===1?loads[0]:null,
+    addedLoad:repsKnown&&validAddedLoads.every(value=>value!==null)&&addedLoads.length===1?addedLoads[0]:null,addedLoads,
     volume,volumeKnown:allStrengthSets
    };
   }).filter(item=>item.name);
