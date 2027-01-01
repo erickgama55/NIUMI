@@ -291,3 +291,7 @@ assert.match(trainingUi, /candidate\.pattern === current\?\.pattern/, 'Card alte
 assert.match(trainingUi, /candidate\.equipment\.every\(tag => available\.has\(tag\)\)/, 'Card alternatives must match configured equipment');
 assert.match(css, /\.training-card-choices\[hidden\]\{display:none!important\}/, 'Per-card alternatives must stay collapsed until requested');
 console.log('PASS: each planned exercise has an accessible, equipment-compatible replacement control.');
+
+assert.match(trainingUi, /difficultyLimitForLevel/, 'Exercise replacement must calculate the allowed difficulty from the selected experience');
+assert.match(trainingUi, /candidate\.difficulty \?\? 2\) <= Math\.min\(difficultyLimitForLevel/, 'Exercise replacement must not offer variants above the current exercise or experience level');
+console.log('PASS: planned and in-progress exercise replacements respect experience difficulty.');
