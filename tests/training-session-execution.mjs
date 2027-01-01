@@ -8,6 +8,8 @@ import {
 const first = EXERCISE_CATALOG[0];
 assert.ok(first, "catalog must contain exercises");
 assert.equal(resolveRoutineExercise({ exerciseId: first.id }).status, "matched_id");
+assert.equal(resolveRoutineExercise({ exerciseId: "elevacion-piernas" }).exercise?.id, "elevacion-piernas-suelo", "legacy routine snapshots resolve to the floor variant");
+assert.equal(resolveRoutineExercise({ exerciseId: "elevacion-piernas" }).status, "matched_id");
 assert.equal(resolveRoutineExercise({ name: first.name }).status, "matched_name");
 assert.equal(resolveRoutineExercise({ name: "ejercicio que no existe" }).status, "unmatched");
 
