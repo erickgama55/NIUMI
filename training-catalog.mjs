@@ -227,7 +227,8 @@ const RAW_CATALOG = [
   ex("plancha-lateral", "Plancha lateral", "core", ["core"], ["hombro", "glúteo"], ["peso_corporal"], "Codo bajo el hombro y cadera alta, sin rodar el tronco.", "Series por tiempo por lado manteniendo la línea del cuerpo.", { compound: false, loadType: "peso_corporal", measure: "seconds" }),
   ex("dead-bug", "Dead bug", "core", ["core"], [], ["peso_corporal"], "Espalda baja pegada al suelo mientras mueves brazo y pierna contrarios.", "Solo hasta donde la espalda no se despegue.", { compound: false, loadType: "peso_corporal" }),
   ex("crunch-polea", "Crunch en polea", "core", ["core"], [], ["polea"], "Flexiona la columna, no solo la cadera.", "Redondea arriba y estira controlado.", { compound: false, incrementKg: 2.5 }),
-  ex("elevacion-piernas", "Elevación de piernas colgado o en suelo", "core", ["core"], ["flexores de cadera"], ["peso_corporal"], "Pelvis se enrolla al final; sin balanceo.", "Sube hasta donde controles la pelvis.", { compound: false, loadType: "peso_corporal" }),
+  ex("elevacion-piernas-suelo", "Elevación de piernas en suelo", "core", ["core"], ["flexores de cadera"], ["peso_corporal"], "Mantén la zona lumbar controlada; flexiona las rodillas si pierdes la posición pélvica.", "Eleva las piernas hasta donde controles la pelvis y baja sin arquear la zona lumbar.", { compound: false, loadType: "peso_corporal" }),
+  ex("elevacion-piernas-colgado", "Elevación de piernas colgado", "core", ["core"], ["flexores de cadera"], ["peso_corporal"], "Inicia desde una suspensión activa y evita el balanceo; enrolla la pelvis al elevar.", "Eleva las piernas solo hasta donde controles el tronco y desciende lentamente.", { compound: false, loadType: "peso_corporal" }),
   ex("pallof-banda", "Press Pallof con banda", "core", ["core"], ["hombro"], ["banda"], "Resiste la rotación al extender los brazos.", "Pausa con brazos extendidos sin girar.", { compound: false, incrementKg: 0 }),
   // Brazos y hombro
   ex("curl-barra", "Curl con barra", "biceps", ["bíceps"], ["antebrazo"], ["barra"], "Codos junto al torso todo el set.", "Estira casi completo y sube sin balanceo.", { compound: false, incrementKg: 2.5 }),
@@ -382,7 +383,7 @@ const EXERCISE_DIFFICULTY = Object.freeze({
   "elevacion-lateral-maquina":1,"abduccion-cadera-maquina":1,"aduccion-cadera-maquina":1,
   // Avanzado: alta demanda de fuerza, estabilidad, coordinación o potencia.
   "flexiones-pike":3,"dominadas":3,"fondos-triceps-peso-corporal":3,"flexiones-diamante":3,
-  "sentadilla-bosu":3,"trx-v-sit":3,"elevacion-piernas-trx":3,
+  "sentadilla-bosu":3,"trx-v-sit":3,"elevacion-piernas-colgado":3,"elevacion-piernas-trx":3,
   "remo-renegado":3,"curl-deslizante":3,"sentadilla-cossack":3,"sentadilla-salto":3,
   "zancada-salto-alterna":3,"salto-tuck":3,"salto-rana":3,"patinador-velocidad":3,
   "clean-kettlebell":3,"molino-kettlebell":3,"burpee":3,"pike-trx":3,
@@ -402,8 +403,13 @@ export const EXERCISE_CATALOG = Object.freeze(RAW_CATALOG.map((item) => Object.f
     .map((other) => other.id)),
 })));
 
+// Compatibilidad con rutinas e historiales creados antes de separar la variante.
+const LEGACY_EXERCISE_IDS = Object.freeze({
+  "elevacion-piernas": "elevacion-piernas-suelo",
+});
 export function getExercise(id) {
-  return EXERCISE_CATALOG.find((item) => item.id === id) || null;
+  const resolvedId = LEGACY_EXERCISE_IDS[id] || id;
+  return EXERCISE_CATALOG.find((item) => item.id === resolvedId) || null;
 }
 
 export function equipmentForSetup(setup) {
