@@ -116,6 +116,14 @@ const timedRecord = createExerciseSessionRecord({
 });
 assert.equal(timedRecord.data.exercises[0].seconds, 30);
 assert.equal(timedRecord.data.exercises[0].reps, null);
+
+const cardioExercise = EXERCISE_CATALOG.find(item => item.trainingType === "cardio");
+assert.ok(cardioExercise, "catalog must include a cardio exercise");
+const cardioEntry = typedEntry(cardioExercise, "agenda-cardio");
+const cardioDraft = buildTrainingExecutionDraft({ entry: cardioEntry });
+const cardioRecord = createExerciseSessionRecord({ entry: cardioEntry, execution: { ...cardioDraft, exercises: [{ ...cardioDraft.exercises[0], completed: true }] }, idFactory: () => "cardio-record" });
+assert.equal(cardioRecord.data.type, "Cardio");
+assert.equal(cardioRecord.data.exercises[0].trainingType, "cardio");
 assert.throws(() => createExerciseSessionRecord({ entry: timedEntry, execution: { ...timedDraft, exercises: [{ ...timedDraft.exercises[0], completed: true, actualSeconds: "0" }] } }), /segundos realizados/);
 
 console.log("training-session-execution: OK");
