@@ -9,7 +9,7 @@ import {
 } from "../training-live.mjs";
 import {
   getExercise, prescribeExercise, suggestLoad, weeklyMuscleVolume,
-  buildTrainingSession,
+  buildTrainingSession, EXERCISE_CATALOG, CAPACITY_LABELS,
 } from "../training-catalog.mjs";
 import { buildMuscleMap } from "../muscle-map.mjs";
 import { rirExplainerMarkup, trainingSessionMarkup, trainingTodayMarkup } from "../training-ui.mjs";
@@ -142,6 +142,25 @@ assert.equal(timerProgressFraction(createLiveTimer({ durationSeconds: 0, now: T0
 
 // Isométricos en el catálogo: medida, rangos por nivel y ejercicios nuevos.
 const plank = getExercise("plancha");
+
+// Capacidades: estabilidad y control motor se distinguen de fuerza dinámica;
+// equilibrio es una capacidad secundaria visible y debe tener etiqueta.
+assert.equal(CAPACITY_LABELS.equilibrio, "Equilibrio");
+for (const [id, capacity] of [
+  ["plancha", "estabilidad"],
+  ["pallof-banda", "estabilidad"],
+  ["v-sit-modificado", "estabilidad"],
+  ["dead-bug", "control_motor"],
+  ["bird-dog", "control_motor"],
+  ["crunch-polea", "fuerza"],
+  ["sentadilla-cossack", "movilidad"],
+  ["sentadilla-isometrica-pared", "resistencia_muscular"],
+]) {
+  assert.equal(getExercise(id)?.primaryCapacity, capacity, id+" capacity");
+}
+assert.ok(EXERCISE_CATALOG.filter((exercise) => exercise.pattern === "unilateral_pierna")
+  .every((exercise) => exercise.secondaryCapacities.includes("equilibrio")),
+  "unilateral leg exercises expose balance as a secondary capacity");
 assert.equal(plank.measure, "seconds");
 assert.equal(getExercise("press-banca-barra").measure, "reps");
 for (const id of ["plancha-lateral", "sentadilla-isometrica-pared"]) {
