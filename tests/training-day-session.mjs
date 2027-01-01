@@ -16,9 +16,9 @@ assert.equal(merged.plannedCount,2);assert.equal(merged.completedCount,1);assert
 assert.equal(mergeDailyTrainingSession({sessionRecord:second,profileId:"other",date,exerciseRecords:[]}).plannedCount,0);
 assert.throws(()=>createDailyTrainingSessionRecord({profileId:"other",date,existing:first}));
 
-const agendaIntegrated=createDailyTrainingSessionRecord({profileId:"owner",date,existing:afterAdding,plannedExercises:[{exerciseId:"agenda:agenda-1:press-mancuernas",name:"Press mancuernas",status:"completed",sourceRecordId:"agenda-record-1",sourceAgendaId:"agenda-1",sourceKind:"agenda-execution",sets:[{aggregate:true,reps:"10, 9, 8",load:20,rir:null}]}]});
+const agendaIntegrated=createDailyTrainingSessionRecord({profileId:"owner",date,existing:afterAdding,plannedExercises:[{exerciseId:"agenda:agenda-1:press-mancuernas",name:"Press mancuernas",status:"completed",sourceRecordId:"agenda-record-1",sourceAgendaId:"agenda-1",sourceKind:"agenda-execution",sets:[],actualSummary:{sets:3,reps:"10, 9, 8",load:20}}]});
 const agendaRow=agendaIntegrated.data.plannedExercises.find(item=>item.sourceAgendaId==="agenda-1");
 assert.equal(agendaRow.status,"completed");assert.equal(agendaRow.sourceRecordId,"agenda-record-1");
-assert.deepEqual(agendaRow.sets,[{aggregate:true,reps:"10, 9, 8",load:20,rir:null}]);
+assert.deepEqual(agendaRow.sets,[]);assert.deepEqual(agendaRow.actualSummary,{sets:3,reps:"10, 9, 8",load:20});
 assert.ok(agendaIntegrated.data.plannedExercises.some(item=>item.exerciseId==="curl"),"Agenda integration must preserve other daily exercises.");
 console.log("training-day-session: OK");
