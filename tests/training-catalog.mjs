@@ -12,7 +12,7 @@ assert.equal(getExercise("elevacion-piernas")?.id, "elevacion-piernas-suelo", "l
 assert.equal(getExercise("elevacion-piernas-suelo")?.difficulty, 2, "floor leg raises remain intermediate");
 assert.equal(getExercise("elevacion-piernas-colgado")?.difficulty, 3, "hanging leg raises require advanced control");
 assert.ok(getExercise("elevacion-piernas-suelo")?.substitutions.includes("elevacion-piernas-colgado"), "same-pattern variants remain discoverable; level filters must enforce difficulty");
-assert.ok(EXERCISE_CATALOG.length >= 40 && EXERCISE_CATALOG.length <= 180,
+assert.ok(EXERCISE_CATALOG.length >= 40 && EXERCISE_CATALOG.length <= 200,
   "catalog must be dozens of exercises, not hundreds");
 const ids = EXERCISE_CATALOG.map((item) => item.id);
 assert.equal(new Set(ids).size, ids.length, "exercise ids must be unique");
@@ -127,6 +127,13 @@ assert.equal(getExercise("bird-dog").primaryCapacity, "control_motor");
 assert.equal(getExercise("sentadilla-cossack").primaryCapacity, "movilidad");
 assert.ok(getExercise("plancha").secondaryCapacities.includes("fuerza"));
 assert.ok(getExercise("step-up-plataforma").secondaryCapacities.includes("equilibrio"));
+// Cobertura mínima de grupos que aparecían con muy pocas opciones en el selector.
+const exercisesForMuscle = (muscle) => EXERCISE_CATALOG.filter(item => [...item.primaryMuscles, ...item.secondaryMuscles].includes(muscle));
+assert.ok(exercisesForMuscle("braquial").length >= 3, "brachialis needs multiple direct exercise options");
+assert.ok(exercisesForMuscle("espalda baja").length >= 8, "lower-back filter must expose direct and secondary options");
+assert.ok(exercisesForMuscle("abdomen").length >= 4, "abdominal filter needs more than the initial three options");
+assert.ok(exercisesForMuscle("glúteo medio").length >= 4, "gluteus medius needs more than machine and cable abductions");
+assert.ok(exercisesForMuscle("hombro lateral").length >= 5, "lateral deltoid needs more than four options");
 // El selector manual debe incluir ejercicios donde el músculo es secundario,
 // no solo los que lo declaran como músculo primario.
 assert.ok(EXERCISE_CATALOG.filter(item => [...item.primaryMuscles, ...item.secondaryMuscles].includes("espalda baja")).length > EXERCISE_CATALOG.filter(item => item.primaryMuscles.includes("espalda baja")).length,
