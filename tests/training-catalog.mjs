@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import {
-  EXERCISE_CATALOG, EQUIPMENT, EQUIPMENT_PRESETS, TRAINING_PATTERNS,
+  EXERCISE_CATALOG, MUSCLE_FILTER_GROUPS, EQUIPMENT, EQUIPMENT_PRESETS, TRAINING_PATTERNS,
   getExercise, matchesJoint, matchesMuscleGroup, filterCatalog, substitutionsFor, prescribeExercise,
   buildTrainingSession, suggestLoad, weeklyMuscleVolume, SESSION_FOCUSES,
 } from "../training-catalog.mjs";
@@ -160,6 +160,14 @@ assert.ok(!jointMatches("rodilla", "peso-muerto-rumano-barra"), "knee filter exc
 assert.ok(jointMatches("tobillo", "elevacion-talones-maquina"), "ankle filter includes calf raises");
 assert.ok(!jointMatches("tobillo", "curl-martillo-mancuernas"), "ankle filter excludes arm curls");
 assert.ok(!backGroup.some(item => item.id === "bird-dog"), "generic core stability must not appear as a back strength exercise");
+const groupedCount = (name) => EXERCISE_CATALOG.filter(item => matchesMuscleGroup(item, name)).length;
+assert.ok(groupedCount("pecho") >= 20, "chest group includes pectoral and upper-pectoral variants");
+assert.ok(groupedCount("hombro") >= 25, "shoulder group includes deltoid regions and rotator cuff");
+assert.ok(groupedCount("brazo") >= 35, "arm group includes biceps, triceps, brachialis and forearm");
+assert.ok(groupedCount("glúteos") >= 50, "glute group includes gluteal subdivisions");
+assert.ok(groupedCount("abdomen") >= 10, "abdominal group includes rectus and obliques");
+assert.ok(groupedCount("pierna") >= 80, "leg group includes major lower-limb muscle groups");
+assert.ok(Object.keys(MUSCLE_FILTER_GROUPS).every(name => groupedCount(name) > 0), "all broad muscle groups must return exercises");
 // El selector manual debe incluir ejercicios donde el músculo es secundario,
 // no solo los que lo declaran como músculo primario.
 assert.ok(EXERCISE_CATALOG.filter(item => [...item.primaryMuscles, ...item.secondaryMuscles].includes("espalda baja")).length > EXERCISE_CATALOG.filter(item => item.primaryMuscles.includes("espalda baja")).length,
