@@ -119,9 +119,35 @@ const PATTERN_MISTAKES = {
   aduccion_cadera: ["Golpear las almohadillas al cerrar", "Abrir más allá del rango cómodo"],
 };
 
-const ex = (id, name, pattern, primary, secondary, equipment, cue, rom, opts = {}) => ({
+const CAPACITY_OVERRIDES = Object.freeze({
+  "sentadilla-isometrica-pared": "resistencia_muscular",
+  plancha: "estabilidad", "plancha-lateral": "estabilidad", "plancha-bosu": "estabilidad",
+  "plancha-trx": "estabilidad", "revuelve-olla-balon": "estabilidad",
+  "dead-bug": "control_motor", "bird-dog": "control_motor", "superman-suelo": "control_motor",
+  "patadas-aleteo": "resistencia_muscular", "patadas-tijera": "resistencia_muscular",
+  "sentadilla-cossack": "movilidad",
+  "ondas-cuerda-batalla": "cardio", burpee: "cardio", "escaladores-montana": "cardio",
+  "gateo-oso": "cardio", "saltos-estrella": "cardio", "patinador-velocidad": "cardio",
+  "rodillas-altas": "cardio",
+});
+const CAPACITY_LABELS = Object.freeze({
+  fuerza: "Fuerza", cardio: "Condición cardiovascular", potencia: "Potencia",
+  resistencia_muscular: "Resistencia muscular", estabilidad: "Estabilidad",
+  control_motor: "Control motor", movilidad: "Movilidad",
+});
+const ex = (id, name, pattern, primary, secondary, equipment, cue, rom, opts = {}) => {
+  const primaryCapacity = opts.trainingType === "cardio" ? "cardio"
+    : CAPACITY_OVERRIDES[id] || (pattern === "potencia" ? "potencia" : "fuerza");
+  const secondaryCapacities = Object.freeze([
+    ...(primaryCapacity !== "fuerza" && primaryCapacity !== "cardio" ? ["fuerza"] : []),
+    ...(pattern === "core" && primaryCapacity !== "estabilidad" && primaryCapacity !== "control_motor" ? ["estabilidad"] : []),
+    ...(pattern === "unilateral_pierna" ? ["equilibrio"] : []),
+    ...(pattern === "potencia" && primaryCapacity === "cardio" ? ["potencia"] : []),
+  ]);
+  return {
   id, name, pattern,
-  trainingType: opts.trainingType || "fuerza",
+  trainingType: primaryCapacity === "cardio" ? "cardio" : "fuerza",
+  primaryCapacity, secondaryCapacities,
   primaryMuscles: primary, secondaryMuscles: secondary,
   equipment,
   environment: equipment.includes("peso_corporal") || equipment.includes("banda") || equipment.includes("mancuernas")
@@ -139,7 +165,8 @@ const ex = (id, name, pattern, primary, secondary, equipment, cue, rom, opts = {
   compound: opts.compound ?? ["empuje_horizontal", "empuje_vertical", "jalon_horizontal", "jalon_vertical", "sentadilla", "bisagra", "unilateral_pierna", "potencia"].includes(pattern),
   powerSuitable: opts.powerSuitable ?? pattern === "potencia",
   imageKey: opts.imageKey || id,
-});
+  };
+};
 
 const RAW_CATALOG = [
   // Empuje horizontal
