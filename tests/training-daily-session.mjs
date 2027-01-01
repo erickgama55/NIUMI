@@ -30,6 +30,7 @@ assert.equal(sessions[0].completedSetCount, 7);
 const pullupProgress = buildTrainingProgress({ records, profileId: "owner", now, exerciseName: "Dominadas" });
 assert.equal(pullupProgress.history[0].reps, "8,7", "bodyweight reps remain visible without an external load");
 assert.equal(pullupProgress.history[0].addedLoad, null, "different added loads per set are not collapsed into one false value");
+assert.deepEqual(pullupProgress.history[0].addedLoads, [10, 12.5], "per-set added loads remain available in progression history");
 assert.equal(sessions[0].exercises[0].sets[0].rir, 2);
 assert.equal(sessions[1].date, "2026-12-30");
 assert.equal(trainingLocalDayKey(new Date(2026, 11, 31, 23, 30)), "2026-12-31");
