@@ -1924,7 +1924,7 @@ function trainingCustomSessionPage(){
  if(!manual)return '<article class="module-card"><p>No se pudo cargar el selector de ejercicios.</p></article>';
  manual.querySelector("#trainingManualAddTitle")?.remove();
  manual.classList.add("training-section-page");
- return '<div class="page-head"><div><p class="eyebrow">NIÚMI · ENTRENAMIENTO</p><h2>Sesión personalizada</h2><p>Selecciona ejercicios del catálogo y configura tu sesión.</p></div><span class="pill">CUENTA PERSONAL</span></div>'+manual.outerHTML;
+ return '<div class="page-head"><div><p class="eyebrow">NIÚMI · ENTRENAMIENTO</p><h2>Sesión personalizada</h2><p>Selecciona ejercicios del catálogo y configura tu sesión.</p></div><span class="pill">CUENTA PERSONAL</span></div>'+manual.outerHTML+'<div class="training-custom-session-engine" hidden aria-hidden="true">'+trainingTodayMarkup(esc)+'</div>';
 }
 function bindHydrationSweeteningFields(form){
  if(!form)return;
