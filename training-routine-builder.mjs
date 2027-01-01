@@ -19,6 +19,11 @@ export function buildCatalogRoutine({equipment="none",minutes=60,experience="beg
   selected.push(choice);used.add(choice.id);
  }
  for(const item of candidates){if(selected.length>=targetCount)break;if(!used.has(item.id)){selected.push(item);used.add(item.id);}}
+ // Resistencia debe incluir al menos una opción medida por tiempo cuando el catálogo la ofrece.
+ if(goal==="endurance"&&!selected.some(item=>item.measure==="seconds")){
+  const timedCore=candidates.find(item=>item.measure==="seconds"&&item.pattern==="core");
+  if(timedCore){if(selected.length>=targetCount)selected.pop();selected.push(timedCore);}
+ }
  const sets=level==="beginner"?2:level==="intermediate"?3:4;
  const reps=goal==="strength"?(level==="beginner"?"8–10":level==="intermediate"?"6–8":"5–8"):goal==="endurance"?"12–15":level==="beginner"?"10–12":"8–12";
  const rest=goal==="strength"?(level==="beginner"?"120–180 s":"150–210 s"):goal==="endurance"?"45–60 s":level==="beginner"?"90–120 s":"60–90 s";
