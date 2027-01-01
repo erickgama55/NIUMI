@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import {
   EXERCISE_CATALOG, EQUIPMENT, EQUIPMENT_PRESETS, TRAINING_PATTERNS,
-  getExercise, matchesMuscleGroup, filterCatalog, substitutionsFor, prescribeExercise,
+  getExercise, matchesJoint, matchesMuscleGroup, filterCatalog, substitutionsFor, prescribeExercise,
   buildTrainingSession, suggestLoad, weeklyMuscleVolume, SESSION_FOCUSES,
 } from "../training-catalog.mjs";
 import { trainingTodayMarkup, trainingSessionMarkup, TRAINING_EXERCISE_IMAGES } from "../training-ui.mjs";
@@ -139,6 +139,26 @@ assert.ok(backGroup.length >= 30, "the broad back filter must expose dorsal, mid
 assert.ok(backGroup.some(item => item.id === "remo-barra"), "back filter must include rows");
 assert.ok(backGroup.some(item => item.id === "jalon-polea"), "back filter must include vertical pulls");
 assert.ok(backGroup.some(item => item.id === "extension-lumbar-maquina"), "back filter must include lumbar extension");
+const jointMatches = (joint, id) => matchesJoint(getExercise(id), joint);
+assert.ok(jointMatches("hombro", "elevaciones-laterales-mancuernas"), "shoulder filter includes lateral raises");
+assert.ok(jointMatches("hombro", "press-militar-barra"), "shoulder filter includes overhead press");
+assert.ok(!jointMatches("hombro", "crunch-bicicleta"), "shoulder filter excludes unrelated core work");
+assert.ok(jointMatches("codo", "curl-martillo-mancuernas"), "elbow filter includes elbow flexion");
+assert.ok(jointMatches("codo", "extension-triceps-polea"), "elbow filter includes elbow extension");
+assert.ok(!jointMatches("codo", "crunch-bicicleta"), "elbow filter excludes unrelated core work");
+assert.ok(jointMatches("muñeca", "curl-inverso-barra"), "wrist filter includes forearm/wrist loading");
+assert.ok(!jointMatches("muñeca", "sentadilla-barra"), "wrist filter excludes unrelated lower-body work");
+assert.ok(jointMatches("columna", "extension-lumbar-maquina"), "spine filter includes lumbar extension");
+assert.ok(jointMatches("columna", "remo-barra"), "spine filter includes loaded rows");
+assert.ok(!jointMatches("columna", "bird-dog"), "spine filter excludes generic core-only bird dog");
+assert.ok(jointMatches("cadera", "abduccion-cadera-decubito"), "hip filter includes hip abduction");
+assert.ok(jointMatches("cadera", "peso-muerto-rumano-barra"), "hip filter includes hip hinge");
+assert.ok(!jointMatches("cadera", "curl-martillo-mancuernas"), "hip filter excludes arm curls");
+assert.ok(jointMatches("rodilla", "hack-squat"), "knee filter includes squats");
+assert.ok(jointMatches("rodilla", "curl-femoral-tumbado-maquina"), "knee filter includes knee flexion");
+assert.ok(!jointMatches("rodilla", "peso-muerto-rumano-barra"), "knee filter excludes hip-dominant Romanian deadlift");
+assert.ok(jointMatches("tobillo", "elevacion-talones-maquina"), "ankle filter includes calf raises");
+assert.ok(!jointMatches("tobillo", "curl-martillo-mancuernas"), "ankle filter excludes arm curls");
 assert.ok(!backGroup.some(item => item.id === "bird-dog"), "generic core stability must not appear as a back strength exercise");
 // El selector manual debe incluir ejercicios donde el músculo es secundario,
 // no solo los que lo declaran como músculo primario.
