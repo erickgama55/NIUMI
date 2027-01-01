@@ -8,6 +8,10 @@ import {
 import { trainingTodayMarkup, trainingSessionMarkup, TRAINING_EXERCISE_IMAGES } from "../training-ui.mjs";
 
 // Integridad del catálogo: decenas de ejercicios, todos completos.
+assert.equal(getExercise("elevacion-piernas")?.id, "elevacion-piernas-suelo", "legacy leg-raise IDs remain resolvable");
+assert.equal(getExercise("elevacion-piernas-suelo")?.difficulty, 2, "floor leg raises remain intermediate");
+assert.equal(getExercise("elevacion-piernas-colgado")?.difficulty, 3, "hanging leg raises require advanced control");
+assert.ok(getExercise("elevacion-piernas-suelo")?.substitutions.includes("elevacion-piernas-colgado") === false, "substitutions must not expose harder hanging raises to the floor variant");
 assert.ok(EXERCISE_CATALOG.length >= 40 && EXERCISE_CATALOG.length <= 180,
   "catalog must be dozens of exercises, not hundreds");
 const ids = EXERCISE_CATALOG.map((item) => item.id);
