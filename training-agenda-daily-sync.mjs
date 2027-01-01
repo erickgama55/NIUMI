@@ -11,6 +11,6 @@ export function buildAgendaDailyExercises({agendaEntry,exerciseRecord,today}={})
   name:item.name,pattern:item.pattern||null,primaryMuscles:Array.isArray(item.primaryMuscles)?item.primaryMuscles:[],
   plannedSets:item.sets??null,plannedReps:item.reps??null,plannedRir:null,status:"completed",
   sourceRecordId:exerciseRecord.id,sourceAgendaId:agendaEntry.id,sourceKind:"agenda-execution",
-  sets:[],actualSummary:{sets:item.sets??null,reps:item.reps??null,seconds:item.seconds??null,load:item.load??null,addedLoad:item.addedLoad??null,resistance:item.resistance??null,loadType:item.loadType??null,loadLabel:item.loadLabel??null}
+  sets:[],actualSummary:{sets:item.sets??null,reps:item.reps??null,seconds:item.seconds??null,load:item.load??null,addedLoad:item.addedLoad??null,resistance:item.resistance??null,loadType:item.loadType??null,loadLabel:item.loadLabel??null,trainingType:item.trainingType??"fuerza"}
  }));
 }
