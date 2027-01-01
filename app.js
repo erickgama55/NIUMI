@@ -44,6 +44,7 @@ import { attachRoutineToAgendaEntry } from "./agenda-routine-link.mjs";
 import { buildTrainingExecutionDraft, replaceTrainingExecutionExercise, createExerciseSessionRecord, completeAgendaTrainingEntry, findExistingAgendaExerciseRecord } from "./training-session-execution.mjs";
 import { EXERCISE_CATALOG } from "./training-catalog.mjs";
 import { createDailyTrainingSessionRecord, localTrainingDateKey } from "./training-day-session.mjs";
+import { buildAgendaDailyExercises } from "./training-agenda-daily-sync.mjs";
 import { buildCatalogRoutine } from "./training-routine-builder.mjs";
 import { buildTrainingProgress } from "./training-progress.mjs";
 import { buildMuscleMap, muscleMapMarkup } from "./muscle-map.mjs";
@@ -1332,15 +1333,11 @@ async function openTrainingExecution(agendaId){
   const button=event.target.closest("#saveTrainingExecution");button.disabled=true;
   const status=$("#trainingExecutionStatus");
   const syncAgendaExecutionToToday=async(agendaEntry,exerciseRecord)=>{
-   const agendaDate=String(agendaEntry.data?.date||"").slice(0,10),todayKey=localTrainingDateKey(new Date());
-   if(!/^\d{4}-\d{2}-\d{2}$/.test(agendaDate)||agendaDate!==todayKey)return;
+   const todayKey=localTrainingDateKey(new Date());
+   const agendaCompleted=buildAgendaDailyExercises({agendaEntry,exerciseRecord,today:todayKey});
+   if(!agendaCompleted.length)return;
    const refreshedRecords=await allRecords(activeProfileId),dailyId="training-day-"+activeProfileId+"-"+todayKey;
    const existingDaily=refreshedRecords.find(item=>item.kind==="training-session"&&item.id===dailyId);
-   const agendaCompleted=(exerciseRecord.data?.exercises||[]).map(item=>({
-    exerciseId:item.exerciseId||("agenda:"+agendaEntry.id+":"+String(item.name||"ejercicio").trim().toLocaleLowerCase("es-MX").replace(/[^a-z0-9]+/g,"-")),
-    name:item.name,pattern:item.pattern,primaryMuscles:item.primaryMuscles||[],plannedSets:item.sets,plannedReps:item.reps,plannedRir:null,status:"completed",
-    sourceRecordId:exerciseRecord.id,sourceAgendaId:agendaEntry.id,sourceKind:"agenda-execution",sets:[],actualSummary:{sets:item.sets,reps:item.reps,load:item.load}
-   }));
    const daily=createDailyTrainingSessionRecord({profileId:activeProfileId,date:todayKey,existing:existingDaily,plannedExercises:agendaCompleted,now:new Date()});
    await saveRecord(daily,activeProfileId);
   };
