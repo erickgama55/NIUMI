@@ -1865,8 +1865,8 @@ function exerciseInsights(historyForm=""){return `
       <section class="training-manual-add" aria-labelledby="trainingManualAddTitle">
       <h4 id="trainingManualAddTitle">Agregar ejercicio manualmente</h4>
       <p class="muted">Busca en el catálogo y añade el ejercicio a esta sesión.</p>
-      <label class="field"><span>Buscar ejercicio</span>
-        <input id="trainingExerciseSearch" type="search" placeholder="Ej. prensa, remo, curl…" autocomplete="off">
+      <label class="field"><span>Grupo muscular o articulación</span>
+        <select id="trainingMuscleFilter"><option value="">Todos los grupos y articulaciones</option></select>
       </label>
       <label class="field"><span>Ejercicio del catálogo</span>
         <select id="trainingExercisePicker"><option value="">Selecciona un ejercicio</option></select>
