@@ -278,8 +278,8 @@ assert.match(app, /const readCollapsedPreference=\(\)=>\{try\{const saved=localS
 const trainingUi = fs.readFileSync(path.join(root, 'training-ui.mjs'), 'utf8');
 assert.match(trainingUi, /data-current-change/, 'Current set panel must expose a visible exercise replacement control');
 assert.match(trainingUi, /data-current-substitute/, 'Current set panel must list compatible replacement exercises');
-assert.match(trainingUi, /candidate\\.pattern === item\\.exercise\\.pattern/, 'Replacement options must keep the same movement pattern');
-assert.match(trainingUi, /candidate\\.equipment\\.every/, 'Replacement options must respect available equipment');
+assert.match(trainingUi, /candidate\.pattern === item\.exercise\.pattern/, 'Replacement options must keep the same movement pattern');
+assert.match(trainingUi, /candidate\.equipment\.every/, 'Replacement options must respect available equipment');
 assert.match(trainingUi, /archivedExerciseSets/, 'Completed sets from the replaced exercise must be retained in the saved session');
-assert.match(css, /\\.training-current-choices\\[hidden\\]\\{display:none!important\\}/, 'Replacement chooser must remain collapsed until requested');
+assert.match(css, /\.training-current-choices\[hidden\]\{display:none!important\}/, 'Replacement chooser must remain collapsed until requested');
 console.log('PASS: current exercise replacement is visible, compatible and preserves completed sets.');
