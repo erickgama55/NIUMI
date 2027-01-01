@@ -121,7 +121,7 @@ function setRows(item, esc) {
     const loadField = exercise.loadType === "peso_corporal"
       ? `<span class="training-load-note">Peso corporal · sin carga externa obligatoria</span>`
       : exercise.loadType === "resistencia" || exercise.loadType === "asistencia"
-        ? `<label>${esc(exercise.loadLabel)} <select data-training-resistance aria-label="${esc(exercise.loadLabel)} serie ${index + 1}"><option value="">Sin especificar</option>${(exercise.loadType === "asistencia" ? ["Alta","Media","Baja"] : ["Ligera","Media","Fuerte","Muy fuerte"]).map(value => `<option value="${value}"${saved?.resistance === value ? " selected" : ""}>${value}</option>`).join("")}</select></label>`
+        ? `<label>${esc(exercise.loadLabel)} <select data-training-resistance aria-label="${esc(exercise.loadLabel)} serie ${index + 1}"><option value="">Sin especificar</option>${(exercise.loadType === "asistencia" ? ["Alta","Media","Baja"] : ["Ligera","Media","Fuerte","Muy fuerte"]).map(value => `<option value="${value}"${(saved?.resistance ?? suggestion.resistance) === value ? " selected" : ""}>${value}</option>`).join("")}</select></label>`
         : `<label>${esc(exercise.loadLabel)} <input type="number" min="0" step="any" inputmode="decimal" data-training-load value="${saved?.load ?? suggestion.loadKg ?? ""}" placeholder="kg" aria-label="${esc(exercise.loadLabel)} serie ${index + 1} ${esc(exercise.name)}"></label>`;
     return `
     <div class="training-set-row">
@@ -229,7 +229,7 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
   const addExerciseButton = document.querySelector("#trainingAddExercise");
   const addExerciseStatus = document.querySelector("#trainingAddExerciseStatus");
   const manualSetsEl = document.querySelector("#trainingManualSets");
-  const manualRepsEl = document.querySelector("#trainingManualReps");
+  let manualRepsEl = document.querySelector("#trainingManualReps");
   const manualPrescriptionEl = document.querySelector("#trainingManualPrescription");
   const manualLoadHintEl = document.querySelector("#trainingManualLoadHint");
   let session = null;
