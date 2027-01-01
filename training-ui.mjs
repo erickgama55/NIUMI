@@ -791,15 +791,30 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
     const today = localTrainingDateKey(new Date());
     const dailyPlan = records.find(record => record?.kind === "training-session" && record.profileId === profileId && record.id === dailyTrainingSessionId(profileId, today));
     const plannedRows = dailyPlan?.data?.plannedExercises || [];
+    const restorePlannedItem = (item, planned) => {
+      const prescription = Object.freeze({
+        ...item.prescription,
+        ...(Number.isInteger(Number(planned.plannedSets)) && Number(planned.plannedSets) > 0 ? { sets: Number(planned.plannedSets) } : {}),
+        ...(item.exercise.measure === "seconds" && Number.isFinite(Number(planned.plannedSeconds)) && Number(planned.plannedSeconds) > 0 ? { seconds: [Number(planned.plannedSeconds), Number(planned.plannedSeconds)] } : {}),
+        ...(item.exercise.measure !== "seconds" && Number.isFinite(Number(planned.plannedReps)) && Number(planned.plannedReps) > 0 ? { reps: [Number(planned.plannedReps), Number(planned.plannedReps)] } : {}),
+      });
+      const suggested = item.suggestion || suggestLoad(item.exercise, { records, profileId, prescription });
+      const suggestion = Object.freeze({
+        ...suggested,
+        ...(planned.plannedLoad != null ? { loadKg: Number(planned.plannedLoad) } : {}),
+        ...(planned.plannedResistance ? { resistance: planned.plannedResistance } : {}),
+      });
+      return Object.freeze({ ...item, prescription, suggestion, plannedData: planned, savedSets: Array.isArray(planned.sets) ? planned.sets : [] });
+    };
     const restoredItems = session.items.map(item => {
       const planned = plannedRows.find(row => row.exerciseId === item.exercise.id);
-      return planned ? Object.freeze({ ...item, plannedData: planned, savedSets: Array.isArray(planned.sets) ? planned.sets : [] }) : item;
+      return planned ? restorePlannedItem(item, planned) : item;
     });
     for (const planned of plannedRows) {
       const exercise = getExercise(planned.exerciseId);
       if (!exercise || restoredItems.some(item => item.exercise.id === exercise.id)) continue;
       const prescription = prescribeExercise(exercise, { goal: setup.goal, level: setup.level, sessionAdjustment: thread.adjustments.session });
-      restoredItems.push(Object.freeze({ exercise, prescription, suggestion: suggestLoad(exercise, { records, profileId, prescription }), substitutions: Object.freeze([]), plannedData: planned, savedSets: Array.isArray(planned.sets) ? planned.sets : [] }));
+      restoredItems.push(restorePlannedItem({ exercise, prescription, suggestion: suggestLoad(exercise, { records, profileId, prescription }), substitutions: Object.freeze([]) }, planned));
     }
     session = Object.freeze({ ...session, items: Object.freeze(restoredItems) });
     renderSessionCards(records);
