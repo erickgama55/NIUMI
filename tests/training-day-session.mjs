@@ -6,6 +6,11 @@ const first=createDailyTrainingSessionRecord({profileId:"owner",date,plannedExer
 assert.equal(first.id,id);assert.equal(first.data.plannedExercises[0].status,"planned");
 const second=createDailyTrainingSessionRecord({profileId:"owner",date,existing:first,plannedExercises:[{exerciseId:"press-db",name:"Press mancuernas",sets:[{reps:8,load:22,rir:1}]},{exerciseId:"row",name:"Remo",sets:[]}]});
 assert.equal(second.data.plannedExercises.length,2);assert.equal(second.data.plannedExercises[0].sets[0].load,22);
+const completedExisting={...second,data:{...second.data,plannedExercises:second.data.plannedExercises.map(item=>item.exerciseId==="press-db"?{...item,status:"completed",sets:[{reps:8,load:22,rir:1}]}:item)}};
+const afterAdding=createDailyTrainingSessionRecord({profileId:"owner",date,existing:completedExisting,plannedExercises:[{exerciseId:"press-db",name:"Press mancuernas",sets:[]},{exerciseId:"curl",name:"Curl",sets:[]}]});
+const preserved=afterAdding.data.plannedExercises.find(item=>item.exerciseId==="press-db");
+assert.equal(preserved.status,"completed");assert.deepEqual(preserved.sets,[{reps:8,load:22,rir:1}]);
+assert.equal(afterAdding.data.plannedExercises.length,3);
 const merged=mergeDailyTrainingSession({sessionRecord:second,profileId:"owner",date,exerciseRecords:[{id:"done1",profileId:"owner",kind:"ejercicio",createdAt:"2026-12-31T16:00:00.000Z",data:{exerciseSets:[{exerciseId:"press-db",name:"Press mancuernas",sets:[{reps:8,load:22,rir:1}]}]}}]});
 assert.equal(merged.plannedCount,2);assert.equal(merged.completedCount,1);assert.equal(merged.plannedOnlyCount,1);
 assert.equal(mergeDailyTrainingSession({sessionRecord:second,profileId:"other",date,exerciseRecords:[]}).plannedCount,0);
