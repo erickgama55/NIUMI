@@ -127,6 +127,12 @@ assert.equal(getExercise("bird-dog").primaryCapacity, "control_motor");
 assert.equal(getExercise("sentadilla-cossack").primaryCapacity, "movilidad");
 assert.ok(getExercise("plancha").secondaryCapacities.includes("fuerza"));
 assert.ok(getExercise("step-up-plataforma").secondaryCapacities.includes("equilibrio"));
+// El selector manual debe incluir ejercicios donde el músculo es secundario,
+// no solo los que lo declaran como músculo primario.
+assert.ok(EXERCISE_CATALOG.filter(item => [...item.primaryMuscles, ...item.secondaryMuscles].includes("espalda baja")).length > EXERCISE_CATALOG.filter(item => item.primaryMuscles.includes("espalda baja")).length,
+  "manual muscle picker must include secondary-muscle exercises");
+assert.ok(EXERCISE_CATALOG.filter(item => [...item.primaryMuscles, ...item.secondaryMuscles].includes("tríceps")).length >= 25,
+  "manual triceps picker must include secondary contributions from pressing exercises");
 for (const item of EXERCISE_CATALOG) {
   assert.ok(["fuerza","cardio","potencia","resistencia_muscular","estabilidad","control_motor","movilidad"].includes(item.primaryCapacity),
     `${item.id} needs a valid primary capacity`);
