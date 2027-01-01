@@ -1868,8 +1868,12 @@ function exerciseInsights(historyForm=""){return `
       <section class="training-manual-add" aria-labelledby="trainingManualAddTitle">
       <h4 id="trainingManualAddTitle">Agregar ejercicio manualmente</h4>
       <p class="muted">Busca en el catálogo y añade el ejercicio a esta sesión.</p>
-      <label class="field"><span>Grupo muscular o articulación</span>
-        <select id="trainingMuscleFilter"><option value="">Todos los grupos y articulaciones</option></select>
+      <label class="field training-filter-field"><span>Grupo muscular o articulación</span>
+        <select id="trainingMuscleFilter" class="training-filter-source"><option value="">Todos los grupos y articulaciones</option></select>
+        <div class="training-filter-control" id="trainingMuscleFilterControl">
+          <button type="button" class="training-filter-trigger" aria-expanded="false" aria-controls="trainingMuscleFilterOptions">Todos los grupos y articulaciones <span aria-hidden="true">⌄</span></button>
+          <div class="training-filter-options" id="trainingMuscleFilterOptions" hidden></div>
+        </div>
       </label>
       <label class="field"><span>Ejercicio del catálogo</span>
         <select id="trainingExercisePicker"><option value="">Selecciona un ejercicio</option></select>
