@@ -736,8 +736,10 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
     tobillo: { muscles: ["pantorrilla", "sóleo", "soleo", "tibial"], patterns: ["pantorrilla"], prefixes: ["pantorrilla_"] },
   };
   const matchesForFilter = (filter) => EXERCISE_CATALOG.filter(exercise => {
-    if (!filter) return true;
+    if (!filter) return exercise.trainingType !== "cardio";
     const [kind, value] = filter.split(":");
+    if (kind === "type") return exercise.trainingType === value; 
+    if (exercise.trainingType === "cardio") return false;
     const primary = exercise.primaryMuscles.map(name => name.toLocaleLowerCase("es"));
     const allMuscles = [...exercise.primaryMuscles, ...exercise.secondaryMuscles].map(name => name.toLocaleLowerCase("es"));
     if (kind === "muscle") return primary.includes(value);
@@ -751,7 +753,7 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
   if (muscleFilterEl && !muscleFilterEl.dataset.optionsReady) {
     const muscleOptions = muscleNames.map(name => ({value:"muscle:"+name.toLocaleLowerCase("es"),label:name})).filter(option => matchesForFilter(option.value).length > 0);
     const jointOptions = Object.keys(jointTargets).map(name => ({value:"joint:"+name,label:name.charAt(0).toUpperCase()+name.slice(1)})).filter(option => matchesForFilter(option.value).length > 0);
-    muscleFilterEl.innerHTML = '<option value="">Todos los grupos y articulaciones</option><optgroup label="Grupos musculares">' + muscleOptions.map(option => '<option value="' + esc(option.value) + '">' + esc(option.label) + '</option>').join("") + '</optgroup><optgroup label="Articulaciones">' + jointOptions.map(option => '<option value="' + esc(option.value) + '">' + esc(option.label) + '</option>').join("") + '</optgroup>';
+    muscleFilterEl.innerHTML = '<option value="">Todos los ejercicios de fuerza</option><optgroup label="Grupos musculares">' + muscleOptions.map(option => '<option value="' + esc(option.value) + '">' + esc(option.label) + '</option>').join("") + '</optgroup><optgroup label="Articulaciones">' + jointOptions.map(option => '<option value="' + esc(option.value) + '">' + esc(option.label) + '</option>').join("") + '</optgroup><optgroup label="Condición cardiovascular"><option value="type:cardio">Ejercicios cardiovasculares</option></optgroup>';
     muscleFilterEl.dataset.optionsReady = "1";
   }
   const refreshExercisePicker = () => {
