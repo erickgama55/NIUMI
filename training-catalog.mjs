@@ -141,7 +141,6 @@ const ex = (id, name, pattern, primary, secondary, equipment, cue, rom, opts = {
     : CAPACITY_OVERRIDES[id] || (pattern === "potencia" ? "potencia" : "fuerza");
   const secondaryCapacities = Object.freeze([
     ...(primaryCapacity !== "fuerza" && primaryCapacity !== "cardio" ? ["fuerza"] : []),
-    ...(pattern === "core" && primaryCapacity !== "estabilidad" && primaryCapacity !== "control_motor" ? ["estabilidad"] : []),
     ...(pattern === "unilateral_pierna" ? ["equilibrio"] : []),
     ...(pattern === "potencia" && primaryCapacity === "cardio" ? ["potencia"] : []),
   ]);
