@@ -105,7 +105,7 @@ function setRows(item, esc) {
   const { exercise, prescription, suggestion } = item;
   return Array.from({ length: Math.max(prescription.sets, item.savedSets?.length || 0) }, (_, index) => {
     const saved = item.savedSets?.[index] || null;
-    const done = `<label class="training-set-done"><input type="checkbox" data-training-done${saved ? " checked" : ""} aria-label="Serie ${index + 1} de ${esc(exercise.name)} hecha"> ${index + 1}</label>`;
+    const done = `<div class="training-set-done"><span class="training-set-number">${index + 1}</span><input class="training-set-done-input" type="checkbox" data-training-done${saved ? " checked" : ""} aria-label="Serie ${index + 1} de ${esc(exercise.name)} hecha"><button class="btn btn-outline training-row-done" type="button" data-training-row-done aria-pressed="${saved ? "true" : "false"}">${saved ? "Hecha ✓" : "Marcar hecha"}</button></div>`;
     const rir = `<label>Te quedaban (RIR) <input type="number" min="0" max="10" step="1" inputmode="numeric" data-training-rir
         value="${saved?.rir ?? prescription.rir[0]}" aria-label="Repeticiones que te quedaban en reserva (RIR), serie ${index + 1} ${esc(exercise.name)}"></label>`;
     if (isIsometric(item)) {
@@ -639,6 +639,16 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
   });
 
   host.addEventListener("click", (event) => {
+    const rowDoneButton = event.target.closest("[data-training-row-done]");
+    if (rowDoneButton) {
+      const row = rowDoneButton.closest(".training-set-row");
+      const checkbox = row?.querySelector("[data-training-done]");
+      if (checkbox) {
+        checkbox.checked = !checkbox.checked;
+        checkbox.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+      return;
+    }
     const supersetButton = event.target.closest("[data-training-superset]");
     if (supersetButton && session) {
       const slot = Number(supersetButton.closest("[data-training-slot]")?.dataset.trainingSlot);
@@ -689,6 +699,12 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
     const rows = [...(card?.querySelectorAll(".training-set-row") || [])];
     const setIndex = rows.indexOf(box.closest(".training-set-row"));
     if (setIndex < 0) return;
+    const rowButton = box.closest(".training-set-row")?.querySelector("[data-training-row-done]");
+    if (rowButton) {
+      rowButton.textContent = box.checked ? "Hecha ✓" : "Marcar hecha";
+      rowButton.setAttribute("aria-pressed", String(box.checked));
+      rowButton.classList.toggle("is-complete", box.checked);
+    }
     if (!box.checked) {
       if (liveTimer?.sourceKey === stepKey(slot, setIndex)) clearLive();
       renderCurrentSet();
