@@ -113,6 +113,24 @@ for (const id of ["saltos-estrella","burpee","escaladores-montana","gateo-oso","
   assert.equal(getExercise(id).trainingType, "cardio", `${id} must be conditioning, not strength`);
 }
 assert.ok(EXERCISE_CATALOG.filter(item => item.trainingType === "cardio").length >= 7);
+assert.equal(getExercise("saltos-estrella").primaryCapacity, "cardio");
+assert.equal(getExercise("salto-vertical").primaryCapacity, "potencia",
+  "vertical jump is power, not automatically cardio");
+assert.equal(getExercise("sentadilla-salto").primaryCapacity, "potencia");
+assert.equal(getExercise("sentadilla-isometrica-pared").primaryCapacity, "resistencia_muscular");
+assert.equal(getExercise("plancha").primaryCapacity, "estabilidad");
+assert.equal(getExercise("bird-dog").primaryCapacity, "control_motor");
+assert.equal(getExercise("sentadilla-cossack").primaryCapacity, "movilidad");
+assert.ok(getExercise("plancha").secondaryCapacities.includes("fuerza"));
+assert.ok(getExercise("step-up-plataforma").secondaryCapacities.includes("equilibrio"));
+for (const item of EXERCISE_CATALOG) {
+  assert.ok(["fuerza","cardio","potencia","resistencia_muscular","estabilidad","control_motor","movilidad"].includes(item.primaryCapacity),
+    `${item.id} needs a valid primary capacity`);
+  assert.ok(Array.isArray(item.secondaryCapacities), `${item.id} needs secondary capacity tags`);
+  assert.equal(item.trainingType === "cardio", item.primaryCapacity === "cardio",
+    `${item.id} cardio compatibility field must match primary capacity`);
+  assert.ok(item.loadType, `${item.id} must retain an independent load type`);
+}
 
 assert.equal(EQUIPMENT.trx, "Suspensión TRX");
 assert.equal(EQUIPMENT.bosu, "BOSU");
