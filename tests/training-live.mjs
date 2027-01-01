@@ -344,4 +344,14 @@ assert.match(polishCss, /\.training-live-big \.training-live-actions button\{min
 assert.match(polishCss, /@media\(prefers-reduced-motion:reduce\)\{[\s\S]*\.training-live-ring-progress\{transition:none\}/,
   "ring respects reduced motion");
 
+// Variantes de alta demanda de estabilidad y control dinámico no deben
+// quedar en nivel intermedio por el valor predeterminado del catálogo.
+for (const id of ["sentadilla-bosu", "trx-v-sit", "elevacion-piernas-trx"]) {
+  assert.equal(getExercise(id)?.difficulty, 3, `${id} requires advanced control/stability`);
+}
+assert.equal(getExercise("sentadilla-goblet")?.difficulty, 1,
+  "goblet squat remains an accessible beginner option");
+assert.equal(getExercise("press-pecho-maquina")?.difficulty, 1,
+  "supported machine press remains beginner-friendly");
+
 console.log("training-live ok");
