@@ -14,7 +14,7 @@
 
 import {
   EQUIPMENT, EQUIPMENT_PRESETS, EXERCISE_CATALOG, SESSION_FOCUSES, TRAINING_PATTERNS, CAPACITY_LABELS,
-  buildTrainingSession, getExercise, prescribeExercise, suggestLoad,
+  buildTrainingSession, getExercise, matchesMuscleGroup, prescribeExercise, suggestLoad,
 } from "./training-catalog.mjs";
 import {
   adjustTimer, buildLiveSequence, createLiveTimer, currentLiveStep,
@@ -743,7 +743,7 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
     if (exercise.primaryCapacity === "cardio") return false;
     const primary = exercise.primaryMuscles.map(name => name.toLocaleLowerCase("es"));
     const allMuscles = [...exercise.primaryMuscles, ...exercise.secondaryMuscles].map(name => name.toLocaleLowerCase("es"));
-    if (kind === "muscle") return allMuscles.includes(value);
+    if (kind === "muscle") return matchesMuscleGroup(exercise, value);
     const target = jointTargets[value];
     const pattern = String(exercise.pattern || "");
     const muscleMatch = target?.muscles.some(name => allMuscles.some(item => item === name || item.includes(name) || name.includes(item)));
