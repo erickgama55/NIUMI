@@ -6,6 +6,7 @@ import {
   buildTrainingSession, suggestLoad, weeklyMuscleVolume, SESSION_FOCUSES,
 } from "../training-catalog.mjs";
 import { trainingTodayMarkup, trainingSessionMarkup, TRAINING_EXERCISE_IMAGES } from "../training-ui.mjs";
+import { buildCatalogRoutine } from "../training-routine-builder.mjs";
 
 // Integridad del catálogo: decenas de ejercicios, todos completos.
 assert.equal(getExercise("elevacion-piernas")?.id, "elevacion-piernas-suelo", "legacy leg-raise IDs remain resolvable");
@@ -175,6 +176,15 @@ assert.equal(getExercise("wrist-curl").difficulty, 1, "wrist curl is beginner-co
 assert.equal(getExercise("arnold-press").pattern, "empuje_vertical");
 assert.equal(getExercise("y-raise").pattern, "hombro_posterior");
 assert.equal(getExercise("donkey-calf-raise").pattern, "pantorrilla");
+
+const forearmRoutine = buildCatalogRoutine({
+  equipment: "gym", minutes: 120, experience: "intermediate", catalog: EXERCISE_CATALOG,
+});
+assert.ok(forearmRoutine.items.some(item => item.pattern === "antebrazo"),
+  "routine generator should include forearm pattern when time and equipment allow");
+assert.ok(forearmRoutine.items.every(item => item.difficulty <= 2),
+  "intermediate routine must not include advanced exercises");
+
 
 assert.ok(!jointMatches("tobillo", "curl-martillo-mancuernas"), "ankle filter excludes arm curls");
 assert.ok(!backGroup.some(item => item.id === "bird-dog"), "generic core stability must not appear as a back strength exercise");
