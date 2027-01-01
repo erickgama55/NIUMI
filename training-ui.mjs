@@ -755,11 +755,12 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
         exercise, prescription, suggestion,
         substitutions: Object.freeze([]),
       });
-      session = Object.freeze({
+      const nextSession = Object.freeze({
         ...session,
         items: Object.freeze([...session.items, item]),
       });
-      if (typeof savePlan === "function") await savePlan({ exercise, prescription, session });
+      if (typeof savePlan === "function") await savePlan({ exercise, prescription, session: nextSession });
+      session = nextSession;
       if (addExerciseStatus) addExerciseStatus.textContent = `${exercise.name} añadido a la sesión de hoy. Queda planificado; no cuenta como realizado hasta guardar sus series hechas.`;
       renderSessionCards(records);
       if (exercisePickerEl) exercisePickerEl.value = "";
