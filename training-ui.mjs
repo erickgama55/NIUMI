@@ -875,13 +875,38 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
       goal: setup.goal, level: setup.level, sessionAdjustment: thread.adjustments.session,
     });
     const previous = session.items[slot];
+    const previousCard = host.querySelector(`[data-training-slot="${slot}"]`);
+    const completedSets = [...(previousCard?.querySelectorAll(".training-set-row") || [])].flatMap((row) => {
+      if (!row.querySelector("[data-training-done]")?.checked) return [];
+      const rirRaw = row.querySelector("[data-training-rir]")?.value;
+      const rir = rirRaw === "" || rirRaw == null ? null : Number(rirRaw);
+      if (isIsometric(previous)) {
+        const seconds = Number(row.querySelector("[data-training-seconds]")?.value);
+        return Number.isInteger(seconds) && seconds > 0 ? [{ load: null, reps: null, seconds, rir }] : [];
+      }
+      const reps = Number(row.querySelector("[data-training-reps]")?.value);
+      const loadRaw = row.querySelector("[data-training-load]")?.value;
+      const addedLoadRaw = row.querySelector("[data-training-added-load]")?.value;
+      const resistance = row.querySelector("[data-training-resistance]")?.value || null;
+      const load = loadRaw === "" || loadRaw == null ? null : Number(loadRaw);
+      const addedLoad = addedLoadRaw === "" || addedLoadRaw == null ? null : Number(addedLoadRaw);
+      return Number.isInteger(reps) && reps > 0 ? [{ load, addedLoad, resistance, loadType: previous.exercise.loadType, loadLabel: previous.exercise.loadLabel, reps, rir }] : [];
+    });
+    const archivedExerciseSets = completedSets.length
+      ? [...(session.archivedExerciseSets || []), {
+          exerciseId: previous.exercise.id, name: previous.exercise.name, pattern: previous.exercise.pattern,
+          loadType: previous.exercise.loadType, loadLabel: previous.exercise.loadLabel, sets: completedSets,
+          replacedBy: exercise.id,
+        }]
+      : (session.archivedExerciseSets || []);
     const items = [...session.items];
     items[slot] = Object.freeze({
       exercise, prescription,
       suggestion: suggestLoad(exercise, { records, profileId, prescription }),
       substitutions: Object.freeze([...new Set([previous.exercise.id, ...previous.substitutions])].filter((id) => id !== exercise.id)),
+      savedSets: Object.freeze([]),
     });
-    session = Object.freeze({ ...session, items: Object.freeze(items) });
+    session = Object.freeze({ ...session, archivedExerciseSets: Object.freeze(archivedExerciseSets), items: Object.freeze(items) });
     const muscleMap = buildMuscleMap({
       records, profileId, goal: setup.goal, level: setup.level,
     });
@@ -900,7 +925,7 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
 
   saveButton?.addEventListener("click", async () => {
     if (!session) return;
-    const exerciseSets = [];
+    const exerciseSets = [...(session.archivedExerciseSets || [])];
     let invalidSet = null;
     host.querySelectorAll("[data-training-slot]").forEach((card) => {
       const slot = Number(card.dataset.trainingSlot);
