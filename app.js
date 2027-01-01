@@ -1331,6 +1331,19 @@ async function openTrainingExecution(agendaId){
   if(!event.target.closest("#saveTrainingExecution"))return;
   const button=event.target.closest("#saveTrainingExecution");button.disabled=true;
   const status=$("#trainingExecutionStatus");
+  const syncAgendaExecutionToToday=async(agendaEntry,exerciseRecord)=>{
+   const agendaDate=String(agendaEntry.data?.date||"").slice(0,10),todayKey=localTrainingDateKey(new Date());
+   if(!/^\\d{4}-\\d{2}-\\d{2}$/.test(agendaDate)||agendaDate!==todayKey)return;
+   const refreshedRecords=await allRecords(activeProfileId),dailyId="training-day-"+activeProfileId+"-"+todayKey;
+   const existingDaily=refreshedRecords.find(item=>item.kind==="training-session"&&item.id===dailyId);
+   const agendaCompleted=(exerciseRecord.data?.exercises||[]).map(item=>({
+    exerciseId:item.exerciseId||("agenda:"+agendaEntry.id+":"+String(item.name||"ejercicio").trim().toLocaleLowerCase("es-MX").replace(/[^a-z0-9]+/g,"-")),
+    name:item.name,pattern:item.pattern,primaryMuscles:item.primaryMuscles||[],plannedSets:item.sets,plannedReps:item.reps,plannedRir:null,status:"completed",
+    sourceRecordId:exerciseRecord.id,sourceAgendaId:agendaEntry.id,sourceKind:"agenda-execution",sets:[],actualSummary:{sets:item.sets,reps:item.reps,load:item.load}
+   }));
+   const daily=createDailyTrainingSessionRecord({profileId:activeProfileId,date:todayKey,existing:existingDaily,plannedExercises:agendaCompleted,now:new Date()});
+   await saveRecord(daily,activeProfileId);
+  };
   try{
    const latest=await getRecord(agendaId);
    if(!latest||(latest.profileId||"owner")!==activeProfileId)throw new Error("La sesión ya no pertenece al perfil activo.");
@@ -1338,6 +1351,7 @@ async function openTrainingExecution(agendaId){
    if(existing){
     const updated=completeAgendaTrainingEntry({entry:latest,exerciseRecord:existing,profileId:activeProfileId,now:new Date()});
     await saveRecord(updated);
+    await syncAgendaExecutionToToday(latest,existing);
     if(status)status.textContent="Esta sesión ya tenía un registro real. Se evitó duplicarlo y se sincronizó su estado como Realizado.";
     loadHistory("agenda");loadHistory("ejercicio");refreshDashboard();return;
    }
@@ -1352,23 +1366,7 @@ async function openTrainingExecution(agendaId){
    await saveRecord(record);
    const completed=completeAgendaTrainingEntry({entry:latest,exerciseRecord:record,profileId:activeProfileId,now:new Date()});
    await saveRecord(completed);
-   // Reflejar en Sesión de hoy únicamente las ejecuciones de Agenda cuya fecha local sea hoy.
-   const agendaDate=String(latest.data?.date||"").slice(0,10);
-   const todayKey=localTrainingDateKey(new Date());
-   if(/^\d{4}-\d{2}-\d{2}$/.test(agendaDate)&&agendaDate===todayKey){
-    const refreshedRecords=await allRecords(activeProfileId);
-    const dailyId="training-day-"+activeProfileId+"-"+todayKey;
-    const existingDaily=refreshedRecords.find(item=>item.kind==="training-session"&&item.id===dailyId);
-    const agendaCompleted=record.data.exercises.map(item=>({
-     exerciseId:item.exerciseId||("agenda:"+agendaId+":"+String(item.name||"ejercicio").trim().toLocaleLowerCase("es-MX").replace(/[^a-z0-9]+/g,"-")),
-     name:item.name,pattern:item.pattern,primaryMuscles:item.primaryMuscles||[],
-     plannedSets:item.sets,plannedReps:item.reps,plannedRir:null,status:"completed",
-     sourceRecordId:record.id,sourceAgendaId:agendaId,sourceKind:"agenda-execution",
-     sets:[],actualSummary:{sets:item.sets,reps:item.reps,load:item.load}
-    }));
-    const daily=createDailyTrainingSessionRecord({profileId:activeProfileId,date:todayKey,existing:existingDaily,plannedExercises:agendaCompleted,now:new Date()});
-    await saveRecord(daily,activeProfileId);
-   }
+   await syncAgendaExecutionToToday(latest,record);
    if(status)status.textContent=record.data.exercises.length+" ejercicio(s) guardado(s) como realizados. La sesión quedó marcada como Realizado.";
    loadHistory("agenda");loadHistory("ejercicio");loadModuleInsights("agenda");refreshDashboard();
    toast("Entrenamiento registrado. No se modificó la rutina original.");
