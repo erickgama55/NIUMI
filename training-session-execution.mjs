@@ -50,6 +50,7 @@ export function buildTrainingExecutionDraft({entry,profileId="owner"}={}) {
         loadType:exercise?.loadType||"externa",
         loadLabel:exercise?.loadLabel||"kg",
         measure:exercise?.measure||"reps",
+        trainingType:exercise?.trainingType||"fuerza",
         technique:exercise?[...exercise.technique]:[],
         plannedSets:item.sets??prescription?.sets??null,
         plannedReps:item.reps??(prescription?.reps?prescription.reps.join("–"):""),
@@ -81,7 +82,7 @@ export function replaceTrainingExecutionExercise({execution,index,exerciseId}={}
   exercises[position]={
     ...previous,name:exercise.name,catalogExerciseId:exercise.id,catalogMatchStatus:"replaced",
     pattern:exercise.pattern,primaryMuscles:[...exercise.primaryMuscles],equipment:[...exercise.equipment],
-    loadType:exercise.loadType,loadLabel:exercise.loadLabel,measure:exercise.measure,
+    loadType:exercise.loadType,loadLabel:exercise.loadLabel,measure:exercise.measure,trainingType:exercise.trainingType||"fuerza",
     technique:[...exercise.technique],
     plannedSets:previous.plannedSets??prescription.sets,
     plannedReps:previous.plannedReps||prescription.reps.join("–"),
@@ -111,14 +112,14 @@ export function createExerciseSessionRecord({entry,execution,profileId="owner",n
     const seconds=item.measure==="seconds"?(item.actualSeconds===""||item.actualSeconds==null?null:Number(item.actualSeconds)):null;
     if(seconds!==null&&(!Number.isInteger(seconds)||seconds<1||seconds>3600))throw new Error("Los segundos realizados deben ser un entero de 1 a 3600.");
     const resistance=item.actualResistance===""||item.actualResistance==null?null:String(item.actualResistance);
-    return {exerciseId:item.catalogExerciseId||null,name:String(item.name),pattern:item.pattern||null,primaryMuscles:Array.isArray(item.primaryMuscles)?[...item.primaryMuscles]:[],loadType:item.loadType||"externa",loadLabel:item.loadLabel||"kg",sets,reps,seconds,load:item.loadType==="externa"?load:null,addedLoad:item.loadType==="peso_corporal"?addedLoad:null,resistance:item.loadType==="resistencia"||item.loadType==="asistencia"?resistance:null};
+    return {exerciseId:item.catalogExerciseId||null,name:String(item.name),pattern:item.pattern||null,primaryMuscles:Array.isArray(item.primaryMuscles)?[...item.primaryMuscles]:[],loadType:item.loadType||"externa",loadLabel:item.loadLabel||"kg",trainingType:item.trainingType||"fuerza",sets,reps,seconds,load:item.loadType==="externa"?load:null,addedLoad:item.loadType==="peso_corporal"?addedLoad:null,resistance:item.loadType==="resistencia"||item.loadType==="asistencia"?resistance:null};
   });
   const createdAt=new Date(now).toISOString();
   return {
     id:idFactory(),profileId,kind:"ejercicio",createdAt,updatedAt:createdAt,source:"agenda-training-execution",
     data:{
       activity:String(entry.data?.title||"Entrenamiento"),
-      type:"Fuerza",
+      type:exercises.every(item=>item.trainingType==="cardio")?"Cardio":exercises.some(item=>item.trainingType==="cardio")?"Mixto":"Fuerza",
       routineName:String(entry.data?.routineSnapshot?.name||entry.data?.routineName||""),
       sourceAgendaId:entry.id,
       exercises,
