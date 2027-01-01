@@ -104,4 +104,18 @@ assert.equal(bandRecord.data.exercises[0].resistance, "Fuerte");
 assert.equal(bandRecord.data.exercises[0].load, null);
 assert.equal(bandRecord.data.exercises[0].addedLoad, null);
 
+const timedExercise = EXERCISE_CATALOG.find(item => item.measure === "seconds");
+assert.ok(timedExercise, "catalog must include a timed/isometric exercise");
+const timedEntry = typedEntry(timedExercise, "agenda-timed");
+const timedDraft = buildTrainingExecutionDraft({ entry: timedEntry });
+assert.equal(timedDraft.exercises[0].measure, "seconds");
+const timedRecord = createExerciseSessionRecord({
+  entry: timedEntry,
+  execution: { ...timedDraft, exercises: [{ ...timedDraft.exercises[0], completed: true, actualSets: "3", actualSeconds: "30" }] },
+  idFactory: () => "timed-record",
+});
+assert.equal(timedRecord.data.exercises[0].seconds, 30);
+assert.equal(timedRecord.data.exercises[0].reps, null);
+assert.throws(() => createExerciseSessionRecord({ entry: timedEntry, execution: { ...timedDraft, exercises: [{ ...timedDraft.exercises[0], completed: true, actualSeconds: "0" }] } }), /segundos realizados/);
+
 console.log("training-session-execution: OK");
