@@ -1355,7 +1355,7 @@ async function openTrainingExecution(agendaId){
    // Reflejar en Sesión de hoy únicamente las ejecuciones de Agenda cuya fecha local sea hoy.
    const agendaDate=String(latest.data?.date||"").slice(0,10);
    const todayKey=localTrainingDateKey(new Date());
-   if(/^\\d{4}-\\d{2}-\\d{2}$/.test(agendaDate)&&agendaDate===todayKey){
+   if(/^\d{4}-\d{2}-\d{2}$/.test(agendaDate)&&agendaDate===todayKey){
     const refreshedRecords=await allRecords(activeProfileId);
     const dailyId="training-day-"+activeProfileId+"-"+todayKey;
     const existingDaily=refreshedRecords.find(item=>item.kind==="training-session"&&item.id===dailyId);
