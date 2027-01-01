@@ -1,6 +1,6 @@
 // Rutinas generadas desde el catálogo real de NIÚMI, no desde una lista ilustrativa.
 const EQUIPMENT_MAP = Object.freeze({none:["peso_corporal"],bands:["banda","peso_corporal"],dumbbells:["mancuernas","peso_corporal"],gym:["barra","mancuernas","maquina","polea","peso_corporal","banda","kettlebell","smith","trx","step","balon","balon_estabilidad","bosu","cuerda"]});
-const PATTERN_ORDER=["sentadilla","bisagra","empuje_horizontal","jalon_horizontal","unilateral_pierna","jalon_vertical","empuje_vertical","flexion_rodilla","extension_rodilla","abduccion_cadera","pantorrilla","core","biceps","triceps","hombro_lateral","hombro_posterior"];
+const PATTERN_ORDER=["sentadilla","bisagra","empuje_horizontal","jalon_horizontal","unilateral_pierna","jalon_vertical","empuje_vertical","flexion_rodilla","extension_rodilla","abduccion_cadera","pantorrilla","core","biceps","triceps","hombro_lateral","hombro_posterior","antebrazo"];
 const n=value=>Number.isFinite(Number(value))?Number(value):0;
 export function buildCatalogRoutine({equipment="none",minutes=60,experience="beginner",goal="general",catalog=[]}={}) {
  const duration=Math.max(10,Math.min(120,n(minutes)||60));
