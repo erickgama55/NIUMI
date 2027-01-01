@@ -158,6 +158,10 @@ for (const [id, capacity] of [
 ]) {
   assert.equal(getExercise(id)?.primaryCapacity, capacity, id+" capacity");
 }
+assert.ok(!getExercise("crunch-polea")?.secondaryCapacities.includes("estabilidad"),
+  "dynamic loaded crunches must not inherit stability as a blanket secondary capacity");
+assert.ok(!getExercise("rotacion-torso-maquina")?.secondaryCapacities.includes("estabilidad"),
+  "dynamic trunk rotation must not inherit stability as a blanket secondary capacity");
 assert.ok(EXERCISE_CATALOG.filter((exercise) => exercise.pattern === "unilateral_pierna")
   .every((exercise) => exercise.secondaryCapacities.includes("equilibrio")),
   "unilateral leg exercises expose balance as a secondary capacity");
