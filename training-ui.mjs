@@ -436,7 +436,7 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
       <p class="training-current-target">${target}${rirValue !== "" && rirValue != null ? ` · deja ${esc(rirValue)} en reserva (RIR ${esc(rirValue)})` : ""}</p>
       ${supersetLine}
       <div class="training-current-steppers">
-        ${iso ? stepper("seconds", "Segundos", 5) : `${stepper("load", item.exercise.loadType === "peso_corporal" ? "Carga adicional" : "Peso", 2.5)}${stepper("reps", "Reps", 1)}`}
+        ${iso ? stepper("seconds", "Segundos", 5) : `${stepper(item.exercise.loadType === "peso_corporal" ? "added-load" : "load", item.exercise.loadType === "peso_corporal" ? "Carga adicional" : "Peso", 2.5)}${stepper("reps", "Reps", 1)}`}
         ${stepper("rir", "Te quedaban (RIR)", 1)}
       </div>
       ${iso
