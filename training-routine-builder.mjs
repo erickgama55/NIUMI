@@ -4,7 +4,7 @@ const PATTERN_ORDER=["sentadilla","bisagra","empuje_horizontal","jalon_horizonta
 const n=value=>Number.isFinite(Number(value))?Number(value):0;
 export function buildCatalogRoutine({equipment="none",minutes=60,experience="beginner",goal="general",catalog=[]}={}) {
  const duration=Math.max(10,Math.min(120,n(minutes)||60));
- const level=["beginner","intermediate","advanced"].includes(experience)?experience:"beginner";
+ const level=({principiante:"beginner",intermedio:"intermediate",avanzado:"advanced",beginner:"beginner",intermediate:"intermediate",advanced:"advanced"})[experience]||"beginner";
  const maxDifficulty=level==="beginner"?1:level==="intermediate"?2:3;
  const available=new Set(EQUIPMENT_MAP[equipment]||EQUIPMENT_MAP.none);
  const compatible=catalog.filter(item=>Array.isArray(item.equipment)&&item.equipment.some(tag=>available.has(tag)));
