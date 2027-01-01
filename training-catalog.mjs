@@ -420,8 +420,14 @@ const LEGACY_EXERCISE_IDS = Object.freeze({
 // Filtros anatómicos amplios para el selector manual. «Espalda» agrupa
 // dorsal, espalda media, zona lumbar y trapecio; no incluye ejercicios de
 // estabilidad del core solo por una etiqueta secundaria genérica «espalda».
-const MUSCLE_FILTER_GROUPS = Object.freeze({
+export const MUSCLE_FILTER_GROUPS = Object.freeze({
   espalda: Object.freeze(["dorsal", "espalda media", "espalda baja", "trapecio", "cuadrado lumbar"]),
+  pecho: Object.freeze(["pectoral", "pectoral superior"]),
+  hombro: Object.freeze(["hombro", "hombro anterior", "hombro posterior", "hombro lateral", "trapecio", "manguito rotador"]),
+  brazo: Object.freeze(["bíceps", "tríceps", "braquial", "braquiorradial", "antebrazo"]),
+  glúteos: Object.freeze(["glúteo", "glúteo medio", "glúteo menor", "glúteo mayor"]),
+  abdomen: Object.freeze(["abdomen", "recto abdominal", "oblicuos"]),
+  pierna: Object.freeze(["cuádriceps", "isquiosurales", "glúteo", "glúteo medio", "glúteo menor", "glúteo mayor", "pantorrilla", "aductores", "abductores", "flexores de cadera"]),
 });
 export function matchesMuscleGroup(exercise, muscle) {
   if (!exercise || !muscle) return false;
