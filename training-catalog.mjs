@@ -133,7 +133,7 @@ const CAPACITY_OVERRIDES = Object.freeze({
 export const CAPACITY_LABELS = Object.freeze({
   fuerza: "Fuerza", cardio: "Condición cardiovascular", potencia: "Potencia",
   resistencia_muscular: "Resistencia muscular", estabilidad: "Estabilidad",
-  control_motor: "Control motor", movilidad: "Movilidad",
+  control_motor: "Control motor", movilidad: "Movilidad", equilibrio: "Equilibrio",
 });
 const ex = (id, name, pattern, primary, secondary, equipment, cue, rom, opts = {}) => {
   const primaryCapacity = opts.trainingType === "cardio" ? "cardio"
