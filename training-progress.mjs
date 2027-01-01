@@ -46,7 +46,7 @@ function exerciseRows(record){
     sets:sets.length?sets.length:null,
     reps:repsKnown?validReps.join(","):null,
     load:loads.length===1?loads[0]:null,
-    addedLoad:addedLoads.length===1?addedLoads[0]:null,
+    addedLoad:addedLoads.length===1?addedLoads[0]:null,addedLoads,
     volume,volumeKnown:allStrengthSets
    };
   }).filter(item=>item.name);
@@ -138,7 +138,7 @@ export function buildTrainingProgress({records=[],profileId="owner",now=new Date
  }
  const selectedKey=normalizeExerciseName(exerciseName);
  const history=selectedKey?inWindow.flatMap(session=>session.exercises.filter(item=>normalizeExerciseName(item.name)===selectedKey).map(item=>({
-  date:session.date,sessionId:session.id,name:item.name,sets:item.sets,reps:item.reps,load:item.load,addedLoad:item.addedLoad??null,volume:item.volume
+  date:session.date,sessionId:session.id,name:item.name,sets:item.sets,reps:item.reps,load:item.load,addedLoad:item.addedLoad??null,addedLoads:item.addedLoads??[],volume:item.volume
  }))).sort((a,b)=>timestamp(a.date)-timestamp(b.date)):[];
  const loadRows=history.filter(item=>item.load!==null);
  const latest=loadRows.at(-1)||null;
