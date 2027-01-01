@@ -40,6 +40,12 @@ const noPlan = buildTrainingExecutionDraft({ entry: noPlanEntry });
 const replacementNoPlan = replaceTrainingExecutionExercise({ execution: noPlan, index: 0, exerciseId: replacement.id });
 assert.equal(replacementNoPlan.exercises[0].plannedSets, expected.sets);
 assert.throws(() => replaceTrainingExecutionExercise({ execution: draft, index: 99, exerciseId: replacement.id }));
+const twoExerciseDraft = { ...draft, exercises: [...draft.exercises, { ...draft.exercises[0], index: 1, name: "Segundo ejercicio", completed: true, actualSets: "2", actualReps: "12, 10", actualLoad: "15" }] };
+const changedFirst = replaceTrainingExecutionExercise({ execution: twoExerciseDraft, index: 0, exerciseId: replacement.id });
+assert.equal(changedFirst.exercises[1].completed, true, "replacing one exercise must preserve completion state of other exercises");
+assert.equal(changedFirst.exercises[1].actualSets, "2", "replacing one exercise must preserve other exercises actual sets");
+assert.equal(changedFirst.exercises[1].actualReps, "12, 10", "replacing one exercise must preserve other exercises actual reps");
+assert.equal(changedFirst.exercises[1].actualLoad, "15", "replacing one exercise must preserve other exercises actual load");
 
 assert.throws(() => createExerciseSessionRecord({ entry, execution: draft }), /Marca al menos un ejercicio/);
 const completedDraft = { ...changed, exercises: changed.exercises.map(item => ({
