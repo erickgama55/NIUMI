@@ -13,7 +13,7 @@
 // la app abierta (se declara en la nota, no se promete pantalla bloqueada).
 
 import {
-  EQUIPMENT, EQUIPMENT_PRESETS, EXERCISE_CATALOG, SESSION_FOCUSES, TRAINING_PATTERNS,
+  EQUIPMENT, EQUIPMENT_PRESETS, EXERCISE_CATALOG, SESSION_FOCUSES, TRAINING_PATTERNS, CAPACITY_LABELS,
   buildTrainingSession, getExercise, prescribeExercise, suggestLoad,
 } from "./training-catalog.mjs";
 import {
@@ -736,10 +736,11 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
     tobillo: { muscles: ["pantorrilla", "sóleo", "soleo", "tibial"], patterns: ["pantorrilla"], prefixes: ["pantorrilla_"] },
   };
   const matchesForFilter = (filter) => EXERCISE_CATALOG.filter(exercise => {
-    if (!filter) return exercise.trainingType !== "cardio";
+    if (!filter) return exercise.primaryCapacity !== "cardio";
     const [kind, value] = filter.split(":");
-    if (kind === "type") return exercise.trainingType === value; 
-    if (exercise.trainingType === "cardio") return false;
+    if (kind === "type") return exercise.trainingType === value || exercise.primaryCapacity === value;
+    if (kind === "capacity") return exercise.primaryCapacity === value;
+    if (exercise.primaryCapacity === "cardio") return false;
     const primary = exercise.primaryMuscles.map(name => name.toLocaleLowerCase("es"));
     const allMuscles = [...exercise.primaryMuscles, ...exercise.secondaryMuscles].map(name => name.toLocaleLowerCase("es"));
     if (kind === "muscle") return primary.includes(value);
@@ -753,7 +754,8 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
   if (muscleFilterEl && !muscleFilterEl.dataset.optionsReady) {
     const muscleOptions = muscleNames.map(name => ({value:"muscle:"+name.toLocaleLowerCase("es"),label:name})).filter(option => matchesForFilter(option.value).length > 0);
     const jointOptions = Object.keys(jointTargets).map(name => ({value:"joint:"+name,label:name.charAt(0).toUpperCase()+name.slice(1)})).filter(option => matchesForFilter(option.value).length > 0);
-    muscleFilterEl.innerHTML = '<option value="">Todos los ejercicios de fuerza</option><optgroup label="Grupos musculares">' + muscleOptions.map(option => '<option value="' + esc(option.value) + '">' + esc(option.label) + '</option>').join("") + '</optgroup><optgroup label="Articulaciones">' + jointOptions.map(option => '<option value="' + esc(option.value) + '">' + esc(option.label) + '</option>').join("") + '</optgroup><optgroup label="Condición cardiovascular"><option value="type:cardio">Ejercicios cardiovasculares</option></optgroup>';
+    const capacityOptions = [...new Set(EXERCISE_CATALOG.map(exercise => exercise.primaryCapacity))].filter(value => value !== "cardio").map(value => ({ value: "capacity:" + value, label: CAPACITY_LABELS[value] || value })).sort((a,b)=>a.label.localeCompare(b.label,"es"));
+    muscleFilterEl.innerHTML = '<option value="">Todas las categorías (excepto cardio)</option><optgroup label="Capacidad principal">' + capacityOptions.map(option => '<option value="' + esc(option.value) + '">' + esc(option.label) + '</option>').join("") + '</optgroup><optgroup label="Grupos musculares">' + muscleOptions.map(option => '<option value="' + esc(option.value) + '">' + esc(option.label) + '</option>').join("") + '</optgroup><optgroup label="Articulaciones">' + jointOptions.map(option => '<option value="' + esc(option.value) + '">' + esc(option.label) + '</option>').join("") + '</optgroup><optgroup label="Condición cardiovascular"><option value="capacity:cardio">Ejercicios cardiovasculares</option></optgroup>';
     muscleFilterEl.dataset.optionsReady = "1";
   }
   const refreshExercisePicker = () => {
