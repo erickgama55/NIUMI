@@ -274,3 +274,12 @@ assert.match(css, /body\.sidebar-collapsed \.sidebar \.nav-hub>summary\.nav-hub-
 assert.match(css, /body\.sidebar-collapsed \.sidebar \.nav-hub\[open\]>.nav-item\{display:flex/, "Tapping an icon in compact mobile mode must reveal its destinations");
 
 assert.match(app, /const readCollapsedPreference=\(\)=>\{try\{const saved=localStorage\.getItem\("niumi-sidebar-collapsed-v2"\);return saved===null\?window\.matchMedia\("\(max-width:700px\)"\)\.matches:saved==="1"/, "First-time mobile visitors must start with the compact icon rail unless they explicitly saved expanded mode");
+
+const trainingUi = fs.readFileSync(path.join(root, 'training-ui.mjs'), 'utf8');
+assert.match(trainingUi, /data-current-change/, 'Current set panel must expose a visible exercise replacement control');
+assert.match(trainingUi, /data-current-substitute/, 'Current set panel must list compatible replacement exercises');
+assert.match(trainingUi, /candidate\\.pattern === item\\.exercise\\.pattern/, 'Replacement options must keep the same movement pattern');
+assert.match(trainingUi, /candidate\\.equipment\\.every/, 'Replacement options must respect available equipment');
+assert.match(trainingUi, /archivedExerciseSets/, 'Completed sets from the replaced exercise must be retained in the saved session');
+assert.match(css, /\\.training-current-choices\\[hidden\\]\\{display:none!important\\}/, 'Replacement chooser must remain collapsed until requested');
+console.log('PASS: current exercise replacement is visible, compatible and preserves completed sets.');
