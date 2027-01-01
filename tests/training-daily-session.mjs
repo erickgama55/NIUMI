@@ -24,7 +24,7 @@ const records = [
 const sessions = buildDailyTrainingSessions({ records, profileId: "owner", now });
 assert.equal(sessions.length, 2, "one daily session per local date");
 assert.equal(sessions[0].date, "2026-12-31");
-assert.equal(sessions[0].sourceCount, 2, "manual and generated records consolidate");
+assert.equal(sessions[0].sourceCount, 3, "manual, generated and weighted-bodyweight records consolidate");
 assert.equal(sessions[0].exerciseCount, 3);
 assert.equal(sessions[0].completedSetCount, 7);
 const pullupProgress = buildTrainingProgress({ records, profileId: "owner", now, exerciseName: "Dominadas" });
