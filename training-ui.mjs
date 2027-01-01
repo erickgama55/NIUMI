@@ -743,14 +743,14 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
     if (exercise.primaryCapacity === "cardio") return false;
     const primary = exercise.primaryMuscles.map(name => name.toLocaleLowerCase("es"));
     const allMuscles = [...exercise.primaryMuscles, ...exercise.secondaryMuscles].map(name => name.toLocaleLowerCase("es"));
-    if (kind === "muscle") return primary.includes(value);
+    if (kind === "muscle") return allMuscles.includes(value);
     const target = jointTargets[value];
     const pattern = String(exercise.pattern || "");
     const muscleMatch = target?.muscles.some(name => allMuscles.some(item => item === name || item.includes(name) || name.includes(item)));
     const patternMatch = target?.patterns.includes(pattern) || target?.prefixes.some(prefix => pattern.startsWith(prefix));
     return Boolean(target && (muscleMatch || patternMatch));
   }).sort((a,b)=>a.name.localeCompare(b.name,"es"));
-  const muscleNames = [...new Set(EXERCISE_CATALOG.flatMap(exercise => exercise.primaryMuscles))].sort((a,b)=>a.localeCompare(b,"es"));
+  const muscleNames = [...new Set(EXERCISE_CATALOG.flatMap(exercise => [...exercise.primaryMuscles, ...exercise.secondaryMuscles]))].sort((a,b)=>a.localeCompare(b,"es"));
   if (muscleFilterEl && !muscleFilterEl.dataset.optionsReady) {
     const muscleOptions = muscleNames.map(name => ({value:"muscle:"+name.toLocaleLowerCase("es"),label:name})).filter(option => matchesForFilter(option.value).length > 0);
     const jointOptions = Object.keys(jointTargets).map(name => ({value:"joint:"+name,label:name.charAt(0).toUpperCase()+name.slice(1)})).filter(option => matchesForFilter(option.value).length > 0);
