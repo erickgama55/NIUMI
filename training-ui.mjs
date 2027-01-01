@@ -101,17 +101,18 @@ export function trainingTodayMarkup(esc) {
 
 function setRows(item, esc) {
   const { exercise, prescription, suggestion } = item;
-  return Array.from({ length: prescription.sets }, (_, index) => {
-    const done = `<label class="training-set-done"><input type="checkbox" data-training-done aria-label="Serie ${index + 1} de ${esc(exercise.name)} hecha"> ${index + 1}</label>`;
+  return Array.from({ length: Math.max(prescription.sets, item.savedSets?.length || 0) }, (_, index) => {
+    const saved = item.savedSets?.[index] || null;
+    const done = `<label class="training-set-done"><input type="checkbox" data-training-done${saved ? " checked" : ""} aria-label="Serie ${index + 1} de ${esc(exercise.name)} hecha"> ${index + 1}</label>`;
     const rir = `<label>Te quedaban (RIR) <input type="number" min="0" max="10" step="1" inputmode="numeric" data-training-rir
-        value="${prescription.rir[0]}" aria-label="Repeticiones que te quedaban en reserva (RIR), serie ${index + 1} ${esc(exercise.name)}"></label>`;
+        value="${saved?.rir ?? prescription.rir[0]}" aria-label="Repeticiones que te quedaban en reserva (RIR), serie ${index + 1} ${esc(exercise.name)}"></label>`;
     if (isIsometric(item)) {
       const target = suggestion.targetSeconds ?? prescription.seconds?.[0] ?? 20;
       return `
     <div class="training-set-row training-set-row-iso">
       ${done}
       <label>Segundos <input type="number" min="1" step="1" inputmode="numeric" data-training-seconds
-        value="${target}" aria-label="Segundos serie ${index + 1} ${esc(exercise.name)}"></label>
+        value="${saved?.seconds ?? target}" aria-label="Segundos serie ${index + 1} ${esc(exercise.name)}"></label>
       <button class="btn btn-outline training-live-start" type="button" data-training-live-start
         aria-label="Iniciar serie ${index + 1} de ${esc(exercise.name)} por tiempo">Iniciar</button>
       ${rir}
@@ -120,14 +121,14 @@ function setRows(item, esc) {
     const loadField = exercise.loadType === "peso_corporal"
       ? `<span class="training-load-note">Peso corporal · sin carga externa obligatoria</span>`
       : exercise.loadType === "resistencia" || exercise.loadType === "asistencia"
-        ? `<label>${esc(exercise.loadLabel)} <select data-training-resistance aria-label="${esc(exercise.loadLabel)} serie ${index + 1}"><option value="">Sin especificar</option>${(exercise.loadType === "asistencia" ? ["Alta","Media","Baja"] : ["Ligera","Media","Fuerte","Muy fuerte"]).map(value => `<option value="${value}">${value}</option>`).join("")}</select></label>`
-        : `<label>${esc(exercise.loadLabel)} <input type="number" min="0" step="any" inputmode="decimal" data-training-load value="${suggestion.loadKg ?? ""}" placeholder="kg" aria-label="${esc(exercise.loadLabel)} serie ${index + 1} ${esc(exercise.name)}"></label>`;
+        ? `<label>${esc(exercise.loadLabel)} <select data-training-resistance aria-label="${esc(exercise.loadLabel)} serie ${index + 1}"><option value="">Sin especificar</option>${(exercise.loadType === "asistencia" ? ["Alta","Media","Baja"] : ["Ligera","Media","Fuerte","Muy fuerte"]).map(value => `<option value="${value}"${saved?.resistance === value ? " selected" : ""}>${value}</option>`).join("")}</select></label>`
+        : `<label>${esc(exercise.loadLabel)} <input type="number" min="0" step="any" inputmode="decimal" data-training-load value="${saved?.load ?? suggestion.loadKg ?? ""}" placeholder="kg" aria-label="${esc(exercise.loadLabel)} serie ${index + 1} ${esc(exercise.name)}"></label>`;
     return `
     <div class="training-set-row">
       ${done}
       ${loadField}
       <label>Reps <input type="number" min="1" step="1" inputmode="numeric" data-training-reps
-        value="${suggestion.targetReps ?? prescription.reps[0]}" aria-label="Repeticiones serie ${index + 1} ${esc(exercise.name)}"></label>
+        value="${saved?.reps ?? suggestion.targetReps ?? prescription.reps[0]}" aria-label="Repeticiones serie ${index + 1} ${esc(exercise.name)}"></label>
       ${rir}
     </div>`;
   }).join("");
