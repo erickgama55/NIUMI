@@ -735,23 +735,26 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
     rodilla: { muscles: ["cuádriceps", "cuadriceps", "isquiosurales"], patterns: ["sentadilla", "flexion_rodilla", "extension_rodilla", "unilateral_pierna"] },
     tobillo: { muscles: ["pantorrilla", "sóleo", "soleo", "tibial"], patterns: ["pantorrilla"] },
   };
-  const muscleNames = [...new Set(EXERCISE_CATALOG.flatMap(exercise => [...exercise.primaryMuscles, ...exercise.secondaryMuscles]))].sort((a,b)=>a.localeCompare(b,"es"));
+  const matchesForFilter = (filter) => EXERCISE_CATALOG.filter(exercise => {
+    if (!filter) return true;
+    const [kind, value] = filter.split(":");
+    const primary = exercise.primaryMuscles.map(name => name.toLocaleLowerCase("es"));
+    if (kind === "muscle") return primary.includes(value);
+    const target = jointTargets[value];
+    return Boolean(target && (target.muscles.some(name => primary.includes(name)) || target.patterns.includes(exercise.pattern)));
+  }).sort((a,b)=>a.name.localeCompare(b.name,"es"));
+  const muscleNames = [...new Set(EXERCISE_CATALOG.flatMap(exercise => exercise.primaryMuscles))].sort((a,b)=>a.localeCompare(b,"es"));
   if (muscleFilterEl && !muscleFilterEl.dataset.optionsReady) {
-    muscleFilterEl.innerHTML = '<option value="">Todos los grupos y articulaciones</option><optgroup label="Grupos musculares">' + muscleNames.map(name => '<option value="muscle:' + esc(name.toLocaleLowerCase("es")) + '">' + esc(name) + '</option>').join("") + '</optgroup><optgroup label="Articulaciones">' + Object.keys(jointTargets).map(name => '<option value="joint:' + name + '">' + name.charAt(0).toUpperCase() + name.slice(1) + '</option>').join("") + '</optgroup>';
+    const muscleOptions = muscleNames.map(name => ({value:"muscle:"+name.toLocaleLowerCase("es"),label:name})).filter(option => matchesForFilter(option.value).length > 0);
+    const jointOptions = Object.keys(jointTargets).map(name => ({value:"joint:"+name,label:name.charAt(0).toUpperCase()+name.slice(1)})).filter(option => matchesForFilter(option.value).length > 0);
+    muscleFilterEl.innerHTML = '<option value="">Todos los grupos y articulaciones</option><optgroup label="Grupos musculares">' + muscleOptions.map(option => '<option value="' + esc(option.value) + '">' + esc(option.label) + '</option>').join("") + '</optgroup><optgroup label="Articulaciones">' + jointOptions.map(option => '<option value="' + esc(option.value) + '">' + esc(option.label) + '</option>').join("") + '</optgroup>';
     muscleFilterEl.dataset.optionsReady = "1";
   }
   const refreshExercisePicker = () => {
     if (!exercisePickerEl) return;
     const filter = muscleFilterEl?.value || "";
     const selected = exercisePickerEl.value;
-    const matches = EXERCISE_CATALOG.filter(exercise => {
-      if (!filter) return true;
-      const [kind, value] = filter.split(":");
-      const primary = exercise.primaryMuscles.map(name => name.toLocaleLowerCase("es"));
-      if (kind === "muscle") return primary.includes(value);
-      const target = jointTargets[value];
-      return Boolean(target && (target.muscles.some(name => primary.includes(name)) || target.patterns.includes(exercise.pattern)));
-    }).sort((a,b)=>a.name.localeCompare(b.name,"es"));
+    const matches = matchesForFilter(filter);
     exercisePickerEl.innerHTML = '<option value="">Selecciona un ejercicio (' + matches.length + ')</option>' + matches.map(exercise => '<option value="' + esc(exercise.id) + '">' + esc(exercise.name) + ' · ' + esc(TRAINING_PATTERNS[exercise.pattern] || exercise.pattern) + '</option>').join("");
     if (matches.some(exercise => exercise.id === selected)) exercisePickerEl.value = selected;
     if (addExerciseButton) addExerciseButton.disabled = !exercisePickerEl.value;
