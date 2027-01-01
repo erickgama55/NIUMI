@@ -155,6 +155,8 @@ function exerciseCard(item, index, esc, total = 0) {
   const imageMarkup = exerciseImage ? `<img class="training-exercise-image" src="${exerciseImage}" alt="Ilustración de ${esc(exercise.name)}" loading="lazy" width="72" height="62">` : "";
   const status = item.plannedData?.status === "completed" ? "Completado" : "Planificado";
   const statusMarkup = item.plannedData ? `<span class="pill training-plan-status">${status}</span>` : "";
+  const actualSummary = item.plannedData?.actualSummary;
+  const summaryMarkup = actualSummary ? `<p class="training-actual-summary"><b>Registro desde Agenda:</b> ${actualSummary.sets != null ? `${esc(actualSummary.sets)} series` : "series sin cantidad especificada"}${actualSummary.reps ? ` · Reps: ${esc(actualSummary.reps)}` : ""}${actualSummary.load != null ? ` · Carga: ${esc(actualSummary.load)} kg` : ""}. Resumen agregado; no equivale al detalle de cada serie.</p>` : "";
   return `<section class="training-exercise" data-training-slot="${index}" data-exercise-id="${esc(exercise.id)}">
     <div class="training-exercise-head">
       ${imageMarkup}<div><b>${esc(exercise.name)}</b> <span class="pill training-superset-badge" data-training-superset-badge hidden>Superserie</span>
@@ -175,7 +177,7 @@ function exerciseCard(item, index, esc, total = 0) {
       <p><b>Evita:</b> ${exercise.commonMistakes.map(esc).join("; ")}.</p>
     </details>
     ${scientificWhyMarkup(prescription.ruleIds, esc)}
-    <div class="training-sets">${setRows(item, esc)}</div>
+    ${summaryMarkup}<div class="training-sets">${setRows(item, esc)}</div>
   </section>`;
 }
 
