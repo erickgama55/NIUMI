@@ -39,7 +39,7 @@ assert.equal(buildDailySnapshot({records,now}).protein.remaining,null,"No unconf
 assert.equal(buildProgressSummary(records,{now}).trend,"down");
 assert.equal(buildProgressSummary(records.slice(0,4),{now}).status,"insufficient_data");
 assert.equal(buildConsistencySummary(records,{now}).activeDays,3);assert.equal(buildConsistencySummary([{kind:"future",createdAt:"2026-12-16T12:00:00"}],{now}).activeDays,0,"Future-dated records must not count as completed days.");
-assert.equal(buildRoutineDraft({equipment:"bands",minutes:30}).items.length,3);
+assert.equal(buildRoutineDraft({equipment:"bands",minutes:30}).items.length,4,"A 30-minute routine selects at least four movement patterns when compatible exercises exist.");
 assert.equal(buildRoutineDraft({equipment:"bands",minutes:30,experience:"beginner"}).items[0].sets,1);
 assert.equal(buildRoutineDraft({equipment:"bands",minutes:30,experience:"intermediate"}).items[0].sets,2);
 assert.equal(buildRoutineDraft({equipment:"bands",minutes:30,experience:"advanced"}).items[0].sets,3);
