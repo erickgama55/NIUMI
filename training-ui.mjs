@@ -432,6 +432,13 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
     currentHost.innerHTML = `<div class="training-current" data-current-slot="${step.slot}" data-current-set="${step.setIndex}">
       <p class="training-current-eyebrow">${resting ? "Siguiente serie" : "Serie actual"} · ${step.position} de ${step.totalSteps} pasos</p>
       <p class="training-current-name">${esc(item.exercise.name)}</p>
+      <button class="btn btn-outline training-current-change" type="button" data-current-change aria-expanded="false">Cambiar ejercicio</button>
+      <div class="training-current-choices" data-current-choices hidden>
+        ${EXERCISE_CATALOG.filter(candidate => candidate.id !== item.exercise.id && candidate.pattern === item.exercise.pattern && candidate.equipment.every(tag => (EQUIPMENT_PRESETS[currentSetup().preset]?.equipment || []).includes(tag))).slice(0, 30).map(candidate => {
+          const image = TRAINING_EXERCISE_IMAGES[candidate.imageKey || candidate.id];
+          return `<button type="button" class="training-current-choice" data-current-substitute="${esc(candidate.id)}">${image ? `<img src="${image}" alt="" loading="lazy" width="48" height="48">` : ""}<span><b>${esc(candidate.name)}</b><small>${esc(candidate.equipment.map(tag => EQUIPMENT[tag] || tag).join(" / "))}</small></span></button>`;
+        }).join("") || "<p class=\"muted\">No hay alternativas compatibles con este equipo.</p>"}
+      </div>
       <p class="training-current-set">Serie ${step.setIndex + 1} de ${step.totalSets}</p>
       <p class="training-current-target">${target}${rirValue !== "" && rirValue != null ? ` · deja ${esc(rirValue)} en reserva (RIR ${esc(rirValue)})` : ""}</p>
       ${supersetLine}
@@ -571,6 +578,26 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
   // Controles de pulgar de la serie actual grande.
   currentHost?.addEventListener("click", (event) => {
     if (!session) return;
+    const changeButton = event.target.closest("[data-current-change]");
+    if (changeButton) {
+      const panel = currentHost.querySelector("[data-current-choices]");
+      const open = panel?.hidden ?? true;
+      if (panel) panel.hidden = !open;
+      changeButton.setAttribute("aria-expanded", String(open));
+      changeButton.textContent = open ? "Cerrar alternativas" : "Cambiar ejercicio";
+      return;
+    }
+    const substituteButton = event.target.closest("[data-current-substitute]");
+    if (substituteButton) {
+      const step = currentLiveStep(session.items, supersetPairs, doneKeys());
+      if (!step) return;
+      const select = {
+        value: substituteButton.dataset.currentSubstitute,
+        closest: (selector) => selector === "[data-training-slot]" ? { dataset: { trainingSlot: String(step.slot) } } : null,
+      };
+      renderWithSubstitution(select);
+      return;
+    }
     const step = currentLiveStep(session.items, supersetPairs, doneKeys());
     if (!step) return;
     const row = currentRow(step);
