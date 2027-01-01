@@ -444,7 +444,7 @@ const JOINT_FILTERS = Object.freeze({
   hombro: { muscles: ["hombro", "hombro anterior", "hombro posterior", "hombro lateral", "trapecio", "manguito rotador"], patterns: ["empuje_horizontal", "empuje_vertical", "jalon_horizontal", "jalon_vertical", "hombro_lateral", "hombro_anterior", "hombro_posterior", "rotacion_externa_hombro"] },
   codo: { muscles: ["bíceps", "tríceps", "braquial", "braquiorradial"], patterns: ["empuje_horizontal", "empuje_vertical", "jalon_horizontal", "jalon_vertical", "biceps", "triceps"] },
   muñeca: { muscles: ["antebrazo", "muñeca"], patterns: ["flexion_muneca", "extension_muneca"] },
-  columna: { muscles: ["espalda", "espalda baja", "espalda media", "dorsal", "trapecio", "cuadrado lumbar"], patterns: ["extension_columna", "bisagra", "jalon_horizontal", "jalon_vertical"] },
+  columna: { muscles: ["espalda baja", "espalda media", "dorsal", "trapecio", "cuadrado lumbar"], patterns: ["extension_columna", "bisagra", "jalon_horizontal", "jalon_vertical"] },
   cadera: { muscles: ["glúteo", "glúteo medio", "glúteo menor", "glúteo mayor", "aductores", "abductores", "flexores de cadera"], patterns: ["sentadilla", "bisagra", "unilateral_pierna", "abduccion_cadera", "aduccion_cadera"] },
   rodilla: { muscles: ["cuádriceps"], patterns: ["sentadilla", "unilateral_pierna", "flexion_rodilla", "extension_rodilla"] },
   tobillo: { muscles: ["pantorrilla", "sóleo", "tibial"], patterns: ["pantorrilla"] },
