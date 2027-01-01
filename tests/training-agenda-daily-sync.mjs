@@ -11,7 +11,7 @@ assert.equal(rows.length,2);
 assert.equal(rows[0].status,"completed");
 assert.equal(rows[0].sourceAgendaId,"agenda-42");
 assert.deepEqual(rows[0].sets,[],"aggregate Agenda values must never become fabricated individual sets");
-assert.deepEqual(rows[0].actualSummary,{sets:3,reps:"8, 8, 7",seconds:null,load:40,addedLoad:null,resistance:null,loadType:null,loadLabel:null});
+assert.deepEqual(rows[0].actualSummary,{sets:3,reps:"8, 8, 7",seconds:null,load:40,addedLoad:null,resistance:null,loadType:null,loadLabel:null,trainingType:"fuerza"});
 assert.equal(rows[1].exerciseId,"agenda:agenda-42:remo-sentado");
 assert.deepEqual(rows[1].actualSummary,{sets:null,reps:null,seconds:null,load:null,addedLoad:null,resistance:null,loadType:null,loadLabel:null});
 assert.deepEqual(buildAgendaDailyExercises({agendaEntry,exerciseRecord,today:"2027-01-02"}),[],"future or past Agenda entries must not be inserted into today's session");
