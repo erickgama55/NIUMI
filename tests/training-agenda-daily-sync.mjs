@@ -22,4 +22,5 @@ const typedRecord={...exerciseRecord,data:{...exerciseRecord.data,exercises:[{ex
 const typedRows=buildAgendaDailyExercises({agendaEntry,exerciseRecord:typedRecord,today:"2027-01-01"});
 assert.equal(typedRows[0].actualSummary.seconds,30);
 assert.equal(typedRows[0].actualSummary.loadType,"peso_corporal");
+assert.equal(typedRows[0].actualSummary.trainingType,"fuerza");
 console.log("training-agenda-daily-sync: OK");
