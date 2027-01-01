@@ -67,6 +67,8 @@ export function replaceTrainingExecutionExercise({execution,index,exerciseId}={}
   if(!execution||execution.status!=="ready"||!Array.isArray(execution.exercises))throw new Error("La sesión de entrenamiento no está disponible.");
   const position=Number(index),exercise=getExercise(exerciseId);
   if(!Number.isInteger(position)||position<0||position>=execution.exercises.length||!exercise)throw new Error("Selecciona un ejercicio válido del catálogo.");
+  const levelLimit=({principiante:1,intermedio:2,avanzado:3})[execution.level]||1;
+  if((exercise.difficulty??2)>levelLimit)throw new Error("La variante supera el nivel de dificultad de esta sesión.");
   const previous=execution.exercises[position];
   const prescription=prescribeExercise(exercise,{goal:execution.goal||"salud",level:execution.level||"principiante"});
   const exercises=[...execution.exercises];
