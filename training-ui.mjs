@@ -152,11 +152,13 @@ function exerciseCard(item, index, esc, total = 0) {
   const hasNext = index < total - 1;
   const exerciseImage = TRAINING_EXERCISE_IMAGES[exercise.imageKey || exercise.id];
   const imageMarkup = exerciseImage ? `<img class="training-exercise-image" src="${exerciseImage}" alt="Ilustración de ${esc(exercise.name)}" loading="lazy" width="72" height="62">` : "";
+  const status = item.plannedData?.status === "completed" ? "Completado" : "Planificado";
+  const statusMarkup = item.plannedData ? `<span class="pill training-plan-status">${status}</span>` : "";
   return `<section class="training-exercise" data-training-slot="${index}" data-exercise-id="${esc(exercise.id)}">
     <div class="training-exercise-head">
       ${imageMarkup}<div><b>${esc(exercise.name)}</b> <span class="pill training-superset-badge" data-training-superset-badge hidden>Superserie</span>
       <small>${esc(TRAINING_PATTERNS[exercise.pattern])} · ${esc(exercise.primaryMuscles.join(", "))} · ${exercise.equipment.map((id) => esc(EQUIPMENT[id] || id)).join(" / ")}</small></div>
-      <span class="pill">${dose}</span>
+      <span class="pill">${dose}</span>${statusMarkup}
     </div>
     <p>${loadLine} · ${objective} · deja ${prescription.rir[0]}–${prescription.rir[1]} en reserva (RIR ${prescription.rir[0]}–${prescription.rir[1]}) · descanso ${prescription.restSeconds} s</p>
     <p class="muted">${esc(suggestion.message)}</p>
@@ -736,12 +738,18 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
     });
     const today = localTrainingDateKey(new Date());
     const dailyPlan = records.find(record => record?.kind === "training-session" && record.profileId === profileId && record.id === dailyTrainingSessionId(profileId, today));
-    for (const planned of dailyPlan?.data?.plannedExercises || []) {
+    const plannedRows = dailyPlan?.data?.plannedExercises || [];
+    const restoredItems = session.items.map(item => {
+      const planned = plannedRows.find(row => row.exerciseId === item.exercise.id);
+      return planned ? Object.freeze({ ...item, plannedData: planned, savedSets: Array.isArray(planned.sets) ? planned.sets : [] }) : item;
+    });
+    for (const planned of plannedRows) {
       const exercise = getExercise(planned.exerciseId);
-      if (!exercise || session.items.some(item => item.exercise.id === exercise.id)) continue;
+      if (!exercise || restoredItems.some(item => item.exercise.id === exercise.id)) continue;
       const prescription = prescribeExercise(exercise, { goal: setup.goal, level: setup.level, sessionAdjustment: thread.adjustments.session });
-      session = Object.freeze({ ...session, items: Object.freeze([...session.items, Object.freeze({ exercise, prescription, suggestion: suggestLoad(exercise, { records, profileId, prescription }), substitutions: Object.freeze([]) })]) });
+      restoredItems.push(Object.freeze({ exercise, prescription, suggestion: suggestLoad(exercise, { records, profileId, prescription }), substitutions: Object.freeze([]), plannedData: planned, savedSets: Array.isArray(planned.sets) ? planned.sets : [] }));
     }
+    session = Object.freeze({ ...session, items: Object.freeze(restoredItems) });
     renderSessionCards(records);
   };
   const bindSubstitutes = () => {
