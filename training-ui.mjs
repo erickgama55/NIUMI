@@ -13,7 +13,7 @@
 // la app abierta (se declara en la nota, no se promete pantalla bloqueada).
 
 import {
-  EQUIPMENT, EQUIPMENT_PRESETS, EXERCISE_CATALOG, SESSION_FOCUSES, TRAINING_PATTERNS, CAPACITY_LABELS,
+  EQUIPMENT, EQUIPMENT_PRESETS, EXERCISE_CATALOG, MUSCLE_FILTER_GROUPS, SESSION_FOCUSES, TRAINING_PATTERNS, CAPACITY_LABELS,
   buildTrainingSession, getExercise, matchesJoint, matchesMuscleGroup, prescribeExercise, suggestLoad,
 } from "./training-catalog.mjs";
 import {
@@ -736,7 +736,7 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
     if (kind === "joint") return matchesJoint(exercise, value);
     return false;
   }).sort((a,b)=>a.name.localeCompare(b.name,"es"));
-  const muscleNames = [...new Set(EXERCISE_CATALOG.flatMap(exercise => [...exercise.primaryMuscles, ...exercise.secondaryMuscles]))].sort((a,b)=>a.localeCompare(b,"es"));
+  const muscleNames = [...new Set([...EXERCISE_CATALOG.flatMap(exercise => [...exercise.primaryMuscles, ...exercise.secondaryMuscles]), ...Object.keys(MUSCLE_FILTER_GROUPS)])].sort((a,b)=>a.localeCompare(b,"es"));
   if (muscleFilterEl && !muscleFilterEl.dataset.optionsReady) {
     const muscleOptions = muscleNames.map(name => ({value:"muscle:"+name.toLocaleLowerCase("es"),label:name})).filter(option => matchesForFilter(option.value).length > 0);
     const jointOptions = Object.keys(jointTargets).map(name => ({value:"joint:"+name,label:name.charAt(0).toUpperCase()+name.slice(1)})).filter(option => matchesForFilter(option.value).length > 0);
