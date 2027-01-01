@@ -715,7 +715,7 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
       const values = exercise.loadType === "asistencia" ? ["Alta","Media","Baja"] : ["Ligera","Media","Fuerte","Muy fuerte"];
       manualLoadHintEl.insertAdjacentHTML("beforebegin", '<label class="field" data-manual-resistance><span>' + label + '</span><select id="trainingManualResistance"><option value="">Sin especificar</option>' + values.map(value => '<option>' + value + '</option>').join("") + '</select></label>');
       manualLoadHintEl.textContent = "Este ejercicio se registra por nivel, no en kilogramos.";
-    } else if (exercise.loadType === "peso_corporal") {
+    } else if (exercise.loadType === "peso_corporal" && exercise.measure !== "seconds") {
       manualLoadHintEl.insertAdjacentHTML("beforebegin", '<label class="field" data-manual-added-load><span>Carga adicional (kg)</span><input id="trainingManualAddedLoad" type="number" min="0" max="1000" step="any" inputmode="decimal" placeholder="Opcional"></label>');
       manualLoadHintEl.textContent = "Déjalo vacío si solo usarás tu peso corporal; úsalo para dominadas o fondos lastrados.";
     } else {
