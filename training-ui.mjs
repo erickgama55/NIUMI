@@ -739,10 +739,11 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
     if (!filter) return true;
     const [kind, value] = filter.split(":");
     const primary = exercise.primaryMuscles.map(name => name.toLocaleLowerCase("es"));
+    const allMuscles = [...exercise.primaryMuscles, ...exercise.secondaryMuscles].map(name => name.toLocaleLowerCase("es"));
     if (kind === "muscle") return primary.includes(value);
     const target = jointTargets[value];
     const pattern = String(exercise.pattern || "");
-    const muscleMatch = target?.muscles.some(name => primary.some(item => item === name || item.includes(name)));
+    const muscleMatch = target?.muscles.some(name => allMuscles.some(item => item === name || item.includes(name) || name.includes(item)));
     const patternMatch = target?.patterns.includes(pattern) || target?.prefixes.some(prefix => pattern.startsWith(prefix));
     return Boolean(target && (muscleMatch || patternMatch));
   }).sort((a,b)=>a.name.localeCompare(b.name,"es"));
