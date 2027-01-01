@@ -257,15 +257,16 @@ assert.doesNotMatch(todayMarkup, /trainingExerciseSearch/,
   "manual exercise entry is rendered outside the collapsed session accordion");
 const appMarkup = fs.readFileSync(new URL("../app.js", import.meta.url), "utf8");
 assert.match(appMarkup, /Agregar ejercicio manualmente/);
-assert.match(appMarkup, /trainingExerciseSearch/);
+assert.match(appMarkup, /trainingMuscleFilter/);
 assert.match(appMarkup, /trainingExercisePicker/);
 assert.match(appMarkup, /trainingAddExercise/);
+assert.match(appMarkup, /Grupo muscular o articulación/);
 const sessionDisclosureAt = appMarkup.indexOf('id="trainingTodayDisclosure"');
-const manualPickerAt = appMarkup.indexOf('id="trainingExerciseSearch"');
+const manualPickerAt = appMarkup.indexOf('id="trainingMuscleFilter"');
 const routineDisclosureAt = appMarkup.indexOf('id="trainingRoutineBuilder"');
 assert.ok(sessionDisclosureAt >= 0 && manualPickerAt > sessionDisclosureAt
   && routineDisclosureAt > manualPickerAt,
-  "manual exercise entry must remain visible between the session and routine accordions");
+  "manual exercise entry with muscle/joint filter must remain visible between the session and routine accordions");
 const session = buildTrainingSession({
   setup: { preset: "casa_mancuernas" }, focus: "pierna", goal: "hipertrofia", level: "intermedio",
 });
