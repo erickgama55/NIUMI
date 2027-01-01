@@ -4,7 +4,7 @@ const PATTERN_ORDER=["sentadilla","bisagra","empuje_horizontal","jalon_horizonta
 const n=value=>Number.isFinite(Number(value))?Number(value):0;
 export function buildCatalogRoutine({equipment="none",minutes=60,experience="beginner",goal="general",catalog=[]}={}){
  const duration=Math.max(10,Math.min(120,n(minutes)||60));const available=new Set(EQUIPMENT_MAP[equipment]||EQUIPMENT_MAP.none);const candidates=catalog.filter(item=>Array.isArray(item.equipment)&&item.equipment.some(tag=>available.has(tag)));const targetCount=Math.max(3,Math.min(12,Math.floor(duration/10)));const selected=[];const used=new Set();
- for(const pattern of PATTERN_ORDER){if(selected.length>=targetCount)break;const choices=candidates.filter(item=>item.pattern===pattern&&!used.has(item.id));if(!choices.length)continue;const preferred=choices.find(item=>item.loadType==="externa")||choices[0];selected.push(preferred);used.add(preferred.id);}
+ for(const pattern of PATTERN_ORDER){if(selected.length>=targetCount)break;const choices=candidates.filter(item=>item.pattern===pattern&&!used.has(item.id));if(!choices.length)continue;const choice=choices[0];selected.push(choice);used.add(choice.id);}
  for(const item of candidates){if(selected.length>=targetCount)break;if(!used.has(item.id)){selected.push(item);used.add(item.id);}}
  const sets=experience==="advanced"?4:experience==="intermediate"?3:2;const reps=goal==="strength"?"5–8":goal==="endurance"?"12–15":"8–12";const rest=goal==="strength"?"120–180 s":goal==="endurance"?"45–60 s":"60–90 s";
  // Selección greedy: cubre patrones distintos y penaliza repetir músculos
