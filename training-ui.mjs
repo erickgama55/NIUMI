@@ -14,7 +14,7 @@
 
 import {
   EQUIPMENT, EQUIPMENT_PRESETS, EXERCISE_CATALOG, SESSION_FOCUSES, TRAINING_PATTERNS, CAPACITY_LABELS,
-  buildTrainingSession, getExercise, matchesMuscleGroup, prescribeExercise, suggestLoad,
+  buildTrainingSession, getExercise, matchesJoint, matchesMuscleGroup, prescribeExercise, suggestLoad,
 } from "./training-catalog.mjs";
 import {
   adjustTimer, buildLiveSequence, createLiveTimer, currentLiveStep,
@@ -726,29 +726,15 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
     bindSubstitutes();
   };
 
-  const jointTargets = {
-    hombro: { muscles: ["hombro", "deltoides", "deltoide", "pectoral"], patterns: ["empuje_vertical", "hombro_lateral", "hombro_anterior", "hombro_posterior", "rotacion_externa_hombro"], prefixes: ["hombro_"] },
-    codo: { muscles: ["bíceps", "biceps", "tríceps", "triceps", "antebrazo"], patterns: ["biceps", "triceps", "flexion_codo", "extension_codo"], prefixes: ["flexion_codo_", "extension_codo_"] },
-    muñeca: { muscles: ["antebrazo", "muñeca"], patterns: ["flexion_muneca", "extension_muneca"], prefixes: ["flexion_muneca_", "extension_muneca_"] },
-    columna: { muscles: ["espalda", "lumbar", "erectores"], patterns: ["extension_columna"], prefixes: ["extension_columna_"] },
-    cadera: { muscles: ["glúteo", "gluteo", "isquiosurales", "aductores", "abductores"], patterns: ["bisagra", "abduccion_cadera", "aduccion_cadera"], prefixes: ["abduccion_cadera_", "aduccion_cadera_"] },
-    rodilla: { muscles: ["cuádriceps", "cuadriceps", "isquiosurales"], patterns: ["sentadilla", "flexion_rodilla", "extension_rodilla", "unilateral_pierna"], prefixes: ["flexion_rodilla_", "extension_rodilla_"] },
-    tobillo: { muscles: ["pantorrilla", "sóleo", "soleo", "tibial"], patterns: ["pantorrilla"], prefixes: ["pantorrilla_"] },
-  };
   const matchesForFilter = (filter) => EXERCISE_CATALOG.filter(exercise => {
     if (!filter) return exercise.primaryCapacity !== "cardio";
     const [kind, value] = filter.split(":");
     if (kind === "type") return exercise.trainingType === value || exercise.primaryCapacity === value;
     if (kind === "capacity") return exercise.primaryCapacity === value;
     if (exercise.primaryCapacity === "cardio") return false;
-    const primary = exercise.primaryMuscles.map(name => name.toLocaleLowerCase("es"));
-    const allMuscles = [...exercise.primaryMuscles, ...exercise.secondaryMuscles].map(name => name.toLocaleLowerCase("es"));
     if (kind === "muscle") return matchesMuscleGroup(exercise, value);
-    const target = jointTargets[value];
-    const pattern = String(exercise.pattern || "");
-    const muscleMatch = target?.muscles.some(name => allMuscles.some(item => item === name || item.includes(name) || name.includes(item)));
-    const patternMatch = target?.patterns.includes(pattern) || target?.prefixes.some(prefix => pattern.startsWith(prefix));
-    return Boolean(target && (muscleMatch || patternMatch));
+    if (kind === "joint") return matchesJoint(exercise, value);
+    return false;
   }).sort((a,b)=>a.name.localeCompare(b.name,"es"));
   const muscleNames = [...new Set(EXERCISE_CATALOG.flatMap(exercise => [...exercise.primaryMuscles, ...exercise.secondaryMuscles]))].sort((a,b)=>a.localeCompare(b,"es"));
   if (muscleFilterEl && !muscleFilterEl.dataset.optionsReady) {
