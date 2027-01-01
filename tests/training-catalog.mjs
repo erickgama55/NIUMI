@@ -107,6 +107,13 @@ const archiveVariantIds = [
 for (const id of archiveVariantIds) {
   assert.ok(getExercise(id), `Archive variant missing: ${id}`);
 }
+
+// Clasificación por modalidad: el cardio no debe contaminar filtros musculares.
+for (const id of ["saltos-estrella","burpee","escaladores-montana","gateo-oso","ondas-cuerda-batalla","patinador-velocidad","rodillas-altas"]) {
+  assert.equal(getExercise(id).trainingType, "cardio", `${id} must be conditioning, not strength`);
+}
+assert.ok(EXERCISE_CATALOG.filter(item => item.trainingType === "cardio").length >= 7);
+
 assert.equal(EQUIPMENT.trx, "Suspensión TRX");
 assert.equal(EQUIPMENT.bosu, "BOSU");
 assert.equal(EQUIPMENT.cuerda, "Cuerda de batalla");
