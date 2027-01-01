@@ -417,6 +417,20 @@ export const EXERCISE_CATALOG = Object.freeze(RAW_CATALOG.map((item) => Object.f
 const LEGACY_EXERCISE_IDS = Object.freeze({
   "elevacion-piernas": "elevacion-piernas-suelo",
 });
+// Filtros anatómicos amplios para el selector manual. «Espalda» agrupa
+// dorsal, espalda media, zona lumbar y trapecio; no incluye ejercicios de
+// estabilidad del core solo por una etiqueta secundaria genérica «espalda».
+const MUSCLE_FILTER_GROUPS = Object.freeze({
+  espalda: Object.freeze(["dorsal", "espalda media", "espalda baja", "trapecio", "cuadrado lumbar"]),
+});
+export function matchesMuscleGroup(exercise, muscle) {
+  if (!exercise || !muscle) return false;
+  const all = [...(exercise.primaryMuscles || []), ...(exercise.secondaryMuscles || [])]
+    .map(name => String(name).toLocaleLowerCase("es"));
+  const grouped = MUSCLE_FILTER_GROUPS[String(muscle).toLocaleLowerCase("es")];
+  return grouped ? grouped.some(name => all.includes(name)) : all.includes(String(muscle).toLocaleLowerCase("es"));
+}
+
 export function getExercise(id) {
   const resolvedId = LEGACY_EXERCISE_IDS[id] || id;
   return EXERCISE_CATALOG.find((item) => item.id === resolvedId) || null;
