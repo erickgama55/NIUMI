@@ -744,6 +744,48 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
     muscleFilterEl.innerHTML = '<option value="">Todas las categorías (excepto cardio)</option><optgroup label="Capacidad principal">' + capacityOptions.map(option => '<option value="' + esc(option.value) + '">' + esc(option.label) + '</option>').join("") + '</optgroup><optgroup label="Grupos musculares">' + muscleOptions.map(option => '<option value="' + esc(option.value) + '">' + esc(option.label) + '</option>').join("") + '</optgroup><optgroup label="Articulaciones">' + jointOptions.map(option => '<option value="' + esc(option.value) + '">' + esc(option.label) + '</option>').join("") + '</optgroup><optgroup label="Condición cardiovascular"><option value="capacity:cardio">Ejercicios cardiovasculares</option></optgroup>';
     muscleFilterEl.dataset.optionsReady = "1";
   }
+  const filterControl = document.querySelector("#trainingMuscleFilterControl");
+  const filterTrigger = filterControl?.querySelector(".training-filter-trigger");
+  const filterOptions = filterControl?.querySelector(".training-filter-options");
+  const syncFilterControl = () => {
+    if (!filterOptions || !muscleFilterEl) return;
+    const selected = muscleFilterEl.selectedOptions[0];
+    filterTrigger.firstChild.textContent = selected?.textContent || "Todos los grupos y articulaciones ";
+    filterOptions.innerHTML = [...muscleFilterEl.children].map(group => {
+      if (group.tagName === "OPTGROUP") return '<div class="training-filter-group"><span>' + esc(group.label) + '</span>' + [...group.children].map(option => '<button type="button" class="training-filter-option" role="option" aria-selected="' + (option.value === muscleFilterEl.value) + '" data-filter-value="' + esc(option.value) + '">' + esc(option.textContent) + '</button>').join("") + '</div>';
+      if (group.tagName === "OPTION") return '<button type="button" class="training-filter-option" role="option" aria-selected="' + (group.value === muscleFilterEl.value) + '" data-filter-value="' + esc(group.value) + '">' + esc(group.textContent) + '</button>';
+      return "";
+    }).join("");
+  };
+  const closeFilterOptions = () => {
+    if (!filterOptions || !filterTrigger) return;
+    filterOptions.hidden = true;
+    filterTrigger.setAttribute("aria-expanded", "false");
+  };
+  if (filterControl && !filterControl.dataset.bound) {
+    filterControl.dataset.bound = "1";
+    filterTrigger?.addEventListener("click", () => {
+      const opening = filterOptions.hidden;
+      filterOptions.hidden = !opening;
+      filterTrigger.setAttribute("aria-expanded", String(opening));
+    });
+    filterOptions?.addEventListener("click", event => {
+      const option = event.target.closest("[data-filter-value]");
+      if (!option) return;
+      muscleFilterEl.value = option.dataset.filterValue;
+      muscleFilterEl.dispatchEvent(new Event("change", { bubbles: true }));
+      syncFilterControl();
+      closeFilterOptions();
+      filterTrigger.focus();
+    });
+    filterControl.addEventListener("keydown", event => {
+      if (event.key === "Escape") { closeFilterOptions(); filterTrigger.focus(); }
+    });
+    document.addEventListener("click", event => {
+      if (!filterControl.contains(event.target)) closeFilterOptions();
+    });
+  }
+  syncFilterControl();
   const refreshExercisePicker = () => {
     if (!exercisePickerEl) return;
     const filter = muscleFilterEl?.value || "";
@@ -753,7 +795,7 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
     if (matches.some(exercise => exercise.id === selected)) exercisePickerEl.value = selected;
     if (addExerciseButton) addExerciseButton.disabled = !exercisePickerEl.value;
   };
-  muscleFilterEl?.addEventListener("change", refreshExercisePicker);
+  muscleFilterEl?.addEventListener("change", () => { syncFilterControl(); refreshExercisePicker(); });
   refreshExercisePicker();
   const renderManualLoadField = () => {
     const exercise = getExercise(exercisePickerEl?.value);
