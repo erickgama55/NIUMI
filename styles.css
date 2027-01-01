@@ -1160,7 +1160,7 @@ body.sidebar-open .quick-action-fab,body.account-open .quick-action-fab{display:
 .nav-hub[open]>summary.nav-hub-summary::after{transform:rotate(180deg)}
 .nav-hub[data-hub="hoy"]>summary{background:linear-gradient(105deg,#30205f,#8735a8)}
 .nav-hub[data-hub="comida"]>summary{background:linear-gradient(105deg,#71351f,#d7782c)}
-.nav-hub[data-hub="actividad"]>summary{background:linear-gradient(105deg,#164b83,#168eae)}
+.nav-hub[data-hub="entrenar"]>summary{background:linear-gradient(105deg,#51218b 0%,#922fbd 58%,#4c3c9d 100%);border:1px solid #a45bd0;box-shadow:0 5px 18px #9d4bd533,inset 0 0 14px #d18cff22}
 .nav-hub[data-hub="salud"]>summary{background:linear-gradient(105deg,#77264e,#bd3e83)}
 .nav-hub[data-hub="mas"]>summary{background:linear-gradient(105deg,#145c62,#219f94)}
 .nav-hub>summary.nav-hub-summary:active{filter:brightness(1.12);transform:scale(.99)}
