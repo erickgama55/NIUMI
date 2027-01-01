@@ -119,7 +119,7 @@ function setRows(item, esc) {
     </div>`;
     }
     const loadField = exercise.loadType === "peso_corporal"
-      ? `<span class="training-load-note">Peso corporal · sin carga externa obligatoria</span>`
+      ? `<span class="training-load-note">Peso corporal</span><label>Carga adicional (kg) <input type="number" min="0" max="1000" step="any" inputmode="decimal" data-training-added-load value="${saved?.addedLoad ?? suggestion.addedLoadKg ?? ""}" placeholder="Opcional" aria-label="Carga adicional en kg, serie ${index + 1} ${esc(exercise.name)}"></label>`
       : exercise.loadType === "resistencia" || exercise.loadType === "asistencia"
         ? `<label>${esc(exercise.loadLabel)} <select data-training-resistance aria-label="${esc(exercise.loadLabel)} serie ${index + 1}"><option value="">Sin especificar</option>${(exercise.loadType === "asistencia" ? ["Alta","Media","Baja"] : ["Ligera","Media","Fuerte","Muy fuerte"]).map(value => `<option value="${value}"${(saved?.resistance ?? suggestion.resistance) === value ? " selected" : ""}>${value}</option>`).join("")}</select></label>`
         : `<label>${esc(exercise.loadLabel)} <input type="number" min="0" step="any" inputmode="decimal" data-training-load value="${saved?.load ?? suggestion.loadKg ?? ""}" placeholder="kg" aria-label="${esc(exercise.loadLabel)} serie ${index + 1} ${esc(exercise.name)}"></label>`;
@@ -413,13 +413,13 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
     const row = currentRow(step);
     const iso = isIsometric(item);
     const resting = liveTimer?.kind === "rest";
-    const loadValue = row?.querySelector("[data-training-load]")?.value;
+    const loadValue = row?.querySelector("[data-training-load]")?.value || row?.querySelector("[data-training-added-load]")?.value;
     const repsValue = row?.querySelector("[data-training-reps]")?.value;
     const secondsValue = row?.querySelector("[data-training-seconds]")?.value;
     const rirValue = row?.querySelector("[data-training-rir]")?.value;
     const target = iso
       ? `${esc(secondsValue || item.suggestion.targetSeconds || item.prescription.seconds[0])} segundos`
-      : `${loadValue ? `${esc(loadValue)} ${esc(item.exercise.loadLabel)} · ` : ""}${esc(repsValue || item.suggestion.targetReps || item.prescription.reps[0])} reps`;
+      : `${loadValue ? `${esc(loadValue)} ${item.exercise.loadType === "peso_corporal" ? "kg adicionales" : esc(item.exercise.loadLabel)} · ` : ""}${esc(repsValue || item.suggestion.targetReps || item.prescription.reps[0])} reps`;
     const partner = step.partnerSlot != null ? session.items[step.partnerSlot] : null;
     const supersetLine = partner
       ? `<p class="training-current-superset">Superserie con ${esc(partner.exercise.name)}: sin descanso entre ejercicios, descanso al completar la ronda.</p>`
@@ -436,7 +436,7 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
       <p class="training-current-target">${target}${rirValue !== "" && rirValue != null ? ` · deja ${esc(rirValue)} en reserva (RIR ${esc(rirValue)})` : ""}</p>
       ${supersetLine}
       <div class="training-current-steppers">
-        ${iso ? stepper("seconds", "Segundos", 5) : `${item.exercise.loadType === "peso_corporal" && !loadValue ? "" : stepper("load", "Peso", 2.5)}${stepper("reps", "Reps", 1)}`}
+        ${iso ? stepper("seconds", "Segundos", 5) : `${stepper("load", item.exercise.loadType === "peso_corporal" ? "Carga adicional" : "Peso", 2.5)}${stepper("reps", "Reps", 1)}`}
         ${stepper("rir", "Te quedaban (RIR)", 1)}
       </div>
       ${iso
@@ -694,6 +694,7 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
     const exercise = getExercise(exercisePickerEl?.value);
     if (!manualPrescriptionEl || !manualLoadHintEl) return;
     manualPrescriptionEl.querySelector("[data-manual-load]")?.remove();
+    manualPrescriptionEl.querySelector("[data-manual-added-load]")?.remove();
     manualPrescriptionEl.querySelector("[data-manual-resistance]")?.remove();
     if (!exercise) {
       manualLoadHintEl.textContent = "Selecciona un ejercicio para configurar su carga.";
@@ -714,8 +715,11 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
       const values = exercise.loadType === "asistencia" ? ["Alta","Media","Baja"] : ["Ligera","Media","Fuerte","Muy fuerte"];
       manualLoadHintEl.insertAdjacentHTML("beforebegin", '<label class="field" data-manual-resistance><span>' + label + '</span><select id="trainingManualResistance"><option value="">Sin especificar</option>' + values.map(value => '<option>' + value + '</option>').join("") + '</select></label>');
       manualLoadHintEl.textContent = "Este ejercicio se registra por nivel, no en kilogramos.";
+    } else if (exercise.loadType === "peso_corporal") {
+      manualLoadHintEl.insertAdjacentHTML("beforebegin", '<label class="field" data-manual-added-load><span>Carga adicional (kg)</span><input id="trainingManualAddedLoad" type="number" min="0" max="1000" step="any" inputmode="decimal" placeholder="Opcional"></label>');
+      manualLoadHintEl.textContent = "Déjalo vacío si solo usarás tu peso corporal; úsalo para dominadas o fondos lastrados.";
     } else {
-      manualLoadHintEl.textContent = "Peso corporal: no necesitas indicar una carga externa.";
+      manualLoadHintEl.textContent = "Este ejercicio no requiere carga externa.";
     }
   };
   exercisePickerEl?.addEventListener("change", () => {
@@ -740,17 +744,20 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
       const sets = Number(manualSetsEl?.value);
       const target = Number(manualRepsEl?.value);
       const loadRaw = document.querySelector("#trainingManualLoad")?.value ?? "";
+      const addedLoadRaw = document.querySelector("#trainingManualAddedLoad")?.value ?? "";
+      const addedLoad = addedLoadRaw === "" ? null : Number(addedLoadRaw);
       const load = loadRaw === "" ? null : Number(loadRaw);
       const resistance = document.querySelector("#trainingManualResistance")?.value || null;
       if (!Number.isInteger(sets) || sets < 1 || sets > 30) throw new Error("Indica entre 1 y 30 series.");
       if (!Number.isInteger(target) || target < 1 || target > (exercise.measure === "seconds" ? 3600 : 1000)) throw new Error(exercise.measure === "seconds" ? "Indica un tiempo válido en segundos." : "Indica entre 1 y 1000 repeticiones.");
       if (loadRaw !== "" && (!Number.isFinite(load) || load < 0 || load > 1000)) throw new Error("La carga debe estar entre 0 y 1000.");
+      if (addedLoadRaw !== "" && (!Number.isFinite(addedLoad) || addedLoad < 0 || addedLoad > 1000)) throw new Error("La carga adicional debe estar entre 0 y 1000 kg.");
       const prescription = Object.freeze({
         ...basePrescription, sets,
         ...(exercise.measure === "seconds" ? { seconds: [target, target] } : { reps: [target, target] }),
       });
       const suggested = suggestLoad(exercise, { records, profileId, prescription });
-      const suggestion = Object.freeze({ ...suggested, ...(load !== null ? { loadKg: load } : {}), ...(resistance ? { resistance } : {}) });
+      const suggestion = Object.freeze({ ...suggested, ...(load !== null ? { loadKg: load } : {}), ...(addedLoad !== null ? { addedLoadKg: addedLoad } : {}), ...(resistance ? { resistance } : {}) });
       const item = Object.freeze({
         exercise, prescription, suggestion,
         substitutions: Object.freeze([]),
@@ -803,6 +810,7 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
       const suggestion = Object.freeze({
         ...suggested,
         ...(planned.plannedLoad != null ? { loadKg: Number(planned.plannedLoad) } : {}),
+        ...(planned.plannedAddedLoad != null ? { addedLoadKg: Number(planned.plannedAddedLoad) } : {}),
         ...(planned.plannedResistance ? { resistance: planned.plannedResistance } : {}),
       });
       return Object.freeze({ ...item, prescription, suggestion, plannedData: planned, savedSets: Array.isArray(planned.sets) ? planned.sets : [] });
@@ -894,6 +902,8 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
         const loadRaw = row.querySelector("[data-training-load]")?.value;
         const load = loadRaw === "" || loadRaw == null ? null : Number(loadRaw);
         const resistance = row.querySelector("[data-training-resistance]")?.value || null;
+        const addedLoadRaw = row.querySelector("[data-training-added-load]")?.value;
+        const addedLoad = addedLoadRaw === "" || addedLoadRaw == null ? null : Number(addedLoadRaw);
         const reps = Number(row.querySelector("[data-training-reps]")?.value);
         if (!Number.isInteger(reps) || reps <= 0 || reps > 1000) {
           invalidSet = invalidSet || `${item.exercise.name} serie ${rowIndex + 1}: las repeticiones deben ser un entero mayor que 0.`;
@@ -903,7 +913,11 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
           invalidSet = invalidSet || `${item.exercise.name} serie ${rowIndex + 1}: el peso debe estar entre 0 y 1000.`;
           return;
         }
-        sets.push({ load, resistance, loadType: item.exercise.loadType, loadLabel: item.exercise.loadLabel, reps, rir });
+        if (addedLoad !== null && (!Number.isFinite(addedLoad) || addedLoad < 0 || addedLoad > 1000)) {
+          invalidSet = invalidSet || `${item.exercise.name} serie ${rowIndex + 1}: la carga adicional debe estar entre 0 y 1000 kg.`;
+          return;
+        }
+        sets.push({ load, addedLoad: item.exercise.loadType === "peso_corporal" ? addedLoad : null, resistance, loadType: item.exercise.loadType, loadLabel: item.exercise.loadLabel, reps, rir });
       });
       if (sets.length) {
         const partner = supersetPartner(supersetPairs, slot);
