@@ -382,6 +382,7 @@ const EXERCISE_DIFFICULTY = Object.freeze({
   "elevacion-lateral-maquina":1,"abduccion-cadera-maquina":1,"aduccion-cadera-maquina":1,
   // Avanzado: alta demanda de fuerza, estabilidad, coordinación o potencia.
   "flexiones-pike":3,"dominadas":3,"fondos-triceps-peso-corporal":3,"flexiones-diamante":3,
+  "sentadilla-bosu":3,"trx-v-sit":3,"elevacion-piernas-trx":3,
   "remo-renegado":3,"curl-deslizante":3,"sentadilla-cossack":3,"sentadilla-salto":3,
   "zancada-salto-alterna":3,"salto-tuck":3,"salto-rana":3,"patinador-velocidad":3,
   "clean-kettlebell":3,"molino-kettlebell":3,"burpee":3,"pike-trx":3,
