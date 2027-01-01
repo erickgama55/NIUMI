@@ -727,13 +727,13 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
   };
 
   const jointTargets = {
-    hombro: { muscles: ["hombro", "pectoral"], patterns: ["empuje_vertical", "hombro_lateral", "hombro_anterior", "hombro_posterior", "rotacion_externa_hombro"] },
-    codo: { muscles: ["bíceps", "biceps", "tríceps", "triceps", "antebrazo"], patterns: ["biceps", "triceps", "flexion_codo", "extension_codo"] },
-    muñeca: { muscles: ["antebrazo", "muñeca"], patterns: ["flexion_muneca", "extension_muneca"] },
-    columna: { muscles: ["espalda", "lumbar", "erectores"], patterns: ["extension_columna"] },
-    cadera: { muscles: ["glúteo", "gluteo", "isquiosurales", "aductores", "abductores"], patterns: ["bisagra", "abduccion_cadera", "aduccion_cadera"] },
-    rodilla: { muscles: ["cuádriceps", "cuadriceps", "isquiosurales"], patterns: ["sentadilla", "flexion_rodilla", "extension_rodilla", "unilateral_pierna"] },
-    tobillo: { muscles: ["pantorrilla", "sóleo", "soleo", "tibial"], patterns: ["pantorrilla"] },
+    hombro: { muscles: ["hombro", "deltoides", "deltoide", "pectoral"], patterns: ["empuje_vertical", "hombro_lateral", "hombro_anterior", "hombro_posterior", "rotacion_externa_hombro"], prefixes: ["hombro_"] },
+    codo: { muscles: ["bíceps", "biceps", "tríceps", "triceps", "antebrazo"], patterns: ["biceps", "triceps", "flexion_codo", "extension_codo"], prefixes: ["flexion_codo_", "extension_codo_"] },
+    muñeca: { muscles: ["antebrazo", "muñeca"], patterns: ["flexion_muneca", "extension_muneca"], prefixes: ["flexion_muneca_", "extension_muneca_"] },
+    columna: { muscles: ["espalda", "lumbar", "erectores"], patterns: ["extension_columna"], prefixes: ["extension_columna_"] },
+    cadera: { muscles: ["glúteo", "gluteo", "isquiosurales", "aductores", "abductores"], patterns: ["bisagra", "abduccion_cadera", "aduccion_cadera"], prefixes: ["abduccion_cadera_", "aduccion_cadera_"] },
+    rodilla: { muscles: ["cuádriceps", "cuadriceps", "isquiosurales"], patterns: ["sentadilla", "flexion_rodilla", "extension_rodilla", "unilateral_pierna"], prefixes: ["flexion_rodilla_", "extension_rodilla_"] },
+    tobillo: { muscles: ["pantorrilla", "sóleo", "soleo", "tibial"], patterns: ["pantorrilla"], prefixes: ["pantorrilla_"] },
   };
   const matchesForFilter = (filter) => EXERCISE_CATALOG.filter(exercise => {
     if (!filter) return true;
@@ -741,7 +741,10 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
     const primary = exercise.primaryMuscles.map(name => name.toLocaleLowerCase("es"));
     if (kind === "muscle") return primary.includes(value);
     const target = jointTargets[value];
-    return Boolean(target && (target.muscles.some(name => primary.includes(name)) || target.patterns.includes(exercise.pattern)));
+    const pattern = String(exercise.pattern || "");
+    const muscleMatch = target?.muscles.some(name => primary.some(item => item === name || item.includes(name)));
+    const patternMatch = target?.patterns.includes(pattern) || target?.prefixes.some(prefix => pattern.startsWith(prefix));
+    return Boolean(target && (muscleMatch || patternMatch));
   }).sort((a,b)=>a.name.localeCompare(b.name,"es"));
   const muscleNames = [...new Set(EXERCISE_CATALOG.flatMap(exercise => exercise.primaryMuscles))].sort((a,b)=>a.localeCompare(b,"es"));
   if (muscleFilterEl && !muscleFilterEl.dataset.optionsReady) {
