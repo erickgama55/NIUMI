@@ -362,6 +362,7 @@ const EXERCISE_DIFFICULTY = Object.freeze({
 
 export const EXERCISE_CATALOG = Object.freeze(RAW_CATALOG.map((item) => Object.freeze({
   ...item,
+  difficulty: EXERCISE_DIFFICULTY[item.id] ?? 2,
   primaryMuscles: Object.freeze(item.primaryMuscles),
   secondaryMuscles: Object.freeze(item.secondaryMuscles),
   equipment: Object.freeze(item.equipment),
