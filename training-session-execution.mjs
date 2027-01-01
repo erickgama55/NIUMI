@@ -60,7 +60,8 @@ export function buildTrainingExecutionDraft({entry,profileId="owner"}={}) {
         actualReps:"",
         actualLoad:"",
         actualAddedLoad:"",
-        actualResistance:""
+        actualResistance:"",
+        actualSeconds:""
       };
     }),
     message:"Marca únicamente los ejercicios que realmente realizaste. Los parámetros planificados son una referencia, no un registro de ejecución."
@@ -85,7 +86,7 @@ export function replaceTrainingExecutionExercise({execution,index,exerciseId}={}
     plannedSets:previous.plannedSets??prescription.sets,
     plannedReps:previous.plannedReps||prescription.reps.join("–"),
     plannedRest:previous.plannedRest??prescription.restSeconds,
-    completed:false,actualSets:"",actualReps:"",actualLoad:""
+    completed:false,actualSets:"",actualReps:"",actualLoad:"",actualAddedLoad:"",actualResistance:"",actualSeconds:""
   };
   return {...execution,exercises};
 }
@@ -99,16 +100,18 @@ export function createExerciseSessionRecord({entry,execution,profileId="owner",n
   if(!completed.length)throw new Error("Marca al menos un ejercicio que realmente hayas realizado.");
   const exercises=completed.map(item=>{
     if(!String(item.name||"").trim())throw new Error("Hay un ejercicio sin nombre.");
-    if(!finiteOptional(item.actualSets)||!finiteOptional(item.actualLoad))throw new Error("Revisa las series y la carga realizadas.");
+    if(!finiteOptional(item.actualSets)||!finiteOptional(item.actualLoad)||!finiteOptional(item.actualSeconds))throw new Error("Revisa las series, la carga y los segundos realizados.");
     const sets=item.actualSets===""||item.actualSets==null?null:Number(item.actualSets);
     const load=item.actualLoad===""||item.actualLoad==null?null:Number(item.actualLoad);
     const addedLoad=item.actualAddedLoad===""||item.actualAddedLoad==null?null:Number(item.actualAddedLoad);
     if(sets!==null&&(!Number.isFinite(sets)||sets<=0))throw new Error("Las series realizadas deben ser mayores que cero.");
     if(load!==null&&(!Number.isFinite(load)||load<0))throw new Error("La carga realizada no puede ser negativa.");
     if(addedLoad!==null&&(!Number.isFinite(addedLoad)||addedLoad<0||addedLoad>1000))throw new Error("La carga adicional debe estar entre 0 y 1000 kg.");
-    const reps=item.actualReps===""||item.actualReps==null?null:String(item.actualReps).trim();
+    const reps=item.measure==="seconds"?null:(item.actualReps===""||item.actualReps==null?null:String(item.actualReps).trim());
+    const seconds=item.measure==="seconds"?(item.actualSeconds===""||item.actualSeconds==null?null:Number(item.actualSeconds)):null;
+    if(seconds!==null&&(!Number.isInteger(seconds)||seconds<1||seconds>3600))throw new Error("Los segundos realizados deben ser un entero de 1 a 3600.");
     const resistance=item.actualResistance===""||item.actualResistance==null?null:String(item.actualResistance);
-    return {exerciseId:item.catalogExerciseId||null,name:String(item.name),pattern:item.pattern||null,primaryMuscles:Array.isArray(item.primaryMuscles)?[...item.primaryMuscles]:[],loadType:item.loadType||"externa",loadLabel:item.loadLabel||"kg",sets,reps,load:item.loadType==="externa"?load:null,addedLoad:item.loadType==="peso_corporal"?addedLoad:null,resistance:item.loadType==="resistencia"||item.loadType==="asistencia"?resistance:null};
+    return {exerciseId:item.catalogExerciseId||null,name:String(item.name),pattern:item.pattern||null,primaryMuscles:Array.isArray(item.primaryMuscles)?[...item.primaryMuscles]:[],loadType:item.loadType||"externa",loadLabel:item.loadLabel||"kg",sets,reps,seconds,load:item.loadType==="externa"?load:null,addedLoad:item.loadType==="peso_corporal"?addedLoad:null,resistance:item.loadType==="resistencia"||item.loadType==="asistencia"?resistance:null};
   });
   const createdAt=new Date(now).toISOString();
   return {
