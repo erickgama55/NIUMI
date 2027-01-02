@@ -275,6 +275,7 @@ assert.match(css, /body\.sidebar-collapsed \.sidebar \.nav-hub\[open\]>.nav-item
 
 assert.match(app, /const readCollapsedPreference=\(\)=>\{try\{const saved=localStorage\.getItem\("niumi-sidebar-collapsed-v2"\);return saved===null\?window\.matchMedia\("\(max-width:700px\)"\)\.matches:saved==="1"/, "First-time mobile visitors must start with the compact icon rail unless they explicitly saved expanded mode");
 
+const trainingUi = fs.readFileSync(path.join(root, 'training-ui.mjs'), 'utf8');
 assert.match(app, /id="trainingMuscleFilterControl"/, 'Manual exercise filter must expose the custom in-flow control');
 assert.match(app, /id="trainingMuscleFilterOptions"[^>]*hidden/, 'Custom filter options must start collapsed');
 assert.match(app, /id="trainingMuscleFilterTrigger"[^>]*aria-expanded="false"/, 'Custom filter trigger must expose collapsed accessibility state');
