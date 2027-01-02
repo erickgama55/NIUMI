@@ -45,6 +45,41 @@ try {
   assert.deepEqual(bar, ["Hoy", "Comida", "Entrenar", "Salud"], "bottom bar keeps four destinations, no Más");
   assert.equal(await page.$eval(".mobile-bar", el => getComputedStyle(el).display), "flex");
 
+  // Collapsed rail geometry: uniform neon pills, centred icons, >=44px targets,
+  // aligned logo/hamburger column, no pill escaping the rail.
+  const rail = await page.evaluate(() => {
+    const rect = el => { const r = el.getBoundingClientRect(); return {left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height, cx: r.left + r.width / 2, cy: r.top + r.height / 2}; };
+    const sidebar = rect(document.querySelector(".sidebar"));
+    const summaries = [...document.querySelectorAll("#hubNav .nav-hub > summary")].map(s => ({
+      hub: s.parentElement.dataset.hub,
+      box: rect(s),
+      icon: rect(s.querySelector(".nav-icon")),
+      radius: getComputedStyle(s).borderTopLeftRadius,
+      background: getComputedStyle(s).backgroundImage
+    }));
+    return {
+      sidebar,
+      logo: rect(document.querySelector(".brand-mark")),
+      toggle: rect(document.querySelector("#sidebarCollapseToggle")),
+      summaries,
+      gaps: summaries.slice(1).map((s, i) => s.box.top - summaries[i].box.bottom)
+    };
+  });
+  assert.ok(Math.abs(rail.sidebar.width - 84) <= 1, `collapsed rail width: ${JSON.stringify(rail.sidebar)}`);
+  assert.equal(rail.summaries.length, 5, "five section pills in collapsed rail");
+  for (const s of rail.summaries) {
+    assert.ok(s.box.width >= 44 && s.box.height >= 44, `${s.hub} target >=44px: ${JSON.stringify(s.box)}`);
+    assert.ok(Math.abs(s.box.width - rail.summaries[0].box.width) <= 1, `${s.hub} pill width uniform`);
+    assert.ok(Math.abs(s.box.height - rail.summaries[0].box.height) <= 1, `${s.hub} pill height uniform`);
+    assert.ok(Math.abs(s.icon.cx - s.box.cx) <= 2 && Math.abs(s.icon.cy - s.box.cy) <= 2, `${s.hub} icon centred`);
+    assert.ok(s.box.left >= rail.sidebar.left && s.box.right <= rail.sidebar.right + 1, `${s.hub} pill inside rail`);
+    assert.match(s.background, /linear-gradient/, `${s.hub} keeps its neon gradient`);
+  }
+  assert.ok(rail.gaps.every(g => g >= 8), `rail pill gaps >=8px: ${rail.gaps}`);
+  assert.ok(Math.abs(rail.logo.cx - rail.sidebar.left - rail.sidebar.width / 2) <= 2, "logo centred in rail");
+  assert.ok(Math.abs(rail.toggle.cx - rail.sidebar.left - rail.sidebar.width / 2) <= 2, "hamburger centred in rail");
+  assert.ok(rail.toggle.width >= 44 && rail.toggle.height >= 44, "hamburger target >=44px");
+
   // 1. Folded: tap section icon/header expands sidebar and opens that section.
   await tapVisible('[data-hub="entrenar"] > summary');
   await page.waitForFunction(() => !document.body.classList.contains("sidebar-collapsed"));
@@ -66,6 +101,12 @@ try {
   await page.waitForFunction(() => document.querySelector("#pageTitle")?.textContent === "Hidratación");
   await page.waitForFunction(() => document.body.classList.contains("sidebar-collapsed"));
   assert.equal(await page.$eval('[data-hub="salud"]', el => el.classList.contains("has-active")), true, "active hub preserved");
+  const activeRail = await page.$eval('[data-hub="salud"] > summary', el => {
+    const dot = getComputedStyle(el, "::after");
+    return {shadow: getComputedStyle(el).boxShadow, dotContent: dot.content, dotWidth: dot.width, dotBackground: dot.backgroundColor};
+  });
+  assert.match(activeRail.shadow, /255, 255, 255/, `active pill keeps a clear white ring: ${JSON.stringify(activeRail)}`);
+  assert.equal(activeRail.dotWidth, "7px", `active pill shows its dot: ${JSON.stringify(activeRail)}`);
   assert.deepEqual(await page.$$eval('.mobile-bar [aria-current="page"]', bs => bs.map(b => b.textContent.trim())), ["Salud"]);
 
   // Bottom bar still works and stays visible without horizontal overflow.

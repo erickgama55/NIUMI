@@ -188,7 +188,7 @@ assert.match(accents, /\.muscle-map-neon/, 'Weekly muscle map must receive the v
 // and the mobile quick action must clear the fixed navigation/safe area.
 assert.match(accents + fs.readFileSync(path.join(root, 'neon-theme.css'), 'utf8'), /daily-review-area[\s\S]*?background:linear-gradient\(145deg,#19243a,#121d31\)!important/, 'Daily review cards need dark-theme surfaces');
 assert.match(fs.readFileSync(path.join(root, 'neon-theme.css'), 'utf8'), /quick-action-fab[\s\S]*?bottom:calc\(88px \+ env\(safe-area-inset-bottom\)\)!important/, 'Floating register must clear the 76px bottom navigation, safe area, and a 12px gap');
-assert.ok(sw.includes("niumi-shell-v3.3.80-neon-fab-clear-bottom-nav"), "The offline cache must refresh for the Planet Fitness exercise library release");
+assert.ok(sw.includes("niumi-shell-v3.3.81-neon-collapsed-rail-polish"), "The offline cache must refresh for the Planet Fitness exercise library release");
 
 
 // Empty toast messages must not leave a blank floating surface over mobile UI.
@@ -318,3 +318,18 @@ console.log('PASS: each planned exercise has an accessible, equipment-compatible
 assert.match(trainingUi, /difficultyLimitForLevel/, 'Exercise replacement must calculate the allowed difficulty from the selected experience');
 assert.match(trainingUi, /candidate\.difficulty \?\? 2\) <= Math\.min\(difficultyLimitForLevel/, 'Exercise replacement must not offer variants above the current exercise or experience level');
 console.log('PASS: planned and in-progress exercise replacements respect experience difficulty.');
+
+// Collapsed rail polish: same neon gradients, refined uniform geometry.
+const neonRail = fs.readFileSync(path.join(root, 'neon-theme.css'), 'utf8');
+assert.match(neonRail, /body\.sidebar-collapsed \.sidebar\{[^}]*width:84px!important/, 'Collapsed rail keeps its 84px column');
+assert.match(neonRail, /#hubNav \.nav-hub>summary\.nav-hub-summary\{[^}]*height:54px!important;min-height:54px!important/, 'Collapsed pills share one 54px height (>=44px target)');
+assert.match(neonRail, /\.nav-hub\.has-active>summary\.nav-hub-summary\{[^}]*0 0 0 2px rgba\(255,255,255,\.92\)/, 'Active collapsed pill keeps a clear white ring without changing colour');
+assert.match(neonRail, /:is\(\.sidebar-collapse-toggle,#hubNav \.nav-hub>summary\.nav-hub-summary\):focus-visible\{[^}]*outline:2px solid #fff!important;outline-offset:3px!important/, 'Collapsed rail controls keep a visible focus ring');
+for (const gradient of [
+  'linear-gradient(100deg,#402078,#8529c5 68%,#e04be8)',
+  'linear-gradient(100deg,#79351f,#d75b22 65%,#ffad35)',
+  'linear-gradient(100deg,#79234e,#c52d7a 62%,#fa62b5)',
+  'linear-gradient(100deg,#07545c,#078d91 65%,#31d9c5)'
+]) assert.ok(neonRail.includes(gradient), `Original neon gradient preserved: ${gradient}`);
+assert.match(css, /\.nav-hub\[data-hub="entrenar"\]>summary\{background:linear-gradient\(105deg,#51218b 0%,#922fbd 58%,#4c3c9d 100%\)/, 'Entrenar keeps its original neon gradient');
+console.log('PASS: collapsed rail polish preserves neon palette with uniform geometry.');
