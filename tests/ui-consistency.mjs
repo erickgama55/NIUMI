@@ -278,7 +278,7 @@ assert.match(app, /const readCollapsedPreference=\(\)=>\{try\{const saved=localS
 assert.match(app, /id="trainingMuscleFilterControl"/, 'Manual exercise muscle filter must use the custom iOS-safe control');
 assert.match(app, /id="trainingMuscleFilterOptions"/, 'Custom muscle filter must expose its options panel');
 assert.ok(app.includes('<div class="field training-filter-field">') && app.includes('<label>Grupo muscular o articulación</label>'), "Filter label must not activate the hidden native select");
-assert.match(app, /<details class="training-filter-control" id="trainingMuscleFilterControl">[\\s\\S]*?<summary class="training-filter-trigger"/, 'iOS filter must use native details/summary disclosure');
+assert.ok(app.includes('<details class="training-filter-control" id="trainingMuscleFilterControl">') && app.includes('<summary class="training-filter-trigger"'), 'iOS filter must use native details/summary disclosure');
 assert.match(css, /\.training-filter-control:not\(\[open\]\) \.training-filter-options\{display:none\}/, 'Native filter panel must remain collapsed until details opens');
 assert.match(trainingUi, /document\.addEventListener\("toggle"/, 'Filter accessibility state must follow native disclosure changes');
 assert.match(css, /background:#111a2b/, 'Custom filter menu must use an opaque background on iOS');
