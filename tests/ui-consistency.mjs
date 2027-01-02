@@ -277,7 +277,7 @@ assert.match(app, /const readCollapsedPreference=\(\)=>\{try\{const saved=localS
 
 assert.match(app, /id="trainingMuscleFilterControl"/, 'Manual exercise muscle filter must use the custom iOS-safe control');
 assert.match(app, /id="trainingMuscleFilterOptions"/, 'Custom muscle filter must expose its options panel');
-assert.match(app, /<div class="field training-filter-field">\\s*<label for="trainingMuscleFilter">/, "Custom filter trigger must not be nested in a label that activates the hidden native select");
+assert.match(app, /<div class="field training-filter-field">\s*<label for="trainingMuscleFilter">/, "Custom filter trigger must not be nested in a label that activates the hidden native select");
 assert.match(css, /\.training-filter-options\[hidden\]\{display:none!important\}/, 'Custom filter menu must stay collapsed until opened');
 assert.match(css, /background:#111a2b/, 'Custom filter menu must use an opaque background on iOS');
 
