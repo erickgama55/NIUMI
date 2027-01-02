@@ -127,7 +127,7 @@ assert.doesNotMatch(app, /#mobileMenu|\.mobile-bar/,
   "la lógica de navegación no debe conservar referencias a la barra retirada");
 assert.doesNotMatch(css, /\.mobile-bar/,
   "los estilos no deben conservar reglas de la barra inferior retirada");
-const contentPad = [...css.matchAll(/\\.content\\{[^}]*padding-bottom:([^;}]+)/g)].pop()?.[1] || "";
+const contentPad = [...css.matchAll(/\.content\{[^}]*padding-bottom:([^;}]+)/g)].pop()?.[1] || "";
 assert.match(contentPad, /150px/, "el contenido conserva espacio inferior suficiente para controles flotantes y safe-area");
 const eyebrow = lastRule(':root:not\\(\\[data-theme="dark"\\]\\) \\.eyebrow');
 const eyebrowColor = eyebrow.match(/color:(#[0-9a-f]{6})/i)?.[1];
