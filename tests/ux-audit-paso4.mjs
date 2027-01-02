@@ -120,39 +120,15 @@ assert.equal(assetOffline.status, 504,
 const navOffline = await dispatchFetch("https://niumi.test/", "navigate");
 assert.equal(await navOffline.text(), "cached:/", "la navegación offline abre la app");
 
-// --- Barra móvil y cascada final: tamaño legible, contraste AA y hueco
-// inferior para que barra + FAB no tapen el último contenido ---
-function lastRule(selectorPattern, property) {
-  const matches = [...css.matchAll(new RegExp(selectorPattern + "\\{([^}]*)\\}", "g"))]
-    .map((m) => m[1])
-    .filter((body) => !property || body.includes(property + ":"));
-  return matches.length ? matches[matches.length - 1] : "";
-}
-function luminance(hex) {
-  const rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
-    .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
-  return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
-}
-function contrast(a, b) {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
-  return (hi + 0.05) / (lo + 0.05);
-}
-const mobileBtn = lastRule("(?<!\\] )\\.mobile-bar button", "font-size");
-const mobileFont = Number(mobileBtn.match(/font-size:([\d.]+)px/)?.[1]);
-assert.ok(mobileFont >= 11, `barra móvil legible (última regla: ${mobileFont}px, no 8px)`);
-const mobileColor = lastRule("(?<!\\] )\\.mobile-bar button", "color").match(/color:(#[0-9a-f]{6})/i)?.[1];
-assert.ok(mobileColor && contrast(mobileColor, "#f3f8f5") >= 4.5,
-  `barra móvil inactiva con contraste AA en claro (${mobileColor})`);
-const mobileActive = lastRule("(?<!\\] )\\.mobile-bar button\\.active", "color");
-const activeColor = mobileActive.match(/color:(#[0-9a-f]{6})/i)?.[1];
-assert.ok(activeColor && contrast(activeColor, "#f3f8f5") >= 4.5,
-  `barra móvil activa con contraste AA en claro (${activeColor})`);
-const darkBtn = lastRule(':root\\[data-theme="dark"\\] \\.mobile-bar button');
-const darkColor = darkBtn.match(/color:(#[0-9a-f]{6})/i)?.[1];
-assert.ok(darkColor && contrast(darkColor, "#10191b") >= 4.5,
-  `barra móvil con contraste AA en oscuro (${darkColor})`);
-const contentPad = [...css.matchAll(/\.content\{[^}]*padding-bottom:([^;}]+)/g)].pop()?.[1] || "";
-assert.match(contentPad, /150px/, "el contenido deja hueco para barra móvil + FAB");
+// --- Navegación móvil: la barra inferior y el acceso «Más» fueron retirados ---
+assert.doesNotMatch(index, /class="mobile-bar"|id="mobileMenu"/,
+  "la interfaz no debe renderizar la barra inferior ni el botón Más");
+assert.doesNotMatch(app, /#mobileMenu|\.mobile-bar/,
+  "la lógica de navegación no debe conservar referencias a la barra retirada");
+assert.doesNotMatch(css, /\.mobile-bar/,
+  "los estilos no deben conservar reglas de la barra inferior retirada");
+const contentPad = [...css.matchAll(/\\.content\\{[^}]*padding-bottom:([^;}]+)/g)].pop()?.[1] || "";
+assert.match(contentPad, /150px/, "el contenido conserva espacio inferior suficiente para controles flotantes y safe-area");
 const eyebrow = lastRule(':root:not\\(\\[data-theme="dark"\\]\\) \\.eyebrow');
 const eyebrowColor = eyebrow.match(/color:(#[0-9a-f]{6})/i)?.[1];
 assert.ok(eyebrowColor && contrast(eyebrowColor, "#f3f8f5") >= 4.5,
