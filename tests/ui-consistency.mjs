@@ -187,8 +187,8 @@ assert.match(accents, /\.muscle-map-neon/, 'Weekly muscle map must receive the v
 // Screenshot audit: daily-review surfaces must remain legible in dark mode,
 // and the mobile quick action must clear the fixed navigation/safe area.
 assert.match(accents + fs.readFileSync(path.join(root, 'neon-theme.css'), 'utf8'), /daily-review-area[\s\S]*?background:linear-gradient\(145deg,#19243a,#121d31\)!important/, 'Daily review cards need dark-theme surfaces');
-assert.match(fs.readFileSync(path.join(root, 'neon-theme.css'), 'utf8'), /quick-action-fab[\s\S]*?bottom:calc\(24px \+ env\(safe-area-inset-bottom\)\)!important/, 'Floating register must clear the bottom edge and safe area');
-assert.ok(sw.includes("niumi-shell-v3.3.79-neon-menu-navigation-fix2"), "The offline cache must refresh for the Planet Fitness exercise library release");
+assert.match(fs.readFileSync(path.join(root, 'neon-theme.css'), 'utf8'), /quick-action-fab[\s\S]*?bottom:calc\(88px \+ env\(safe-area-inset-bottom\)\)!important/, 'Floating register must clear the 76px bottom navigation, safe area, and a 12px gap');
+assert.ok(sw.includes("niumi-shell-v3.3.80-neon-fab-clear-bottom-nav"), "The offline cache must refresh for the Planet Fitness exercise library release");
 
 
 // Empty toast messages must not leave a blank floating surface over mobile UI.

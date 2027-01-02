@@ -56,6 +56,10 @@ try {
   assert.equal(await page.evaluate(() => document.body.classList.contains("sidebar-collapsed")), false, "header tap must not fold");
   assert.equal(await page.$eval('[data-hub="salud"]', el => el.open), true, "Salud opens");
   assert.equal(await page.$eval('[data-hub="entrenar"]', el => el.open), false, "Entrenar closes (accordion)");
+  assert.equal(await page.evaluate(() => {
+    const fab = document.querySelector(".quick-action-fab");
+    return !fab || getComputedStyle(fab).display === "none";
+  }), true, "FAB stays hidden while the sidebar drawer is open");
 
   // 3. Tap inner option: navigate, then fold; active section preserved.
   await tapVisible('[data-hub="salud"] [data-page="hidratacion"]');
@@ -74,6 +78,34 @@ try {
   assert.ok(layout.overflowX <= 1, `no horizontal overflow: ${layout.overflowX}`);
   assert.ok(Math.abs(layout.barBottom - layout.innerHeight) <= 1, "bottom bar anchored to viewport bottom");
   assert.ok(layout.labels.every(Boolean), "bottom labels not clipped");
+
+  // Floating register must clear the whole bottom bar, especially Salud,
+  // and must not intercept the tap on that destination.
+  await page.waitForSelector(".quick-action-fab", {state: "visible", timeout: 15000});
+  const fabLayout = await page.evaluate(() => {
+    const fab = document.querySelector(".quick-action-fab").getBoundingClientRect();
+    const bar = document.querySelector(".mobile-bar").getBoundingClientRect();
+    const salud = document.querySelector('.mobile-bar button[data-page="hidratacion"]');
+    const saludRect = salud.getBoundingClientRect();
+    const hit = document.elementFromPoint(saludRect.left + saludRect.width / 2, saludRect.top + saludRect.height / 2);
+    const overlaps = !(fab.bottom <= bar.top || fab.top >= bar.bottom || fab.right <= bar.left || fab.left >= bar.right);
+    return {
+      fab: {top: fab.top, bottom: fab.bottom, left: fab.left, right: fab.right},
+      bar: {top: bar.top, bottom: bar.bottom},
+      salud: {top: saludRect.top, bottom: saludRect.bottom, left: saludRect.left, right: saludRect.right},
+      gap: bar.top - fab.bottom,
+      overlaps,
+      hitIsSalud: hit === salud || salud.contains(hit),
+      contentPaddingBottom: parseFloat(getComputedStyle(document.querySelector(".content")).paddingBottom)
+    };
+  });
+  assert.equal(fabLayout.overlaps, false, `FAB must not overlap bottom bar: ${JSON.stringify(fabLayout)}`);
+  assert.ok(fabLayout.gap >= 8, `FAB must keep a safe gap above bottom bar: ${JSON.stringify(fabLayout)}`);
+  assert.equal(fabLayout.hitIsSalud, true, `Salud center must be tappable, not covered by FAB: ${JSON.stringify(fabLayout)}`);
+  assert.ok(fabLayout.contentPaddingBottom >= 140, `final content needs clearance for bar + FAB: ${JSON.stringify(fabLayout)}`);
+  await page.tap('.mobile-bar button[data-page="hidratacion"]');
+  await page.waitForFunction(() => document.querySelector("#pageTitle")?.textContent === "Hidratación");
+  assert.deepEqual(await page.$$eval('.mobile-bar [aria-current="page"]', bs => bs.map(b => b.textContent.trim())), ["Salud"]);
 
   // Menu button accessibility contract.
   const toggle = await page.$eval("#menuToggle", el => ({label: el.getAttribute("aria-label"), controls: el.getAttribute("aria-controls"), expanded: el.getAttribute("aria-expanded")}));
