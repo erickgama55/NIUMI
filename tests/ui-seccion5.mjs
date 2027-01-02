@@ -25,7 +25,7 @@ assert.match(css,/\.mini-btn\{min-height:44px/);
 // Tokens definidos y skip-link
 assert.match(css,/--surface:var\(--ui-card/);
 assert.match(html,/class="skip-link" href="#content"/);
-assert.match(html,/aria-label="Navegación móvil"/);
+assert.match(html,/id="sidebar" role="navigation" aria-label="Navegación principal"/);
 // Borradores rápidos aislados por perfil y sin volumen inventado
 assert.match(app,/drafts\.set\(activeProfileId\+":"\+currentKind/);
 assert.doesNotMatch(app,/namedItem\("amount"\)\)form\.elements\.namedItem\("amount"\)\.value="250"/);
