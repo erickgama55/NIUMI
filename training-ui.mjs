@@ -770,29 +770,32 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
     trigger.setAttribute("aria-expanded", "false");
   };
   syncFilterControl();
-  if (!document.documentElement.dataset.niumiMuscleFilterBound) {
-    document.documentElement.dataset.niumiMuscleFilterBound = "1";
+  const muscleFilterControl = document.querySelector("#trainingMuscleFilterControl");
+  const muscleFilterTrigger = document.querySelector("#trainingMuscleFilterTrigger");
+  const muscleFilterPanel = document.querySelector("#trainingMuscleFilterOptions");
+  if (muscleFilterTrigger && muscleFilterPanel && !muscleFilterTrigger.dataset.bound) {
+    muscleFilterTrigger.dataset.bound = "1";
+    muscleFilterTrigger.addEventListener("click", event => {
+      event.preventDefault();
+      event.stopPropagation();
+      const opening = muscleFilterPanel.hidden;
+      muscleFilterPanel.hidden = !opening;
+      muscleFilterTrigger.setAttribute("aria-expanded", String(opening));
+    });
+    muscleFilterPanel.addEventListener("click", event => {
+      const target = event.target instanceof Element ? event.target : event.target?.parentElement;
+      const option = target?.closest?.("[data-filter-value]");
+      if (!option || !muscleFilterEl) return;
+      event.preventDefault();
+      event.stopPropagation();
+      muscleFilterEl.value = option.dataset.filterValue;
+      muscleFilterEl.dispatchEvent(new Event("change", { bubbles: true }));
+      closeMuscleFilter();
+      muscleFilterTrigger.focus();
+    });
     document.addEventListener("click", event => {
       const target = event.target instanceof Element ? event.target : event.target?.parentElement;
-      const trigger = target?.closest?.("#trainingMuscleFilterTrigger");
-      const option = target?.closest?.("#trainingMuscleFilterOptions [data-filter-value]");
-      const control = document.querySelector("#trainingMuscleFilterControl");
-      const panel = control?.querySelector(".training-filter-options");
-      if (trigger && panel) {
-        const opening = panel.hidden;
-        panel.hidden = !opening;
-        trigger.setAttribute("aria-expanded", String(opening));
-        return;
-      }
-      if (option && muscleFilterEl) {
-        muscleFilterEl.value = option.dataset.filterValue;
-        muscleFilterEl.dispatchEvent(new Event("change", { bubbles: true }));
-        syncFilterControl();
-        closeMuscleFilter();
-        document.querySelector("#trainingMuscleFilterTrigger")?.focus();
-        return;
-      }
-      if (control && !control.contains(target)) closeMuscleFilter();
+      if (muscleFilterControl && !muscleFilterControl.contains(target)) closeMuscleFilter();
     });
     document.addEventListener("keydown", event => {
       if (event.key === "Escape") closeMuscleFilter();
