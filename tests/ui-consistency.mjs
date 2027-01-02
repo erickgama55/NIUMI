@@ -279,6 +279,7 @@ assert.match(app, /id="trainingMuscleFilter"/, 'Manual exercise muscle filter mu
 assert.match(app, /class="training-filter-native"/, 'Manual exercise muscle filter must use the native styled control');
 assert.doesNotMatch(app, /trainingMuscleFilterControl|trainingMuscleFilterOptions/, 'Manual exercise filter must not retain the broken custom disclosure panel');
 assert.ok(css.includes('-webkit-appearance:menulist'), 'iOS must retain the native select interaction');
+const trainingUi = fs.readFileSync(path.join(root, 'training-ui.mjs'), 'utf8');
 assert.ok(trainingUi.includes('muscleFilterEl?.addEventListener("change", refreshExercisePicker)'), 'Native filter changes must refresh the exercise catalog');
 assert.match(trainingUi, /data-current-change/, 'Current set panel must expose a visible exercise replacement control');
 assert.match(trainingUi, /data-current-substitute/, 'Current set panel must list compatible replacement exercises');
