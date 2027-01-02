@@ -1085,3 +1085,4 @@ body.sidebar-collapsed .sidebar :is(.sidebar-collapse-toggle,#hubNav .nav-hub>su
 .muscle-explorer-exercise-head{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .muscle-explorer-exercise .btn{min-height:44px;width:100%}
 @media(prefers-reduced-motion:reduce){.muscle-explorer-zone,.muscle-explorer-chip{transition:none!important}}
+.training-manual-add .muscle-explorer-zone,.training-manual-add .muscle-explorer-chip{width:auto}
