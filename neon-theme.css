@@ -162,10 +162,7 @@ body{
 .quick-action-recent-item{background:#0b1c17;border-color:#29483b;color:var(--neon-text)}
 .quick-action-recent-item b{color:var(--neon-lime)}
 .quick-action-recent-item small{color:var(--neon-muted)}
-/* Bottom navigation and motion */
-.mobile-bar button{color:#91aa9b}
-.mobile-bar button.active{color:var(--neon-lime);text-shadow:0 0 12px rgba(182,255,57,.25)}
-.mobile-bar button.active .mobile-icon{filter:drop-shadow(0 0 5px rgba(182,255,57,.45))}
+/* Navigation and motion */
 .toast{background:#17372c;border:1px solid #467653;color:#f0ffe9;box-shadow:0 12px 35px rgba(0,0,0,.35)}
 :where(button,a,input,select,textarea,[tabindex]):focus-visible{outline:3px solid var(--neon-cyan);outline-offset:3px}
 .theme-toggle{background:#10271f;border-color:#315744;color:var(--neon-lime);box-shadow:0 0 16px rgba(182,255,57,.08)}
@@ -273,15 +270,6 @@ body{
 :root[data-theme="dark"] .rank-xp-total {
   color:#d0ff39 !important;
   text-shadow:0 0 10px rgba(182,255,39,.5),0 0 22px rgba(182,255,39,.2);
-}
-:root[data-theme="dark"] .mobile-bar {
-  background:rgba(4,10,13,.94) !important;
-  border-top:1px solid rgba(0,232,255,.28) !important;
-  box-shadow:0 -8px 28px rgba(0,0,0,.25),0 0 22px rgba(0,232,255,.08);
-}
-:root[data-theme="dark"] .mobile-bar button.active {
-  color:#c8ff35 !important;
-  text-shadow:0 0 8px rgba(200,255,53,.7),0 0 18px rgba(200,255,53,.35) !important;
 }
 :root[data-theme="dark"] .topbar {
   background:rgba(4,10,13,.9) !important;
@@ -925,12 +913,12 @@ body{
 }
 @media(max-width:700px){
   .quick-action-fab{
-    bottom:calc(94px + env(safe-area-inset-bottom))!important;
+    bottom:calc(24px + env(safe-area-inset-bottom))!important;
     right:max(14px,env(safe-area-inset-right))!important;
     min-height:46px;
     padding:12px 16px;
   }
-  .content{padding-bottom:calc(132px + env(safe-area-inset-bottom))!important}
+  .content{padding-bottom:calc(40px + env(safe-area-inset-bottom))!important}
   .daily-review-card,.daily-review-personal{padding:15px!important}
   .daily-review-area{padding:14px!important}
   .daily-review-area p{font-size:12px!important;line-height:1.55}
