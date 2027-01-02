@@ -1,8 +1,8 @@
 // Explorador muscular interactivo de NIÚMI.
 //
-// Silueta propia frente/espalda: tocar una zona abre su ficha científica
+// Cuerpo neón frente/espalda aportado por Erick: tocar una zona abre su ficha científica
 // corta y los ejercicios del catálogo NIÚMI que el equipo del perfil
-// permite. No copia contenido, ilustraciones ni vídeos de terceros.
+// permite. No copia contenido ni vídeos de MuscleWiki ni de terceros.
 //
 // Honestidad de la ficha: la proporción de fibras varía mucho entre
 // personas y dentro del propio músculo; la barra es un esquema cualitativo
@@ -168,17 +168,24 @@ export function explorerPersonalState(groupId, { records = [], profileId = "owne
   });
 }
 
+// Coordenadas sobre las imágenes neón frente/espalda aportadas por Erick:
+// [grupo, left%, top%, lado de la etiqueta]. El botón táctil mide >=44px,
+// pero el marcador visual es un punto pequeño para no tapar la anatomía.
 const ZONES = Object.freeze({
   frente: Object.freeze([
-    ["hombro", "left:6%;top:16%"], ["pecho", "left:50%;top:22%"],
-    ["biceps", "left:8%;top:38%"], ["core", "left:50%;top:42%"],
-    ["cuadriceps", "left:50%;top:66%"], ["pantorrilla", "left:50%;top:88%"],
+    ["hombro", 27, 20, "left"], ["pecho", 50, 23, "right"],
+    ["biceps", 24, 33, "left"], ["core", 50, 40, "right"],
+    ["cuadriceps", 42, 65, "right"], ["pantorrilla", 42, 86, "right"],
   ]),
   espalda: Object.freeze([
-    ["hombro", "left:8%;top:16%"], ["espalda", "left:50%;top:28%"],
-    ["triceps", "left:8%;top:38%"], ["gluteo", "left:50%;top:52%"],
-    ["isquiosurales", "left:50%;top:70%"], ["pantorrilla", "left:50%;top:90%"],
+    ["hombro", 27, 20, "left"], ["espalda", 50, 32, "right"],
+    ["triceps", 24, 38, "left"], ["gluteo", 42, 54, "right"],
+    ["isquiosurales", 42, 70, "right"], ["pantorrilla", 42, 84, "right"],
   ]),
+});
+export const MUSCLE_EXPLORER_BODY_IMAGES = Object.freeze({
+  frente: "/assets/muscle-body-front.svg",
+  espalda: "/assets/muscle-body-back.svg",
 });
 
 export function muscleExplorerMarkup(esc) {
@@ -186,20 +193,17 @@ export function muscleExplorerMarkup(esc) {
     `<button type="button" class="muscle-explorer-chip" data-explorer-group="${esc(item.id)}" aria-pressed="false">${esc(MUSCLE_GROUPS.find((g) => g.id === item.id)?.label || item.id)}</button>`).join("");
   const joints = MUSCLE_EXPLORER_JOINTS.map((item) =>
     `<button type="button" class="muscle-explorer-chip muscle-explorer-chip-joint" data-explorer-joint="${esc(item.id)}" aria-pressed="false">${esc(item.label)}</button>`).join("");
-  const body = (view) => `<div class="muscle-explorer-body" data-explorer-view-panel="${view}"${view === "espalda" ? " hidden" : ""} role="group" aria-label="Silueta ${view}: toca un músculo">
-      <svg viewBox="0 0 200 340" aria-hidden="true" focusable="false" class="muscle-explorer-svg">
-        <circle cx="100" cy="34" r="24" class="muscle-explorer-head"/>
-        <path class="muscle-explorer-silhouette" d="M62 70 Q100 54 138 70 L150 150 L136 154 L132 210 L124 322 L104 322 L100 226 L96 322 L76 322 L68 210 L64 154 L50 150 Z"/>
-      </svg>
-      ${ZONES[view].map(([id, style]) => {
+  const body = (view) => `<div class="muscle-explorer-body" data-explorer-view-panel="${view}"${view === "espalda" ? " hidden" : ""} role="group" aria-label="Cuerpo ${view}: toca un músculo">
+      <img class="muscle-explorer-body-image" src="${MUSCLE_EXPLORER_BODY_IMAGES[view]}" alt="" aria-hidden="true" draggable="false">
+      ${ZONES[view].map(([id, left, top, side]) => {
         const label = MUSCLE_GROUPS.find((g) => g.id === id)?.label || id;
-        return `<button type="button" class="muscle-explorer-zone" style="${style}" data-explorer-group="${esc(id)}" aria-pressed="false" aria-label="Explorar ${esc(label)}"><span>${esc(label)}</span></button>`;
+        return `<button type="button" class="muscle-explorer-zone" style="left:${left}%;top:${top}%" data-explorer-group="${esc(id)}" data-label-side="${side}" aria-pressed="false" aria-label="Explorar ${esc(label)}"><span class="muscle-explorer-zone-dot" aria-hidden="true"></span><span class="muscle-explorer-zone-label">${esc(label)}</span></button>`;
       }).join("")}
     </div>`;
   return `<section class="muscle-explorer" id="muscleExplorer" aria-labelledby="muscleExplorerTitle">
     <h4 id="muscleExplorerTitle">Explorador muscular</h4>
-    <p class="muted">Toca un músculo en la silueta o en la lista: ficha científica corta y ejercicios de tu catálogo según tu equipo.</p>
-    <div class="muscle-explorer-view-toggle" role="group" aria-label="Vista de la silueta">
+    <p class="muted">Toca un músculo en el cuerpo o en la lista: ficha científica corta y ejercicios de tu catálogo según tu equipo.</p>
+    <div class="muscle-explorer-view-toggle" role="group" aria-label="Vista del cuerpo">
       <button type="button" class="btn btn-outline" data-explorer-view="frente" aria-pressed="true">Frente</button>
       <button type="button" class="btn btn-outline" data-explorer-view="espalda" aria-pressed="false">Espalda</button>
     </div>

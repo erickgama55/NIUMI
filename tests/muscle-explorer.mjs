@@ -30,6 +30,11 @@ assert.match(markup, /data-explorer-view="espalda" aria-pressed="false"/);
 assert.match(markup, /aria-label="Explorar Pantorrilla"/);
 assert.match(markup, /aria-label="Grupos musculares"/);
 assert.match(markup, /aria-label="Articulaciones"/);
+assert.match(markup, /src="\/assets\/muscle-body-front\.svg"/, "cuerpo frente aportado por Erick");
+assert.match(markup, /src="\/assets\/muscle-body-back\.svg"/, "cuerpo espalda aportado por Erick");
+assert.doesNotMatch(markup, /muscle-explorer-silhouette/, "sin monito esquemático");
+assert.match(markup, /muscle-explorer-zone-dot/, "marcadores pequeños sobre la anatomía");
+assert.match(markup, /data-label-side=/, "etiquetas laterales que no tapan el músculo");
 
 // Ejercicios filtrados por equipo: peso corporal no ofrece máquinas.
 const gymCalf = explorerExercises("muscle:pantorrilla", { preset: "gimnasio" });

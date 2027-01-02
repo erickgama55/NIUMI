@@ -49,13 +49,25 @@ try {
 
   // Zonas frente: targets >=44px y sin desbordamiento horizontal.
   const geometry = await page.evaluate(() => {
-    const zones = [...document.querySelectorAll('[data-explorer-view-panel="frente"] .muscle-explorer-zone')]
-      .map(el => { const r = el.getBoundingClientRect(); return {label: el.getAttribute("aria-label"), width: r.width, height: r.height}; });
-    return {zones, overflowX: document.documentElement.scrollWidth - innerWidth};
+    const panel = document.querySelector('[data-explorer-view-panel="frente"]');
+    const panelRect = panel.getBoundingClientRect();
+    const image = panel.querySelector(".muscle-explorer-body-image");
+    const zones = [...panel.querySelectorAll(".muscle-explorer-zone")]
+      .map(el => { const r = el.getBoundingClientRect(); const dot = el.querySelector(".muscle-explorer-zone-dot").getBoundingClientRect();
+        return {label: el.getAttribute("aria-label"), width: r.width, height: r.height, dotWidth: dot.width,
+          inside: r.left >= panelRect.left - 1 && r.right <= panelRect.right + 1 && r.top >= panelRect.top - 1 && r.bottom <= panelRect.bottom + 1}; });
+    return {zones, overflowX: document.documentElement.scrollWidth - innerWidth,
+      imageLoaded: image.complete && image.naturalWidth > 0, imageSrc: image.getAttribute("src"),
+      panelWidth: panelRect.width, panelHeight: panelRect.height};
   });
+  assert.equal(geometry.imageLoaded, true, `imagen frente cargada: ${JSON.stringify(geometry)}`);
+  assert.match(geometry.imageSrc, /muscle-body-front\.svg$/);
+  assert.ok(geometry.panelHeight > geometry.panelWidth * 2.2, "cuerpo completo en encuadre vertical móvil");
   assert.equal(geometry.zones.length, 6, "seis zonas de frente");
   for (const zone of geometry.zones) {
     assert.ok(zone.width >= 44 && zone.height >= 44, `${zone.label} target >=44px: ${JSON.stringify(zone)}`);
+    assert.ok(zone.dotWidth <= 22, `${zone.label} marcador visual pequeño, no píldora: ${JSON.stringify(zone)}`);
+    assert.ok(zone.inside, `${zone.label} dentro del cuerpo: ${JSON.stringify(zone)}`);
   }
   assert.ok(geometry.overflowX <= 1, `sin desbordamiento horizontal: ${geometry.overflowX}`);
 
@@ -91,6 +103,8 @@ try {
   await tapVisible('[data-explorer-view="espalda"]');
   assert.equal(await page.$eval('[data-explorer-view-panel="espalda"]', el => el.hidden), false);
   assert.equal(await page.$eval('[data-explorer-view-panel="frente"]', el => el.hidden), true);
+  await page.waitForFunction(() => { const img = document.querySelector('[data-explorer-view-panel="espalda"] .muscle-explorer-body-image'); return img?.complete && img.naturalWidth > 0; }, null, {timeout: 15000});
+  assert.match(await page.$eval('[data-explorer-view-panel="espalda"] .muscle-explorer-body-image', el => el.getAttribute("src")), /muscle-body-back\.svg$/);
   await tapVisible('.muscle-explorer-chips [data-explorer-group="gluteo"]');
   await page.waitForFunction(() => document.querySelector("#muscleExplorerDetail h5")?.textContent === "Glúteo", null, {timeout: 15000});
 
