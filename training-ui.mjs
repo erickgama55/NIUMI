@@ -744,53 +744,6 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
     muscleFilterEl.innerHTML = '<option value="">Todas las categorías (excepto cardio)</option><optgroup label="Capacidad principal">' + capacityOptions.map(option => '<option value="' + esc(option.value) + '">' + esc(option.label) + '</option>').join("") + '</optgroup><optgroup label="Grupos musculares">' + muscleOptions.map(option => '<option value="' + esc(option.value) + '">' + esc(option.label) + '</option>').join("") + '</optgroup><optgroup label="Articulaciones">' + jointOptions.map(option => '<option value="' + esc(option.value) + '">' + esc(option.label) + '</option>').join("") + '</optgroup><optgroup label="Condición cardiovascular"><option value="capacity:cardio">Ejercicios cardiovasculares</option></optgroup>';
     muscleFilterEl.dataset.optionsReady = "1";
   }
-  const syncFilterControl = () => {
-    const control = document.querySelector("#trainingMuscleFilterControl");
-    const trigger = control?.querySelector(".training-filter-trigger");
-    const optionsPanel = control?.querySelector(".training-filter-options");
-    const source = document.querySelector("#trainingMuscleFilter");
-    if (!optionsPanel || !source || !trigger) return;
-    const selected = source.selectedOptions[0];
-    trigger.firstChild.textContent = selected?.textContent || "Todos los grupos y articulaciones ";
-    optionsPanel.innerHTML = [...source.children].map(group => {
-      if (group.tagName === "OPTGROUP") return '<div class="training-filter-group"><span>' + esc(group.label) + '</span>' + [...group.children].map(option => '<button type="button" class="training-filter-option" role="option" aria-selected="' + (option.value === source.value) + '" data-filter-value="' + esc(option.value) + '">' + esc(option.textContent) + '</button>').join("") + '</div>';
-      if (group.tagName === "OPTION") return '<button type="button" class="training-filter-option" role="option" aria-selected="' + (group.value === source.value) + '" data-filter-value="' + esc(group.value) + '">' + esc(group.textContent) + '</button>';
-      return "";
-    }).join("");
-  };
-  const closeFilterOptions = () => {
-    const control = document.querySelector("#trainingMuscleFilterControl");
-    if (control?.tagName === "DETAILS") control.open = false;
-  };
-  if (!document.documentElement.dataset.trainingFilterDelegated) {
-    document.documentElement.dataset.trainingFilterDelegated = "1";
-    // The browser owns opening/closing through native <details>/<summary>.
-    // JavaScript only handles selection, so iOS does not depend on a synthetic toggle click.
-    document.addEventListener("click", event => {
-      const target = event.target instanceof Element ? event.target : event.target?.parentElement;
-      const option = target?.closest?.("#trainingMuscleFilterControl [data-filter-value]");
-      const control = document.querySelector("#trainingMuscleFilterControl");
-      const source = document.querySelector("#trainingMuscleFilter");
-      const summary = control?.querySelector(".training-filter-trigger");
-      if (option && source && control && summary) {
-        source.value = option.dataset.filterValue;
-        source.dispatchEvent(new Event("change", { bubbles: true }));
-        syncFilterControl();
-        closeFilterOptions();
-        summary.focus();
-        return;
-      }
-      if (control && !control.contains(target)) closeFilterOptions();
-    });
-    document.addEventListener("toggle", event => {
-      if (event.target?.id !== "trainingMuscleFilterControl") return;
-      event.target.querySelector(".training-filter-trigger")?.setAttribute("aria-expanded", String(event.target.open));
-    }, true);
-    document.addEventListener("keydown", event => {
-      if (event.key === "Escape") closeFilterOptions();
-    });
-  }
-  syncFilterControl();
   const refreshExercisePicker = () => {
     if (!exercisePickerEl) return;
     const filter = muscleFilterEl?.value || "";
@@ -800,7 +753,7 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
     if (matches.some(exercise => exercise.id === selected)) exercisePickerEl.value = selected;
     if (addExerciseButton) addExerciseButton.disabled = !exercisePickerEl.value;
   };
-  muscleFilterEl?.addEventListener("change", () => { syncFilterControl(); refreshExercisePicker(); });
+  muscleFilterEl?.addEventListener("change", refreshExercisePicker);
   refreshExercisePicker();
   const renderManualLoadField = () => {
     const exercise = getExercise(exercisePickerEl?.value);
