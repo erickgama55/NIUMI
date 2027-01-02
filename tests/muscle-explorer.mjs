@@ -55,7 +55,7 @@ const records = [
 ];
 const state = explorerPersonalState("pantorrilla", { records, profileId: "erick", goal: "salud", level: "principiante", now });
 assert.equal(state.sets7d, 2, "solo series del perfil en 7 días");
-assert.equal(state.best.load, 80, "mejor serie histórica del perfil, no la de Paty");
+assert.equal(state.best.load, 60, "mejor serie por carga×reps del perfil, no la de Paty");
 assert.ok(state.lastAt.startsWith("2027-01-01"));
 const empty = explorerPersonalState("pecho", { records: [], profileId: "erick", now });
 assert.equal(empty.sets7d, 0);
@@ -70,7 +70,7 @@ assert.match(detail, /esquema del predominio descrito, no tu porcentaje/);
 assert.match(detail, /no fija tus repeticiones/);
 assert.match(detail, /rodilla flexionada/);
 assert.match(detail, /2 series efectivas en 7 días/);
-assert.match(detail, /mejor serie registrada 80 kg × 8/);
+assert.match(detail, /mejor serie registrada 60 kg × 12/);
 assert.match(detail, /Dato con evidencia \(moderada\)/);
 assert.match(detail, /10\.1016\/0022-510X\(73\)90023-3/);
 assert.match(detail, /data-explorer-add=/);
