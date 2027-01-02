@@ -120,13 +120,15 @@ assert.equal(assetOffline.status, 504,
 const navOffline = await dispatchFetch("https://niumi.test/", "navigate");
 assert.equal(await navOffline.text(), "cached:/", "la navegación offline abre la app");
 
-// --- Navegación móvil: la barra inferior y el acceso «Más» fueron retirados ---
-assert.doesNotMatch(index, /class="mobile-bar"|id="mobileMenu"/,
-  "la interfaz no debe renderizar la barra inferior ni el botón Más");
-assert.doesNotMatch(app, /#mobileMenu|\.mobile-bar/,
-  "la lógica de navegación no debe conservar referencias a la barra retirada");
-assert.doesNotMatch(css, /\.mobile-bar/,
-  "los estilos no deben conservar reglas de la barra inferior retirada");
+// --- Navegación móvil: conservar cuatro destinos y retirar solo «Más» ---
+assert.match(index, /<nav class="mobile-bar" aria-label="Navegación móvil">[\\s\\S]*?data-page="inicio"[\\s\\S]*?data-page="nutricion"[\\s\\S]*?data-page="ejercicio"[\\s\\S]*?data-page="hidratacion"[\\s\\S]*?<\\/nav>/,
+  "la barra inferior conserva Hoy, Comida, Entrenar y Salud");
+assert.doesNotMatch(index, /id="mobileMenu"|>Más<|Abrir más opciones/,
+  "solo se elimina el botón Más, no la navegación inferior");
+assert.match(app, /navigate\\(nav\\.dataset\\.page,\\{collapseSidebar:true\\}\\)/,
+  "seleccionar una opción del lateral pliega el menú");
+assert.match(app, /event\\.preventDefault\\(\\);event\\.stopPropagation\\(\\);const hub=summary\\.closest\\\("\\.nav-hub"\\\)/,
+  "tocar el encabezado de una sección la abre sin navegar ni plegar el menú");
 const contentPad = [...css.matchAll(/\.content\{[^}]*padding-bottom:([^;}]+)/g)].pop()?.[1] || "";
 assert.match(contentPad, /150px/, "el contenido conserva espacio inferior suficiente para controles flotantes y safe-area");
 function lastRule(selectorPattern, property) {
