@@ -14,7 +14,7 @@ const css = read("styles.css") + "\n" + read("ui-polish.css");
 const manifest = JSON.parse(read("manifest.json"));
 
 // --- Navegación e historial: atrás debe volver al módulo anterior ---
-assert.match(app, /function navigate\(key,\{historyMode="push",moveFocus=true\}=\{\}\)/,
+assert.match(app, /function navigate\(key,\{historyMode="push",moveFocus=true,collapseSidebar=false\}=\{\}\)/,
   "navigate debe distinguir empuje de historial, popstate y refresco");
 assert.match(app, /history\.pushState\(\{niumiPage:key\}/, "navigate empuja estado por módulo");
 assert.match(app, /addEventListener\("popstate"/, "popstate restaura el módulo anterior");
