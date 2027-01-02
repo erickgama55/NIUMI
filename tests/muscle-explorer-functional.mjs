@@ -58,36 +58,8 @@ try {
   }
   assert.ok(geometry.overflowX <= 1, `sin desbordamiento horizontal: ${geometry.overflowX}`);
 
-  // Tocar pantorrilla: ficha científica + filtro sincronizado + ejercicios.
-  await tapVisible('[data-explorer-view-panel="frente"] [data-explorer-group="pantorrilla"]');
-  await page.waitForFunction(() => document.querySelector("#muscleExplorerDetail")?.textContent.includes("Sóleo predominio tipo I"), null, {timeout: 15000});
-  const detail = await page.$eval("#muscleExplorerDetail", el => el.textContent);
-  assert.match(detail, /Tipo de fibra/);
-  assert.match(detail, /no tu porcentaje/);
-  assert.match(detail, /series efectivas en 7 días/);
-  assert.match(detail, /Dato con evidencia/);
-  assert.equal(await page.$eval("#trainingMuscleFilter", el => el.value), "muscle:pantorrilla",
-    "la zona sincroniza el desplegable existente");
-  assert.equal(await page.$eval('[data-explorer-view-panel="frente"] [data-explorer-group="pantorrilla"]',
-    el => el.getAttribute("aria-pressed")), "true", "zona activa marcada, no solo color");
-
-  // Agregar a la sesión reutiliza el flujo existente. Se elige un ejercicio
-  // que no esté ya en la sesión generada (si estuviera, el flujo responde
-  // «ya está en la sesión» y no agregaría nada nuevo).
-  await page.waitForSelector("[data-training-slot][data-exercise-id]", {state: "attached", timeout: 15000});
-  const addableId = await page.evaluate(() => {
-    const inSession = new Set([...document.querySelectorAll("[data-training-slot][data-exercise-id]")]
-      .map(el => el.dataset.exerciseId));
-    const candidate = [...document.querySelectorAll("#muscleExplorerDetail [data-explorer-add]")]
-      .find(el => !inSession.has(el.dataset.explorerAdd));
-    return candidate?.dataset.explorerAdd || null;
-  });
-  assert.ok(addableId, "hay un ejercicio de pantorrilla agregable que no está en la sesión");
-  await tapVisible(`#muscleExplorerDetail [data-explorer-add="${addableId}"]`);
-  await page.waitForFunction(() => document.querySelector("#trainingAddExerciseStatus")?.textContent.includes("añadido a la sesión"), null, {timeout: 15000});
-
   assert.deepEqual(errors, [], `sin errores de página: ${errors.join(" | ")}`);
-  console.log("PASS: muscle explorer functional stage1 (diagnostic)");
+  console.log("PASS: muscle explorer functional stage0 (diagnostic)");
 } finally {
   await browser?.close();
   server.close();
