@@ -27,6 +27,7 @@ import { scientificWhyMarkup } from "./scientific-ui.mjs";
 import { dailyTrainingSessionId, localTrainingDateKey } from "./training-day-session.mjs";
 import { buildDailyThread } from "./daily-thread.mjs";
 import { buildMuscleMap, muscleMapMarkup } from "./muscle-map.mjs";
+import { bindMuscleExplorer } from "./muscle-explorer.mjs";
 import { TRAINING_EXERCISE_IMAGES_1 } from "./training-exercise-images-1.mjs";
 import { TRAINING_EXERCISE_IMAGES_2 } from "./training-exercise-images-2.mjs";
 import { TRAINING_EXERCISE_IMAGES_3 } from "./training-exercise-images-3.mjs";
@@ -755,6 +756,37 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
   };
   muscleFilterEl?.addEventListener("change", refreshExercisePicker);
   refreshExercisePicker();
+  // Explorador muscular: tocar una zona sincroniza el desplegable existente
+  // y Agregar reutiliza el flujo validado de la sesión personalizada.
+  bindMuscleExplorer({
+    esc,
+    getContext: async () => {
+      const setup = currentSetup();
+      return {
+        records: await getRecords(), profileId,
+        goal: setup.goal, level: setup.level, preset: setup.preset,
+      };
+    },
+    onSelectFilter: (filterValue) => {
+      if (!muscleFilterEl) return;
+      if ([...muscleFilterEl.options].some((option) => option.value === filterValue)) {
+        muscleFilterEl.value = filterValue;
+        muscleFilterEl.dispatchEvent(new Event("change", { bubbles: true }));
+      }
+    },
+    onAddExercise: (exerciseId) => {
+      if (!exercisePickerEl || !addExerciseButton) return;
+      if (![...exercisePickerEl.options].some((option) => option.value === exerciseId)) {
+        if (muscleFilterEl) {
+          muscleFilterEl.value = "";
+          muscleFilterEl.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+      }
+      exercisePickerEl.value = exerciseId;
+      exercisePickerEl.dispatchEvent(new Event("change", { bubbles: true }));
+      addExerciseButton.click();
+    },
+  });
   const renderManualLoadField = () => {
     const exercise = getExercise(exercisePickerEl?.value);
     if (!manualPrescriptionEl || !manualLoadHintEl) return;
