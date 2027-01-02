@@ -24,7 +24,8 @@ for (const [, page, markup] of navItems) {
   assert.doesNotMatch(markup, /[\u{1F300}-\u{1FAFF}]/u, `Sidebar item ${page} must not contain emoji icons`);
 }
 assert.equal((html.match(/class="nav-icon"/g) || []).length, navItems.length + 5, 'Each sidebar item and hub summary must have exactly one SVG icon, including the two training subgroups');
-assert.equal((html.match(/class="mobile-icon"/g) || []).length, 5, 'Mobile navigation must use five consistent SVG icons');
+assert.doesNotMatch(html, /class="mobile-bar"|id="mobileMenu"|class="mobile-icon"/, 'The retired bottom navigation and its menu trigger must be absent');
+assert.match(html, /id="menuToggle"[^>]*aria-controls="sidebar"[^>]*aria-expanded="false"/, 'The top menu trigger must remain the single mobile drawer opener');
 assert.equal((html.match(/class="stat-icon"/g) || []).length, 0, 'Inicio podado ya no duplica tarjetas de métricas');
 assert.equal((html.match(/class="quick-svg"/g) || []).length, 0, 'Inicio must not duplicate the universal floating registration action');
 assert.match(html, /data-home-block="bienestar-emocional"[\s\S]*?id="trainingReadinessForm"/, 'Inicio must show the daily training-readiness check-in connected to emotional wellbeing');
@@ -55,7 +56,7 @@ assert.match(app, /quickFavorites/, 'Quick registration favorites must be saved 
 assert.match(app, /data-quick-repeat/, 'Recent records must be reusable from quick registration');
 assert.match(css, /\.quick-action-fab/, 'Quick registration button must be styled');
 assert.match(css, /\.quick-action-sheet/, 'Quick registration sheet must be styled responsively');
-assert.match(css, /\.mobile-bar button\{[^}]*min-height:48px/, 'Mobile navigation buttons must keep a minimum 48px touch target');
+assert.match(css, /\.menu-toggle\{display:block\}/, 'The top menu trigger must remain visible on mobile');
 assert.match(css, /\.quick-action-close\{[^}]*width:44px;height:44px/, 'Quick-entry close control must meet the 44px touch target');
 assert.match(css, /\.quick-action-back\{[^}]*min-height:44px/, 'Quick-entry back control must meet the 44px touch target');
 assert.match(css, /\.quick-action-favorite-chip\{[^}]*min-height:44px/, 'Quick-entry favorite controls must meet the 44px touch target');
@@ -97,13 +98,13 @@ assert.ok(app.includes('function setSidebarOpen(open)'), 'Sidebar state must be 
 assert.match(app,/function navigate\(key,\{historyMode="push",moveFocus=true\}=\{\}\)\{(?!if\(authBooting\))[^]*?if\(!labels\[key\]\)key="inicio";setSidebarOpen\(false\);/,'Navigation must remain available during account initialization and close the drawer synchronously before rendering the selected section');
 assert.match(app,/const compactMobile=window\.matchMedia\("\(max-width:700px\)"\)\.matches&&document\.body\.classList\.contains\("sidebar-collapsed"\);if\(compactMobile\)hub\.open=false;else if\(on\)hub\.open=true/,"Selecting a page must close the expanded hub in compact mobile navigation");
 assert.ok(app.includes('function handleSidebarKeydown(event)')&&app.includes('event.key==="Escape"')&&app.includes('setSidebarOpen(false)'), 'Mobile navigation must support Escape dismissal through its keyboard controller');
-assert.ok(app.includes('sidebarOpener=active?.matches?.("#menuToggle,#mobileMenu")?active:$("#menuToggle")'), 'Opening the drawer must remember the invoking control for focus restoration');
+assert.ok(app.includes('sidebarOpener=active?.matches?.("#menuToggle")?active:$("#menuToggle")'), 'Opening the drawer must remember the remaining invoking control for focus restoration');
 assert.ok(app.includes('(first||sidebar).focus({preventScroll:true})'), 'Opening the drawer must move focus into its navigation controls');
 assert.ok(app.includes('if(event.key!=="Tab")return;')&&app.includes('event.shiftKey&&active===first')&&app.includes('!event.shiftKey&&active===last'), 'Tab and Shift+Tab must remain contained inside the open drawer');
 assert.ok(app.includes('document.addEventListener("keydown",handleSidebarKeydown)'), 'The drawer keyboard controller must be registered');
 assert.ok(html.includes('id="sidebar" role="navigation" aria-label="Navegación principal" tabindex="-1"'), 'The navigation landmark must have an accessible role, name and fallback focus target');
 assert.ok(html.includes('id="sidebar" role="navigation" aria-label="Navegación principal"'), 'The sidebar must expose a named navigation landmark');
-assert.ok(app.includes('button.setAttribute("aria-label",open?"Cerrar menú":"Abrir menú")')&&app.includes('button.setAttribute("aria-label",open?"Cerrar más opciones":"Abrir más opciones")'), 'Both drawer triggers must announce their current action to screen readers');
+assert.ok(app.includes('button.setAttribute("aria-label",open?"Cerrar menú":"Abrir menú")') && !app.includes('Cerrar más opciones'), 'The single drawer trigger must announce its current action to screen readers');
 assert.match(css,/\.sidebar :is\(a,button,summary\):focus-visible/, 'Keyboard focus must remain visibly indicated in the drawer');
 assert.match(app, /const quickActionRequiredFields=\{nutricion:\["food"\],hidratacion:\["amount"\],ejercicio:\["activity"\],sueno:\["hours"\],progreso:\["measure","value"\],suplementos:\["product"\]\}/, 'Each visible quick-entry category must define its essential required fields');
 assert.match(app, /control\.required=true;control\.setAttribute\("aria-required","true"\)/, 'Essential quick-entry fields must be enforced and announced accessibly');
@@ -142,7 +143,7 @@ assert.ok(app.includes('function navigate(key,{historyMode="push",moveFocus=true
 assert.match(polishCss,/html,body\{max-width:100%;overflow-x:clip\}/,'Mobile pages must not create horizontal viewport scrolling');
 assert.match(polishCss,/#dynamicPage \.field input,[\s\S]*?min-height:48px[\s\S]*?font-size:16px/,'Dynamic form controls must avoid iOS zoom and provide touch-friendly sizing');
 assert.match(polishCss,/#dynamicPage \.btn-row[\s\S]*?grid-template-columns:minmax\(0,1fr\)/,'Dynamic form actions must stack into full-width controls on mobile');
-assert.match(polishCss,/\.mobile-bar button\{min-width:0;min-height:48px;flex:1 1 0\}/,'Mobile navigation items must share available width without clipping');
+assert.doesNotMatch(polishCss, /\.mobile-bar button/, 'The retired bottom navigation must not retain mobile button styling');
 assert.match(polishCss,/\.account-card\{width:min\(100%,430px\);max-height:calc\(100dvh/,'Account dialogs must remain scrollable within the mobile visual viewport');
 assert.match(polishCss,/\.table-wrap\{max-width:100%;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch\}/,'Wide data tables must scroll within their own container on touch devices');
 assert.match(polishCss,/:where\(button,a,input,select,textarea,\[tabindex\]\):focus-visible/,'Interactive controls must retain a consistent visible keyboard focus');
@@ -250,7 +251,7 @@ console.log('PASS: Inicio active state is synchronized on initial app load.');
 assert.match(html, /id="moduleSearchClear"[^>]*aria-label="Borrar búsqueda"/);
 assert.match(app, /clear\?\.addEventListener\("click"/);
 assert.match(css, /\.sidebar\{width:min\(360px,80vw\);max-width:360px/);
-assert.match(css, /body\.sidebar-open \.mobile-bar\{visibility:hidden;opacity:0;pointer-events:none/);
+assert.doesNotMatch(css, /\.mobile-bar/, 'The retired bottom navigation must not retain sidebar overlap styling');
 assert.match(css, /\.nav-hub>\.nav-item\.active\{position:relative;background:linear-gradient\(100deg,#34265d,#24213f\)/);
 assert.match(css, /\.nav-hub\[data-hub="entrenar"\]>summary/, "Training hub uses its actual data-hub key and neon gradient");
 assert.match(sw, /niumi-shell-v3\.3\.\d+-neon-[a-z0-9-]+/, "Offline shell cache is versioned for the current release");
