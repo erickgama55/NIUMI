@@ -25,9 +25,11 @@ assert.ok(!homeExperience.includes('page:"recuperacion"'),'enfoque Recuperación
 // Señal absorbida: molestia reciente avisa en la sesión de Entrenamiento
 assert.match(app,/trainingInjuryNotice/);
 assert.match(app,/r\.kind==="lesiones"/);
-assert.equal(nav.length,new Set(nav).size,'sin destinos duplicados en la navegación');
+const duplicateDestinations=nav.filter((page,index)=>nav.indexOf(page)!==index);
+assert.ok(duplicateDestinations.every(page=>page==="ejercicio"),'los accesos directos del hub Entrenar pueden repetir ejercicio; ningún otro destino se duplica');
+assert.equal(new Set(nav).size,labels.filter(page=>!HIDDEN_MODULES.includes(page)).length,'todos los módulos visibles conservan al menos una ruta');
 // Cinco hubs
-assert.deepEqual([...html.matchAll(/data-hub="([^"]+)"/g)].map(m=>m[1]),['hoy','comida','actividad','salud','mas']);
+assert.deepEqual([...html.matchAll(/data-hub="([^"]+)"/g)].map(m=>m[1]),['hoy','comida','entrenar','salud','mas']);
 // Secundarios fuera de la navegación principal pero alcanzables
 for(const page of ['compras','ciencia','finanzas'])assert.match(html,new RegExp('nav-secondary[\\s\\S]*data-page="'+page+'"'),page+' debe vivir en archivo secundario');
 // Buscador de módulos con estado accesible y Escape

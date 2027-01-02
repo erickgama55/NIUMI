@@ -1,0 +1,17 @@
+import assert from "node:assert/strict";
+import { EXERCISE_CATALOG, getExercise } from "../training-catalog.mjs";
+import { trainingSessionMarkup } from "../training-ui.mjs";
+const byId=id=>getExercise(id);
+assert.equal(byId("press-pecho-mancuernas").loadType,"externa");
+assert.equal(byId("press-pecho-mancuernas").loadLabel,"kg por mancuerna");
+assert.equal(byId("press-pecho-maquina").loadLabel,"kg seleccionados en máquina");
+assert.equal(byId("jalon-polea").loadLabel,"kg indicados en la torre");
+assert.equal(byId("flexiones").loadType,"peso_corporal");
+assert.match(trainingSessionMarkup({goal:"general",level:"beginner",items:[{exercise:byId("flexiones"),prescription:{sets:1,reps:[8,8],rir:[2,2],restSeconds:60},suggestion:{targetReps:8,message:"test"},substitutions:[]}]},String),/Carga adicional \(kg\)/);
+assert.equal(byId("remo-banda").loadType,"resistencia");
+assert.equal(byId("remo-banda").loadLabel,"nivel de banda");
+assert.equal(byId("dominadas-asistidas-maquina").loadType,"asistencia");
+assert.equal(byId("dominadas-asistidas-maquina").loadLabel,"nivel de asistencia");
+const bodyweightHtml=trainingSessionMarkup({goal:"general",level:"beginner",items:[{exercise:byId("dominadas"),prescription:{sets:1,reps:[8,8],rir:[2,2],restSeconds:60},suggestion:{targetReps:8,message:"test",addedLoadKg:10},substitutions:[]}]},String);
+assert.match(bodyweightHtml,/data-training-added-load value="10"/);
+console.log("training-load-types: OK");

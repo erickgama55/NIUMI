@@ -23,7 +23,7 @@ for (const [, page, markup] of navItems) {
   assert.doesNotMatch(markup, /<use href="#i-grid"/, `Sidebar item ${page} should not use the generic grid icon`);
   assert.doesNotMatch(markup, /[\u{1F300}-\u{1FAFF}]/u, `Sidebar item ${page} must not contain emoji icons`);
 }
-assert.equal((html.match(/class="nav-icon"/g) || []).length, navItems.length + 5, 'Each sidebar item and hub summary must have exactly one SVG icon');
+assert.equal((html.match(/class="nav-icon"/g) || []).length, navItems.length + 5, 'Each sidebar item and hub summary must have exactly one SVG icon, including the two training subgroups');
 assert.equal((html.match(/class="mobile-icon"/g) || []).length, 5, 'Mobile navigation must use five consistent SVG icons');
 assert.equal((html.match(/class="stat-icon"/g) || []).length, 0, 'Inicio podado ya no duplica tarjetas de métricas');
 assert.equal((html.match(/class="quick-svg"/g) || []).length, 0, 'Inicio must not duplicate the universal floating registration action');
@@ -175,7 +175,7 @@ assert.match(accents, /\.muscle-map-neon/, 'Weekly muscle map must receive the v
 // and the mobile quick action must clear the fixed navigation/safe area.
 assert.match(accents + fs.readFileSync(path.join(root, 'neon-theme.css'), 'utf8'), /daily-review-area[\s\S]*?background:linear-gradient\(145deg,#19243a,#121d31\)!important/, 'Daily review cards need dark-theme surfaces');
 assert.match(fs.readFileSync(path.join(root, 'neon-theme.css'), 'utf8'), /quick-action-fab[\s\S]*?bottom:calc\(94px \+ env\(safe-area-inset-bottom\)\)!important/, 'Floating register must clear the mobile navigation and safe area');
-assert.ok(sw.includes("niumi-shell-v3.3.72-neon-canonical-emblem"), "The offline cache must refresh for the canonical emblem and screenshot audit fixes");
+assert.ok(sw.includes("niumi-shell-v3.3.77-neon-planet-fitness-filter-fix"), "The offline cache must refresh for the Planet Fitness exercise library release");
 
 
 // Empty toast messages must not leave a blank floating surface over mobile UI.
@@ -225,6 +225,18 @@ assert.match(exerciseHub, /<summary>[\s\S]*?<b>Sesión de hoy<\/b>[\s\S]*?traini
 assert.match(exerciseHub, /<section id="trainingToday" class="training-hub-primary-content">[\s\S]*?trainingTodayMarkup\(esc\)/);
 assert.doesNotMatch(exerciseHub.match(/<details class="module-card training-hub-section training-hub-primary"[\s\S]*?<\/details>/)?.[0]||"", /<details[^>]*\bopen\b/, "Session starts collapsed");
 console.log("PASS: today\'s training section is collapsible and starts compact.");
+assert.ok(
+  app.includes('if(tile.dataset.quickKind==="ejercicio"){') &&
+  app.includes('navigate("ejercicio")') &&
+  app.includes('querySelector("#trainingExerciseSearch")'),
+  "quick exercise action must navigate directly to the manual exercise picker instead of opening the legacy individual-entry form"
+);
+console.log("PASS: quick exercise registration opens the manual training picker.");
+assert.match(exerciseHub, /id="trainingDailyHistory"/, "Exercise progress must expose the daily session history region");
+assert.match(app, /const days=\(summary\.dailySessions\|\|\[\]\)\.slice\(0,14\)/, "Daily history must render consolidated sessions from the active profile");
+assert.match(app, /day\.completedSetCount/, "Daily history must display explicitly recorded completed sets");
+console.log("PASS: daily training history is connected to the progress view.");
+
 
 
 // The visible initial screen is Inicio, so its sidebar item must be activated on boot.
@@ -240,7 +252,7 @@ assert.match(app, /clear\?\.addEventListener\("click"/);
 assert.match(css, /\.sidebar\{width:min\(360px,80vw\);max-width:360px/);
 assert.match(css, /body\.sidebar-open \.mobile-bar\{visibility:hidden;opacity:0;pointer-events:none/);
 assert.match(css, /\.nav-hub>\.nav-item\.active\{position:relative;background:linear-gradient\(100deg,#34265d,#24213f\)/);
-assert.match(css, /\.nav-hub\[data-hub="actividad"\]>summary/);
+assert.match(css, /\.nav-hub\[data-hub="entrenar"\]>summary/, "Training hub uses its actual data-hub key and neon gradient");
 assert.match(sw, /niumi-shell-v3\.3\.\d+-neon-[a-z0-9-]+/, "Offline shell cache is versioned for the current release");
 console.log("PASS: compact sidebar, search clear, selected state and mobile overlay.");
 
@@ -262,3 +274,33 @@ assert.match(css, /body\.sidebar-collapsed \.sidebar \.nav-hub>summary\.nav-hub-
 assert.match(css, /body\.sidebar-collapsed \.sidebar \.nav-hub\[open\]>.nav-item\{display:flex/, "Tapping an icon in compact mobile mode must reveal its destinations");
 
 assert.match(app, /const readCollapsedPreference=\(\)=>\{try\{const saved=localStorage\.getItem\("niumi-sidebar-collapsed-v2"\);return saved===null\?window\.matchMedia\("\(max-width:700px\)"\)\.matches:saved==="1"/, "First-time mobile visitors must start with the compact icon rail unless they explicitly saved expanded mode");
+
+const trainingUi = fs.readFileSync(path.join(root, 'training-ui.mjs'), 'utf8');
+assert.match(app, /id="trainingMuscleFilter"/, 'Manual exercise filter must expose the native iOS select');
+assert.match(app, /class="training-filter-native"/, 'Manual exercise filter must use the themed native select');
+assert.doesNotMatch(app, /trainingMuscleFilterControl|trainingMuscleFilterOptions/, 'Manual exercise filter must not retain the non-responsive custom panel');
+assert.ok(css.includes('-webkit-appearance:menulist'), 'iOS must retain native select interaction');
+assert.ok(trainingUi.includes('muscleFilterEl?.addEventListener("change", refreshExercisePicker)'), 'Native filter changes must refresh the exercise catalog');
+assert.doesNotMatch(trainingUi, /\bjointTargets\b/, 'Manual filter must not reference the undefined jointTargets (it threw before populating options, leaving a one-option select iOS would not open)');
+assert.match(trainingUi, /JOINT_FILTERS/, 'Manual filter joint options must come from the exported JOINT_FILTERS catalog');
+assert.match(app, /<label for="trainingMuscleFilter">Grupo muscular o articulación<\/label>/, 'Manual filter label must be associated by for/id, not wrap the native select');
+assert.match(app, /<label for="trainingExercisePicker">Ejercicio del catálogo<\/label>/, 'Exercise picker label must be associated by for/id, not wrap the native select');
+assert.match(trainingUi, /data-current-change/, 'Current set panel must expose a visible exercise replacement control');
+assert.match(trainingUi, /data-current-substitute/, 'Current set panel must list compatible replacement exercises');
+assert.match(trainingUi, /candidate\.pattern === item\.exercise\.pattern/, 'Replacement options must keep the same movement pattern');
+assert.match(trainingUi, /candidate\.equipment\.some/, 'Replacement options must respect available equipment');
+assert.match(trainingUi, /archivedExerciseSets/, 'Completed sets from the replaced exercise must be retained in the saved session');
+assert.match(css, /\.training-current-choices\[hidden\]\{display:none!important\}/, 'Replacement chooser must remain collapsed until requested');
+console.log('PASS: current exercise replacement is visible, compatible and preserves completed sets.');
+
+assert.match(trainingUi, /data-card-change/, 'Every planned exercise card must expose a change-exercise control');
+assert.match(trainingUi, /data-card-choices/, 'Each planned exercise card must have an expandable alternatives panel');
+assert.match(trainingUi, /data-card-substitute/, 'Selecting a card alternative must replace that exercise');
+assert.match(trainingUi, /candidate\.pattern === current\?\.pattern/, 'Card alternatives must preserve the movement pattern');
+assert.match(trainingUi, /candidate\.equipment\.some\(tag => available\.has\(tag\)\)/, 'Card alternatives must match configured equipment');
+assert.match(css, /\.training-card-choices\[hidden\]\{display:none!important\}/, 'Per-card alternatives must stay collapsed until requested');
+console.log('PASS: each planned exercise has an accessible, equipment-compatible replacement control.');
+
+assert.match(trainingUi, /difficultyLimitForLevel/, 'Exercise replacement must calculate the allowed difficulty from the selected experience');
+assert.match(trainingUi, /candidate\.difficulty \?\? 2\) <= Math\.min\(difficultyLimitForLevel/, 'Exercise replacement must not offer variants above the current exercise or experience level');
+console.log('PASS: planned and in-progress exercise replacements respect experience difficulty.');

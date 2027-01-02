@@ -1,3 +1,4 @@
+import { buildDailyTrainingSessions, trainingLocalDayKey } from "./training-daily-session.mjs";
 const finite=value=>typeof value!=="boolean"&&value!==null&&value!==undefined&&value!==""&&!Array.isArray(value)&&Number.isFinite(Number(value));
 const number=value=>finite(value)?Number(value):null;
 // Series/carga imposibles (negativas) son dato inválido, no volumen negativo.
@@ -34,15 +35,18 @@ function exerciseRows(record){
    const sets=Array.isArray(item?.sets)?item.sets:[];
    const validReps=sets.map(set=>positiveInt(set?.reps));
    const validLoads=sets.map(set=>nonNegative(set?.load));
-   const allStrengthSets=sets.length>0&&validReps.every(value=>value!==null)&&validLoads.every(value=>value!==null);
-   const totalReps=allStrengthSets?validReps.reduce((sum,value)=>sum+value,0):null;
+   const validAddedLoads=sets.map(set=>nonNegative(set?.addedLoad));
+   const repsKnown=sets.length>0&&validReps.every(value=>value!==null);
+   const allStrengthSets=repsKnown&&validLoads.every(value=>value!==null);
    const volume=allStrengthSets?sets.reduce((sum,set,index)=>sum+validLoads[index]*validReps[index],0):null;
    const loads=[...new Set(validLoads.filter(value=>value!==null))];
+   const addedLoads=[...new Set(validAddedLoads.filter(value=>value!==null))];
    return {
     name:String(item?.name||"").trim(),
     sets:sets.length?sets.length:null,
-    reps:allStrengthSets?validReps.join(","):null,
-    load:loads.length===1?loads[0]:null,
+    reps:repsKnown?validReps.join(","):null,
+    load:allStrengthSets&&loads.length===1?loads[0]:null,
+    addedLoad:repsKnown&&validAddedLoads.every(value=>value!==null)&&addedLoads.length===1?addedLoads[0]:null,addedLoads,
     volume,volumeKnown:allStrengthSets
    };
   }).filter(item=>item.name);
@@ -89,7 +93,7 @@ export function buildTrainingProgress({records=[],profileId="owner",now=new Date
   const knownVolumes=exercises.filter(item=>item.volume!==null);
   const knownSets=exercises.filter(item=>item.sets!==null);
   return {
-   sessions:rows.length,
+   sessions:new Set(rows.map(session=>trainingLocalDayKey(new Date(session.at)))).size,
    exercises:exercises.length,
    sets:knownSets.reduce((sum,item)=>sum+item.sets,0),
    exercisesWithKnownSets:knownSets.length,
@@ -134,7 +138,7 @@ export function buildTrainingProgress({records=[],profileId="owner",now=new Date
  }
  const selectedKey=normalizeExerciseName(exerciseName);
  const history=selectedKey?inWindow.flatMap(session=>session.exercises.filter(item=>normalizeExerciseName(item.name)===selectedKey).map(item=>({
-  date:session.date,sessionId:session.id,name:item.name,sets:item.sets,reps:item.reps,load:item.load,volume:item.volume
+  date:session.date,sessionId:session.id,name:item.name,sets:item.sets,reps:item.reps,load:item.load,addedLoad:item.addedLoad??null,addedLoads:item.addedLoads??[],volume:item.volume
  }))).sort((a,b)=>timestamp(a.date)-timestamp(b.date)):[];
  const loadRows=history.filter(item=>item.load!==null);
  const latest=loadRows.at(-1)||null;
@@ -164,7 +168,9 @@ export function buildTrainingProgress({records=[],profileId="owner",now=new Date
   const bucket=aggregate(sessions.filter(session=>session.at>=bucketStart&&session.at<bucketEnd));
   weeklyBuckets.push({start:new Date(bucketStart).toISOString(),end:new Date(bucketEnd).toISOString(),...bucket});
  }
+ const dailySessions=buildDailyTrainingSessions({records:scoped,profileId,now});
  return {
+  dailySessions,
   profileId,windowDays:Math.max(1,Number(windowDays)||90),
   week,period,agenda:agendaSummary,
   exerciseNames:[...names.values()].sort((a,b)=>a.localeCompare(b,"es")),

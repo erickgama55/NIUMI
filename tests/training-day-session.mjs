@@ -1,0 +1,24 @@
+import assert from "node:assert/strict";
+import { localTrainingDateKey, dailyTrainingSessionId, createDailyTrainingSessionRecord, mergeDailyTrainingSession } from "../training-day-session.mjs";
+const date=localTrainingDateKey(new Date("2026-12-31T18:00:00"));assert.ok(date);
+const id=dailyTrainingSessionId("owner",date);
+const first=createDailyTrainingSessionRecord({profileId:"owner",date,plannedExercises:[{exerciseId:"press-db",name:"Press mancuernas",sets:[{reps:10,load:20,addedLoad:5,rir:2}],plannedAddedLoad:5}]});
+assert.equal(first.id,id);assert.equal(first.data.plannedExercises[0].status,"planned");assert.equal(first.data.plannedExercises[0].plannedAddedLoad,5);
+const second=createDailyTrainingSessionRecord({profileId:"owner",date,existing:first,plannedExercises:[{exerciseId:"press-db",name:"Press mancuernas",sets:[{reps:8,load:22,rir:1}]},{exerciseId:"row",name:"Remo",sets:[]}]});
+assert.equal(second.data.plannedExercises.length,2);assert.equal(second.data.plannedExercises[0].sets[0].load,22);assert.equal(second.data.plannedExercises[0].plannedAddedLoad,5);
+const completedExisting={...second,data:{...second.data,plannedExercises:second.data.plannedExercises.map(item=>item.exerciseId==="press-db"?{...item,status:"completed",sets:[{reps:8,load:22,rir:1}]}:item)}};
+const afterAdding=createDailyTrainingSessionRecord({profileId:"owner",date,existing:completedExisting,plannedExercises:[{exerciseId:"press-db",name:"Press mancuernas",sets:[]},{exerciseId:"curl",name:"Curl",sets:[]}]});
+const preserved=afterAdding.data.plannedExercises.find(item=>item.exerciseId==="press-db");
+assert.equal(preserved.status,"completed");assert.deepEqual(preserved.sets,[{reps:8,load:22,rir:1}]);
+assert.equal(afterAdding.data.plannedExercises.length,3);
+const merged=mergeDailyTrainingSession({sessionRecord:second,profileId:"owner",date,exerciseRecords:[{id:"done1",profileId:"owner",kind:"ejercicio",createdAt:"2026-12-31T16:00:00.000Z",data:{exerciseSets:[{exerciseId:"press-db",name:"Press mancuernas",sets:[{reps:8,load:22,rir:1}]}]}}]});
+assert.equal(merged.plannedCount,2);assert.equal(merged.completedCount,1);assert.equal(merged.plannedOnlyCount,1);
+assert.equal(mergeDailyTrainingSession({sessionRecord:second,profileId:"other",date,exerciseRecords:[]}).plannedCount,0);
+assert.throws(()=>createDailyTrainingSessionRecord({profileId:"other",date,existing:first}));
+
+const agendaIntegrated=createDailyTrainingSessionRecord({profileId:"owner",date,existing:afterAdding,plannedExercises:[{exerciseId:"agenda:agenda-1:press-mancuernas",name:"Press mancuernas",status:"completed",sourceRecordId:"agenda-record-1",sourceAgendaId:"agenda-1",sourceKind:"agenda-execution",sets:[],actualSummary:{sets:3,reps:"10, 9, 8",load:20}}]});
+const agendaRow=agendaIntegrated.data.plannedExercises.find(item=>item.sourceAgendaId==="agenda-1");
+assert.equal(agendaRow.status,"completed");assert.equal(agendaRow.sourceRecordId,"agenda-record-1");
+assert.deepEqual(agendaRow.sets,[]);assert.deepEqual(agendaRow.actualSummary,{sets:3,reps:"10, 9, 8",load:20});
+assert.ok(agendaIntegrated.data.plannedExercises.some(item=>item.exerciseId==="curl"),"Agenda integration must preserve other daily exercises.");
+console.log("training-day-session: OK");

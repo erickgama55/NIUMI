@@ -1,5 +1,6 @@
 import { selectDailyNutritionRecords, isEstimatedNutritionRecord } from "./food-flow-engine.mjs";
 import { bodyWeightKg } from "./body-weight.mjs";
+import { EXERCISE_CATALOG } from "./training-catalog.mjs";
 // NIÚMI 3.3 · reglas locales y deterministas para el centro de control.
 // No modifica objetivos: solo consume metas previamente confirmadas por el usuario.
 // Los datos ausentes permanecen como null y nunca se convierten en cero.
@@ -273,22 +274,30 @@ export function buildConsistencySummary(records=[], {windowDays=7, now=new Date(
   for(const r of records){const t=Date.parse(r.createdAt);if(Number.isFinite(t)&&t>=start&&t<=end)days.add(dayKey(r.createdAt));}
   return {activeDays:days.size,windowDays,rate:Math.round(days.size/windowDays*100),message:days.size===0?"Puedes empezar con una acción pequeña.":`${days.size} días con al menos un registro en los últimos ${windowDays} días.`};
 }
-export function buildRoutineDraft({equipment="none",minutes=20,experience="beginner",goal="general",assessment=null,recovery=null,now=new Date()}={}) {
-  const allowed=[10,20,30,45,60],duration=allowed.includes(Number(minutes))?Number(minutes):20;
+export function buildRoutineDraft({equipment="none",minutes=30,experience="beginner",goal="general",assessment=null,recovery=null,now=new Date()}={}) {
+  const allowed=[30,45,60,90,120],duration=allowed.includes(Number(minutes))?Number(minutes):30;
   if(assessment?.exercise?.status==="review_required"||assessment?.exercise?.status==="restricted")
     return {status:"review_required",duration,items:[],message:"La evaluación requiere revisión antes de generar una rutina."};
   const recoveryFresh=isRecordFresh({recordedAt:recovery?.recordedAt},{now,maxAgeHours:36});
   const sleepFresh=isRecordFresh({recordedAt:recovery?.sleepRecordedAt},{now,maxAgeHours:36});
   const sleep=sleepFresh?n(recovery?.sleepHours):null,fatigue=recoveryFresh?n(recovery?.fatigue):null,soreness=recoveryFresh?n(recovery?.soreness):null,stress=recoveryFresh?n(recovery?.stress):null,recoveryQuality=recoveryFresh?n(recovery?.recovery):null;
   const recoveryMode=(sleep!==null&&sleep<6)||(fatigue!==null&&fatigue>=7)||(soreness!==null&&soreness>=7)||(stress!==null&&stress>=8)||(recoveryQuality!==null&&recoveryQuality<=2);
-  if(recoveryMode)return {status:"recovery",duration:Math.min(duration,20),equipment:"none",goal,items:[{name:"Respiración tranquila",sets:1,reps:"2–3 min",rest:"según comodidad"},{name:"Movilidad suave de hombros y cadera",sets:1,reps:"3–5 min",rest:"sin forzar"},{name:"Paseo cómodo o marcha suave (opcional)",sets:1,reps:"5–10 min",rest:"detener si hay molestias"}],message:"Hoy conviene reducir la exigencia por los datos de recuperación. Esto no es una obligación ni una prescripción; elige solo lo que resulte cómodo."};
-  const catalog={
-    none:[["Marcha en sitio","2","45 s","30 s"],["Sentarse y levantarse de una silla","2","8–10","45 s"],["Empuje a pared","2","8–10","45 s"],["Movilidad de cadera y hombros","2","45 s","30 s"]],
-    bands:[["Remo con banda","2","10–12","60 s"],["Sentadilla a silla","2","8–10","60 s"],["Press de pecho con banda","2","10–12","60 s"],["Bisagra de cadera con banda","2","10","60 s"]],
-    dumbbells:[["Sentadilla goblet ligera","2","8–10","60 s"],["Remo con mancuerna","2","10 por lado","60 s"],["Press de pecho en suelo","2","8–10","60 s"],["Peso muerto rumano ligero","2","10","60 s"]],
-    gym:[["Prensa ligera","2","10–12","75 s"],["Remo sentado","2","10–12","75 s"],["Press de pecho en máquina","2","10","75 s"],["Bisagra de cadera guiada","2","10","75 s"]]
+  if(recoveryMode)return {status:"recovery",duration:Math.min(duration,30),equipment:"none",goal,items:[{name:"Respiración tranquila",sets:1,reps:"2–3 min",rest:"según comodidad"},{name:"Movilidad suave de hombros y cadera",sets:1,reps:"3–5 min",rest:"sin forzar"},{name:"Paseo cómodo o marcha suave (opcional)",sets:1,reps:"5–10 min",rest:"detener si hay molestias"}],message:"Hoy conviene reducir la exigencia por los datos de recuperación. Esto no es una obligación ni una prescripción; elige solo lo que resulte cómodo."};
+  const equipmentMap={
+    none:["peso_corporal"],bands:["peso_corporal","banda"],dumbbells:["peso_corporal","mancuernas","kettlebell","banda"],
+    gym:Object.keys({barra:1,mancuernas:1,maquina:1,polea:1,peso_corporal:1,banda:1,kettlebell:1,balon:1,balon_estabilidad:1,smith:1,trx:1,bosu:1,cuerda:1,step:1})
   };
-  const setCount=experience==="advanced"?3:experience==="intermediate"?2:1;
-  const items=(catalog[equipment]||catalog.none).slice(0,Math.max(2,Math.min(4,Math.floor(duration/8)))).map(([name,sets,reps,rest])=>({name,sets:setCount,reps,rest}));
-  return {status:"draft",duration,equipment,goal,items,message:"Borrador general adaptado al equipo y experiencia seleccionados. Mantén un esfuerzo cómodo, detente si aparece dolor o síntomas y no lo uses si tu evaluación requiere revisión."};
+  const allowedEquipment=equipmentMap[equipment]||equipmentMap.none;
+  const pool=EXERCISE_CATALOG.filter(item=>item.equipment.some(id=>allowedEquipment.includes(id))&&item.environment!=="rehabilitacion");
+  const groups=new Map();
+  for(const item of pool){const key=item.pattern;if(!groups.has(key))groups.set(key,[]);groups.get(key).push(item);}
+  const selected=[],used=new Set(),patterns=[...groups.keys()];
+  // Selección distribuida por patrón para cubrir el cuerpo sin repetir movimientos.
+  while(selected.length<Math.min(patterns.length,Math.max(4,Math.floor(duration/12)))&&patterns.some(key=>groups.get(key).length)){
+    for(const key of patterns){const item=groups.get(key).find(x=>!used.has(x.id));if(item){selected.push(item);used.add(item.id);}if(selected.length>=Math.min(patterns.length,Math.max(4,Math.floor(duration/12))))break;}
+  }
+  if(!selected.length)return {status:"needs_preferences",duration,items:[],message:"No se encontraron ejercicios compatibles con el equipo seleccionado."};
+  const sets=experience==="advanced"?3:experience==="intermediate"?2:1;
+  const items=selected.map(item=>({exerciseId:item.id,name:item.name,pattern:item.pattern,primaryMuscles:item.primaryMuscles,sets,reps:item.measure==="seconds"?"20–45 s":"8–12",rest:(item.pattern==="movilidad"?"30–45":equipment==="gym"?"75–120":"60–90")+" s",equipment:item.equipment}));
+  return {status:"draft",duration,equipment,goal,items,message:"Rutina generada desde el catálogo de ejercicios de NIÚMI, distribuida por patrones de movimiento y filtrada por el equipo disponible. Ajusta la selección a tu técnica y evaluación."};
 }
