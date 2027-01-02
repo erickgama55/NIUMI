@@ -168,19 +168,19 @@ export function explorerPersonalState(groupId, { records = [], profileId = "owne
   });
 }
 
-// Coordenadas sobre las imágenes neón frente/espalda aportadas por Erick:
+// Coordenadas sobre las imágenes neón sin fondo frente/espalda de Erick:
 // [grupo, left%, top%, lado de la etiqueta]. El botón táctil mide >=44px,
 // pero el marcador visual es un punto pequeño para no tapar la anatomía.
 const ZONES = Object.freeze({
   frente: Object.freeze([
-    ["hombro", 27, 20, "left"], ["pecho", 50, 23, "right"],
-    ["biceps", 24, 33, "left"], ["core", 50, 40, "right"],
-    ["cuadriceps", 42, 65, "right"], ["pantorrilla", 42, 86, "right"],
+    ["hombro", 22, 19.5, "left"], ["pecho", 44, 24, "right"],
+    ["biceps", 19, 32, "left"], ["core", 44, 37, "right"],
+    ["cuadriceps", 41, 60, "right"], ["pantorrilla", 41, 80, "right"],
   ]),
   espalda: Object.freeze([
-    ["hombro", 27, 20, "left"], ["espalda", 50, 32, "right"],
-    ["triceps", 24, 38, "left"], ["gluteo", 42, 54, "right"],
-    ["isquiosurales", 42, 70, "right"], ["pantorrilla", 42, 84, "right"],
+    ["hombro", 22, 20, "left"], ["espalda", 44, 31, "right"],
+    ["triceps", 20, 33, "left"], ["gluteo", 42, 48.5, "right"],
+    ["isquiosurales", 41, 61, "right"], ["pantorrilla", 41, 76, "right"],
   ]),
 });
 export const MUSCLE_EXPLORER_BODY_IMAGES = Object.freeze({

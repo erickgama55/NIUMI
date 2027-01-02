@@ -58,10 +58,12 @@ try {
           inside: r.left >= panelRect.left - 1 && r.right <= panelRect.right + 1 && r.top >= panelRect.top - 1 && r.bottom <= panelRect.bottom + 1}; });
     return {zones, overflowX: document.documentElement.scrollWidth - innerWidth,
       imageLoaded: image.complete && image.naturalWidth > 0, imageSrc: image.getAttribute("src"),
-      panelWidth: panelRect.width, panelHeight: panelRect.height};
+      panelWidth: panelRect.width, panelHeight: panelRect.height, naturalWidth: image.naturalWidth, naturalHeight: image.naturalHeight, panelBackground: getComputedStyle(panel).backgroundColor};
   });
   assert.equal(geometry.imageLoaded, true, `imagen frente cargada: ${JSON.stringify(geometry)}`);
   assert.match(geometry.imageSrc, /muscle-body-front\.svg$/);
+  assert.ok(geometry.naturalHeight > geometry.naturalWidth * 2.4, `recorte sin fondo vertical: ${JSON.stringify(geometry)}`);
+  assert.notEqual(geometry.panelBackground, "rgb(255, 255, 255)", "sin rectángulo blanco detrás del cuerpo");
   assert.ok(geometry.panelHeight > geometry.panelWidth * 2.2, "cuerpo completo en encuadre vertical móvil");
   assert.equal(geometry.zones.length, 6, "seis zonas de frente");
   for (const zone of geometry.zones) {
