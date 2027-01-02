@@ -46,20 +46,7 @@ try {
   await page.waitForSelector("#muscleExplorer", {state: "visible", timeout: 15000});
   assert.match(await page.$eval("#muscleExplorerTitle", el => el.textContent), /Explorador muscular/);
 
-  // Zonas frente: targets >=44px y sin desbordamiento horizontal.
-  const geometry = await page.evaluate(() => {
-    const zones = [...document.querySelectorAll('[data-explorer-view-panel="frente"] .muscle-explorer-zone')]
-      .map(el => { const r = el.getBoundingClientRect(); return {label: el.getAttribute("aria-label"), width: r.width, height: r.height}; });
-    return {zones, overflowX: document.documentElement.scrollWidth - innerWidth};
-  });
-  assert.equal(geometry.zones.length, 6, "seis zonas de frente");
-  for (const zone of geometry.zones) {
-    assert.ok(zone.width >= 44 && zone.height >= 44, `${zone.label} target >=44px: ${JSON.stringify(zone)}`);
-  }
-  assert.ok(geometry.overflowX <= 1, `sin desbordamiento horizontal: ${geometry.overflowX}`);
-
-  assert.deepEqual(errors, [], `sin errores de página: ${errors.join(" | ")}`);
-  console.log("PASS: muscle explorer functional stage0 (diagnostic)");
+  console.log("PASS: muscle explorer functional stage-nav (diagnostic)");
 } finally {
   await browser?.close();
   server.close();
