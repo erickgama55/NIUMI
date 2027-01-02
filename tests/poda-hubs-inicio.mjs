@@ -41,7 +41,8 @@ assert.match(app,/event\.key==="Escape"/);
 // Hub activo se abre y se marca; barra móvil = hubs
 assert.match(app,/hub\.classList\.toggle\("has-active",on\);const compactMobile=window\.matchMedia\("\(max-width:700px\)"\)\.matches&&document\.body\.classList\.contains\("sidebar-collapsed"\);if\(compactMobile\)hub\.open=false;else if\(on\)hub\.open=true/);
 assert.doesNotMatch(html, /class="mobile-bar"|class="mobile-icon"|id="mobileMenu"/, "la navegación inferior retirada no debe reaparecer");
-assert.match(app,/\["inicio","nutricion","ejercicio","hidratacion"\]/);
+assert.doesNotMatch(app, /mobileMenu/, "la navegación ya no conserva el botón Más");
+assert.match(app, /\$\("#menuToggle"\)\?\.addEventListener\("click"/, "el menú principal conserva su único disparador");
 // Inicio: exactamente 3 bloques, sin duplicados retirados
 assert.deepEqual([...html.matchAll(/data-home-block="([^"]+)"/g)].map(m=>m[1]),['siguiente-accion','hoy','bienestar-emocional']);
 assert.match(html,/id="trainingReadinessForm"/,'Inicio includes the daily training readiness question');
