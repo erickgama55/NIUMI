@@ -24,7 +24,14 @@ for (const [, page, markup] of navItems) {
   assert.doesNotMatch(markup, /[\u{1F300}-\u{1FAFF}]/u, `Sidebar item ${page} must not contain emoji icons`);
 }
 assert.equal((html.match(/class="nav-icon"/g) || []).length, navItems.length + 5, 'Each sidebar item and hub summary must have exactly one SVG icon, including the two training subgroups');
-assert.doesNotMatch(html, /class="mobile-bar"|id="mobileMenu"|class="mobile-icon"/, 'The retired bottom navigation and its menu trigger must be absent');
+const mobileNavStart = html.indexOf('<nav class="mobile-bar" aria-label="Navegación móvil">');
+const mobileNavEnd = html.indexOf("</nav>", mobileNavStart);
+const mobileNav = mobileNavStart >= 0 && mobileNavEnd >= 0 ? html.slice(mobileNavStart, mobileNavEnd + 6) : "";
+assert.ok(mobileNav, "The four-destination bottom navigation must remain available");
+for (const destination of ['data-page="inicio"', 'data-page="nutricion"', 'data-page="ejercicio"', 'data-page="hidratacion"']) {
+  assert.ok(mobileNav.includes(destination), `The bottom navigation must retain ${destination}`);
+}
+assert.doesNotMatch(mobileNav, /id="mobileMenu"|>Más<|Abrir más opciones/, "Only the Más button is removed from the bottom navigation");
 assert.match(html, /id="menuToggle"[^>]*aria-controls="sidebar"[^>]*aria-expanded="false"/, 'The top menu trigger must remain the single mobile drawer opener');
 assert.equal((html.match(/class="stat-icon"/g) || []).length, 0, 'Inicio podado ya no duplica tarjetas de métricas');
 assert.equal((html.match(/class="quick-svg"/g) || []).length, 0, 'Inicio must not duplicate the universal floating registration action');
