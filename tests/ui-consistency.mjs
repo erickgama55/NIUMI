@@ -143,7 +143,10 @@ console.log('PASS: NIÚMI navigation, dashboard, shortcuts, mobile icons, respon
 assert.doesNotMatch(polish, /getElementById\(["']sidebar["']\)|drawer-backdrop|drawerOpen\(|syncDrawer\(|closeDrawer\(|MutationObserver\(syncDrawer/, 'UI polish must not own or observe sidebar state');
 assert.doesNotMatch(polishCss, /drawer-backdrop|drawer-open/, 'UI polish CSS must not define a second drawer backdrop or scroll-lock state');
 assert.match(app, /function setSidebarOpen\(open\)/, 'app.js must remain the single owner of drawer open/close state');
-assert.ok(app.includes('function navigate(key,{historyMode="push",moveFocus=true}={}){') && app.includes('setSidebarOpen(false)'), 'Navigating to a section must close the drawer through the single owner');
+assert.ok(app.includes('function navigate(key,{historyMode="push",moveFocus=true,collapseSidebar=false}={}){') && app.includes('setSidebarOpen(false)'), 'Navigating to a section must close the drawer through the single owner');
+assert.doesNotMatch(app, /(?<!\$)\$\("(?:#sidebar )?\.nav-hub"\)\.forEach/, 'Hub collections must use $$ (querySelectorAll); $ returns one element and .forEach on it throws before opening a section or navigating');
+assert.match(app, /\$\$\("#sidebar \.nav-hub"\)\.forEach\(item=>\{item\.open=item===hub\}\)/, 'Tapping a hub header must open exactly that section');
+assert.match(app, /if\(document\.body\.classList\.contains\("sidebar-collapsed"\)\)\{document\.body\.classList\.remove\("sidebar-collapsed"\)/, 'Tapping a section icon while folded must expand the sidebar');
 
 
 // Consolidated mobile hardening: prevent viewport overflow, iOS input zoom,
@@ -151,7 +154,7 @@ assert.ok(app.includes('function navigate(key,{historyMode="push",moveFocus=true
 assert.match(polishCss,/html,body\{max-width:100%;overflow-x:clip\}/,'Mobile pages must not create horizontal viewport scrolling');
 assert.match(polishCss,/#dynamicPage \.field input,[\s\S]*?min-height:48px[\s\S]*?font-size:16px/,'Dynamic form controls must avoid iOS zoom and provide touch-friendly sizing');
 assert.match(polishCss,/#dynamicPage \.btn-row[\s\S]*?grid-template-columns:minmax\(0,1fr\)/,'Dynamic form actions must stack into full-width controls on mobile');
-assert.doesNotMatch(polishCss, /\.mobile-bar button/, 'The retired bottom navigation must not retain mobile button styling');
+assert.match(fs.readFileSync(path.join(root, 'neon-color-accents.css'), 'utf8'), /\.mobile-bar button\{[^}]*min-height:58px/, 'The restored bottom navigation must keep touch-friendly mobile button styling');
 assert.match(polishCss,/\.account-card\{width:min\(100%,430px\);max-height:calc\(100dvh/,'Account dialogs must remain scrollable within the mobile visual viewport');
 assert.match(polishCss,/\.table-wrap\{max-width:100%;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch\}/,'Wide data tables must scroll within their own container on touch devices');
 assert.match(polishCss,/:where\(button,a,input,select,textarea,\[tabindex\]\):focus-visible/,'Interactive controls must retain a consistent visible keyboard focus');
@@ -184,7 +187,7 @@ assert.match(accents, /\.muscle-map-neon/, 'Weekly muscle map must receive the v
 // and the mobile quick action must clear the fixed navigation/safe area.
 assert.match(accents + fs.readFileSync(path.join(root, 'neon-theme.css'), 'utf8'), /daily-review-area[\s\S]*?background:linear-gradient\(145deg,#19243a,#121d31\)!important/, 'Daily review cards need dark-theme surfaces');
 assert.match(fs.readFileSync(path.join(root, 'neon-theme.css'), 'utf8'), /quick-action-fab[\s\S]*?bottom:calc\(24px \+ env\(safe-area-inset-bottom\)\)!important/, 'Floating register must clear the bottom edge and safe area');
-assert.ok(sw.includes("niumi-shell-v3.3.78-neon-menu-navigation-fix"), "The offline cache must refresh for the Planet Fitness exercise library release");
+assert.ok(sw.includes("niumi-shell-v3.3.79-neon-menu-navigation-fix2"), "The offline cache must refresh for the Planet Fitness exercise library release");
 
 
 // Empty toast messages must not leave a blank floating surface over mobile UI.
@@ -259,7 +262,7 @@ console.log('PASS: Inicio active state is synchronized on initial app load.');
 assert.match(html, /id="moduleSearchClear"[^>]*aria-label="Borrar búsqueda"/);
 assert.match(app, /clear\?\.addEventListener\("click"/);
 assert.match(css, /\.sidebar\{width:min\(360px,80vw\);max-width:360px/);
-assert.doesNotMatch(css, /\.mobile-bar/, 'The retired bottom navigation must not retain sidebar overlap styling');
+assert.doesNotMatch(css, /\.mobile-bar/, 'Bottom-navigation styling lives in the neon accents layer, not duplicated in styles.css');
 assert.match(css, /\.nav-hub>\.nav-item\.active\{position:relative;background:linear-gradient\(100deg,#34265d,#24213f\)/);
 assert.match(css, /\.nav-hub\[data-hub="entrenar"\]>summary/, "Training hub uses its actual data-hub key and neon gradient");
 assert.match(sw, /niumi-shell-v3\.3\.\d+-neon-[a-z0-9-]+/, "Offline shell cache is versioned for the current release");
