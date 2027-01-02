@@ -457,7 +457,7 @@ export function matchesMuscleGroup(exercise, muscle) {
 // Filtros articulares explícitos: usar nombres musculares exactos y patrones
 // anatómicamente relacionados evita coincidencias por subcadenas (p. ej.
 // «pectoral» como hombro o «isquiosurales» como rodilla en una bisagra).
-const JOINT_FILTERS = Object.freeze({
+export const JOINT_FILTERS = Object.freeze({
   hombro: { muscles: ["hombro", "hombro anterior", "hombro posterior", "hombro lateral", "trapecio", "manguito rotador"], patterns: ["empuje_horizontal", "empuje_vertical", "jalon_horizontal", "jalon_vertical", "hombro_lateral", "hombro_anterior", "hombro_posterior", "rotacion_externa_hombro"] },
   codo: { muscles: ["bíceps", "tríceps", "braquial", "braquiorradial"], patterns: ["empuje_horizontal", "empuje_vertical", "jalon_horizontal", "jalon_vertical", "biceps", "triceps"] },
   muñeca: { muscles: ["antebrazo", "muñeca"], patterns: ["antebrazo", "flexion_muneca", "extension_muneca"] },

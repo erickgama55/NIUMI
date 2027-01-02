@@ -281,6 +281,10 @@ assert.match(app, /class="training-filter-native"/, 'Manual exercise filter must
 assert.doesNotMatch(app, /trainingMuscleFilterControl|trainingMuscleFilterOptions/, 'Manual exercise filter must not retain the non-responsive custom panel');
 assert.ok(css.includes('-webkit-appearance:menulist'), 'iOS must retain native select interaction');
 assert.ok(trainingUi.includes('muscleFilterEl?.addEventListener("change", refreshExercisePicker)'), 'Native filter changes must refresh the exercise catalog');
+assert.doesNotMatch(trainingUi, /\bjointTargets\b/, 'Manual filter must not reference the undefined jointTargets (it threw before populating options, leaving a one-option select iOS would not open)');
+assert.match(trainingUi, /JOINT_FILTERS/, 'Manual filter joint options must come from the exported JOINT_FILTERS catalog');
+assert.match(app, /<label for="trainingMuscleFilter">Grupo muscular o articulación<\/label>/, 'Manual filter label must be associated by for/id, not wrap the native select');
+assert.match(app, /<label for="trainingExercisePicker">Ejercicio del catálogo<\/label>/, 'Exercise picker label must be associated by for/id, not wrap the native select');
 assert.match(trainingUi, /data-current-change/, 'Current set panel must expose a visible exercise replacement control');
 assert.match(trainingUi, /data-current-substitute/, 'Current set panel must list compatible replacement exercises');
 assert.match(trainingUi, /candidate\.pattern === item\.exercise\.pattern/, 'Replacement options must keep the same movement pattern');

@@ -13,7 +13,7 @@
 // la app abierta (se declara en la nota, no se promete pantalla bloqueada).
 
 import {
-  EQUIPMENT, EQUIPMENT_PRESETS, EXERCISE_CATALOG, MUSCLE_FILTER_GROUPS, SESSION_FOCUSES, TRAINING_PATTERNS, CAPACITY_LABELS,
+  EQUIPMENT, EQUIPMENT_PRESETS, EXERCISE_CATALOG, JOINT_FILTERS, MUSCLE_FILTER_GROUPS, SESSION_FOCUSES, TRAINING_PATTERNS, CAPACITY_LABELS,
   buildTrainingSession, getExercise, matchesJoint, matchesMuscleGroup, prescribeExercise, suggestLoad,
 } from "./training-catalog.mjs";
 import {
@@ -739,7 +739,7 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
   const muscleNames = [...new Set([...EXERCISE_CATALOG.flatMap(exercise => [...exercise.primaryMuscles, ...exercise.secondaryMuscles]), ...Object.keys(MUSCLE_FILTER_GROUPS)])].sort((a,b)=>a.localeCompare(b,"es"));
   if (muscleFilterEl && !muscleFilterEl.dataset.optionsReady) {
     const muscleOptions = muscleNames.map(name => ({value:"muscle:"+name.toLocaleLowerCase("es"),label:name})).filter(option => matchesForFilter(option.value).length > 0);
-    const jointOptions = Object.keys(jointTargets).map(name => ({value:"joint:"+name,label:name.charAt(0).toUpperCase()+name.slice(1)})).filter(option => matchesForFilter(option.value).length > 0);
+    const jointOptions = Object.keys(JOINT_FILTERS).map(name => ({value:"joint:"+name,label:name.charAt(0).toUpperCase()+name.slice(1)})).filter(option => matchesForFilter(option.value).length > 0);
     const capacityOptions = [...new Set(EXERCISE_CATALOG.map(exercise => exercise.primaryCapacity))].filter(value => value !== "cardio").map(value => ({ value: "capacity:" + value, label: CAPACITY_LABELS[value] || value })).sort((a,b)=>a.label.localeCompare(b.label,"es"));
     muscleFilterEl.innerHTML = '<option value="">Todas las categorías (excepto cardio)</option><optgroup label="Capacidad principal">' + capacityOptions.map(option => '<option value="' + esc(option.value) + '">' + esc(option.label) + '</option>').join("") + '</optgroup><optgroup label="Grupos musculares">' + muscleOptions.map(option => '<option value="' + esc(option.value) + '">' + esc(option.label) + '</option>').join("") + '</optgroup><optgroup label="Articulaciones">' + jointOptions.map(option => '<option value="' + esc(option.value) + '">' + esc(option.label) + '</option>').join("") + '</optgroup><optgroup label="Condición cardiovascular"><option value="capacity:cardio">Ejercicios cardiovasculares</option></optgroup>';
     muscleFilterEl.dataset.optionsReady = "1";
