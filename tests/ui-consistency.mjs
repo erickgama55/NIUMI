@@ -281,6 +281,8 @@ assert.match(app, /id="trainingMuscleFilterOptions"[^>]*hidden/, 'Custom filter 
 assert.match(app, /id="trainingMuscleFilterTrigger"[^>]*aria-expanded="false"/, 'Custom filter trigger must expose collapsed accessibility state');
 assert.ok(css.includes('.training-filter-options[hidden]{display:none!important}'), 'Custom filter options must respect their collapsed state');
 assert.ok(css.includes('position:static') && css.includes('background:#111a2b'), 'Custom filter menu must be opaque and remain in document flow');
+assert.ok(trainingUi.includes('muscleFilterTrigger.addEventListener("click"'), 'Muscle filter trigger must own a direct click handler');
+assert.ok(trainingUi.includes('muscleFilterPanel.addEventListener("click"'), 'Muscle filter options must own a direct selection handler');
 assert.ok(trainingUi.includes('muscleFilterEl?.addEventListener("change", () => { syncFilterControl(); refreshExercisePicker(); })'), 'Custom filter changes must refresh the exercise catalog and selected label');
 assert.match(trainingUi, /data-current-change/, 'Current set panel must expose a visible exercise replacement control');
 assert.match(trainingUi, /data-current-substitute/, 'Current set panel must list compatible replacement exercises');
