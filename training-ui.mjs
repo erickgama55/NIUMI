@@ -760,38 +760,32 @@ export function bindTrainingToday({ esc, getSetup, saveSetup, getRecords, saveSe
   };
   const closeFilterOptions = () => {
     const control = document.querySelector("#trainingMuscleFilterControl");
-    const panel = control?.querySelector(".training-filter-options");
-    const trigger = control?.querySelector(".training-filter-trigger");
-    if (!panel || !trigger) return;
-    panel.hidden = true;
-    trigger.setAttribute("aria-expanded", "false");
+    if (control?.tagName === "DETAILS") control.open = false;
   };
   if (!document.documentElement.dataset.trainingFilterDelegated) {
     document.documentElement.dataset.trainingFilterDelegated = "1";
+    // The browser owns opening/closing through native <details>/<summary>.
+    // JavaScript only handles selection, so iOS does not depend on a synthetic toggle click.
     document.addEventListener("click", event => {
-      const trigger = event.target.closest?.("#trainingMuscleFilterControl .training-filter-trigger");
-      const option = event.target.closest?.("#trainingMuscleFilterControl [data-filter-value]");
+      const target = event.target instanceof Element ? event.target : event.target?.parentElement;
+      const option = target?.closest?.("#trainingMuscleFilterControl [data-filter-value]");
       const control = document.querySelector("#trainingMuscleFilterControl");
-      const panel = control?.querySelector(".training-filter-options");
-      const button = control?.querySelector(".training-filter-trigger");
       const source = document.querySelector("#trainingMuscleFilter");
-      if (trigger && panel && button) {
-        const opening = panel.hidden;
-        if (opening) syncFilterControl();
-        panel.hidden = !opening;
-        button.setAttribute("aria-expanded", String(opening));
-        return;
-      }
-      if (option && source && panel && button) {
+      const summary = control?.querySelector(".training-filter-trigger");
+      if (option && source && control && summary) {
         source.value = option.dataset.filterValue;
         source.dispatchEvent(new Event("change", { bubbles: true }));
         syncFilterControl();
         closeFilterOptions();
-        button.focus();
+        summary.focus();
         return;
       }
-      if (control && !control.contains(event.target)) closeFilterOptions();
+      if (control && !control.contains(target)) closeFilterOptions();
     });
+    document.addEventListener("toggle", event => {
+      if (event.target?.id !== "trainingMuscleFilterControl") return;
+      event.target.querySelector(".training-filter-trigger")?.setAttribute("aria-expanded", String(event.target.open));
+    }, true);
     document.addEventListener("keydown", event => {
       if (event.key === "Escape") closeFilterOptions();
     });
