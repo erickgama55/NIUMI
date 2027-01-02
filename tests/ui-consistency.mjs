@@ -264,6 +264,7 @@ console.log("PASS: compact sidebar, search clear, selected state and mobile over
 assert.match(html, /id="sidebarCollapseToggle"[^>]*aria-label="Contraer menú"/, "Desktop sidebar must expose an accessible collapse control");
 assert.match(app, /niumi-sidebar-collapsed/, "Collapsed sidebar preference must persist locally");
 assert.match(app, /body\.classList\.toggle\("sidebar-collapsed"/, "Sidebar collapse must be applied through one body state");
+assert.ok(app.includes('$("#sidebar")?.querySelectorAll(".nav-hub>summary.nav-hub-summary").forEach(summary=>summary.addEventListener("click",()=>{if(window.matchMedia("(max-width:700px)").matches&&document.body.classList.contains("sidebar-collapsed")){collapseToggle?.click();}}))'), "Tapping a hub icon in the compact mobile rail must expand the full sidebar before choosing a destination");
 assert.match(css, /body\.sidebar-collapsed \.sidebar\{width:84px/, "Collapsed sidebar must become a compact icon rail");
 assert.match(css, /body\.sidebar-collapsed \.main\{margin-left:84px/, "Main content must reclaim space when sidebar is collapsed");
 assert.match(css, /body\.sidebar-collapsed \.nav-hub>\.nav-item\{justify-content:center/, "Collapsed navigation must keep destination icons centered");
