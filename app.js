@@ -1871,10 +1871,10 @@ function exerciseInsights(historyForm=""){return `
       <div class="field training-filter-field">
         <label>Grupo muscular o articulación</label>
         <select id="trainingMuscleFilter" class="training-filter-source" tabindex="-1" aria-hidden="true"><option value="">Todos los grupos y articulaciones</option></select>
-        <div class="training-filter-control" id="trainingMuscleFilterControl">
-          <button type="button" class="training-filter-trigger" aria-expanded="false" aria-controls="trainingMuscleFilterOptions">Todos los grupos y articulaciones <span aria-hidden="true">⌄</span></button>
-          <div class="training-filter-options" id="trainingMuscleFilterOptions" hidden></div>
-        </div>
+        <details class="training-filter-control" id="trainingMuscleFilterControl">
+          <summary class="training-filter-trigger" aria-controls="trainingMuscleFilterOptions">Todos los grupos y articulaciones <span aria-hidden="true">⌄</span></summary>
+          <div class="training-filter-options" id="trainingMuscleFilterOptions"></div>
+        </details>
       </div>
       <label class="field"><span>Ejercicio del catálogo</span>
         <select id="trainingExercisePicker"><option value="">Selecciona un ejercicio</option></select>
