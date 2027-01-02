@@ -73,6 +73,33 @@ try {
   }
   assert.ok(geometry.overflowX <= 1, `sin desbordamiento horizontal: ${geometry.overflowX}`);
 
+  // Ninguna etiqueta (Hombro/Bíceps/Tríceps incluidas) puede cortarse:
+  // su caja completa queda dentro del panel del explorador y del viewport.
+  const assertLabelsInside = async view => {
+    const labels = await page.evaluate(viewName => {
+      const explorer = document.querySelector("#muscleExplorer").getBoundingClientRect();
+      const panel = document.querySelector(`[data-explorer-view-panel="${viewName}"]`);
+      return [...panel.querySelectorAll(".muscle-explorer-zone-label")].map(el => {
+        const r = el.getBoundingClientRect();
+        return {text: el.textContent.trim(), left: r.left, right: r.right, top: r.top, bottom: r.bottom,
+          width: r.width, scrollWidth: el.scrollWidth, clientWidth: el.clientWidth,
+          explorerLeft: explorer.left, explorerRight: explorer.right, viewportWidth: innerWidth};
+      });
+    }, view);
+    assert.equal(labels.length, 6, `seis etiquetas en ${view}`);
+    for (const label of labels) {
+      assert.ok(label.text.length > 0, `etiqueta con texto en ${view}`);
+      assert.ok(label.left >= label.explorerLeft - 1 && label.right <= label.explorerRight + 1,
+        `etiqueta ${label.text} completa dentro del panel (${view}): ${JSON.stringify(label)}`);
+      assert.ok(label.left >= -1 && label.right <= label.viewportWidth + 1,
+        `etiqueta ${label.text} completa dentro del viewport (${view}): ${JSON.stringify(label)}`);
+      assert.ok(label.scrollWidth <= label.clientWidth + 1,
+        `texto ${label.text} sin recorte interno (${view}): ${JSON.stringify(label)}`);
+    }
+    return labels;
+  };
+  await assertLabelsInside("frente");
+
   // Tocar pantorrilla: ficha científica + filtro sincronizado + ejercicios.
   await tapVisible('[data-explorer-view-panel="frente"] [data-explorer-group="pantorrilla"]');
   await page.waitForFunction(() => document.querySelector("#muscleExplorerDetail")?.textContent.includes("Sóleo predominio tipo I"), null, {timeout: 15000});
@@ -107,6 +134,7 @@ try {
   assert.equal(await page.$eval('[data-explorer-view-panel="frente"]', el => el.hidden), true);
   await page.waitForFunction(() => { const img = document.querySelector('[data-explorer-view-panel="espalda"] .muscle-explorer-body-image'); return img?.complete && img.naturalWidth > 0; }, null, {timeout: 15000});
   assert.match(await page.$eval('[data-explorer-view-panel="espalda"] .muscle-explorer-body-image', el => el.getAttribute("src")), /muscle-body-back\.svg$/);
+  await assertLabelsInside("espalda");
   await tapVisible('.muscle-explorer-chips [data-explorer-group="gluteo"]');
   await page.waitForFunction(() => document.querySelector("#muscleExplorerDetail h5")?.textContent === "Glúteo", null, {timeout: 15000});
 
