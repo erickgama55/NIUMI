@@ -1306,6 +1306,10 @@ body.sidebar-open .quick-action-fab,body.account-open .quick-action-fab{display:
 .training-filter-field{position:relative}
 .training-filter-source{position:absolute!important;width:1px!important;height:1px!important;opacity:0!important;pointer-events:none!important;clip-path:inset(50%)!important}
 .training-filter-control{position:relative;width:100%}
+.training-filter-trigger{list-style:none;cursor:pointer}
+.training-filter-trigger::-webkit-details-marker{display:none}
+.training-filter-control:not([open]) .training-filter-options{display:none}
+.training-filter-control[open] .training-filter-options{display:block}
 .training-filter-trigger{display:flex;align-items:center;justify-content:space-between;gap:1rem;width:100%;min-height:52px;padding:.8rem 1rem;border:1px solid var(--border,#46516a);border-radius:15px;background:var(--surface-2,#101729);color:var(--text,#f4f5ff);text-align:left;font:inherit;box-shadow:0 0 0 1px rgba(105,205,235,.16),inset 0 0 0 1px rgba(170,135,255,.08)}
 .training-filter-trigger:focus-visible{outline:3px solid var(--neon-cyan,#7dd3fc);outline-offset:3px}
 .training-filter-trigger span{font-size:1.25rem;color:var(--neon-cyan,#7dd3fc)}
