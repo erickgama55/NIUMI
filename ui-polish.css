@@ -5,8 +5,8 @@ body{background:var(--ui-bg);color:var(--ui-text);transition:background-color .2
 .sidebar{background:var(--ui-sidebar);transition:transform .28s cubic-bezier(.2,.8,.2,1),background-color .28s ease}
 .brand-mark{width:42px;height:42px;border:0;border-radius:12px;overflow:hidden;background:transparent}
 .brand-mark img{display:block;width:100%;height:100%;object-fit:cover}
-.main,.topbar,.content,.mobile-bar,.stat-card,.panel-card,.module-card,.settings-card,.tile,.trend-panel,.account-card,.field input,.field select,.field textarea,.history-tools input{transition:background-color .25s ease,border-color .25s ease,color .25s ease,box-shadow .25s ease}
-.topbar,.mobile-bar{background:color-mix(in srgb,var(--ui-bg) 90%,transparent);border-color:var(--ui-line)}
+.main,.topbar,.content,.stat-card,.panel-card,.module-card,.settings-card,.tile,.trend-panel,.account-card,.field input,.field select,.field textarea,.history-tools input{transition:background-color .25s ease,border-color .25s ease,color .25s ease,box-shadow .25s ease}
+.topbar{background:color-mix(in srgb,var(--ui-bg) 90%,transparent);border-color:var(--ui-line)}
 .stat-card,.panel-card,.module-card,.settings-card,.tile,.trend-panel{background:var(--ui-card);border-color:var(--ui-line);box-shadow:var(--ui-shadow)}
 .hero-copy,.page-head p:not(.eyebrow),.module-card p,.settings-card p,.stat-card p,.recent-row small,.medical-note,.muted{color:var(--ui-muted)}
 .crumb,.crumb b,.section-head h2,.page-head h2,.panel-head h3,.module-card h3,.settings-card h3{color:var(--ui-text)}
@@ -64,7 +64,7 @@ body{background:var(--ui-bg);color:var(--ui-text);transition:background-color .2
 .game-badge{min-width:0;display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:14px 9px;border:1px solid var(--ui-line);border-radius:14px;background:var(--ui-bg)}
 .badge-art{width:48px;height:48px;display:grid;place-items:center;border-radius:16px;background:var(--ui-card);color:var(--ui-muted)}.badge-art svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .game-badge.unlocked .badge-art{background:#d9f4bd;color:#28533b}.game-badge b{font-size:11px;color:var(--ui-text)}.game-badge small{font-size:9px;line-height:1.4;color:var(--ui-muted)}.game-badge em{font-size:9px;font-style:normal;color:var(--ui-muted)}.game-badge.unlocked em{color:#5d9c55;font-weight:700}
-@media(max-width:700px){.gamification-home-stats{gap:7px}.gamification-home-stats strong{font-size:16px}.gamification-home-foot{align-items:flex-start}.game-stats-grid{gap:7px}.game-stats-grid .tile{padding:12px 9px}.game-stats-grid .tile b{font-size:17px}.game-badges{grid-template-columns:repeat(2,minmax(0,1fr))}.game-mission{grid-template-columns:27px 1fr auto;gap:8px;padding:10px}.game-mission strong{font-size:10px}.mobile-bar button{font-size:8px}}
+@media(max-width:700px){.gamification-home-stats{gap:7px}.gamification-home-stats strong{font-size:16px}.gamification-home-foot{align-items:flex-start}.game-stats-grid{gap:7px}.game-stats-grid .tile{padding:12px 9px}.game-stats-grid .tile b{font-size:17px}.game-badges{grid-template-columns:repeat(2,minmax(0,1fr))}.game-mission{grid-template-columns:27px 1fr auto;gap:8px;padding:10px}.game-mission strong{font-size:10px}}
 
 
 /* NIÚMI mobile hardening · dynamic forms, dense modules and safe-area layout */
@@ -97,8 +97,8 @@ body{background:var(--ui-bg);color:var(--ui-text);transition:background-color .2
   #dynamicPage .module-tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
   #dynamicPage .list-item{align-items:flex-start;min-width:0}
   #dynamicPage .record-actions{flex-wrap:wrap}
-  .mobile-bar{padding-left:max(3px,env(safe-area-inset-left));padding-right:max(3px,env(safe-area-inset-right));padding-bottom:calc(7px + env(safe-area-inset-bottom))}
-  .mobile-bar button{min-width:0;min-height:48px;flex:1 1 0}
+  
+  
   .quick-action-fab{bottom:calc(88px + env(safe-area-inset-bottom))}
   .quick-action-backdrop{padding-left:max(0px,env(safe-area-inset-left));padding-right:max(0px,env(safe-area-inset-right))}
   .quick-action-sheet{max-height:calc(100dvh - env(safe-area-inset-top));padding-bottom:calc(20px + env(safe-area-inset-bottom))}
@@ -281,16 +281,16 @@ input[type="number"],.data-table td{font-variant-numeric:tabular-nums}
 /* Auditoría UX paso 4: barra móvil legible, contraste AA en ambos temas y
    hueco inferior para que barra + botón flotante no tapen el contenido. */
 :root:not([data-theme="dark"]) .eyebrow{color:#2f6b45}
-:root[data-theme="dark"] .mobile-bar button{color:#a0b0a8}
-:root[data-theme="dark"] .mobile-bar button.active{color:#b9ef79}
+
+
 #content:focus{outline:none}
 #content:focus-visible{outline:3px solid #1f6f43;outline-offset:-3px}
 :root[data-theme="dark"] #content:focus-visible{outline-color:#b9ef79}
 @media(max-width:700px){
-  .mobile-bar button{font-size:11px;color:#43584d}
-  .mobile-bar button.active{color:#1f6f43}
-  :root[data-theme="dark"] .mobile-bar button{color:#a0b0a8}
-  :root[data-theme="dark"] .mobile-bar button.active{color:#b9ef79}
+  
+  
+  
+  
   .content{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
 }
 
