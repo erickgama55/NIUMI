@@ -40,8 +40,11 @@ assert.match(app,/normalize\("NFD"\)/,'la búsqueda ignora acentos');
 assert.match(app,/event\.key==="Escape"/);
 // Hub activo se abre y se marca; barra móvil = hubs
 assert.match(app,/hub\.classList\.toggle\("has-active",on\);const compactMobile=window\.matchMedia\("\(max-width:700px\)"\)\.matches&&document\.body\.classList\.contains\("sidebar-collapsed"\);if\(compactMobile\)hub\.open=false;else if\(on\)hub\.open=true/);
-assert.match(html,/data-page="hidratacion"><svg class="mobile-icon"[\s\S]*?Salud<\/button>/);
-assert.match(app,/\["inicio","nutricion","ejercicio","hidratacion"\]/);
+const mobileBar=html.slice(html.indexOf('<nav class="mobile-bar"'),html.indexOf("</nav>",html.indexOf('<nav class="mobile-bar"')));
+assert.deepEqual([...mobileBar.matchAll(/data-page="([^"]+)"/g)].map(m=>m[1]),["inicio","nutricion","ejercicio","hidratacion"],"la barra inferior conserva Hoy, Comida, Entrenar y Salud");
+assert.doesNotMatch(mobileBar, /id="mobileMenu"|>Más<|Abrir más opciones/, "solo se elimina el botón Más de la barra inferior");
+assert.doesNotMatch(app, /mobileMenu/, "la navegación ya no conserva el botón Más");
+assert.match(app, /\$\("#menuToggle"\)\?\.addEventListener\("click"/, "el menú principal conserva su único disparador");
 // Inicio: exactamente 3 bloques, sin duplicados retirados
 assert.deepEqual([...html.matchAll(/data-home-block="([^"]+)"/g)].map(m=>m[1]),['siguiente-accion','hoy','bienestar-emocional']);
 assert.match(html,/id="trainingReadinessForm"/,'Inicio includes the daily training readiness question');

@@ -152,3 +152,15 @@
 :root[data-theme="light"] .home-trend-metric{background:#fff;border-color:#d6e6e4}
 :root[data-theme="light"] .home-trend-weight{background:#f1fae9;border-color:#cfe5b8}
 @media(max-width:480px){.muscle-map-neon .muscle-map-row{grid-template-columns:6.2rem 1fr 1.5rem;gap:7px}.muscle-map-total{font-size:10px}}
+
+
+/* Barra inferior móvil: cuatro accesos principales; «Más» vive únicamente en el menú lateral. */
+.mobile-bar{display:none}
+@media(max-width:700px){
+  .mobile-bar{position:fixed;z-index:18;inset:auto 0 0;display:flex;align-items:stretch;justify-content:space-around;gap:2px;min-height:76px;padding:8px max(6px,env(safe-area-inset-right)) calc(8px + env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left));background:rgba(7,12,25,.96);border-top:1px solid rgba(151,170,190,.13);backdrop-filter:blur(18px) saturate(150%);-webkit-backdrop-filter:blur(18px) saturate(150%)}
+  .mobile-bar button{flex:1 1 0;min-width:0;min-height:58px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:2px 0;border:0;background:transparent;color:#a4b0b2;font-size:clamp(11px,3.2vw,16px);font-weight:600;line-height:1.15;white-space:nowrap}
+  .mobile-bar .mobile-icon{width:29px;height:29px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+  .mobile-bar button.active{color:#d69aff;text-shadow:0 0 12px rgba(191,120,255,.35)}
+  .mobile-bar button.active .mobile-icon{filter:drop-shadow(0 0 5px rgba(191,120,255,.5))}
+  .content{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
+}

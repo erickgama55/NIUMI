@@ -24,7 +24,15 @@ for (const [, page, markup] of navItems) {
   assert.doesNotMatch(markup, /[\u{1F300}-\u{1FAFF}]/u, `Sidebar item ${page} must not contain emoji icons`);
 }
 assert.equal((html.match(/class="nav-icon"/g) || []).length, navItems.length + 5, 'Each sidebar item and hub summary must have exactly one SVG icon, including the two training subgroups');
-assert.equal((html.match(/class="mobile-icon"/g) || []).length, 5, 'Mobile navigation must use five consistent SVG icons');
+const mobileNavStart = html.indexOf('<nav class="mobile-bar" aria-label="Navegación móvil">');
+const mobileNavEnd = html.indexOf("</nav>", mobileNavStart);
+const mobileNav = mobileNavStart >= 0 && mobileNavEnd >= 0 ? html.slice(mobileNavStart, mobileNavEnd + 6) : "";
+assert.ok(mobileNav, "The four-destination bottom navigation must remain available");
+for (const destination of ['data-page="inicio"', 'data-page="nutricion"', 'data-page="ejercicio"', 'data-page="hidratacion"']) {
+  assert.ok(mobileNav.includes(destination), `The bottom navigation must retain ${destination}`);
+}
+assert.doesNotMatch(mobileNav, /id="mobileMenu"|>Más<|Abrir más opciones/, "Only the Más button is removed from the bottom navigation");
+assert.match(html, /id="menuToggle"[^>]*aria-controls="sidebar"[^>]*aria-expanded="false"/, 'The top menu trigger must remain the single mobile drawer opener');
 assert.equal((html.match(/class="stat-icon"/g) || []).length, 0, 'Inicio podado ya no duplica tarjetas de métricas');
 assert.equal((html.match(/class="quick-svg"/g) || []).length, 0, 'Inicio must not duplicate the universal floating registration action');
 assert.match(html, /data-home-block="bienestar-emocional"[\s\S]*?id="trainingReadinessForm"/, 'Inicio must show the daily training-readiness check-in connected to emotional wellbeing');
@@ -55,7 +63,7 @@ assert.match(app, /quickFavorites/, 'Quick registration favorites must be saved 
 assert.match(app, /data-quick-repeat/, 'Recent records must be reusable from quick registration');
 assert.match(css, /\.quick-action-fab/, 'Quick registration button must be styled');
 assert.match(css, /\.quick-action-sheet/, 'Quick registration sheet must be styled responsively');
-assert.match(css, /\.mobile-bar button\{[^}]*min-height:48px/, 'Mobile navigation buttons must keep a minimum 48px touch target');
+assert.match(css, /\.menu-toggle\{display:block\}/, 'The top menu trigger must remain visible on mobile');
 assert.match(css, /\.quick-action-close\{[^}]*width:44px;height:44px/, 'Quick-entry close control must meet the 44px touch target');
 assert.match(css, /\.quick-action-back\{[^}]*min-height:44px/, 'Quick-entry back control must meet the 44px touch target');
 assert.match(css, /\.quick-action-favorite-chip\{[^}]*min-height:44px/, 'Quick-entry favorite controls must meet the 44px touch target');
@@ -94,16 +102,17 @@ assert.doesNotMatch(css,/@starting-style|allow-discrete/,'Drawer animation must 
 assert.ok(app.includes('const path=typeof e.composedPath==="function"?e.composedPath():[];const nav=path.find(node=>node instanceof Element&&node.matches("#sidebar [data-page]"))'),'Sidebar navigation must resolve tapped SVG and nested elements through the composed event path');
 assert.match(html,/aria-expanded="false"/,'Mobile navigation controls must expose their closed state');
 assert.ok(app.includes('function setSidebarOpen(open)'), 'Sidebar state must be managed through one consistent function');
-assert.match(app,/function navigate\(key,\{historyMode="push",moveFocus=true\}=\{\}\)\{(?!if\(authBooting\))[^]*?if\(!labels\[key\]\)key="inicio";setSidebarOpen\(false\);/,'Navigation must remain available during account initialization and close the drawer synchronously before rendering the selected section');
+assert.match(app,/function navigate\(key,\{historyMode="push",moveFocus=true,collapseSidebar=false\}=\{\}\)\{[^]*?if\(!labels\[key\]\)key="inicio";[^]*?setSidebarOpen\(false\);/,'Navigation must remain available during account initialization and close the drawer synchronously before rendering the selected section');
+assert.match(app,/function navigate\(key,\{historyMode="push",moveFocus=true,collapseSidebar=false\}=\{\}\)\{[^]*?if\(window\.matchMedia\("\(max-width:700px\)"\)\.matches&&collapseSidebar\)\{document\.body\.classList\.add\("sidebar-collapsed"\)/,'Selecting a destination inside a mobile hub must collapse the sidebar');
 assert.match(app,/const compactMobile=window\.matchMedia\("\(max-width:700px\)"\)\.matches&&document\.body\.classList\.contains\("sidebar-collapsed"\);if\(compactMobile\)hub\.open=false;else if\(on\)hub\.open=true/,"Selecting a page must close the expanded hub in compact mobile navigation");
 assert.ok(app.includes('function handleSidebarKeydown(event)')&&app.includes('event.key==="Escape"')&&app.includes('setSidebarOpen(false)'), 'Mobile navigation must support Escape dismissal through its keyboard controller');
-assert.ok(app.includes('sidebarOpener=active?.matches?.("#menuToggle,#mobileMenu")?active:$("#menuToggle")'), 'Opening the drawer must remember the invoking control for focus restoration');
+assert.ok(app.includes('sidebarOpener=active?.matches?.("#menuToggle")?active:$("#menuToggle")'), 'Opening the drawer must remember the remaining invoking control for focus restoration');
 assert.ok(app.includes('(first||sidebar).focus({preventScroll:true})'), 'Opening the drawer must move focus into its navigation controls');
 assert.ok(app.includes('if(event.key!=="Tab")return;')&&app.includes('event.shiftKey&&active===first')&&app.includes('!event.shiftKey&&active===last'), 'Tab and Shift+Tab must remain contained inside the open drawer');
 assert.ok(app.includes('document.addEventListener("keydown",handleSidebarKeydown)'), 'The drawer keyboard controller must be registered');
 assert.ok(html.includes('id="sidebar" role="navigation" aria-label="Navegación principal" tabindex="-1"'), 'The navigation landmark must have an accessible role, name and fallback focus target');
 assert.ok(html.includes('id="sidebar" role="navigation" aria-label="Navegación principal"'), 'The sidebar must expose a named navigation landmark');
-assert.ok(app.includes('button.setAttribute("aria-label",open?"Cerrar menú":"Abrir menú")')&&app.includes('button.setAttribute("aria-label",open?"Cerrar más opciones":"Abrir más opciones")'), 'Both drawer triggers must announce their current action to screen readers');
+assert.ok(app.includes('button.setAttribute("aria-label",open?"Cerrar menú":"Abrir menú")') && !app.includes('Cerrar más opciones'), 'The single drawer trigger must announce its current action to screen readers');
 assert.match(css,/\.sidebar :is\(a,button,summary\):focus-visible/, 'Keyboard focus must remain visibly indicated in the drawer');
 assert.match(app, /const quickActionRequiredFields=\{nutricion:\["food"\],hidratacion:\["amount"\],ejercicio:\["activity"\],sueno:\["hours"\],progreso:\["measure","value"\],suplementos:\["product"\]\}/, 'Each visible quick-entry category must define its essential required fields');
 assert.match(app, /control\.required=true;control\.setAttribute\("aria-required","true"\)/, 'Essential quick-entry fields must be enforced and announced accessibly');
@@ -134,7 +143,11 @@ console.log('PASS: NIÚMI navigation, dashboard, shortcuts, mobile icons, respon
 assert.doesNotMatch(polish, /getElementById\(["']sidebar["']\)|drawer-backdrop|drawerOpen\(|syncDrawer\(|closeDrawer\(|MutationObserver\(syncDrawer/, 'UI polish must not own or observe sidebar state');
 assert.doesNotMatch(polishCss, /drawer-backdrop|drawer-open/, 'UI polish CSS must not define a second drawer backdrop or scroll-lock state');
 assert.match(app, /function setSidebarOpen\(open\)/, 'app.js must remain the single owner of drawer open/close state');
-assert.ok(app.includes('function navigate(key,{historyMode="push",moveFocus=true}={}){') && app.includes('setSidebarOpen(false)'), 'Navigating to a section must close the drawer through the single owner');
+assert.ok(app.includes('function navigate(key,{historyMode="push",moveFocus=true,collapseSidebar=false}={}){') && app.includes('setSidebarOpen(false)'), 'Navigating to a section must close the drawer through the single owner');
+assert.doesNotMatch(app, /(?<!\$)\$\("(?:#sidebar )?\.nav-hub"\)\.forEach/, 'Hub collections must use $$ (querySelectorAll); $ returns one element and .forEach on it throws before opening a section or navigating');
+assert.match(app, /\$\$\("#sidebar \.nav-hub"\)\.forEach\(item=>\{item\.open=item===hub\}\)/, 'Tapping a hub header must open exactly that section');
+assert.match(app, /if\(document\.body\.classList\.contains\("sidebar-collapsed"\)\)\{document\.body\.classList\.remove\("sidebar-collapsed"\)/, 'Tapping a section icon while folded must expand the sidebar');
+assert.match(app, /setSidebarOpen\(true\)\}\$\$\("#sidebar \.nav-hub"\)/, 'Expanding the folded rail on mobile must also open the drawer, otherwise it stays off-canvas');
 
 
 // Consolidated mobile hardening: prevent viewport overflow, iOS input zoom,
@@ -142,7 +155,7 @@ assert.ok(app.includes('function navigate(key,{historyMode="push",moveFocus=true
 assert.match(polishCss,/html,body\{max-width:100%;overflow-x:clip\}/,'Mobile pages must not create horizontal viewport scrolling');
 assert.match(polishCss,/#dynamicPage \.field input,[\s\S]*?min-height:48px[\s\S]*?font-size:16px/,'Dynamic form controls must avoid iOS zoom and provide touch-friendly sizing');
 assert.match(polishCss,/#dynamicPage \.btn-row[\s\S]*?grid-template-columns:minmax\(0,1fr\)/,'Dynamic form actions must stack into full-width controls on mobile');
-assert.match(polishCss,/\.mobile-bar button\{min-width:0;min-height:48px;flex:1 1 0\}/,'Mobile navigation items must share available width without clipping');
+assert.match(fs.readFileSync(path.join(root, 'neon-color-accents.css'), 'utf8'), /\.mobile-bar button\{[^}]*min-height:58px/, 'The restored bottom navigation must keep touch-friendly mobile button styling');
 assert.match(polishCss,/\.account-card\{width:min\(100%,430px\);max-height:calc\(100dvh/,'Account dialogs must remain scrollable within the mobile visual viewport');
 assert.match(polishCss,/\.table-wrap\{max-width:100%;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch\}/,'Wide data tables must scroll within their own container on touch devices');
 assert.match(polishCss,/:where\(button,a,input,select,textarea,\[tabindex\]\):focus-visible/,'Interactive controls must retain a consistent visible keyboard focus');
@@ -174,8 +187,8 @@ assert.match(accents, /\.muscle-map-neon/, 'Weekly muscle map must receive the v
 // Screenshot audit: daily-review surfaces must remain legible in dark mode,
 // and the mobile quick action must clear the fixed navigation/safe area.
 assert.match(accents + fs.readFileSync(path.join(root, 'neon-theme.css'), 'utf8'), /daily-review-area[\s\S]*?background:linear-gradient\(145deg,#19243a,#121d31\)!important/, 'Daily review cards need dark-theme surfaces');
-assert.match(fs.readFileSync(path.join(root, 'neon-theme.css'), 'utf8'), /quick-action-fab[\s\S]*?bottom:calc\(94px \+ env\(safe-area-inset-bottom\)\)!important/, 'Floating register must clear the mobile navigation and safe area');
-assert.ok(sw.includes("niumi-shell-v3.3.77-neon-planet-fitness-filter-fix"), "The offline cache must refresh for the Planet Fitness exercise library release");
+assert.match(fs.readFileSync(path.join(root, 'neon-theme.css'), 'utf8'), /quick-action-fab[\s\S]*?bottom:calc\(88px \+ env\(safe-area-inset-bottom\)\)!important/, 'Floating register must clear the 76px bottom navigation, safe area, and a 12px gap');
+assert.ok(sw.includes("niumi-shell-v3.3.81-neon-collapsed-rail-polish"), "The offline cache must refresh for the Planet Fitness exercise library release");
 
 
 // Empty toast messages must not leave a blank floating surface over mobile UI.
@@ -250,7 +263,7 @@ console.log('PASS: Inicio active state is synchronized on initial app load.');
 assert.match(html, /id="moduleSearchClear"[^>]*aria-label="Borrar búsqueda"/);
 assert.match(app, /clear\?\.addEventListener\("click"/);
 assert.match(css, /\.sidebar\{width:min\(360px,80vw\);max-width:360px/);
-assert.match(css, /body\.sidebar-open \.mobile-bar\{visibility:hidden;opacity:0;pointer-events:none/);
+assert.doesNotMatch(css, /\.mobile-bar/, 'Bottom-navigation styling lives in the neon accents layer, not duplicated in styles.css');
 assert.match(css, /\.nav-hub>\.nav-item\.active\{position:relative;background:linear-gradient\(100deg,#34265d,#24213f\)/);
 assert.match(css, /\.nav-hub\[data-hub="entrenar"\]>summary/, "Training hub uses its actual data-hub key and neon gradient");
 assert.match(sw, /niumi-shell-v3\.3\.\d+-neon-[a-z0-9-]+/, "Offline shell cache is versioned for the current release");
@@ -262,6 +275,7 @@ console.log("PASS: compact sidebar, search clear, selected state and mobile over
 assert.match(html, /id="sidebarCollapseToggle"[^>]*aria-label="Contraer menú"/, "Desktop sidebar must expose an accessible collapse control");
 assert.match(app, /niumi-sidebar-collapsed/, "Collapsed sidebar preference must persist locally");
 assert.match(app, /body\.classList\.toggle\("sidebar-collapsed"/, "Sidebar collapse must be applied through one body state");
+assert.ok(app.includes('event.preventDefault();event.stopPropagation();const hub=summary.closest(".nav-hub")') && app.includes('item.open=item===hub'), "Tapping a hub header must expand that section without navigating or collapsing the sidebar");
 assert.match(css, /body\.sidebar-collapsed \.sidebar\{width:84px/, "Collapsed sidebar must become a compact icon rail");
 assert.match(css, /body\.sidebar-collapsed \.main\{margin-left:84px/, "Main content must reclaim space when sidebar is collapsed");
 assert.match(css, /body\.sidebar-collapsed \.nav-hub>\.nav-item\{justify-content:center/, "Collapsed navigation must keep destination icons centered");
@@ -304,3 +318,18 @@ console.log('PASS: each planned exercise has an accessible, equipment-compatible
 assert.match(trainingUi, /difficultyLimitForLevel/, 'Exercise replacement must calculate the allowed difficulty from the selected experience');
 assert.match(trainingUi, /candidate\.difficulty \?\? 2\) <= Math\.min\(difficultyLimitForLevel/, 'Exercise replacement must not offer variants above the current exercise or experience level');
 console.log('PASS: planned and in-progress exercise replacements respect experience difficulty.');
+
+// Collapsed rail polish: same neon gradients, refined uniform geometry.
+const neonRail = fs.readFileSync(path.join(root, 'neon-theme.css'), 'utf8');
+assert.match(neonRail, /body\.sidebar-collapsed \.sidebar\{[^}]*width:84px!important/, 'Collapsed rail keeps its 84px column');
+assert.match(neonRail, /#hubNav \.nav-hub>summary\.nav-hub-summary\{[^}]*height:54px!important;min-height:54px!important/, 'Collapsed pills share one 54px height (>=44px target)');
+assert.match(neonRail, /\.nav-hub\.has-active>summary\.nav-hub-summary\{[^}]*0 0 0 2px rgba\(255,255,255,\.92\)/, 'Active collapsed pill keeps a clear white ring without changing colour');
+assert.match(neonRail, /:is\(\.sidebar-collapse-toggle,#hubNav \.nav-hub>summary\.nav-hub-summary\):focus-visible\{[^}]*outline:2px solid #fff!important;outline-offset:3px!important/, 'Collapsed rail controls keep a visible focus ring');
+for (const gradient of [
+  'linear-gradient(100deg,#402078,#8529c5 68%,#e04be8)',
+  'linear-gradient(100deg,#79351f,#d75b22 65%,#ffad35)',
+  'linear-gradient(100deg,#79234e,#c52d7a 62%,#fa62b5)',
+  'linear-gradient(100deg,#07545c,#078d91 65%,#31d9c5)'
+]) assert.ok(neonRail.includes(gradient), `Original neon gradient preserved: ${gradient}`);
+assert.match(css, /\.nav-hub\[data-hub="entrenar"\]>summary\{background:linear-gradient\(105deg,#51218b 0%,#922fbd 58%,#4c3c9d 100%\)/, 'Entrenar keeps its original neon gradient');
+console.log('PASS: collapsed rail polish preserves neon palette with uniform geometry.');

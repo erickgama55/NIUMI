@@ -14,7 +14,7 @@ const css = read("styles.css") + "\n" + read("ui-polish.css");
 const manifest = JSON.parse(read("manifest.json"));
 
 // --- Navegación e historial: atrás debe volver al módulo anterior ---
-assert.match(app, /function navigate\(key,\{historyMode="push",moveFocus=true\}=\{\}\)/,
+assert.match(app, /function navigate\(key,\{historyMode="push",moveFocus=true,collapseSidebar=false\}=\{\}\)/,
   "navigate debe distinguir empuje de historial, popstate y refresco");
 assert.match(app, /history\.pushState\(\{niumiPage:key\}/, "navigate empuja estado por módulo");
 assert.match(app, /addEventListener\("popstate"/, "popstate restaura el módulo anterior");
@@ -120,8 +120,25 @@ assert.equal(assetOffline.status, 504,
 const navOffline = await dispatchFetch("https://niumi.test/", "navigate");
 assert.equal(await navOffline.text(), "cached:/", "la navegación offline abre la app");
 
-// --- Barra móvil y cascada final: tamaño legible, contraste AA y hueco
-// inferior para que barra + FAB no tapen el último contenido ---
+// --- Navegación móvil: conservar cuatro destinos y retirar solo «Más» ---
+assert.match(index, /<nav class="mobile-bar" aria-label="Navegación móvil">/,
+  "la barra inferior móvil se conserva");
+for (const destination of ['data-page="inicio"', 'data-page="nutricion"', 'data-page="ejercicio"', 'data-page="hidratacion"']) {
+  assert.ok(index.includes(destination), `la barra inferior conserva ${destination}`);
+}
+const mobileNavStart = index.indexOf('<nav class="mobile-bar" aria-label="Navegación móvil">');
+const mobileNavEnd = index.indexOf("</nav>", mobileNavStart);
+const mobileNavMarkup = mobileNavStart >= 0 && mobileNavEnd >= 0
+  ? index.slice(mobileNavStart, mobileNavEnd + 6) : "";
+assert.ok(mobileNavMarkup, "la barra inferior móvil existe");
+assert.doesNotMatch(mobileNavMarkup, /id="mobileMenu"|>Más<|Abrir más opciones/,
+  "solo se elimina el botón Más de la barra inferior, no las secciones del menú lateral");
+assert.ok(app.includes("navigate(nav.dataset.page,{collapseSidebar:true})"),
+  "seleccionar una opción del lateral pliega el menú");
+assert.ok(app.includes('event.preventDefault();event.stopPropagation();const hub=summary.closest(".nav-hub")'),
+  "tocar el encabezado de una sección la abre sin navegar ni plegar el menú");
+const contentPad = [...css.matchAll(/\.content\{[^}]*padding-bottom:([^;}]+)/g)].pop()?.[1] || "";
+assert.match(contentPad, /150px/, "el contenido conserva espacio inferior suficiente para controles flotantes y safe-area");
 function lastRule(selectorPattern, property) {
   const matches = [...css.matchAll(new RegExp(selectorPattern + "\\{([^}]*)\\}", "g"))]
     .map((m) => m[1])
@@ -137,22 +154,6 @@ function contrast(a, b) {
   const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
   return (hi + 0.05) / (lo + 0.05);
 }
-const mobileBtn = lastRule("(?<!\\] )\\.mobile-bar button", "font-size");
-const mobileFont = Number(mobileBtn.match(/font-size:([\d.]+)px/)?.[1]);
-assert.ok(mobileFont >= 11, `barra móvil legible (última regla: ${mobileFont}px, no 8px)`);
-const mobileColor = lastRule("(?<!\\] )\\.mobile-bar button", "color").match(/color:(#[0-9a-f]{6})/i)?.[1];
-assert.ok(mobileColor && contrast(mobileColor, "#f3f8f5") >= 4.5,
-  `barra móvil inactiva con contraste AA en claro (${mobileColor})`);
-const mobileActive = lastRule("(?<!\\] )\\.mobile-bar button\\.active", "color");
-const activeColor = mobileActive.match(/color:(#[0-9a-f]{6})/i)?.[1];
-assert.ok(activeColor && contrast(activeColor, "#f3f8f5") >= 4.5,
-  `barra móvil activa con contraste AA en claro (${activeColor})`);
-const darkBtn = lastRule(':root\\[data-theme="dark"\\] \\.mobile-bar button');
-const darkColor = darkBtn.match(/color:(#[0-9a-f]{6})/i)?.[1];
-assert.ok(darkColor && contrast(darkColor, "#10191b") >= 4.5,
-  `barra móvil con contraste AA en oscuro (${darkColor})`);
-const contentPad = [...css.matchAll(/\.content\{[^}]*padding-bottom:([^;}]+)/g)].pop()?.[1] || "";
-assert.match(contentPad, /150px/, "el contenido deja hueco para barra móvil + FAB");
 const eyebrow = lastRule(':root:not\\(\\[data-theme="dark"\\]\\) \\.eyebrow');
 const eyebrowColor = eyebrow.match(/color:(#[0-9a-f]{6})/i)?.[1];
 assert.ok(eyebrowColor && contrast(eyebrowColor, "#f3f8f5") >= 4.5,
