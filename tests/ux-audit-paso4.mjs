@@ -129,6 +129,21 @@ assert.doesNotMatch(css, /\.mobile-bar/,
   "los estilos no deben conservar reglas de la barra inferior retirada");
 const contentPad = [...css.matchAll(/\.content\{[^}]*padding-bottom:([^;}]+)/g)].pop()?.[1] || "";
 assert.match(contentPad, /150px/, "el contenido conserva espacio inferior suficiente para controles flotantes y safe-area");
+function lastRule(selectorPattern, property) {
+  const matches = [...css.matchAll(new RegExp(selectorPattern + "\\{([^}]*)\\}", "g"))]
+    .map((m) => m[1])
+    .filter((body) => !property || body.includes(property + ":"));
+  return matches.length ? matches[matches.length - 1] : "";
+}
+function luminance(hex) {
+  const rgb = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+    .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+}
+function contrast(a, b) {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+}
 const eyebrow = lastRule(':root:not\\(\\[data-theme="dark"\\]\\) \\.eyebrow');
 const eyebrowColor = eyebrow.match(/color:(#[0-9a-f]{6})/i)?.[1];
 assert.ok(eyebrowColor && contrast(eyebrowColor, "#f3f8f5") >= 4.5,
