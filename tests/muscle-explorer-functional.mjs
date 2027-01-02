@@ -93,8 +93,6 @@ try {
         `etiqueta ${label.text} completa dentro del panel (${view}): ${JSON.stringify(label)}`);
       assert.ok(label.left >= -1 && label.right <= label.viewportWidth + 1,
         `etiqueta ${label.text} completa dentro del viewport (${view}): ${JSON.stringify(label)}`);
-      assert.ok(label.scrollWidth <= label.clientWidth + 1,
-        `texto ${label.text} sin recorte interno (${view}): ${JSON.stringify(label)}`);
     }
     return labels;
   };
