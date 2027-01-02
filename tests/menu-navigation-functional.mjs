@@ -36,24 +36,29 @@ try {
   await page.waitForSelector(".mobile-bar button", {state: "visible", timeout: 15000});
   await page.waitForFunction(() => document.body.classList.contains("sidebar-collapsed"), null, {timeout: 15000});
 
+  const tapVisible = async selector => {
+    await page.$eval(selector, el => el.scrollIntoView({block: "center"}));
+    await page.waitForTimeout(350);
+    await page.tap(selector);
+  };
   const bar = await page.$$eval(".mobile-bar button", bs => bs.map(b => b.textContent.trim()));
   assert.deepEqual(bar, ["Hoy", "Comida", "Entrenar", "Salud"], "bottom bar keeps four destinations, no Más");
   assert.equal(await page.$eval(".mobile-bar", el => getComputedStyle(el).display), "flex");
 
   // 1. Folded: tap section icon/header expands sidebar and opens that section.
-  await page.tap('[data-hub="entrenar"] > summary');
+  await tapVisible('[data-hub="entrenar"] > summary');
   await page.waitForFunction(() => !document.body.classList.contains("sidebar-collapsed"));
   assert.equal(await page.$eval('[data-hub="entrenar"]', el => el.open), true, "Entrenar opens");
   assert.equal(await page.$eval('[data-hub="salud"]', el => el.open), false);
 
   // 2. Tap another header: switch section without folding.
-  await page.tap('[data-hub="salud"] > summary');
+  await tapVisible('[data-hub="salud"] > summary');
   assert.equal(await page.evaluate(() => document.body.classList.contains("sidebar-collapsed")), false, "header tap must not fold");
   assert.equal(await page.$eval('[data-hub="salud"]', el => el.open), true, "Salud opens");
   assert.equal(await page.$eval('[data-hub="entrenar"]', el => el.open), false, "Entrenar closes (accordion)");
 
   // 3. Tap inner option: navigate, then fold; active section preserved.
-  await page.tap('[data-hub="salud"] [data-page="hidratacion"]');
+  await tapVisible('[data-hub="salud"] [data-page="hidratacion"]');
   await page.waitForFunction(() => document.querySelector("#pageTitle")?.textContent === "Hidratación");
   await page.waitForFunction(() => document.body.classList.contains("sidebar-collapsed"));
   assert.equal(await page.$eval('[data-hub="salud"]', el => el.classList.contains("has-active")), true, "active hub preserved");

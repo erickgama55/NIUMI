@@ -147,6 +147,7 @@ assert.ok(app.includes('function navigate(key,{historyMode="push",moveFocus=true
 assert.doesNotMatch(app, /(?<!\$)\$\("(?:#sidebar )?\.nav-hub"\)\.forEach/, 'Hub collections must use $$ (querySelectorAll); $ returns one element and .forEach on it throws before opening a section or navigating');
 assert.match(app, /\$\$\("#sidebar \.nav-hub"\)\.forEach\(item=>\{item\.open=item===hub\}\)/, 'Tapping a hub header must open exactly that section');
 assert.match(app, /if\(document\.body\.classList\.contains\("sidebar-collapsed"\)\)\{document\.body\.classList\.remove\("sidebar-collapsed"\)/, 'Tapping a section icon while folded must expand the sidebar');
+assert.match(app, /setSidebarOpen\(true\)\}\$\$\("#sidebar \.nav-hub"\)/, 'Expanding the folded rail on mobile must also open the drawer, otherwise it stays off-canvas');
 
 
 // Consolidated mobile hardening: prevent viewport overflow, iOS input zoom,
