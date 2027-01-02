@@ -276,14 +276,11 @@ assert.match(css, /body\.sidebar-collapsed \.sidebar \.nav-hub\[open\]>.nav-item
 assert.match(app, /const readCollapsedPreference=\(\)=>\{try\{const saved=localStorage\.getItem\("niumi-sidebar-collapsed-v2"\);return saved===null\?window\.matchMedia\("\(max-width:700px\)"\)\.matches:saved==="1"/, "First-time mobile visitors must start with the compact icon rail unless they explicitly saved expanded mode");
 
 const trainingUi = fs.readFileSync(path.join(root, 'training-ui.mjs'), 'utf8');
-assert.match(app, /id="trainingMuscleFilterControl"/, 'Manual exercise filter must expose the custom in-flow control');
-assert.match(app, /id="trainingMuscleFilterOptions"[^>]*hidden/, 'Custom filter options must start collapsed');
-assert.match(app, /id="trainingMuscleFilterTrigger"[^>]*aria-expanded="false"/, 'Custom filter trigger must expose collapsed accessibility state');
-assert.ok(css.includes('.training-filter-options[hidden]{display:none!important}'), 'Custom filter options must respect their collapsed state');
-assert.ok(css.includes('position:static') && css.includes('background:#111a2b'), 'Custom filter menu must be opaque and remain in document flow');
-assert.ok(trainingUi.includes('muscleFilterTrigger.addEventListener("click"'), 'Muscle filter trigger must own a direct click handler');
-assert.ok(trainingUi.includes('muscleFilterPanel.addEventListener("click"'), 'Muscle filter options must own a direct selection handler');
-assert.ok(trainingUi.includes('muscleFilterEl?.addEventListener("change", () => { syncFilterControl(); refreshExercisePicker(); })'), 'Custom filter changes must refresh the exercise catalog and selected label');
+assert.match(app, /id="trainingMuscleFilter"/, 'Manual exercise filter must expose the native iOS select');
+assert.match(app, /class="training-filter-native"/, 'Manual exercise filter must use the themed native select');
+assert.doesNotMatch(app, /trainingMuscleFilterControl|trainingMuscleFilterOptions/, 'Manual exercise filter must not retain the non-responsive custom panel');
+assert.ok(css.includes('-webkit-appearance:menulist'), 'iOS must retain native select interaction');
+assert.ok(trainingUi.includes('muscleFilterEl?.addEventListener("change", refreshExercisePicker)'), 'Native filter changes must refresh the exercise catalog');
 assert.match(trainingUi, /data-current-change/, 'Current set panel must expose a visible exercise replacement control');
 assert.match(trainingUi, /data-current-substitute/, 'Current set panel must list compatible replacement exercises');
 assert.match(trainingUi, /candidate\.pattern === item\.exercise\.pattern/, 'Replacement options must keep the same movement pattern');
