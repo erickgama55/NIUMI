@@ -280,10 +280,10 @@ assert.match(app, /id="trainingMuscleFilterOptions"/, 'Custom muscle filter must
 assert.ok(app.includes('<div class="field training-filter-field">') && app.includes('<label>Grupo muscular o articulación</label>'), "Filter label must not activate the hidden native select");
 assert.ok(app.includes('<details class="training-filter-control" id="trainingMuscleFilterControl">') && app.includes('<summary class="training-filter-trigger"'), 'iOS filter must use native details/summary disclosure');
 assert.match(css, /\.training-filter-control:not\(\[open\]\) \.training-filter-options\{display:none\}/, 'Native filter panel must remain collapsed until details opens');
-assert.match(trainingUi, /document\.addEventListener\("toggle"/, 'Filter accessibility state must follow native disclosure changes');
 assert.match(css, /background:#111a2b/, 'Custom filter menu must use an opaque background on iOS');
 
 const trainingUi = fs.readFileSync(path.join(root, 'training-ui.mjs'), 'utf8');
+assert.match(trainingUi, /document\.addEventListener\("toggle"/, 'Filter accessibility state must follow native disclosure changes');
 assert.match(trainingUi, /data-filter-value/, 'Custom muscle filter options must synchronize with the catalog filter');
 assert.match(trainingUi, /dispatchEvent\(new Event\("change"/, 'Selecting a custom filter option must refresh the exercise catalog');
 assert.match(trainingUi, /data-current-change/, 'Current set panel must expose a visible exercise replacement control');
