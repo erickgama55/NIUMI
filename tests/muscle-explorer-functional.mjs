@@ -71,8 +71,19 @@ try {
   assert.equal(await page.$eval('[data-explorer-view-panel="frente"] [data-explorer-group="pantorrilla"]',
     el => el.getAttribute("aria-pressed")), "true", "zona activa marcada, no solo color");
 
-  // Agregar a la sesión reutiliza el flujo existente.
-  await tapVisible("#muscleExplorerDetail [data-explorer-add]");
+  // Agregar a la sesión reutiliza el flujo existente. Se elige un ejercicio
+  // que no esté ya en la sesión generada (si estuviera, el flujo responde
+  // «ya está en la sesión» y no agregaría nada nuevo).
+  await page.waitForSelector("[data-training-slot][data-exercise-id]", {state: "attached", timeout: 15000});
+  const addableId = await page.evaluate(() => {
+    const inSession = new Set([...document.querySelectorAll("[data-training-slot][data-exercise-id]")]
+      .map(el => el.dataset.exerciseId));
+    const candidate = [...document.querySelectorAll("#muscleExplorerDetail [data-explorer-add]")]
+      .find(el => !inSession.has(el.dataset.explorerAdd));
+    return candidate?.dataset.explorerAdd || null;
+  });
+  assert.ok(addableId, "hay un ejercicio de pantorrilla agregable que no está en la sesión");
+  await tapVisible(`#muscleExplorerDetail [data-explorer-add="${addableId}"]`);
   await page.waitForFunction(() => document.querySelector("#trainingAddExerciseStatus")?.textContent.includes("añadido a la sesión"), null, {timeout: 15000});
 
   // Vista espalda y chip textual equivalente.
